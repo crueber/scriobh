@@ -13,12 +13,19 @@
   {{else}}
   <p class="notice-line" id="mcp-on">{{$.T "mcp.on" "n" (num .Tools)}}</p>
 
+  {{if .Desktop}}
+  <section aria-labelledby="mcp-addr-h">
+    <h2 id="mcp-addr-h">{{$.T "mcp.addr_h"}}</h2>
+    <p class="fine" id="mcp-addr-desktop">{{$.T "mcp.addr_desktop"}}</p>
+  </section>
+  {{else}}
   <section aria-labelledby="mcp-addr-h">
     <h2 id="mcp-addr-h">{{$.T "mcp.addr_h"}}</h2>
     <div class="field"><label for="mcp-url">{{$.T "mcp.addr"}}</label><input id="mcp-url" type="text" readonly value="{{.URL}}" data-snippet spellcheck="false" aria-describedby="mcp-addr-note"></div>
     <p class="fine" id="mcp-addr-note">{{$.T "mcp.addr_note"}}</p>
     <div class="form-actions"><button type="button" class="btn small" data-copy="#mcp-url" data-done="{{$.T "mcp.copied"}}" hidden>{{$.T "mcp.copy_addr"}}</button></div>
   </section>
+  {{end}}
 
   <section aria-labelledby="mcp-pick-h">
     <h2 id="mcp-pick-h">{{$.T "mcp.pick_h"}}</h2>

@@ -7,10 +7,12 @@
   if (!W || !W.editor || !box || !S.inspector) return;
   var view = W.editor.view, sheet = win.matchMedia("(max-width: 639px)"), strip = win.matchMedia("(max-width: 639px) and (pointer: coarse)");
   var tapped = false, wasOpen = false, lastKey = false, byKey = false, isOpen = function () { return box.classList.contains("is-open"); };
-  // The caret line stays between the header and the sheet (its layout top: the sheet may still be sliding in).
+  // The caret line stays between the header and the sheet (its layout top: the sheet may still be sliding in). Nothing to keep once
+  // the page is gone: a project that locks takes the header, the text and the sheet out of the page (js/gate.js).
   function keep() {
-    if (!sheet.matches || !isOpen()) return;
-    var c = view.coordsAtPos(view.state.selection.head), head = doc.querySelector(".topbar").getBoundingClientRect().bottom + 8;
+    var top = doc.querySelector(".topbar");
+    if (!sheet.matches || !isOpen() || !top || !box.isConnected || !view.dom.isConnected) return;
+    var c = view.coordsAtPos(view.state.selection.head), head = top.getBoundingClientRect().bottom + 8;
     var foot = win.innerHeight - parseFloat(getComputedStyle(box).bottom) - box.offsetHeight - 24;
     if (c.bottom > foot) win.scrollBy(0, c.bottom - foot);
     else if (c.top < head) win.scrollBy(0, c.top - head);

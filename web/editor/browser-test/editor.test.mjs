@@ -187,7 +187,7 @@ bt("Tab and Shift+Tab move list items; Tab outside a list is left to the browser
   await context.close()
 })
 
-bt("Mod+B, Mod+I, Mod+K, Mod+Shift+X", async () => {
+bt("Mod+B, Mod+I, Alt+Shift+K (the link), Mod+Shift+X", async () => {
   const {page, context} = await fresh("one two three\n")
   await page.keyboard.press("ControlOrMeta+a")
   await page.keyboard.press("ControlOrMeta+b")
@@ -199,7 +199,7 @@ bt("Mod+B, Mod+I, Mod+K, Mod+Shift+X", async () => {
   await page.keyboard.press("ControlOrMeta+Shift+x")
   assert.equal(await md(page), "~~one two three~~\n")
   await page.keyboard.press("ControlOrMeta+Shift+x")
-  await page.keyboard.press("ControlOrMeta+k")
+  await page.keyboard.press("Alt+Shift+KeyK") // the link; Mod+K is the palette now (F-164)
   assert.equal(await page.evaluate(() => h.links[0] && h.links[0].text), "one two three")
   await context.close()
 })

@@ -215,6 +215,16 @@ func (s *Server) parseTemplates(tfs fs.FS) (map[string]*template.Template, error
 			}
 			return d.ID
 		},
+		// signinPart is the page with a browser sign-in's part as its data, for the shared part
+		// (partials/desktop-signin.html): the identity page's proof, whose form carries the session's token.
+		"signinPart": func(p Page, v signinView, kind string) Page {
+			v.Kind = kind
+			if v.Token == "" {
+				v.Token = p.CSRF
+			}
+			p.Data = v
+			return p
+		},
 		"palette": func() []projects.PaletteSwatch { return projects.Swatches() },
 		"kinds":   func() []projects.KindOption { return projects.KindOptions() },
 		"dict": func(kv ...any) (map[string]any, error) {

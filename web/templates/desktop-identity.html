@@ -53,8 +53,7 @@
         <p>{{$.T "desktop.id_step_prove"}}</p>
         {{if $s.Verified}}<p id="di-verified">{{$.T "desktop.id_verified_as" "name" $s.Verified.Name "email" $s.Verified.Email}}</p>{{end}}
         <p class="fine">{{$.T "desktop.id_browser_p"}}</p>
-        {{if .Ticket}}<p id="di-ticket"><code dir="ltr">{{.Ticket}}</code></p><p class="fine">{{$.T "desktop.id_ticket_note"}}</p>{{end}}
-        <form method="post" action="/ui/desktop/identity/ticket"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn" type="submit" id="di-ticket-go">{{$.T "desktop.id_ticket_go"}}</button></form>
+        {{template "desktop-signin" (signinPart $ .Prove "prove")}}
       </li>
       <li>
         <p>{{$.T "desktop.id_step_switch"}}</p>

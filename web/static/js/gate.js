@@ -55,8 +55,9 @@
     doc.title = T("tab", "Locked") + " · Scríobh";
     say("");
     pass.value = "";
+    pass.removeAttribute("autofocus"); // the browser would ring it before the focus below (batch A, card 2)
     if (!cover.open) cover.showModal();
-    pass.focus();
+    pass.blur(); pass.focus({ focusVisible: false }); // calm: no focus ring on open
     detach();
     leave();
   }

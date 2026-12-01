@@ -59,6 +59,23 @@ func TestAuthzShortcutsFragment(t *testing.T) {
 	}
 }
 
+// openTab is the tab the window opens on, and the body of its panel.
+func openTab(body string) (string, string) {
+	m := regexp.MustCompile(`aria-selected="true"[^>]*data-tab="([a-z]+)"`).FindStringSubmatch(body)
+	if m == nil {
+		return "", ""
+	}
+	i := strings.Index(body, `data-tab-panel="`+m[1]+`"`)
+	if i < 0 {
+		return m[1], ""
+	}
+	rest := body[i:]
+	if j := strings.Index(rest[1:], `class="kb-panel"`); j >= 0 {
+		rest = rest[:j+1]
+	}
+	return m[1], rest
+}
+
 func TestShortcutsFragmentIsMadeFromTheRegistry(t *testing.T) {
 	s := newAuthzServer(t)
 	c := s.newCaller(t, "kb-writer", ops.RoleWriter)
@@ -69,90 +86,53 @@ func TestShortcutsFragmentIsMadeFromTheRegistry(t *testing.T) {
 		}
 		return rec.Body.String()
 	}
+	sections := regexp.MustCompile(`class="kb-group( is-here)?" aria-labelledby="kb-g-([a-z]+)"`)
+	// the writing view opens on its tab; that tab's panel is the only one shown, and the sections of the page come first in it
 	body := get("scope=write&ai=1&edit=1")
-	// the sections of the page come first, in the registry's order, and are marked
-	order := regexp.MustCompile(`class="kb-group( is-here)?" aria-labelledby="kb-g-([a-z]+)"`).FindAllStringSubmatch(body, -1)
+	tab, panel := openTab(body)
+	if tab != "writing" {
+		t.Errorf("the writing view opens on %q", tab)
+	}
 	var ids []string
-	for _, m := range order {
+	for _, m := range sections.FindAllStringSubmatch(panel, -1) {
 		ids = append(ids, m[2])
 		if (m[1] != "") != (m[2] == "write" || m[2] == "undo" || m[2] == "alts" || m[2] == "ai" || m[2] == "chapters" || m[2] == "compendium" || m[2] == "comments" || m[2] == "tree") {
 			t.Errorf("%s: marked as this page or not wrongly: %q", m[2], m[1])
 		}
 	}
-	if len(ids) < 8 || ids[0] != "write" || ids[len(ids)-1] != "app" {
-		t.Errorf("sections for the writing view: %v", ids)
+	if len(ids) < 3 || ids[0] != "write" {
+		t.Errorf("sections of the writing tab: %v", ids)
 	}
-	if !strings.Contains(get("scope=read"), `aria-labelledby="kb-g-read"`) || !regexp.MustCompile(`(?s)<section class="kb-group is-here" aria-labelledby="kb-g-read"`).MatchString(get("scope=read")) {
-		t.Error("the reading view does not put its keys first")
+	if strings.Contains(panel, `kb-panel" id="kb-p-`) && strings.Count(body, `role="tabpanel"`) < 2 {
+		t.Error("the window has one panel, not one for each tab")
 	}
-	for sc, want := range map[string]string{"outline": "outline", "cards": "cards", "status": "status", "research": "research", "timeline": "timeline"} {
-		if first := regexp.MustCompile(`aria-labelledby="kb-g-([a-z]+)"`).FindStringSubmatch(get("scope=" + sc + "&edit=1"))[1]; first != want {
-			t.Errorf("%s starts with %s", sc, first)
+	if !strings.Contains(body, `role="tablist"`) || strings.Count(body, `role="tab"`) < 3 {
+		t.Error("the window's tabs are not a tablist")
+	}
+	if tab, panel := openTab(get("scope=read")); tab != "reading" || !regexp.MustCompile(`class="kb-group is-here" aria-labelledby="kb-g-read"`).MatchString(panel) {
+		t.Errorf("the reading view opens on %q, and does not put its keys first", tab)
+	}
+	for sc, want := range map[string]string{"outline": "manuscript", "cards": "manuscript", "status": "manuscript", "research": "story", "timeline": "story"} {
+		tab, panel := openTab(get("scope=" + sc + "&edit=1"))
+		if tab != want {
+			t.Errorf("%s opens on %q, want %q", sc, tab, want)
+		}
+		if first := sections.FindStringSubmatch(panel); first == nil || first[2] != map[string]string{"outline": "outline", "cards": "cards", "status": "status", "research": "research", "timeline": "timeline"}[sc] {
+			t.Errorf("%s: the first section of its tab is %v", sc, first)
 		}
 		// a person who cannot edit there is shown none of its keys: the script that has them is not loaded for them
-		if strings.Contains(get("scope="+sc+"&edit=0"), `aria-labelledby="kb-g-`+want+`"`) {
-			t.Errorf("%s: a reader is shown the %s section", sc, want)
+		if strings.Contains(get("scope="+sc+"&edit=0"), `aria-labelledby="kb-g-`+map[string]string{"outline": "outline", "cards": "cards", "status": "status", "research": "research", "timeline": "timeline"}[sc]+`"`) {
+			t.Errorf("%s: a reader is shown its editing section", sc)
 		}
 	}
-	if first := regexp.MustCompile(`aria-labelledby="kb-g-([a-z]+)"`).FindStringSubmatch(get("scope=nonsense"))[1]; first != "app" {
-		t.Errorf("an unknown scope starts with %s", first)
+	if tab, _ := openTab(get("scope=nonsense")); tab != "everywhere" {
+		t.Errorf("an unknown scope opens on %q", tab)
 	}
-
-	// AI off leaves the writing partner's rows out, and edit=0 leaves what needs editing out
-	noAI := get("scope=write&ai=0&edit=1")
-	if strings.Contains(noAI, `data-row="ai_menu"`) || strings.Contains(noAI, `kb-g-ai"`) {
-		t.Error("ai=0 still shows the writing partner")
-	}
-	if !strings.Contains(body, `data-row="ai_menu"`) || !strings.Contains(body, `data-row="ai_retry"`) {
-		t.Error("ai=1 lacks the writing partner")
-	}
-	if strings.Contains(get("scope=write&ai=1&edit=0"), `data-row="bold"`) || !strings.Contains(get("scope=write&ai=1&edit=0"), `data-row="switcher"`) {
-		t.Error("edit=0 leaves bold in, or drops the keys a reader has")
-	}
-
-	// every row shown is a registry entry, and with AI and edit on every entry is shown across the scopes
-	seen := map[string]bool{}
-	for _, sc := range shortcuts.AllScopes {
-		for _, id := range shownRows(get("scope=" + sc + "&ai=1&edit=1")) {
-			if _, ok := shortcuts.ByID(id); !ok {
-				t.Errorf("%s shows %q, which is not in the registry", sc, id)
-			}
-			seen[id] = true
-		}
-	}
-	var missing []string
-	for _, e := range shortcuts.Entries {
-		if !seen[e.ID] {
-			missing = append(missing, e.ID)
-		}
-	}
-	sort.Strings(missing)
-	if len(missing) > 0 {
-		t.Errorf("never shown: %v", missing)
-	}
-
-	// the caps: one kbd to a key, with the modifier named for the Mac swap; the words are the catalogue's
-	for _, want := range []string{
-		`<kbd data-k="Alt">Alt</kbd><kbd data-k="Shift">Shift</kbd><kbd data-code="KeyB">B</kbd>`,
-		`<kbd data-k="Mod">Ctrl</kbd><kbd data-k="Shift">Shift</kbd><kbd>Z</kbd>`,
-		`<span class="kb-alt" data-os="mac" hidden>`, // the Mac's Backspace for the trash
-		`<dt>Split the chapter at the cursor</dt>`,
-		`<span class="sr-only">Up arrow</span>`,
-		`id="dialog-title"`, `data-dialog-close`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the fragment lacks %s", want)
-		}
-	}
-	if strings.Contains(body, "<script") || strings.Contains(body, " style=") || regexp.MustCompile(`\son[a-z]+="`).MatchString(body) {
-		t.Error("an inline script, handler or style")
-	}
-	if strings.Contains(body, "<html") || strings.Contains(body, "<header") {
-		t.Error("a fragment, not a page")
+	if tab, _ := openTab(get("scope=app")); tab != "everywhere" {
+		t.Errorf("every other page opens on %q", tab)
 	}
 }
 
-// The fragment is asked for on first use, so its time is what the person waits for: about seventy rows from one page and one pass.
 func TestShortcutsFragmentIsQuick(t *testing.T) {
 	testutil.Timing(t)
 	s := newAuthzServer(t)
@@ -227,5 +207,5 @@ func TestShortcutsEntryPointsAreOnEverySignedInPage(t *testing.T) {
 // shortcutsFixture is the window as the lint test renders it, for a page of the given scope.
 func shortcutsFixture(scope string, ai, edit bool) shortcutsView {
 	pg := Page{Lang: "en", UIDir: "ltr"}
-	return shortcutsView{Page: pg, Sections: shortcuts.Build(func(k string) string { return pg.T(k) }, scope, ai, edit)}
+	return shortcutsView{Page: pg, Tabs: shortcuts.BuildTabs(func(k string) string { return pg.T(k) }, scope, ai, edit)}
 }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "hash": "sha256:8e4a490ef6e0d7c74854e15e5ffb905d31f2f91ed4af080f6d0bf0361250d34d",
+  "hash": "sha256:d1142203dc08cd9b6bbb1f75df2fadb202d54d4d3482174ae186d6a2a8d78308",
   "ops": [
     {
       "name": "account.typography.get",
@@ -27617,7 +27617,7 @@
             "type": "string"
           },
           "port": {
-            "description": "A fixed loopback port (1024 to 65535) for a provider that wants one exact redirect address; 0 for a port the system picks at every start.",
+            "description": "A fixed loopback port (1024 to 65535) for a provider that wants one exact redirect address: the browser sign-in's listener takes it only while a sign-in through the provider is under way, and the window never does; 0 for a port the system picks at each sign-in.",
             "type": "integer"
           },
           "reader_group": {
@@ -67874,6 +67874,78 @@
       },
       "output": {
         "properties": {
+          "cadence": {
+            "description": "When versions are kept: the newest one, when the next automatic one can be kept, and the rules' numbers. Not affected by the filters.",
+            "properties": {
+              "autosave_interval_seconds": {
+                "description": "The least time between two automatic versions.",
+                "type": "integer"
+              },
+              "cut_one_in": {
+                "description": "A save that removes more than one in this many of the chapter's words keeps a version before it.",
+                "type": "integer"
+              },
+              "cut_words": {
+                "description": "A save that removes more than this many words keeps a version before it.",
+                "type": "integer"
+              },
+              "newest": {
+                "description": "The newest stored version, by the time it was written. Absent when there is none.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kept_at": {
+                    "description": "When it was written. The autosave window counts from this time.",
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "pinned": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "reason",
+                  "label",
+                  "kept_at",
+                  "pinned"
+                ],
+                "type": "object"
+              },
+              "next_at": {
+                "description": "The earliest time an automatic version can be kept: the newest version's kept_at plus autosave_interval_seconds. A save after it keeps the text before it, if that text is not the newest version already. Empty when there is no newest version.",
+                "type": "string"
+              },
+              "policy": {
+                "properties": {
+                  "autosave_days": {
+                    "type": "integer"
+                  },
+                  "keep_daily": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "autosave_days",
+                  "keep_daily"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "autosave_interval_seconds",
+              "cut_words",
+              "cut_one_in",
+              "policy"
+            ],
+            "type": "object"
+          },
           "head": {
             "properties": {
               "content_hash": {
@@ -68000,7 +68072,8 @@
         },
         "required": [
           "items",
-          "head"
+          "head",
+          "cadence"
         ],
         "type": "object"
       }

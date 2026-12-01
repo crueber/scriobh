@@ -790,7 +790,7 @@ async function main() {
       for (const f of await scanDOM(page)) problem(`live DOM has ${f}`);
       for (const v of await page.evaluate(() => window.__cspViolations ?? [])) problem(`securitypolicyviolation: ${v}`);
       await visit(page, origin, `/p/${m[1]}/d/${info.doc}`, 200, "writing view, to open the Comments tab");
-      await page.evaluate(() => document.querySelector("#insp-open").click());
+      if (!(await page.locator("#inspector.is-open").count())) await page.evaluate(() => document.querySelector("#insp-open").click()); // the sidebar starts open (UX-FIXES batch B)
       await page.locator("#itab-comments").click();
       await page.waitForSelector("#ipanel-comments .rv-card", { timeout: 10000 }).catch(() => problem("the Comments tab shows no thread"));
       for (const f of await scanDOM(page)) problem(`live DOM has ${f}`);

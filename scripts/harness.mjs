@@ -44,17 +44,25 @@ export async function startServer(bin, dataDir, extraEnv = {}) {
   const child = spawn(bin, [], { env, stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
   child.stderr.on("data", (d) => (log += d));
+  // A desktop instance prints "SOCKET <path>" after LISTEN (docs/plans/DESKTOP-IPC.md); the rest of the line is the path.
+  const desktop = env.SCRIOBH_DESKTOP === "1";
+  let socket = "";
   const base = await new Promise((res, rej) => {
-    const timer = setTimeout(() => rej(new Error(`server did not print LISTEN within 30s\n${log}`)), 30000);
+    const timer = setTimeout(() => rej(new Error(`server did not print LISTEN${desktop ? " and SOCKET" : ""} within 30s\n${log}`)), 30000);
     child.once("exit", (code) => { clearTimeout(timer); rej(new Error(`server exited early (${code})\n${log}`)); });
+    let listen = "";
     createInterface({ input: child.stdout }).on("line", (line) => {
       const m = /^LISTEN (\S+)/.exec(line);
-      if (m) { clearTimeout(timer); res(m[1]); }
+      if (m) listen = m[1];
+      const s = /^SOCKET (.+)$/.exec(line);
+      if (s) socket = s[1];
+      if (listen && (socket || !desktop)) { clearTimeout(timer); res(listen); }
     });
   });
   child.removeAllListeners("exit");
   return {
     base,
+    socket,
     child,
     get log() { return log; },
     async stop(signal = "SIGTERM") {

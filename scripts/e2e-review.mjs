@@ -341,7 +341,8 @@ await kit.test("the writing view's Comments tab lists the chapter's threads; res
   const before = await docText(c);
   await page.goto(`${kit.base()}/p/${slug}/d/${c}`, { waitUntil: "load" });
   await page.waitForSelector("#itab-comments", { state: "attached" });
-  await page.evaluate(() => document.querySelector("#insp-open").click());
+  // The sidebar opens at first paint on the tab last used (batch B), so the opener is pressed only when it is shut: pressing it again would close it.
+  await page.evaluate(() => { if (!document.getElementById("inspector").classList.contains("is-open")) document.querySelector("#insp-open").click(); });
   await page.click("#itab-comments");
   await kit.waitFor(async () => (await page.locator("#ipanel-comments .rv-card").count()) === 2, "two cards in the panel");
   ok((await page.locator("#ipanel-comments").innerText()).includes("can be marked in the text"), "the panel says where comments are drawn");

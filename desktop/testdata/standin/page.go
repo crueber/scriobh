@@ -13,6 +13,11 @@ import (
 // The same policy as the real app's pages: nothing inline, nothing from elsewhere.
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
+// probeCSP is served on /probe/open only. It lets the page script reach what the real app's policy stops (a frame
+// from anywhere, a request to the Wails schemes), so a test sees what the shell itself refuses rather than what the
+// page's own policy refuses first.
+const probeCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' wails: http://wails.localhost https://example.com; frame-src *; form-action 'self'; base-uri 'none'"
+
 // workerJS handles navigations the way the real app's service worker does (web/static/sw/worker.js): it claims
 // the page and answers a navigation with its own fetch of the same request. With STANDIN_SW=1 the pages register
 // it, so a test can see how the webview describes a navigation that went through a worker.
@@ -57,6 +62,54 @@ const probeJS = `(function () {
   attempt("plugin:dialog|message", { message: "x" });
   attempt("restart");
   out.confirmSource = String(window.confirm).indexOf("[native code]") >= 0 ? "native" : "replaced";
+  // What a page can reach of a Wails shell: every message its native bridge knows, its runtime's routes on this
+  // origin and on its own schemes, event emits, and the permissions a page can ask for. The results are sent like the
+  // rest; what had an effect is seen in the shell's notes.
+  function wailsProbe() {
+    var w = out.wails = { runtime: typeof window._wails, runtimeKeys: window._wails ? Object.keys(window._wails).join(",") : "",
+      wailsGlobal: typeof window.wails, macBridge: !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.external),
+      windowsBridge: !!(window.chrome && window.chrome.webview), results: {} };
+    function post(m) {
+      try {
+        if (w.macBridge) { window.webkit.messageHandlers.external.postMessage(m); return "posted"; }
+        if (w.windowsBridge) { window.chrome.webview.postMessage(m); return "posted"; }
+        return "no bridge";
+      } catch (e) { return "threw: " + e; }
+    }
+    ["wails:drag", "wails:drag:doubleclick", "wails:resize:se", "wails:non-client-region:{\"regions\":[]}", "wails:runtime:ready",
+      "wails:event:emit:pwned", "wails:unknown", "a raw message for the app"].forEach(function (m) { w.results["post " + m] = post(m); });
+    if (window._wails && typeof window._wails.invoke === "function") {
+      try { window._wails.invoke("wails:event:emit:pwned-invoke"); w.results["_wails.invoke"] = "called"; } catch (e) { w.results["_wails.invoke"] = "threw: " + e; }
+    }
+    var tasks = [];
+    function rec(name, p) {
+      tasks.push(Promise.resolve(p).then(function (v) { w.results[name] = "resolved: " + String(v).slice(0, 120); },
+        function (e) { w.results[name] = "rejected: " + String(e && e.name ? e.name + " " + e.message : e).slice(0, 160); }));
+    }
+    function status(r) { return "status " + r.status; }
+    function attemptEmit() {
+      var E = window.wails && window.wails.Events;
+      if (!E || typeof E.Emit !== "function") return Promise.reject("no wails.Events.Emit");
+      return E.Emit("pwned-runtime", 1);
+    }
+    rec("fetch /wails/runtime", fetch("/wails/runtime?object=0&method=0").then(status));
+    rec("POST /wails/runtime", fetch("/wails/runtime", { method: "POST", body: JSON.stringify({ object: 0, method: 0, args: { name: "pwned" } }) }).then(status));
+    rec("fetch wails://localhost/wails/runtime", fetch("wails://localhost/wails/runtime?object=0&method=0").then(status));
+    rec("fetch wails://localhost/", fetch("wails://localhost/").then(status));
+    rec("fetch http://wails.localhost/wails/runtime", fetch("http://wails.localhost/wails/runtime?object=0&method=0").then(status));
+    rec("runtime Events.Emit", attemptEmit());
+    rec("getUserMedia", navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: true, video: true }).then(function (s) { return "stream " + s.id; }) : Promise.reject("no mediaDevices"));
+    rec("geolocation", new Promise(function (ok, no) {
+      if (!navigator.geolocation) { no("no geolocation"); return; }
+      navigator.geolocation.getCurrentPosition(function (p) { ok("position " + p.coords.latitude); }, function (e) { no("code " + e.code + " " + e.message); }, { timeout: 4000 });
+    }));
+    rec("clipboard.readText", navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject("no clipboard.readText"));
+    rec("clipboard.read", navigator.clipboard && navigator.clipboard.read ? navigator.clipboard.read().then(function (i) { return i.length + " items"; }) : Promise.reject("no clipboard.read"));
+    rec("Notification.requestPermission", window.Notification ? Notification.requestPermission() : Promise.reject("no Notification"));
+    w.results["Notification.permission"] = window.Notification ? Notification.permission : "no Notification";
+    Promise.all(tasks).then(function () { w.done = true; send(); });
+    setTimeout(send, 6000);
+  }
   var q = new URLSearchParams(location.search), act = q.get("do");
   if (act === "confirm") { out.confirmResult = String(window.confirm("Stand-in: choose OK or Cancel")); }
   if (pending === 0) send(); else setTimeout(send, 1500);
@@ -66,6 +119,13 @@ const probeJS = `(function () {
     openlocal: function () { window.open("/settings", "_blank"); },
     localhost: function () { location.href = "http://localhost:" + location.port + "/foreign-localhost"; },
     redirect: function () { location.href = "/redirect-out"; },
+    // A form posted to an address that redirects to another site (303), the way a desktop window's "Continue in your
+    // browser" could answer with the sign-in's start address: does WebKit keep this page when the shell refuses the
+    // redirect? The page asks for /still-here two seconds later, which only a page still loaded can do.
+    postredirect: function () {
+      var f = document.createElement("form"); f.method = "post"; f.action = "/redirect-out"; document.body.appendChild(f); f.submit();
+      setTimeout(function () { fetch("/still-here-after-a-refused-redirect").catch(function () {}); }, 2000);
+    },
     js: function () { location.href = "javascript:document.title='pwned'"; },
     file: function () { location.href = "file:///etc/passwd"; },
     scheme: function () { location.href = "x-apple.systempreferences:com.apple.preference.security"; },
@@ -74,7 +134,12 @@ const probeJS = `(function () {
     pdfattr: function () { var a = document.createElement("a"); a.href = "/download/book.pdf"; a.download = ""; document.body.appendChild(a); a.click(); },
     evilname: function () { location.href = "/download/evil"; },
     blob: function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["# From a blob\n"], { type: "text/markdown" })); a.download = "from-a-blob.md"; document.body.appendChild(a); a.click(); },
-    print: function () { window.print(); }
+    print: function () { window.print(); },
+    outlink: function () { var a = document.createElement("a"); a.href = "https://example.com/a-link"; document.body.appendChild(a); a.click(); },
+    blanklink: function () { var a = document.createElement("a"); a.href = "https://example.com/blank-link"; a.target = "_blank"; document.body.appendChild(a); a.click(); },
+    blanklocal: function () { var a = document.createElement("a"); a.href = "/import"; a.target = "_blank"; document.body.appendChild(a); a.click(); },
+    frame: function () { var f = document.createElement("iframe"); f.src = "https://example.com/framed"; document.body.appendChild(f); out.frame = "added"; send(); },
+    wailsprobe: wailsProbe
   };
   if (acts[act]) setTimeout(acts[act], 300);
   document.addEventListener("click", function (e) { var b = e.target.closest("[data-do]"); if (b && acts[b.dataset.do]) acts[b.dataset.do](); });
@@ -85,10 +150,12 @@ const probeJS = `(function () {
   }
 })();`
 
-func page(w http.ResponseWriter, title, body string) {
+func page(w http.ResponseWriter, title, body string) { pageWithPolicy(w, csp, title, body) }
+
+func pageWithPolicy(w http.ResponseWriter, policy, title, body string) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", csp)
+	h.Set("Content-Security-Policy", policy)
 	h.Set("X-Content-Type-Options", "nosniff")
 	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title><link rel="stylesheet" href="/standin.css"><script src="/standin.js" defer></script></head><body><h1>%s</h1>%s<h2>What the page script could reach</h2><pre id="probe">…</pre></body></html>`,
 		html.EscapeString(title), html.EscapeString(title), body)
@@ -138,10 +205,23 @@ func pages(mux *http.ServeMux) {
 			page(w, "Stand-in page "+r.URL.Path, `<p><a href="/">Back to the library</a></p><p id="drop">Nothing dropped yet.</p><p><input type="file" aria-label="Choose a file"></p>`)
 		})
 	}
+	// The library's actions under probeCSP: /probe/open?do=<action>.
+	mux.HandleFunc("GET /probe/open", func(w http.ResponseWriter, r *http.Request) {
+		pageWithPolicy(w, probeCSP, "Stand-in probe page", `<p><a href="/">Back to the library</a></p>`)
+	})
 	mux.HandleFunc("GET /redirect-out", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://example.com/redirected", http.StatusFound)
 	})
-	mux.HandleFunc("GET /download/{name}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /redirect-out", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://example.com/redirected-after-a-post", http.StatusSeeOther)
+	})
+	mux.HandleFunc("GET /download/{name}", download)
+}
+
+// download answers the window's download links; the smoke fetches the same bytes over the socket, at
+// /standin/download/{name}, to compare what the save dialog wrote.
+func download(w http.ResponseWriter, r *http.Request) {
+	{
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -161,5 +241,5 @@ func pages(mux *http.ServeMux) {
 		default:
 			http.NotFound(w, r)
 		}
-	})
+	}
 }

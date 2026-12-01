@@ -3,12 +3,16 @@
    comments on a selection. No cookie is read or written and nothing goes anywhere but this address: the passphrase's proof
    (a header, since a page that is navigated to cannot send one) is kept in this tab's session storage, and the name for
    the next comment likewise. Chapter text arrives as a fragment from the server's whitelist renderer and is the only
-   markup inserted; everything a person wrote is set as text. Strings come from the page (data-msg). */
+   markup inserted; everything a person wrote is set as text. Strings come from the page (data-msg).
+   Its requests send no cookie, except on a desktop instance (data-desktop): there the window's port answers only a request
+   that carries the launch cookie, so the page sends this origin's cookies. The server ignores every cookie on /s/ either
+   way (the session middleware is skipped there), so nothing about the reader changes. */
 (function () {
   "use strict";
   var doc = document, win = window, root = doc.getElementById("sh");
   if (!root) return;
   var base = win.location.pathname.replace(/\/+$/, ""), PK = "scriobh.share." + base, NK = "scriobh.share.name";
+  var cred = root.hasAttribute("data-desktop") ? "same-origin" : "omit";
   var M = {}, man = null, loaded = 0, threads = {}, sec = {}, popCap = null, caret = false, proof = "", justUnlocked = false;
   var rdrafts = {}; // an unsent reply, by thread, kept through a redraw
   var MK = "scriobh.share.mine." + base, DK = "scriobh.share.draft." + base;
@@ -30,7 +34,7 @@
     var h = { Accept: "application/json" };
     if (proof) h["X-Share-Unlock"] = proof;
     if (body !== undefined) h["Content-Type"] = "application/json";
-    return fetch(base + "/api" + path, { method: method, credentials: "omit", referrerPolicy: "no-referrer", headers: h, body: body === undefined ? undefined : JSON.stringify(body) }).then(function (r) {
+    return fetch(base + "/api" + path, { method: method, credentials: cred, referrerPolicy: "no-referrer", headers: h, body: body === undefined ? undefined : JSON.stringify(body) }).then(function (r) {
       return r.text().then(function (t) {
         var j = null;
         try { j = t ? JSON.parse(t) : null; } catch (e) { /* not JSON */ }
@@ -292,7 +296,7 @@
   function download(e) {
     e.preventDefault();
     var h = {}; if (proof) h["X-Share-Unlock"] = proof;
-    fetch(base + "/api/download", { credentials: "omit", referrerPolicy: "no-referrer", headers: h }).then(function (r) {
+    fetch(base + "/api/download", { credentials: cred, referrerPolicy: "no-referrer", headers: h }).then(function (r) {
       if (!r.ok) throw r;
       return r.blob();
     }).then(function (b) {

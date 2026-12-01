@@ -2,6 +2,9 @@
 // Desktop mode in Chromium, against the production build (-tags prod: no development issuer in the binary) started the
 // way the desktop shell starts it: SCRIOBH_DESKTOP=1, a launch token, loopback, no identity provider configured.
 //
+//   the port       the window's port answers only the launch cookie's holder (the port check, docs/plans/DESKTOP-IPC.md):
+//                  a browser without it, an API key, a plain /healthz all get the answer of an unknown address; /healthz
+//                  with the shell's challenge is answered; plain /healthz, "save now" and REST are asked over the socket
 //   the window     the start address exchanges the token for the launch cookie once; a wrong or reused token is an unknown
 //                  address; the first run shows the local profile form (keyboard only, 390 px, a refused form says why)
 //                  and then signs in through the embedded issuer with no further page
@@ -15,7 +18,9 @@
 //   privacy        the browser asks nothing of any other origin, and the server opened no connection to anywhere but
 //                  this computer (desktop.info); the look for a local model asks only when its button is pressed
 //   xx-rtl         the profile page in the right-to-left pseudo-locale, on a development build in desktop mode (a
-//                  production build never serves the pseudo-locales, which is checked too)
+//                  production build never serves the pseudo-locales, which is checked too); then a whole window session
+//                  on that build, service worker on, after which the port check's count of refusals (a development
+//                  build logs each) must be zero
 //
 //   node scripts/e2e-desktop.mjs [--shots DIR]
 import { createKit, eq, ok } from "./e2e-kit.mjs";
@@ -59,6 +64,14 @@ const raw = (path, headers = {}) => new Promise((res, rej) => {
   const r = request({ host: "127.0.0.1", port, path, method: "GET", headers }, (m) => { m.resume(); m.on("end", () => res(m.statusCode)); });
   r.on("error", rej); r.end();
 });
+// One request over the server's socket, as the shell and the command line make it: Host localhost, no cookie.
+const onSocket = (method, path, headers = {}) => new Promise((res, rej) => {
+  const r = request({ socketPath: kit.srv.socket, path, method, headers: { Host: "localhost", ...headers } }, (m) => {
+    let b = ""; m.on("data", (c) => { b += c; }); m.on("end", () => { let json = null; try { json = JSON.parse(b); } catch { /* not JSON */ } res({ status: m.statusCode, json, body: b, headers: m.headers }); });
+  });
+  r.on("error", rej); r.end();
+});
+const challenge = "ab".repeat(32);
 const callbacks = () => kit.srv.log.split("\n").filter((l) => l.includes('"route":"GET /auth/oidc/callback"')).length;
 const refusals = (reason) => kit.srv.log.split("\n").filter((l) => l.includes("the embedded issuer refused a request") && l.includes(`"reason":"${reason}"`)).length;
 
@@ -71,12 +84,16 @@ await kit.test("before the window opens: a browser cannot sign in, a wrong token
   const sctx = await kit.newContext();
   const sp = await sctx.newPage();
   kit.watch(sp, "stranger");
+  // The port check: a browser without the launch cookie gets the answer of an unknown address, whatever it asks for.
   let r = await sp.goto(base + "/", { waitUntil: "load" });
-  eq(r.status(), 200, "the sign-in page");
-  ok(await sp.getByRole("link", { name: "Sign in" }).count(), "the sign-in page is shown, not started");
-  r = await sp.goto(base + "/auth/login", { waitUntil: "load" });
-  eq(r.status(), 403, "sign-in without the launch cookie");
-  ok((await sp.locator("main").innerText()).includes("its own window"), "and says why");
+  eq(r.status(), 404, "the library without the launch cookie");
+  const unknown = await r.text();
+  eq(unknown, "Not found.\n", "the answer of an unknown address");
+  for (const path of ["/auth/login", "/settings", "/static/css/app.css", "/manifest.webmanifest", "/sw.js", "/api/v1/projects", "/no/such/page"]) {
+    r = await sp.goto(base + path, { waitUntil: "load" });
+    eq(r.status(), 404, `${path} without the launch cookie`);
+    eq(await r.text(), unknown, `${path}: the same answer as an unknown address`);
+  }
   r = await sp.goto(base + "/desktop/start?t=" + "0".repeat(64), { waitUntil: "load" });
   eq(r.status(), 404, "a wrong launch token");
   eq((await sctx.cookies()).filter((c) => c.name === "scriobh_desktop_launch").length, 0, "no launch cookie for a wrong token");
@@ -85,8 +102,13 @@ await kit.test("before the window opens: a browser cannot sign in, a wrong token
   eq(await raw("/healthz", { Host: "evil.example:" + port }), 421, "a request that names another Host (DNS rebinding)");
   eq(await raw("/", { Host: "evil.example" }), 421, "another Host, no port");
   eq(await raw("/desktop-idp/jwks", { Host: `127.0.0.1.evil.example:${port}` }), 421, "a look-alike Host at the issuer");
-  eq(await raw("/healthz", { Host: "localhost:" + port }), 421, "localhost is not this instance's name (it can resolve to ::1, where nothing listens)");
-  eq(await raw("/healthz", { Host: "127.0.0.1:" + port }), 200, "the bound address is");
+  eq(await raw("/healthz", { Host: "localhost:" + port, "X-Scriobh-Challenge": challenge }), 421, "localhost is not this instance's name (it can resolve to ::1, where nothing listens)");
+  eq(await raw("/healthz", { Host: "127.0.0.1:" + port, "X-Scriobh-Challenge": challenge }), 200, "the bound address is, with the shell's challenge");
+  eq(await raw("/healthz", { Host: "127.0.0.1:" + port }), 404, "plain /healthz on the window's port is an unknown address");
+  const h = await onSocket("GET", "/healthz");
+  ok(h.status === 200 && /"status":"ok"/.test(h.body), "plain /healthz over the socket: " + h.status);
+  eq((await onSocket("GET", "/")).status, 404, "a page over the socket");
+  eq((await onSocket("GET", `/desktop/start?t=${token}`)).status, 404, "the start address over the socket (and the token is not spent)");
   eq(await raw("/dev-idp/.well-known/openid-configuration"), 404, "the development issuer is not in this build");
   await sctx.close();
 });
@@ -145,11 +167,11 @@ await kit.test("the token is good once, and a second browser without the launch 
   let r = await sp.goto(`${base}/desktop/start?t=${token}`, { waitUntil: "load" });
   eq(r.status(), 404, "the launch token a second time");
   r = await sp.goto(base + "/auth/login", { waitUntil: "load" });
-  eq(r.status(), 403, "sign-in in a second context");
+  eq(r.status(), 404, "sign-in in a second context: the port check");
   r = await sp.goto(authorize, { waitUntil: "load" });
-  eq(r.status(), 403, "the issuer, asked directly by a browser without the cookie");
+  eq(r.status(), 404, "the issuer, asked directly by a browser without the cookie: the port check");
   r = await sp.goto(base + "/api/v1/desktop/info", { waitUntil: "load" });
-  eq(r.status(), 401, "desktop.info signed out");
+  eq(r.status(), 404, "desktop.info without the cookie: the port check");
   ok(!(await sctx.cookies()).some((c) => c.name === "scriobh_session"), "no session for the stranger");
   await sctx.close();
 });
@@ -171,9 +193,15 @@ await kit.test("another site's page, and a page on another port of this computer
     await kit.sleep(300);
     // What the server saw is the measure (the browser hides a blocked answer from the page, and from this script): two
     // fetches, the frame, the image and the link, each refused, and no callback.
+    // Another site's requests carry no launch cookie (SameSite=Strict), so the port check refuses them (404) before the
+    // issuer sees them; a page on another port of this computer is the same site, its requests carry the cookie, and the
+    // issuer refuses them (403). Either way: refused, every time, and never the callback.
+    // The issuer logs its refusals; a production build does not log the port check's (the Go sweep and the development
+    // build's count below cover those), so for another site the measure is what the browser saw: 404 every time.
     const refused = refusals("cross-site") + refusals("no-launch-cookie") - before;
-    ok(refused >= 5, `${name}: the issuer refused ${refused} requests, want the two fetches, the frame, the image and the link`);
-    ok(answers.length >= 1 && answers.every((s) => s === 403), `${name}: the issuer answered ${answers.join(", ")}, want 403 every time and never the callback`);
+    if (name === "another site") ok(answers.length >= 3 && answers.every((s) => s === 404) && refused === 0, `${name}: the port check answered ${answers.join(", ")} and the issuer saw ${refused}, want 404 for all and nothing reaching the issuer`);
+    else ok(refused >= 5, `${name}: the issuer refused ${refused} requests, want the two fetches, the frame, the image and the link`);
+    ok(answers.length >= 1 && answers.every((s) => s === 403 || s === 404), `${name}: the issuer answered ${answers.join(", ")}, want a refusal every time and never the callback`);
     eq(callbacks() - cbBefore, 0, `${name}: the application's callback was reached`);
     ok(!ep.url().includes("code="), `${name}: the navigation ended with a code: ${ep.url()}`);
     await ep.close();
@@ -214,12 +242,8 @@ await kit.test("a project is made, written in, searched and exported", async () 
 // "Save now" (docs/UPDATES.md, contract change 31): what the shell asks of the server before it installs an update. The shell proves
 // itself with a key derived from the launch token; the writing page's live stream is told, and the page answers with its own save.
 const shellKey = createHmac("sha256", token).update("scriobh desktop shell key v1").digest("hex");
-const asShell = (method, path, key = shellKey) => new Promise((res, rej) => {
-  const r = request({ host: "127.0.0.1", port, path, method, headers: key ? { "X-Scriobh-Shell": key } : {} }, (m) => {
-    let b = ""; m.on("data", (c) => { b += c; }); m.on("end", () => { let json = null; try { json = JSON.parse(b); } catch { /* not JSON */ } res({ status: m.statusCode, json }); });
-  });
-  r.on("error", rej); r.end();
-});
+// The Go shell asks over the socket (the Tauri shell's way over the port, which W6 removes, is pinned in Go tests).
+const asShell = (method, path, key = shellKey) => onSocket(method, path, key ? { "X-Scriobh-Shell": key } : {});
 await kit.test("save now: the writing page is told over its live stream and saves, and says when it cannot", async () => {
   kit.main = page;
   kit.allowed.push(/Failed to load resource/, /net::ERR/, /Failed to fetch/i);
@@ -297,6 +321,11 @@ await kit.test("signing out shows the sign-in page, and signing in again needs n
   await page.goto(base + "/", { waitUntil: "load" });
   await page.locator(".avatar-btn").click();
   await page.getByRole("button", { name: "Sign out" }).click();
+  // An earlier step leaves this browser holding a draft it never saved (the page says "chapters or notes: 1"), so
+  // signing out asks, in the page, whether to discard it (shell.js, since sign-out stopped using a browser dialog); the
+  // answer here is yes.
+  const discard = page.getByRole("button", { name: "Sign out and discard" });
+  if (await discard.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false)) await discard.click();
   await page.getByRole("link", { name: "Sign in" }).waitFor({ timeout: 10000 }); // the sign-in page is shown: signing out is not undone at once
   eq(await page.locator("body.signed-in").count(), 0, "signed out");
   await page.reload({ waitUntil: "load" });
@@ -391,6 +420,59 @@ await kit.test("xx-rtl: the profile page mirrors on a development build in deskt
     await Promise.all([rp.waitForURL(dev.base + "/"), rp.keyboard.press("Enter")]);
     ok(await rp.locator("body.signed-in").count(), "signed in on the development build's embedded issuer");
     await rctx.close();
+    // A whole window session on the development build, which counts the port check's refusals and logs each: the window
+    // (its launch cookie in the context, the service worker on, as in the shell's window) walks the pages, writes, and
+    // reloads; nothing it asks for may be refused, the manifest and the worker's own fetches among them.
+    const wctx = await kit.newContext({ serviceWorkers: "allow", viewport: { width: 1280, height: 800 } });
+    const wp = await wctx.newPage();
+    kit.watch(wp, "dev-window");
+    const t3 = launchToken();
+    await dev.stop();
+    const dev2 = await startServer(devBin, join(kit.tmp, "data-rtl"), desktopEnv(t3));
+    kit.origins.push(new URL(dev2.base).origin);
+    try {
+      await wp.goto(`${dev2.base}/desktop/start?t=${t3}`, { waitUntil: "load" });
+      ok(await wp.locator("body.signed-in").count(), "the development build's window is signed in");
+      await kit.waitFor(() => wp.evaluate(async () => { const r = await navigator.serviceWorker.ready; return r.active && r.active.state === "activated"; }), "the service worker to be active", 15000);
+      await wp.reload({ waitUntil: "load" });
+      const made = await wctx.request.fetch(dev2.base + "/api/v1/projects", { method: "POST", data: { title: "Dev Window", kind: "novel" }, headers: { "Content-Type": "application/json" } });
+      eq(made.status(), 201, "project.create from the window");
+      const item = (await made.json()).item;
+      const docs = await (await wctx.request.get(`${dev2.base}/api/v1/projects/${item.id}/docs`)).json();
+      for (const path of ["/", "/settings", "/import", "/desktop/identity", "/desktop/local-model", "/search?q=x", `/p/${item.slug}`, `/p/${item.slug}/d/${docs.order[0]}`]) {
+        await wp.goto(dev2.base + path, { waitUntil: "load" });
+        if (path.includes("/d/")) {
+          await wp.waitForSelector(".scriobh-prose", { timeout: 15000 });
+          await wp.locator(".scriobh-prose").click();
+          await wp.keyboard.type("Words from the window. ");
+          await kit.sleep(2500); // the autosave and the live stream
+        }
+      }
+      // A share link opened in the window: its page asks /s/{token}/api with the window's cookies on a desktop instance
+      // (data-desktop), so the port check lets it through; an outside browser, with no launch cookie, is refused.
+      const sh = await wctx.request.fetch(`${dev2.base}/api/v1/projects/${item.id}/shares`, { method: "POST", data: { label: "window", scope: "read" }, headers: { "Content-Type": "application/json" } });
+      eq(sh.status(), 201, "share.create from the window");
+      const shPath = (await sh.json()).path;
+      await wp.goto(dev2.base + shPath, { waitUntil: "load" });
+      await kit.waitFor(() => wp.evaluate(() => document.getElementById("sh").getAttribute("data-state") === "ready"), "the share page to load its contents in the window", 15000);
+      ok(await wp.locator("#sh[data-desktop]").count(), "the share page on a desktop instance is marked data-desktop");
+      const outside = await kit.newContext();
+      eq((await outside.request.get(dev2.base + shPath + "/api/manifest")).status(), 404, "the share link's contents in a browser with no launch cookie");
+      await outside.close();
+      await wp.reload({ waitUntil: "load" });
+      await kit.sleep(500);
+      await wctx.close();
+      // The one request this step had refused on purpose: the share link's contents from a browser with no cookie.
+      const all = dev2.log.split("\n").filter((l) => l.includes("the port check refused a request"));
+      const deliberate = all.filter((l) => l.includes('"route":"/s/{token}/api/manifest"') && l.includes('"cookies":0'));
+      eq(deliberate.length, 1, "the outside browser's request for the share link's contents was refused and counted");
+      const lines = all.filter((l) => !deliberate.includes(l));
+      console.log(`  the port check's refusals in the development build's window session: ${lines.length}`);
+      for (const l of lines.slice(0, 10)) console.log("    " + l);
+      eq(lines.length, 0, "requests of the window the port check refused");
+    } finally { await dev2.stop(); }
+    const total = /"msg":"desktop: the port check's refusals while this server ran","count":(\d+)/.exec(dev2.log);
+    ok(total && total[1] === "1", "the server's own count at its stop (the one deliberate outside request): " + (total ? total[1] : "no line"));
   } finally { await dev.stop(); }
 });
 

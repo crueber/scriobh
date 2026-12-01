@@ -179,7 +179,7 @@ func (a *app) configShow(pathOnly bool) error {
 	data := map[string]any{
 		"config":        path,
 		"server":        server,
-		"server_from":   src(a.g.Server, a.rt.Getenv("SCRIOBH_URL"), cfg.Server),
+		"server_from":   serverFrom(src(a.g.Server, a.rt.Getenv("SCRIOBH_URL"), cfg.Server), server),
 		"key_set":       key != "",
 		"key_from":      src(a.g.Key, firstNonEmpty(a.rt.Getenv("SCRIOBH_API_KEY"), a.rt.Getenv("SCRIOBH_TOKEN")), cfg.Key),
 		"key_prefix":    keyHint(key),
@@ -189,6 +189,14 @@ func (a *app) configShow(pathOnly bool) error {
 	}
 	a.printResult(Op{Name: "config"}, 200, data, nil, nil)
 	return nil
+}
+
+// serverFrom is where the server address came from; an address nobody configured is a desktop app's socket, found.
+func serverFrom(from, server string) string {
+	if from == "unset" && server != "" {
+		return "desktop app"
+	}
+	return from
 }
 
 // keyHint shows enough of a key to recognise it and no more.

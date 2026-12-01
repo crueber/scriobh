@@ -796,6 +796,26 @@ await test("link: dialog adds it, the button removes it", async () => {
   await waitFor(async () => !(await body(main, p.doc)).includes("]("), "the link to be removed");
 });
 
+await test("link: Add link from the palette opens the link box on the selected words", async () => {
+  const p = await newProject(main);
+  await open(pg, p);
+  await typeText(pg, "Visit the harbour office today.");
+  await pg.keyboard.press("Home");
+  for (let i = 0; i < 10; i++) await pg.keyboard.press("ArrowRight");
+  for (let i = 0; i < 7; i++) await pg.keyboard.press("Shift+ArrowRight");
+  await pg.keyboard.press(`${MOD}+k`);
+  await pg.locator("dialog#palette").waitFor();
+  await pg.locator("#palette-input").fill("add link");
+  await pg.keyboard.press("Enter");
+  const url = pg.locator("#link-url");
+  await url.waitFor();
+  eq(await pg.locator("#link-dialog").getAttribute("data-text"), "harbour", "the link box keeps the selected words");
+  await url.fill("https://example.com/palette");
+  await pg.keyboard.press("Enter");
+  await waitSaved(pg);
+  await waitBody(main, p.doc, "Visit the [harbour](https://example.com/palette) office today.");
+});
+
 await test("trashing the open document: flush, move on, Undo brings it back", async () => {
   const { p, ids } = await treeSetup(["Two"]);
   await open(pg, p, ids.One);
@@ -1055,17 +1075,21 @@ await test("review: a title the server normalises is saved once, not in a loop",
   await pg.unroute("**/api/v1/docs/*");
 });
 
-await test("review: Mod+K that removes a link does not also open the palette", async () => {
+await test("review: Alt+Shift+K that removes a link does not also open the palette; Mod+K opens it from the editor", async () => {
   const p = await newProject(main);
   await open(pg, p);
   await pg.locator(".scriobh-prose").click();
   await pg.evaluate(() => window.scriobh.write.editor.pasteMarkdown("A [link](https://example.com/x) here."));
   await pg.evaluate(() => { const a = document.querySelector(".scriobh-prose a"); getSelection().selectAllChildren(a); }); // the whole link is selected
   await sleep(150);
-  await pg.keyboard.press(`${MOD}+k`);
+  await pg.keyboard.press("Alt+Shift+KeyK"); // the link command, which removes a link it is on (F-063)
   await sleep(300);
   eq(await pg.locator(".scriobh-prose a").count(), 0, "the link was not removed");
   eq(await pg.locator("dialog#palette").evaluate((d) => d.open), false, "the palette opened as well");
+  await pg.keyboard.press(`${MOD}+k`); // Mod+K is the palette on every page, the editor included (F-164)
+  await waitFor(() => pg.locator("dialog#palette").evaluate((d) => d.open), "the palette from Mod+K in the editor");
+  await pg.keyboard.press("Escape");
+  await waitFor(async () => !(await pg.locator("dialog#palette").evaluate((d) => d.open)), "the palette to close");
   await pg.keyboard.press(`${MOD}+/`);
   await waitFor(() => pg.locator("dialog#palette").evaluate((d) => d.open), "the palette from Mod+/").catch(async (e) => {
     throw new Error(e.message + " " + JSON.stringify(await pg.evaluate(() => ({ dialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id), active: document.activeElement.tagName + "." + document.activeElement.className, url: location.pathname, scripts: [...document.scripts].map((s) => s.src.split("/").pop()) }))));

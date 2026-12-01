@@ -45,6 +45,8 @@ var ToolingEnv = map[string]bool{
 	"SCRIOBH_UPGRADE_FIXTURE": true, "SCRIOBH_UPGRADE_OLD_BIN": true, "SCRIOBH_UPGRADE_TAG": true, "SCRIOBH_CHROMIUM": true,
 	// The desktop shell's tests against the real server (desktop/scripts/test.sh sets it; the Rust tests read it).
 	"SCRIOBH_REAL_SERVER": true,
+	// The Go shell's opt-in keychain tests (desktop/shell/keychain; desktop/shell/TESTS.md): a real round trip and the S7 steps.
+	"SCRIOBH_REAL_KEYCHAIN": true, "SCRIOBH_S7_SERVICE": true, "SCRIOBH_S7_ACTION": true, "SCRIOBH_S7_VALUE": true, "SCRIOBH_S7_ASK": true,
 	// The Windows cross-build script (desktop/scripts/build-windows-cross.sh): the directory that keeps the Windows SDK and
 	// the Rust installation between runs.
 	"SCRIOBH_WIN_CACHE": true,

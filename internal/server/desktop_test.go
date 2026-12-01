@@ -26,6 +26,7 @@ import (
 	"github.com/crueber/scriobh/internal/config"
 	"github.com/crueber/scriobh/internal/db"
 	"github.com/crueber/scriobh/internal/desktopidp"
+	"github.com/crueber/scriobh/internal/desktopsock"
 	"github.com/crueber/scriobh/internal/domain/desktop"
 	"github.com/crueber/scriobh/internal/netguard"
 	"github.com/crueber/scriobh/internal/ops"
@@ -33,7 +34,8 @@ import (
 )
 
 // Desktop mode, in process: a server built as `scriobh serve` builds it with SCRIOBH_DESKTOP=1, on a real loopback
-// listener (the application reaches its own issuer over HTTP), driven by a client that keeps cookies as a window does.
+// listener (the window's port, behind the port check) and a real socket, driven by a client that keeps cookies as a
+// window does, and by one that talks over the socket as the shell and the command line do.
 
 const deskToken = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 const deskKey = "desktop-test-secret-key-0123456789abcdef"
@@ -53,13 +55,16 @@ type deskWorld struct {
 	env  map[string]string
 	logs *logBuf
 
-	// cookieValue is the launch cookie firstRun's window was given.
+	// cookieValue is the launch cookie this launch's window was given (the last one any window redeemed).
 	cookieValue string
 
 	s    *Server
 	cfg  *config.Config
 	base string
 	hs   *http.Server
+	// sock is the socket's path; ss serves it.
+	sock string
+	ss   *http.Server
 }
 
 // newDesk opens a data directory and starts a desktop server on it. env adds to or replaces the environment.
@@ -127,16 +132,88 @@ func (w *deskWorld) start() {
 	}
 	s.Webhooks.SetSender(offlineSender())
 	w.s, w.cfg, w.base = s, cfg, "http://"+ln.Addr().String()
-	w.hs = &http.Server{Handler: s.Handler()}
+	w.hs = s.httpServer(s.Handler()) // the servers' settings as ServeDesktop makes them
 	go w.hs.Serve(ln)
-	w.t.Cleanup(func() { w.hs.Close() })
+	sl, path, err := desktopsock.Listen(w.dir)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.sock = path
+	w.ss = s.httpServer(s.SocketHandler())
+	go w.ss.Serve(sl)
+	hs, ss := w.hs, w.ss
+	w.t.Cleanup(func() {
+		hs.Close()
+		ss.Close()
+		if !strings.HasPrefix(path, w.dir) {
+			os.RemoveAll(filepath.Dir(path)) // the per-user folder of a long data folder's socket
+		}
+	})
+}
+
+// stop closes both ways in, and a browser sign-in's listener, as the server does when it stops.
+func (w *deskWorld) stop() {
+	w.hs.Close()
+	w.ss.Close()
+	w.s.CloseDesktopSignIn()
+}
+
+// onSocket is one request over the socket, as the shell or the command line makes it: Host localhost, no cookie.
+func (w *deskWorld) onSocket(method, path, body string, hdr map[string]string) (int, string, http.Header) {
+	w.t.Helper()
+	c := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: nil, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", w.sock)
+	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequest(method, "http://localhost"+path, strings.NewReader(body))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range hdr {
+		if k == "Host" {
+			req.Host = v
+			continue
+		}
+		req.Header.Set(k, v)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		w.t.Fatalf("%s %s over the socket: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b), resp.Header
+}
+
+// refused reports whether an answer is the port check's (or the socket's) refusal: 404, the one body every refused
+// address gets, and no cookie.
+func refused(status int, body string, h http.Header) bool {
+	return status == http.StatusNotFound && body == portRefusalBody && len(h.Values("Set-Cookie")) == 0
+}
+
+func (p page) refused() bool { return refused(p.status, p.body, p.header) }
+
+// launchOnly is a window of this launch that is signed out: it holds the launch cookie and nothing else.
+func (w *deskWorld) launchOnly() *window {
+	w.t.Helper()
+	if w.cookieValue == "" {
+		w.t.Fatal("no window of this launch has redeemed the token yet")
+	}
+	win := w.window()
+	baseURL, _ := url.Parse(w.base)
+	win.c.Jar.SetCookies(baseURL, []*http.Cookie{{Name: desktopidp.LaunchCookie, Value: w.cookieValue}})
+	return win
 }
 
 // restart stops the server and starts another on the same data, with a new launch token as a new launch has.
 func (w *deskWorld) restart(token string) {
 	w.t.Helper()
-	w.hs.Close()
+	w.stop()
 	w.env["SCRIOBH_LAUNCH_TOKEN"] = token
+	w.cookieValue = ""
 	w.start()
 }
 
@@ -185,6 +262,14 @@ func (win *window) do(method, path string, form url.Values, edit func(*http.Requ
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
+	if strings.HasPrefix(path, "/desktop/start") {
+		baseURL, _ := url.Parse(win.w.base)
+		for _, c := range win.c.Jar.Cookies(baseURL) {
+			if c.Name == desktopidp.LaunchCookie {
+				win.w.cookieValue = c.Value
+			}
+		}
+	}
 	return page{status: resp.StatusCode, url: resp.Request.URL.String(), body: string(b), header: resp.Header}
 }
 
@@ -362,12 +447,13 @@ func TestDesktopFirstRunSignsInThroughTheEmbeddedIssuer(t *testing.T) {
 	if us2 := w.users(); len(us2) != 1 || us2[0]["id"] != u["id"] || us2[0]["role"] != ops.RoleAdmin {
 		t.Errorf("the second launch changed the accounts: %v", us2)
 	}
-	// The first launch's cookie is a stranger's now: it is another launch's. (The first window itself is still signed
-	// in: its session is its own and outlives a restart, as on any instance.)
+	// The first launch's cookie is a stranger's now: it is another launch's, and the port check answers it as it answers
+	// anyone. (The first window's session is its own and outlives a restart, as on any instance; the window carries it
+	// with the new launch's cookie.)
 	old := w.window()
 	baseURL, _ := url.Parse(w.base)
 	old.c.Jar.SetCookies(baseURL, []*http.Cookie{{Name: desktopidp.LaunchCookie, Value: strings.TrimPrefix(strings.SplitN(launch, ";", 2)[0], desktopidp.LaunchCookie+"=")}})
-	if p := old.get("/auth/login"); p.status != http.StatusForbidden || !strings.Contains(p.body, "its own window") {
+	if p := old.get("/auth/login"); !p.refused() {
 		t.Errorf("a sign-in with the last launch's cookie: %d", p.status)
 	}
 
@@ -424,17 +510,13 @@ func TestDesktopStartTokenIsExactAndOnce(t *testing.T) {
 	w := newDesk(t, nil)
 	stranger := w.window()
 	unknown := stranger.get("/no/such/page")
-	if unknown.status != 404 {
-		t.Fatalf("an unknown path: %d", unknown.status)
+	if !unknown.refused() {
+		t.Fatalf("an unknown path: %d %q", unknown.status, unknown.body)
 	}
 	same := func(label string, p page) {
 		t.Helper()
-		strip := func(s string) string { return regexp.MustCompile(`/[a-z/?=0-9A-Za-z&;%-]*`).ReplaceAllString(s, "") }
-		if p.status != 404 || len(p.header.Values("Set-Cookie")) != 0 {
-			t.Errorf("%s: %d, cookies %v; want the 404 of an unknown path and no cookie", label, p.status, p.header.Values("Set-Cookie"))
-		}
-		if strip(p.body) != strip(unknown.body) {
-			t.Errorf("%s: the page differs from an unknown path's", label)
+		if !p.refused() || p.body != unknown.body || p.header.Get("Content-Type") != unknown.header.Get("Content-Type") {
+			t.Errorf("%s: %d, cookies %v, %q; want the answer of an unknown address and no cookie", label, p.status, p.header.Values("Set-Cookie"), p.body)
 		}
 	}
 	same("no token", stranger.get("/desktop/start"))
@@ -471,17 +553,22 @@ func TestDesktopOnlyTheShellsWindowCanSignIn(t *testing.T) {
 	owner := w.firstRun("Owner", "")
 	stranger := w.window()
 
-	if p := stranger.get("/"); p.status != 200 || strings.Contains(p.body, "signed-in") || !strings.Contains(p.body, `href="/auth/login"`) {
+	// Without the launch cookie the port answers nothing at all: not the library, not the sign-in, not the issuer.
+	if p := stranger.get("/"); !p.refused() {
 		t.Errorf("a stranger at /: %d", p.status)
 	}
-	if p := stranger.get("/auth/login"); p.status != http.StatusForbidden || !strings.Contains(p.body, "its own window") {
-		t.Errorf("a stranger's sign-in: %d, want 403 and the words about the window", p.status)
+	if p := stranger.get("/auth/login"); !p.refused() {
+		t.Errorf("a stranger's sign-in: %d, want the port check's refusal", p.status)
+	}
+	// A window of this launch that is signed out: the sign-in page, and a sign-in that begins at once.
+	if p := w.launchOnly().hop("GET", "/auth/login", nil, nil); p.status != http.StatusFound || !strings.Contains(p.header.Get("Location"), "/desktop-idp/authorize?") {
+		t.Errorf("a signed-out window's sign-in: %d %q", p.status, p.header.Get("Location"))
 	}
 	// Straight at the issuer, with a request as good as the application's own.
 	q := url.Values{"client_id": {desktopidp.ClientID}, "redirect_uri": {w.base + "/auth/oidc/callback"}, "response_type": {"code"}, "scope": {"openid"},
 		"state": {"s"}, "nonce": {"n"}, "code_challenge": {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}, "code_challenge_method": {"S256"}}
 	authz := "/desktop-idp/authorize?" + q.Encode()
-	if p := stranger.hop("GET", authz, nil, nil); p.status != http.StatusForbidden || p.header.Get("Location") != "" {
+	if p := stranger.hop("GET", authz, nil, nil); !p.refused() || p.header.Get("Location") != "" {
 		t.Errorf("a stranger at the issuer: %d %q", p.status, p.header.Get("Location"))
 	}
 	// The owner's window, but asked for by another site's page: refused although the cookie is there.
@@ -513,7 +600,7 @@ func TestDesktopOnlyTheShellsWindowCanSignIn(t *testing.T) {
 	if p := owner.hop("GET", authz, nil, webkit); p.status != http.StatusFound || !strings.Contains(p.header.Get("Location"), "code=") {
 		t.Errorf("a navigation re-sent by the service worker, as WebKit marks it: %d, want a code", p.status)
 	}
-	if p := stranger.hop("GET", authz, nil, webkit); p.status != http.StatusForbidden {
+	if p := stranger.hop("GET", authz, nil, webkit); !p.refused() {
 		t.Errorf("the same headers without the launch cookie: %d", p.status)
 	}
 	// And the worker leaves the sign-in's navigations alone in the first place.
@@ -523,10 +610,10 @@ func TestDesktopOnlyTheShellsWindowCanSignIn(t *testing.T) {
 		t.Error("the service worker does not step aside for /auth/, /desktop/ and /desktop-idp/ before it answers navigations")
 	}
 	// The profile form is not there for a stranger, and not there at all once a profile exists.
-	if p := stranger.get("/desktop/profile"); p.status != 404 {
+	if p := stranger.get("/desktop/profile"); !p.refused() {
 		t.Errorf("a stranger at the profile form: %d", p.status)
 	}
-	if p := stranger.do("POST", "/desktop/profile", url.Values{"name": {"Mallory"}}, nil); p.status != 404 {
+	if p := stranger.do("POST", "/desktop/profile", url.Values{"name": {"Mallory"}}, nil); !p.refused() {
 		t.Errorf("a stranger posting a profile: %d", p.status)
 	}
 	if p := owner.hop("POST", "/desktop/profile", url.Values{"name": {"Mallory"}, "_csrf": {"x"}}, nil); p.status != http.StatusSeeOther {
@@ -633,28 +720,21 @@ func TestDesktopInfo(t *testing.T) {
 			t.Error("desktop.info carries a secret")
 		}
 	}
-	if status, _ := w.window().json("GET", "/api/v1/desktop/info", ""); status != http.StatusUnauthorized {
+	if status, _ := w.launchOnly().json("GET", "/api/v1/desktop/info", ""); status != http.StatusUnauthorized {
 		t.Errorf("desktop.info signed out: %d, want 401", status)
 	}
 	// A writer, and an administrator's API key, are told there is nothing there.
 	wr := w.s.newCaller(t, "writer", ops.RoleWriter)
-	if rec := w.s.doHost(wr, "GET", "/api/v1/desktop/info", "", w.base); rec.Code != 404 {
-		t.Errorf("desktop.info as a writer: %d, want 404", rec.Code)
+	if rec := w.doHost(wr, "GET", "/api/v1/desktop/info", ""); rec.Code != 404 || rec.Body.String() == portRefusalBody {
+		t.Errorf("desktop.info as a writer: %d, want the op's 404", rec.Code)
 	}
 	st, key := win.json("POST", "/api/v1/keys", `{"name":"k","scope":"admin"}`)
 	secret := findString(key, "secret")
 	if st >= 300 || secret == "" {
 		t.Fatalf("making a key: %d %v", st, key)
 	}
-	req, _ := http.NewRequest("GET", w.base+"/api/v1/desktop/info", nil)
-	req.Header.Set("Authorization", "Bearer "+secret)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode == 200 {
-		t.Error("desktop.info answered an API key")
+	if code, body, _ := w.onSocket("GET", "/api/v1/desktop/info", "", map[string]string{"Authorization": "Bearer " + secret}); code == 200 || body == portRefusalBody {
+		t.Errorf("desktop.info over the socket with an API key: %d %q, want the op's refusal", code, body)
 	}
 }
 
@@ -680,10 +760,11 @@ func findString(v any, key string) string {
 	return ""
 }
 
-// doHost is do with the Host a desktop server expects.
-func (s *Server) doHost(c caller, method, path, body, base string) *responseRecorder {
+// doHost is do as a request from this launch's window: the Host a desktop server expects, the launch cookie, and the
+// caller's session.
+func (w *deskWorld) doHost(c caller, method, path, body string) *responseRecorder {
 	req, _ := http.NewRequest(method, path, strings.NewReader(body))
-	req.Host = strings.TrimPrefix(base, "http://")
+	req.Host = strings.TrimPrefix(w.base, "http://")
 	req.RemoteAddr = "127.0.0.1:1"
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
@@ -691,8 +772,9 @@ func (s *Server) doHost(c caller, method, path, body, base string) *responseReco
 	if c.cookie != nil {
 		req.AddCookie(c.cookie)
 	}
+	req.AddCookie(&http.Cookie{Name: desktopidp.LaunchCookie, Value: w.cookieValue})
 	rec := &responseRecorder{header: http.Header{}, Code: 200}
-	s.Handler().ServeHTTP(rec, req)
+	w.s.Handler().ServeHTTP(rec, req)
 	return rec
 }
 
@@ -714,7 +796,7 @@ func TestDesktopOffChangesNothing(t *testing.T) {
 		t.Fatal("a server outside desktop mode has desktop parts")
 	}
 	admin := s.newCaller(t, "admin", ops.RoleAdmin)
-	for _, path := range []string{"/desktop/start", "/desktop/start?t=" + deskToken, "/desktop/profile", "/desktop/identity", "/desktop/identity/verify", "/desktop/local-model", "/desktop/save-status?n=1",
+	for _, path := range []string{"/desktop/start", "/desktop/start?t=" + deskToken, "/desktop/profile", "/desktop/identity", "/desktop/signin", "/desktop/signin/status", "/desktop/signin/handoff?h=x", "/desktop/signin-port", "/desktop/local-model", "/desktop/save-status?n=1",
 		"/desktop-idp/.well-known/openid-configuration", "/desktop-idp/jwks", "/desktop-idp/authorize", "/desktop-idp/", "/desktop-idp"} {
 		for _, c := range []caller{{}, admin} {
 			if rec := s.do(c, "GET", path, ""); rec.Code != 404 {
@@ -788,24 +870,17 @@ func TestDesktopOpsAreForTheAdministratorsSession(t *testing.T) {
 			t.Errorf("%s is declared %+v, want an administrator's session only, hidden from others", e.Op.Name, e.Op.Auth)
 		}
 		body := desktopBodies[e.Op.Name]
-		if rec := w.s.doHost(caller{}, e.Op.Method, e.Op.Path, body, w.base); rec.Code != http.StatusUnauthorized {
+		if rec := w.doHost(caller{}, e.Op.Method, e.Op.Path, body); rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s signed out: %d, want 401", e.Op.Name, rec.Code)
 		}
 		for _, c := range []caller{writer, reader} {
-			if rec := w.s.doHost(c, e.Op.Method, e.Op.Path, body, w.base); rec.Code != http.StatusNotFound {
-				t.Errorf("%s as %s: %d, want 404", e.Op.Name, c.name, rec.Code)
+			if rec := w.doHost(c, e.Op.Method, e.Op.Path, body); rec.Code != http.StatusNotFound || rec.Body.String() == portRefusalBody {
+				t.Errorf("%s as %s: %d, want the op's 404", e.Op.Name, c.name, rec.Code)
 			}
 		}
-		req, _ := http.NewRequest(e.Op.Method, w.base+e.Op.Path, strings.NewReader(body))
-		req.Header.Set("Authorization", "Bearer "+secret)
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusNotFound {
-			t.Errorf("%s with an administrator's API key: %d, want a refusal", e.Op.Name, resp.StatusCode)
+		// An API key is used over the socket (the port answers it nothing); the op refuses it there.
+		if code, rb, _ := w.onSocket(e.Op.Method, e.Op.Path, body, map[string]string{"Authorization": "Bearer " + secret}); (code != http.StatusForbidden && code != http.StatusNotFound) || rb == portRefusalBody {
+			t.Errorf("%s with an administrator's API key: %d, want the op's refusal", e.Op.Name, code)
 		}
 		if e.Op.Name == "desktop.localmodel.detect" {
 			continue // the administrator's call is made in TestDesktopLocalModelPage, with the look replaced
@@ -881,8 +956,11 @@ func TestDesktopLocalModelPage(t *testing.T) {
 	if p := win.hop("POST", "/ui/desktop/local-model/detect", url.Values{}, nil); p.status != http.StatusForbidden {
 		t.Errorf("the look without a form token: %d", p.status)
 	}
-	if p := w.window().hop("POST", "/ui/desktop/local-model/detect", url.Values{}, nil); p.status != http.StatusSeeOther && p.status != http.StatusUnauthorized {
+	if p := w.launchOnly().hop("POST", "/ui/desktop/local-model/detect", url.Values{}, nil); p.status != http.StatusSeeOther && p.status != http.StatusUnauthorized {
 		t.Errorf("the look signed out: %d", p.status)
+	}
+	if p := w.window().hop("POST", "/ui/desktop/local-model/detect", url.Values{}, nil); !p.refused() {
+		t.Errorf("the look without the launch cookie: %d", p.status)
 	}
 }
 
@@ -969,7 +1047,7 @@ func TestDesktopSecretsAreSealedWithTheShellsKey(t *testing.T) {
 		if _, err := secrets.New([]byte("another-key-another-key-another-key-0000")).Open(cipher, gitContext); err == nil {
 			t.Error("the Git token opens with another key")
 		}
-		w.hs.Close()
+		w.stop()
 		w.d.Close()
 		secretsIn := []string{aiKey, gitToken, deskToken}
 		if fromEnv {
@@ -997,8 +1075,8 @@ func TestDesktopSecretsAreSealedWithTheShellsKey(t *testing.T) {
 }
 
 // TestDesktopWithAIOffNothingLeavesTheMachine: a whole session (first run, a project, writing, search, export,
-// import, the pages) with every outbound connection of the process observed. The only connections are the
-// application's own, to its own listener, for the sign-in.
+// import, the pages) with every outbound connection of the process observed. There are none: the sign-in asks the
+// embedded issuer in this process, with no connection at all.
 func TestDesktopWithAIOffNothingLeavesTheMachine(t *testing.T) {
 	var mu sync.Mutex
 	var dials []string
@@ -1043,24 +1121,20 @@ func TestDesktopWithAIOffNothingLeavesTheMachine(t *testing.T) {
 			t.Errorf("GET %s: %d", path, p.status)
 		}
 	}
-	w.hs.Close()
-
+	mu.Lock()
+	if len(dials) != 0 {
+		t.Errorf("outbound connections with AI off: %v; the sign-in asks its own issuer in this process and opens none", dials)
+	}
+	mu.Unlock()
+	// The control: the look for a model (the button) is one observed connection, so the observer is wired.
+	if st, out := win.json("POST", "/api/v1/desktop/local-model/detect", ""); st != 200 {
+		t.Fatalf("desktop.localmodel.detect: %d %v", st, out)
+	}
+	w.stop()
 	mu.Lock()
 	defer mu.Unlock()
-	own := strings.TrimPrefix(w.base, "http://")
-	if len(dials) == 0 {
-		t.Fatal("no connection was observed at all: the sign-in's own requests to the issuer should have been (is the observer wired?)")
-	}
-	for _, a := range dials {
-		if a != own {
-			t.Errorf("an outbound connection to %s: only the application's own listener (%s) may be dialled with AI off", a, own)
-		}
-	}
-	// The page that looks for a model was opened and asked nothing: the look is the button's.
-	for _, a := range dials {
-		if strings.HasSuffix(a, ":11434") {
-			t.Error("the model server was asked without the button")
-		}
+	if len(dials) != 1 || !strings.HasSuffix(dials[0], ":11434") {
+		t.Errorf("the look for a model was observed as %v, want one connection to :11434 (is the observer wired?)", dials)
 	}
 }
 

@@ -577,9 +577,10 @@ func TestFrontAndBackMatterAreNotNumbered(t *testing.T) {
 	}
 }
 
-// An inspector left open is drawn open by the server on the next page (a cookie), so a wide screen never shifts
-// after the editor can be typed in; a tab it does not know is ignored.
-func TestInspectorIsDrawnOpenFromTheCookie(t *testing.T) {
+// The sidebar starts open on every chapter (UX-FIXES batch B, card 1): the server draws it open with the tab last used (a cookie
+// that holds the tab only, never whether it was closed), so a wide screen never shifts after the editor can be typed in. A tab
+// the server does not know is ignored and the Details tab is drawn.
+func TestInspectorStartsOpenOnEveryChapter(t *testing.T) {
 	e := newWriteEnv(t)
 	get := func(cookie string) string {
 		req := httptest.NewRequest("GET", "/p/"+e.slug, nil)
@@ -591,17 +592,19 @@ func TestInspectorIsDrawnOpenFromTheCookie(t *testing.T) {
 		e.s.Handler().ServeHTTP(rec, req)
 		return rec.Body.String()
 	}
-	if b := get(""); strings.Contains(b, "is-open") {
-		t.Error("the inspector is open without being asked")
+	if b := get(""); !strings.Contains(b, `class="inspector is-open pre"`) || strings.Contains(regexp.MustCompile(`<div[^>]*id="ipanel-details"[^>]*>`).FindString(b), "hidden") {
+		t.Error("the inspector is not drawn open on a chapter with no cookie")
 	}
+	panel := func(b, id string) string { return regexp.MustCompile(`<div[^>]*id="` + id + `"[^>]*>`).FindString(b) }
+	// The open state is drawn before the first paint for any remembered tab; the tab's panel is shown by the script (js/inspector.js show).
 	if b := get("versions"); !strings.Contains(b, `class="inspector is-open pre"`) {
-		t.Error("the inspector was not drawn open for the cookie")
+		t.Error("the inspector was not drawn open for the Versions tab last used")
 	}
 	if b := get("scene"); !strings.Contains(b, `class="inspector is-open pre"`) || !strings.Contains(b, `id="ipanel-scene"`) {
-		t.Error("the In this scene tab is not drawn or remembered")
+		t.Error("the In this scene tab is not drawn open or remembered")
 	}
-	if b := get("<script>"); strings.Contains(b, "is-open") {
-		t.Error("an unknown cookie value opened the inspector")
+	if b := get("<script>"); !strings.Contains(b, `class="inspector is-open pre"`) || strings.Contains(panel(b, "ipanel-details"), "hidden") {
+		t.Error("an unknown cookie value stopped the inspector opening, or was written into the page")
 	}
 }
 

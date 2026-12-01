@@ -75,11 +75,14 @@ type Entry struct {
 	MacKeys []string
 	// Needs is "ai" (shown when AI is on for the project), "edit" (shown to a person who can edit), or empty.
 	Needs string
-	// Over names the entries whose key this one takes over where both work: the editor's Mod+K is a link, and not the palette. Two
-	// entries of one page may share a chord only so.
+	// Over names the entries whose key this one takes over where both work. Nothing takes over today: Mod+K is the palette on every
+	// page, the editor included, and the link has its own chord. Two entries of one page may share a chord only so.
 	Over []string
 	// Claim is, for an Alt+Shift chord, the KeyboardEvent.code that S.chords must hold in the scripts.
 	Claim string
+	// Editor is true for an Alt+Shift chord that the editor's own keymap takes (web/editor/src/rules.js), not a script's claim: a
+	// script that claimed it too would run the command twice. The drift test checks the keymap has it.
+	Editor bool
 	// Palette marks a key the palette and the format bar show beside a command: its tokens go to the page.
 	Palette bool
 	// F is the feature the key belongs to, where it has one.
@@ -96,10 +99,11 @@ var Entries = []Entry{
 	{ID: "h2", Group: "write", Keys: []string{"Mod+Alt+2"}, Needs: "edit", Palette: true, F: "F-063"},
 	{ID: "h3", Group: "write", Keys: []string{"Mod+Alt+3"}, Needs: "edit", Palette: true, F: "F-063"},
 	{ID: "paragraph", Group: "write", Keys: []string{"Mod+Alt+0"}, Needs: "edit", F: "F-063"},
-	{ID: "link", Group: "write", Keys: []string{"Mod+K"}, Over: []string{"palette_k"}, Needs: "edit", Palette: true, F: "F-063"},
+	{ID: "link", Group: "write", Keys: []string{"Alt+Shift+K"}, Needs: "edit", Editor: true, Palette: true, F: "F-063"},
 	{ID: "scene_break", Group: "write", Keys: []string{"Mod+Enter"}, Needs: "edit", Palette: true, F: "F-063"},
 	{ID: "line_break", Group: "write", Keys: []string{"Shift+Enter"}, Needs: "edit", F: "F-063"},
 	{ID: "source", Group: "write", Keys: []string{"Mod+E"}, Palette: true, F: "F-063"},
+	{ID: "focus_mode", Group: "write", Keys: []string{"Alt+Shift+F"}, Claim: "KeyF", Palette: true, F: "F-066"},
 	{ID: "save", Group: "write", Keys: []string{"Mod+S"}, Needs: "edit", F: "F-063"},
 	{ID: "list_indent", Group: "write", Keys: []string{"Tab"}, Needs: "edit", F: "F-063"},
 	{ID: "list_outdent", Group: "write", Keys: []string{"Shift+Tab"}, Needs: "edit", F: "F-063"},

@@ -171,9 +171,21 @@ func editorKeymap(t *testing.T) map[string]bool {
 
 func TestTheEditorKeymapIsDocumented(t *testing.T) {
 	have := registryChords()
-	for c := range editorKeymap(t) {
+	keymap := editorKeymap(t)
+	for c := range keymap {
 		if have[c] == "" {
 			t.Errorf("web/editor/src/rules.js binds %s, and the registry has no entry for it", c)
+		}
+	}
+	// An entry marked Editor is bound by the keymap, and an Alt+Shift chord the keymap binds is marked Editor (not claimed by a script).
+	for _, e := range Entries {
+		for _, c := range e.Keys {
+			if e.Editor && !keymap[c] {
+				t.Errorf("the registry says %s (%s) is the editor's chord, and web/editor/src/rules.js does not bind it", c, e.ID)
+			}
+			if strings.HasPrefix(c, "Alt+Shift+") && keymap[c] && !e.Editor {
+				t.Errorf("web/editor/src/rules.js binds %s, and the registry entry %s does not say it is the editor's (Editor)", c, e.ID)
+			}
 		}
 	}
 }

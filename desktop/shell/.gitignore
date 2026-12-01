@@ -1,0 +1,6 @@
+# The patched copy of Wails that wails/fork.sh writes. Never committed: the patches are.
+/.wails/
+# Build output of scripts/spike.sh.
+/bin/
+# The macOS app scripts/build-macos.sh assembles.
+/build/macos/

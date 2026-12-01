@@ -33,7 +33,7 @@ func newSlowWorld(t *testing.T, tune func(*http.Server)) *slowWorld {
 	s.addMember(t, w.pid, w.second.userID, ops.ProjectEditor)
 	s.addMember(t, w.pid, w.third.userID, ops.ProjectEditor)
 	w.ts = httptest.NewUnstartedServer(nil)
-	w.ts.Config = s.httpServer() // the production timeouts
+	w.ts.Config = s.httpServer(s.Handler()) // the production timeouts
 	if tune != nil {
 		tune(w.ts.Config)
 	}
@@ -170,7 +170,7 @@ func TestIdleLimitDoesNotCountTheServersOwnWork(t *testing.T) {
 		err           error
 	}
 	got := make(chan result, 1)
-	hs := s.httpServer()
+	hs := s.httpServer(s.Handler())
 	hs.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		pb := &pacedBody{ReadCloser: r.Body, rc: http.NewResponseController(w), start: time.Now(), idle: idle, ceiling: time.Minute}
 		pb.arm()

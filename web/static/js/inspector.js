@@ -66,7 +66,6 @@
     doc.body.classList.remove("insp-on");
     openers.forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
     current = "";
-    keep("");
     if (had || refocus) { var back = $('.insp-open[data-panel="' + name + '"]') || $(".insp-open:not([data-panel])") || $(".insp-open"); if (back) back.focus({ preventScroll: true }); }
   }
   function last() { var n; try { n = win.localStorage.getItem(TAB_KEY); } catch (e) {} return panels[n] ? n : "details"; }
@@ -91,10 +90,10 @@
     open(tabs[n].id.slice(5), true);
   });
   tabs.forEach(function (t) { t.addEventListener("click", function () { open(t.id.slice(5), false); }); });
-  var was = keep(), pre = box.classList.contains("pre");
+  var was = keep(), phone = win.matchMedia("(max-width: 767px)");
   box.classList.remove("pre");
-  if (was && wide.matches && panels[was]) open(was, false);
-  else if (pre) box.classList.remove("is-open");
+  if (phone.matches) box.classList.remove("is-open"); // a phone's sheet covers half the screen, and a 640 to 767 px window would leave the text about 290 px: both start closed
+  else open(panels[was] ? was : "details", false);
   function srcView() { return $(".scriobh-source:not([hidden])"); }
   function selected() {
     var src = srcView(), v = W.editor && W.editor.view, s = v && v.state.selection;

@@ -1,0 +1,434 @@
+diff --git a/v3/pkg/application/downloads.go b/v3/pkg/application/downloads.go
+new file mode 100644
+index 0000000..3d42414
+--- /dev/null
++++ b/v3/pkg/application/downloads.go
+@@ -0,0 +1,97 @@
++package application
++
++import "sync"
++
++// DownloadRequest describes a download the webview is about to write, for a
++// window's OnDownloadStarting.
++type DownloadRequest struct {
++	// ID tells this download apart from every other one in the process. The
++	// DownloadResult of the same download carries it.
++	ID uint64
++
++	// URL is the address being downloaded: the page's own link, a server
++	// response the webview will not show, or a blob: URL the page made.
++	URL string
++
++	// SuggestedFilename is the name the webview proposes, from the server's
++	// Content-Disposition, the link's download attribute or the URL. It comes
++	// from the page or the server and is not safe to use as it is.
++	SuggestedFilename string
++}
++
++// DownloadResult says how a download that OnDownloadStarting accepted ended.
++type DownloadResult struct {
++	ID  uint64
++	URL string
++
++	// Path is where OnDownloadStarting said to write the file.
++	Path string
++
++	// Success is true when the webview finished writing the file at Path.
++	Success bool
++
++	// Error is the webview's reason when Success is false.
++	Error string
++}
++
++// interceptsDownloads reports whether the window handles downloads itself.
++func (w *WebviewWindow) interceptsDownloads() bool {
++	return w.options.OnDownloadStarting != nil
++}
++
++// downloadsInFlight remembers, for each download OnDownloadStarting accepted,
++// what its DownloadResult will say, until the platform layer reports its end.
++var downloadsInFlight = struct {
++	sync.Mutex
++	m map[uint64]DownloadResult
++}{m: map[uint64]DownloadResult{}}
++
++// windowInterceptsDownloadsByID is interceptsDownloads for platform callbacks
++// that only carry a window ID.
++func windowInterceptsDownloadsByID(windowID uint) bool {
++	window := navigationWindow(windowID)
++	return window != nil && window.interceptsDownloads()
++}
++
++// decideDownload asks the window's OnDownloadStarting where to write a
++// download. An empty path refuses it, as do a window that has gone away, a
++// window without OnDownloadStarting and a callback that panics. Called on the
++// main thread while the webview waits.
++func decideDownload(windowID uint, request DownloadRequest) (path string) {
++	window := navigationWindow(windowID)
++	if window == nil || !window.interceptsDownloads() {
++		return ""
++	}
++	func() {
++		defer handlePanic()
++		path = window.options.OnDownloadStarting(window, request)
++	}()
++	if path == "" {
++		return ""
++	}
++	downloadsInFlight.Lock()
++	downloadsInFlight.m[request.ID] = DownloadResult{ID: request.ID, URL: request.URL, Path: path}
++	downloadsInFlight.Unlock()
++	return path
++}
++
++// finishDownload reports the end of a download to the window's
++// OnDownloadFinished. A download that was refused, or whose end was already
++// reported, is ignored.
++func finishDownload(windowID uint, id uint64, success bool, reason string) {
++	downloadsInFlight.Lock()
++	result, ok := downloadsInFlight.m[id]
++	delete(downloadsInFlight.m, id)
++	downloadsInFlight.Unlock()
++	if !ok {
++		return
++	}
++	result.Success = success
++	result.Error = reason
++	window := navigationWindow(windowID)
++	if window == nil || window.options.OnDownloadFinished == nil {
++		return
++	}
++	defer handlePanic()
++	window.options.OnDownloadFinished(window, result)
++}
+diff --git a/v3/pkg/application/downloads_darwin.go b/v3/pkg/application/downloads_darwin.go
+new file mode 100644
+index 0000000..c6c424f
+--- /dev/null
++++ b/v3/pkg/application/downloads_darwin.go
+@@ -0,0 +1,37 @@
++//go:build darwin && !ios && !server && !purego
++
++package application
++
++/*
++#include <stdbool.h>
++#include <stdlib.h>
++*/
++import "C"
++
++//export windowInterceptsDownloads
++func windowInterceptsDownloads(windowID C.uint) C.bool {
++	return C.bool(windowInterceptsDownloadsByID(uint(windowID)))
++}
++
++// processDownloadDestination answers WKDownloadDelegate's
++// decideDestinationUsingResponse with the path OnDownloadStarting chose, or
++// NULL to cancel the download. The caller frees the result. Called on the
++// main thread.
++//
++//export processDownloadDestination
++func processDownloadDestination(windowID C.uint, id C.ulonglong, url *C.char, suggested *C.char) *C.char {
++	path := decideDownload(uint(windowID), DownloadRequest{
++		ID:                uint64(id),
++		URL:               C.GoString(url),
++		SuggestedFilename: C.GoString(suggested),
++	})
++	if path == "" {
++		return nil
++	}
++	return C.CString(path)
++}
++
++//export processDownloadFinished
++func processDownloadFinished(windowID C.uint, id C.ulonglong, success C.bool, reason *C.char) {
++	finishDownload(uint(windowID), uint64(id), bool(success), C.GoString(reason))
++}
+diff --git a/v3/pkg/application/downloads_test.go b/v3/pkg/application/downloads_test.go
+new file mode 100644
+index 0000000..c5c657e
+--- /dev/null
++++ b/v3/pkg/application/downloads_test.go
+@@ -0,0 +1,58 @@
++package application
++
++import "testing"
++
++// withDownloadWindow installs an application holding one window with the given
++// download callbacks, and restores the previous one when the test ends.
++func withDownloadWindow(t *testing.T, windowID uint, starting func(Window, DownloadRequest) string, finished func(Window, DownloadResult)) {
++	t.Helper()
++	previous := globalApplication
++	app := &App{windows: map[uint]Window{
++		windowID: &WebviewWindow{id: windowID, options: WebviewWindowOptions{OnDownloadStarting: starting, OnDownloadFinished: finished}},
++	}}
++	app.Window = newWindowManager(app)
++	globalApplication = app
++	t.Cleanup(func() { globalApplication = previous })
++}
++
++func TestDownloadAcceptedThenFinishedOnce(t *testing.T) {
++	var results []DownloadResult
++	withDownloadWindow(t, 1,
++		func(_ Window, r DownloadRequest) string { return "/private/dl/" + r.SuggestedFilename },
++		func(_ Window, r DownloadResult) { results = append(results, r) })
++	if !windowInterceptsDownloadsByID(1) || windowInterceptsDownloadsByID(2) {
++		t.Fatal("only the window with OnDownloadStarting handles downloads")
++	}
++	path := decideDownload(1, DownloadRequest{ID: 7, URL: "http://127.0.0.1:1/x", SuggestedFilename: "x.epub"})
++	if path != "/private/dl/x.epub" {
++		t.Fatalf("path %q", path)
++	}
++	finishDownload(1, 7, true, "")
++	finishDownload(1, 7, false, "late")
++	want := DownloadResult{ID: 7, URL: "http://127.0.0.1:1/x", Path: "/private/dl/x.epub", Success: true}
++	if len(results) != 1 || results[0] != want {
++		t.Errorf("got %+v, want exactly %+v", results, want)
++	}
++}
++
++func TestDownloadRefusedIsNeverReported(t *testing.T) {
++	reported := false
++	withDownloadWindow(t, 1,
++		func(Window, DownloadRequest) string { return "" },
++		func(Window, DownloadResult) { reported = true })
++	if decideDownload(1, DownloadRequest{ID: 8}) != "" || decideDownload(2, DownloadRequest{ID: 9}) != "" {
++		t.Fatal("a refusal and an unknown window give no path")
++	}
++	finishDownload(1, 8, false, "cancelled")
++	if reported {
++		t.Error("a refused download was reported as finished")
++	}
++}
++
++func TestDownloadCallbackThatPanicsRefuses(t *testing.T) {
++	withDownloadWindow(t, 1, func(Window, DownloadRequest) string { panic("no") }, nil)
++	globalApplication.options.PanicHandler = func(*PanicDetails) {}
++	if decideDownload(1, DownloadRequest{ID: 10}) != "" {
++		t.Error("a panicking OnDownloadStarting must refuse")
++	}
++}
+diff --git a/v3/pkg/application/webview_window_darwin.h b/v3/pkg/application/webview_window_darwin.h
+index 38a8da9..66730a7 100644
+--- a/v3/pkg/application/webview_window_darwin.h
++++ b/v3/pkg/application/webview_window_darwin.h
+@@ -24,7 +24,7 @@
+ 
+ @end
+ 
+-@interface WebviewWindowDelegate : NSObject <NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKURLSchemeHandler, NSDraggingDestination, WKUIDelegate>
++@interface WebviewWindowDelegate : NSObject <NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKURLSchemeHandler, NSDraggingDestination, WKUIDelegate, WKDownloadDelegate>
+ 
+ @property unsigned int windowId;
+ @property (retain) NSEvent* leftMouseEvent;
+diff --git a/v3/pkg/application/webview_window_darwin.m b/v3/pkg/application/webview_window_darwin.m
+index 08198f5..7c5dcc0 100644
+--- a/v3/pkg/application/webview_window_darwin.m
++++ b/v3/pkg/application/webview_window_darwin.m
+@@ -5,6 +5,7 @@
+ #import "webview_window_darwin.h"
+ #import "mac_private_api_darwin.h"
+ #import "../events/events_darwin.h"
++#import <objc/runtime.h>
+ extern void processMessage(unsigned int, const char*, const char *, bool);
+ extern void processURLRequest(unsigned int, void *);
+ extern void cancelURLRequest(void *);
+@@ -19,6 +20,9 @@ extern int resolveMediaCapturePermission(unsigned int, bool, bool);
+ extern bool windowInterceptsNavigation(unsigned int);
+ extern bool processNavigationAction(unsigned int, const char*, bool);
+ extern void processNewWindowRequest(unsigned int, const char*);
++extern bool windowInterceptsDownloads(unsigned int);
++extern char* processDownloadDestination(unsigned int, unsigned long long, const char*, const char*);
++extern void processDownloadFinished(unsigned int, unsigned long long, bool, const char*);
+ extern bool windowShouldUnconditionallyClose(unsigned int);
+ extern bool windowIsHidden(unsigned int);
+ 
+@@ -426,6 +430,27 @@ BOOL dispatchKeyEquivalent(NSEvent* event, NSWindow* window) {
+     }
+ }
+ @end
++// Downloads (macOS 11.3+). Each WKDownload the window adopts is kept here
++// until it ends, and carries its ID as an associated object.
++@interface WebviewWindowDelegate ()
++@property (retain) NSMutableSet* activeDownloads;
++@end
++static char wailsDownloadIDKey;
++// Only touched on the main thread, where every WebKit delegate call arrives.
++static unsigned long long wailsLastDownloadID = 0;
++// True when the server asks for the response to be saved rather than shown.
++static BOOL wailsResponseIsAttachment(NSURLResponse *response) {
++    if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
++        return NO;
++    }
++    NSString *disposition = [(NSHTTPURLResponse *)response valueForHTTPHeaderField:@"Content-Disposition"];
++    if (disposition == nil) {
++        return NO;
++    }
++    NSString *type = [[[disposition componentsSeparatedByString:@";"] firstObject]
++        stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
++    return [type caseInsensitiveCompare:@"attachment"] == NSOrderedSame;
++}
+ @implementation WebviewWindowDelegate
+ - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
+     NSPasteboard *pasteboard = [sender draggingPasteboard];
+@@ -499,6 +524,7 @@ BOOL dispatchKeyEquivalent(NSEvent* event, NSWindow* window) {
+ - (void) dealloc {
+     // Makes sure to remove the retained properties so the reference counter of the retains are decreased
+     self.leftMouseEvent = nil;
++    self.activeDownloads = nil;
+     [super dealloc];
+ }
+ - (void) startDrag:(NSWindow*)window {
+@@ -984,6 +1010,26 @@ BOOL dispatchKeyEquivalent(NSEvent* event, NSWindow* window) {
+ // does when the method is not implemented.
+ - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
+     decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
++#if MAC_OS_X_VERSION_MAX_ALLOWED >= 110300
++    // A link with a download attribute, when the window handles downloads.
++    // A blob: or data: URL is read from the page itself and goes straight to
++    // OnDownloadStarting. Any other URL would be requested from the network
++    // before OnDownloadStarting is asked, so it is put to OnBeforeNavigate
++    // first, as a navigation would be.
++    if (@available(macOS 11.3, *)) {
++        if (navigationAction.shouldPerformDownload && windowInterceptsDownloads(self.windowId)) {
++            NSURL *target = navigationAction.request.URL;
++            NSString *scheme = target.scheme.lowercaseString;
++            BOOL local = [scheme isEqualToString:@"blob"] || [scheme isEqualToString:@"data"];
++            NSString *url = target.absoluteString;
++            BOOL allow = local || !windowInterceptsNavigation(self.windowId) ||
++                processNavigationAction(self.windowId, url != nil ? [url UTF8String] : "",
++                    navigationAction.targetFrame == nil || navigationAction.targetFrame.isMainFrame);
++            decisionHandler(allow ? WKNavigationActionPolicyDownload : WKNavigationActionPolicyCancel);
++            return;
++        }
++    }
++#endif
+     if (!windowInterceptsNavigation(self.windowId)) {
+         decisionHandler(WKNavigationActionPolicyAllow);
+         return;
+@@ -1002,6 +1048,93 @@ BOOL dispatchKeyEquivalent(NSEvent* event, NSWindow* window) {
+     bool allow = processNavigationAction(self.windowId, url != nil ? [url UTF8String] : "", targetFrame.isMainFrame);
+     decisionHandler(allow ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+ }
++// WKNavigationDelegate - What to do with a response. When the window handles
++// downloads, one the webview cannot show, or one the server sends as an
++// attachment, becomes a download. Otherwise it is shown, which is what WebKit
++// does when the method is missing.
++- (void)webView:(WKWebView *)webView decidePolicyForNavigationResponse:(WKNavigationResponse *)navigationResponse
++    decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler {
++#if MAC_OS_X_VERSION_MAX_ALLOWED >= 110300
++    if (@available(macOS 11.3, *)) {
++        if (windowInterceptsDownloads(self.windowId) &&
++            (!navigationResponse.canShowMIMEType || wailsResponseIsAttachment(navigationResponse.response))) {
++            decisionHandler(WKNavigationResponsePolicyDownload);
++            return;
++        }
++    }
++#endif
++    decisionHandler(WKNavigationResponsePolicyAllow);
++}
++#if MAC_OS_X_VERSION_MAX_ALLOWED >= 110300
++- (void)adoptDownload:(WKDownload *)download API_AVAILABLE(macos(11.3)) {
++    if (self.activeDownloads == nil) {
++        self.activeDownloads = [NSMutableSet set];
++    }
++    wailsLastDownloadID++;
++    objc_setAssociatedObject(download, &wailsDownloadIDKey, @(wailsLastDownloadID), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    [self.activeDownloads addObject:download];
++    download.delegate = self;
++}
++- (unsigned long long)idOfDownload:(WKDownload *)download API_AVAILABLE(macos(11.3)) {
++    NSNumber *n = objc_getAssociatedObject(download, &wailsDownloadIDKey);
++    return n != nil ? n.unsignedLongLongValue : 0;
++}
++- (void)endDownload:(WKDownload *)download success:(bool)success reason:(NSString *)reason API_AVAILABLE(macos(11.3)) {
++    unsigned long long downloadID = [self idOfDownload:download];
++    download.delegate = nil;
++    [download retain];
++    [self.activeDownloads removeObject:download];
++    if (downloadID != 0) {
++        processDownloadFinished(self.windowId, downloadID, success, reason != nil ? [reason UTF8String] : "");
++    }
++    [download release];
++}
++// WKNavigationDelegate - A navigation became a download, by its action or its
++// response: the window's delegate follows it from here.
++- (void)webView:(WKWebView *)webView navigationAction:(WKNavigationAction *)navigationAction
++    didBecomeDownload:(WKDownload *)download API_AVAILABLE(macos(11.3)) {
++    [self adoptDownload:download];
++}
++- (void)webView:(WKWebView *)webView navigationResponse:(WKNavigationResponse *)navigationResponse
++    didBecomeDownload:(WKDownload *)download API_AVAILABLE(macos(11.3)) {
++    [self adoptDownload:download];
++}
++// WKDownloadDelegate - Where to write it: OnDownloadStarting answers at once
++// with a path, or refuses and the download is cancelled.
++- (void)download:(WKDownload *)download decideDestinationUsingResponse:(NSURLResponse *)response
++    suggestedFilename:(NSString *)suggestedFilename completionHandler:(void (^)(NSURL *destination))completionHandler
++    API_AVAILABLE(macos(11.3)) {
++    NSURL *source = response.URL != nil ? response.URL : download.originalRequest.URL;
++    NSString *url = source.absoluteString;
++    char *path = processDownloadDestination(self.windowId, [self idOfDownload:download],
++        url != nil ? [url UTF8String] : "", suggestedFilename != nil ? [suggestedFilename UTF8String] : "");
++    if (path == NULL || path[0] == 0) {
++        free(path);
++        completionHandler(nil);
++        return;
++    }
++    NSURL *destination = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path] isDirectory:NO];
++    free(path);
++    completionHandler(destination);
++}
++// WKDownloadDelegate - A redirect during a download is put to OnBeforeNavigate,
++// as a redirect during a navigation is.
++- (void)download:(WKDownload *)download willPerformHTTPRedirection:(NSHTTPURLResponse *)response
++    newRequest:(NSURLRequest *)request decisionHandler:(void (^)(WKDownloadRedirectPolicy))decisionHandler
++    API_AVAILABLE(macos(11.3)) {
++    NSString *url = request.URL.absoluteString;
++    BOOL allow = !windowInterceptsNavigation(self.windowId) ||
++        processNavigationAction(self.windowId, url != nil ? [url UTF8String] : "", true);
++    decisionHandler(allow ? WKDownloadRedirectPolicyAllow : WKDownloadRedirectPolicyCancel);
++}
++- (void)downloadDidFinish:(WKDownload *)download API_AVAILABLE(macos(11.3)) {
++    [self endDownload:download success:true reason:nil];
++}
++- (void)download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NSData *)resumeData
++    API_AVAILABLE(macos(11.3)) {
++    [self endDownload:download success:false reason:error.localizedDescription];
++}
++#endif
+ // WKUIDelegate - window.open and the like. Returning nil refuses the new
+ // window, which is also what WebKit does when the method is missing; a window
+ // with an OnBeforeNavigate is told the URL first.
+diff --git a/v3/pkg/application/webview_window_options.go b/v3/pkg/application/webview_window_options.go
+index eb5a0da..64582ba 100644
+--- a/v3/pkg/application/webview_window_options.go
++++ b/v3/pkg/application/webview_window_options.go
+@@ -214,6 +214,27 @@ type WebviewWindowOptions struct {
+ 	// created.
+ 	OnBeforeNavigate func(window Window, request NavigationRequest) bool
+ 
++	// OnDownloadStarting, when set, makes the window handle downloads: a
++	// navigation to a response the webview cannot show or that the server
++	// marks "Content-Disposition: attachment", and a link with a download
++	// attribute (including a blob: URL the page made), are written to a file
++	// instead of being shown. The callback returns the path to write to, or ""
++	// to refuse the download. The file must not exist yet.
++	//
++	// It is called on the main thread while the webview waits, so it must
++	// answer at once: no dialog, no network. Choose a path in a private folder
++	// here and let OnDownloadFinished move the file where the person wants it.
++	// A panic refuses. Navigations that become downloads are not passed to
++	// OnBeforeNavigate: decide on the URL here.
++	//
++	// macOS 11.3 and later, Windows and Linux.
++	OnDownloadStarting func(window Window, request DownloadRequest) (path string)
++
++	// OnDownloadFinished is told when a download OnDownloadStarting accepted
++	// has been written, or has failed. Called on the main thread; it must not
++	// block (start the save dialog or the move from here, asynchronously).
++	OnDownloadFinished func(window Window, result DownloadResult)
++
+ 	// OpenInspectorOnStartup will open the inspector when the window is first shown.
+ 	// On macOS this uses a private WebKit API and is ignored unless built with
+ 	// -tags private_mac_apis. Safari inspection remains available on macOS 13.3+

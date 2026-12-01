@@ -44,7 +44,7 @@ func sharePageLang(r *http.Request, dev bool) (string, string) {
 
 func (s *Server) renderSharePage(w http.ResponseWriter, r *http.Request, status int, name, title string) {
 	lang, dir := sharePageLang(r, s.testLocales())
-	p := Page{Lang: lang, UIDir: dir, Bare: true, Version: s.Cfg.Version}
+	p := Page{Lang: lang, UIDir: dir, Bare: true, Version: s.Cfg.Version, Desktop: s.Cfg.Desktop}
 	p.Title = i18n.Default.T(lang, title)
 	s.render(w, r, status, name, p)
 }

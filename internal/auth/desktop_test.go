@@ -3,9 +3,9 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"io"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -90,72 +90,72 @@ func TestDesktopRelyingPartyPointsAtTheEmbeddedIssuer(t *testing.T) {
 	}
 }
 
-// TestOwnsTellsTheFlowsApart: the shared callback belongs to the flow whose cookie names the state it carries.
-func TestOwnsTellsTheFlowsApart(t *testing.T) {
-	_, _, _, cfg := setup(t, nil)
-	key := []byte("0123456789abcdef0123456789abcdef")
-	link := NewOIDCFor(cfg, key, Provider{Issuer: "https://other.example", ClientID: "x"})
-	cookie := link.sign([]byte(`{"s":"the-state","n":"n","v":"v","x":"/","e":9999999999}`))
-	req := func(state, name, value string) *http.Request {
-		r := httptest.NewRequest("GET", "/auth/oidc/callback?state="+state+"&code=c", nil)
-		if name != "" {
-			r.AddCookie(&http.Cookie{Name: name, Value: value})
-		}
-		return r
-	}
-	if !link.Owns(req("the-state", LinkFlowCookie, cookie)) {
-		t.Error("the flow's own callback was not recognised")
-	}
-	for name, r := range map[string]*http.Request{
-		"another state":          req("other", LinkFlowCookie, cookie),
-		"no cookie":              req("the-state", "", ""),
-		"the sign-in's cookie":   req("the-state", FlowCookie, cookie),
-		"a cookie nobody signed": req("the-state", LinkFlowCookie, strings.Replace(cookie, ".", "x.", 1)),
-		"no state":               req("", LinkFlowCookie, cookie),
-	} {
-		if link.Owns(r) {
-			t.Errorf("%s: claimed", name)
-		}
-	}
-	if NewOIDCFor(cfg, []byte("another-key-another-key-another-k"), Provider{}).Owns(req("the-state", LinkFlowCookie, cookie)) {
-		t.Error("a cookie signed with another key was accepted")
-	}
-}
-
-// TestThePinnedClientReachesOnlyItsOwnAddress: whatever host a URL names, the connection goes to the one address.
-func TestThePinnedClientReachesOnlyItsOwnAddress(t *testing.T) {
-	var hosts []string
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hosts = append(hosts, r.Host)
+// TestTheIssuerClientOpensNoConnection: the desktop instance's client of its own issuer hands each request to the
+// handler in this process. It opens no connection (nothing is observed, a proxy in the environment is not used), the
+// handler sees the window's Host, and a request for another host, scheme or path never reaches the handler.
+func TestTheIssuerClientOpensNoConnection(t *testing.T) {
+	var seen []string
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.Host+" "+r.URL.Path+" "+r.RemoteAddr)
 		if r.URL.Path == "/redirect" {
 			http.Redirect(w, r, "http://elsewhere.example/", http.StatusFound)
+			return
 		}
-	}))
-	defer ts.Close()
-	addr := strings.TrimPrefix(ts.URL, "http://")
+		if r.Method == "POST" {
+			b, _ := io.ReadAll(r.Body)
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusCreated)
+			w.Write(b)
+			return
+		}
+		io.WriteString(w, "ok")
+	})
 	var dials []string
 	stop := netguard.Observe(func(_, a string) { dials = append(dials, a) })
 	defer stop()
-	t.Setenv("HTTP_PROXY", "http://192.0.2.1:3128") // a proxy from the environment is never used
-	c := PinnedClient(func() string { return addr })
-	for _, u := range []string{ts.URL + "/a", "http://elsewhere.example/b", "http://169.254.169.254/latest/meta-data"} {
-		resp, err := c.Get(u)
-		if err != nil {
-			t.Fatalf("%s: %v", u, err)
-		}
-		resp.Body.Close()
+	t.Setenv("HTTP_PROXY", "http://192.0.2.1:3128")
+	base := "http://127.0.0.1:53124"
+	c := InProcessClient(func() string { return base }, "/desktop-idp", http.StripPrefix("/desktop-idp", h))
+	resp, err := c.Get(base + "/desktop-idp/jwks")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(hosts) != 3 {
-		t.Fatalf("%d requests reached the one address, want all 3", len(hosts))
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || string(b) != "ok" {
+		t.Errorf("GET: %d %q", resp.StatusCode, b)
 	}
-	resp, err := c.Get(ts.URL + "/redirect")
+	resp, err = c.Post(base+"/desktop-idp/token", "application/x-www-form-urlencoded", strings.NewReader("code=abc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 201 || string(b) != "code=abc" || resp.Header.Get("Content-Type") != "text/plain" {
+		t.Errorf("POST: %d %q %v", resp.StatusCode, b, resp.Header)
+	}
+	resp, err = c.Get(base + "/desktop-idp/redirect")
 	if err != nil || resp.StatusCode != http.StatusFound {
 		t.Errorf("a redirect was followed: %v", err)
 	}
 	if resp != nil {
 		resp.Body.Close()
 	}
-	if len(dials) == 0 {
-		t.Error("the pinned client's connections were not observed")
+	before := len(seen)
+	for _, u := range []string{"http://elsewhere.example/desktop-idp/jwks", "https://127.0.0.1:53124/desktop-idp/jwks", "http://127.0.0.1:53125/desktop-idp/jwks",
+		base + "/api/v1/projects", base + "/desktop-idpx/jwks", "http://169.254.169.254/latest/meta-data", "http://u:p@127.0.0.1:53124/desktop-idp/jwks"} {
+		if resp, err := c.Get(u); err == nil {
+			resp.Body.Close()
+			t.Errorf("%s reached the handler", u)
+		}
+	}
+	if len(seen) != before {
+		t.Errorf("refused requests reached the handler: %v", seen[before:])
+	}
+	if want := "GET 127.0.0.1:53124 /jwks local"; len(seen) == 0 || seen[0] != want {
+		t.Errorf("the handler saw %v, want first %q", seen, want)
+	}
+	if len(dials) != 0 {
+		t.Errorf("the issuer client opened connections: %v", dials)
 	}
 }

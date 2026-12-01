@@ -14,7 +14,7 @@ import (
 
 type shortcutsView struct {
 	Page
-	Sections []shortcuts.Section
+	Tabs []shortcuts.TabView
 }
 
 var knownScopes = func() map[string]bool {
@@ -37,7 +37,7 @@ func (s *Server) uiShortcuts(w http.ResponseWriter, r *http.Request) {
 	}
 	pg := s.page(r, "", nil) // once: every message below is looked up in this page's language, with no second read of the preferences
 	t := func(k string) string { return pg.T(k) }
-	v := shortcutsView{Page: pg, Sections: shortcuts.Build(t, scope, q.Get("ai") == "1", q.Get("edit") != "0")}
+	v := shortcutsView{Page: pg, Tabs: shortcuts.BuildTabs(t, scope, q.Get("ai") == "1", q.Get("edit") != "0")}
 	// The words follow the person's language, so a shared cache must not keep it; the browser revalidates (the fragment has an ETag).
 	w.Header().Set("Cache-Control", "private, no-cache")
 	s.fragment(w, r, http.StatusOK, "shortcuts", "shortcuts-dialog", v)

@@ -13,7 +13,7 @@ A self-hosted, privacy-first long-form writing application. Go, SQLite, server-r
 3. **One op registry.** Every write is an op registration rendered into HTML, REST, CLI, and MCP. UI handlers never write SQL directly.
 4. **Markdown, database canonical.** The on-disk mirror is a generated projection. Never make the filesystem a second writer.
 5. **Git is push-only.** Never pull, ever. Force-push is an explicit UI action with a typed confirmation and a local bundle; import is the only path from a remote into Scríobh.
-6. **Desktop-ready from Phase 0.** Loopback binding with an ephemeral port, no hardcoded origin, no reverse-proxy assumption, no wrapper-only feature, no filesystem bridge into the web layer. Test it every phase.
+6. **Desktop-ready from Phase 0, and the desktop's port is only for its window.** The web version listens on TCP. A desktop instance keeps one loopback port with an ephemeral number, and it answers only the holder of that launch's token: the shell's window, through the launch cookie. The one exception is an external provider's browser sign-in, which gets a second loopback listener only while it is under way. That listener answers the sign-in's start and return addresses and nothing else. Everything else on the computer reaches a desktop instance over its owner-only local socket: the shell's own requests, REST, MCP and the CLI. These are two transports for one server and one op registry, never two interfaces. No hardcoded origin, no reverse-proxy assumption, no wrapper-only feature, no filesystem bridge into the web layer. Test it every phase.
 7. **Privacy by construction.** No telemetry, no external CDNs or fonts, no outbound request the user did not configure, except the desktop app's update check, which exists only after the person says yes, and only in GitHub release builds. AI is opt-in per project, previewed before sending, and can be forced local.
 8. **The writing surface is sacred.** No generated text is inserted without an explicit accept. Nothing animates or reflows while typing. Live updates never clobber unsaved input.
 9. **No gradients.** Flat fills, hairline rules, one accent, both themes designed. Judge looks from a real browser screenshot, not from CSS.
@@ -45,4 +45,4 @@ go test ./internal/editor -run RoundTrip
 ./scripts/csp-smoke.mjs        # when a browser is available
 ```
 
-A change is not done until it works at 390 px, with the keyboard alone, after a reload with the network cut, and with the desktop smoke test (ephemeral loopback port, no proxy, no external IdP).
+A change is not done until it works at 390 px, with the keyboard alone, after a reload with the network cut, and with the desktop smoke test (an ephemeral loopback port that refuses everything without the launch cookie, the socket for everything else, no proxy, no external IdP).

@@ -121,7 +121,8 @@ type writeData struct {
 	AI        aiState // whether the writing partner is available here; nothing of it is drawn unless it is on
 	Similar   bool    // the project's semantic index is running: the inspector lists scenes like this one
 	Find      string  // a passage a search by meaning found: the page scrolls to it and selects it
-	Inspector string  // "details" or "versions" when the person left the inspector open (a cookie); drawn open on a wide screen
+	Focus     bool    // focus mode (the cookie scriobh_focus is "1"): drawn on the body before the first paint, so a chapter opened from it stays in it
+	Inspector string  // the tab the sidebar starts on ("details" unless the cookie names another); drawn open on every chapter (a phone's script closes it)
 	// Sprint is the status bar's sprint line, for a person who may write here: what is running on this project, if
 	// anything, as the server saw it when the page was made (js/sprint.js takes over from its times).
 	Sprint *writeSprint
@@ -277,12 +278,16 @@ func (s *Server) writePage(w http.ResponseWriter, r *http.Request, docID string)
 			}
 		}
 	}
-	insp := ""
+	insp := "details" // the sidebar starts open on every chapter; the cookie holds only the tab last used, never whether it was closed
 	if c, err := r.Cookie("scriobh_insp"); err == nil && (c.Value == "details" || c.Value == "versions" || c.Value == "scene" || c.Value == "compendium" || c.Value == "alts" || c.Value == "stash" || c.Value == "lab" || c.Value == "ai" || c.Value == "comments") {
 		insp = c.Value
 	}
+	focus := false
+	if c, err := r.Cookie("scriobh_focus"); err == nil && c.Value == "1" {
+		focus = true
+	}
 	pv := s.userPrefs(r)
-	d := writeData{Inspector: insp, Project: proj, Slug: proj.Slug, ProjectID: pid, Prefs: s.withTypography(r.Context(), p.UserID, pid, pv, editorPrefsFrom(pv)), Count: len(list.Order),
+	d := writeData{Focus: focus, Inspector: insp, Project: proj, Slug: proj.Slug, ProjectID: pid, Prefs: s.withTypography(r.Context(), p.UserID, pid, pv, editorPrefsFrom(pv)), Count: len(list.Order),
 		CanEdit: proj.Role == ops.ProjectOwner || proj.Role == ops.ProjectEditor}
 	d.AI = s.aiStateOf(r.Context(), p, pid)
 	if docID != "" {

@@ -96,7 +96,7 @@ step_deps() {
   as_root apt-get install -y --no-install-recommends \
     libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
     build-essential curl file libssl-dev libxdo-dev libdbus-1-dev pkg-config \
-    ca-certificates git xdg-utils
+    ca-certificates git xdg-utils iproute2
 }
 
 step_toolchain() {

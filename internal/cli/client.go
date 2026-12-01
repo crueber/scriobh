@@ -159,9 +159,15 @@ func (rt *Runtime) Credentials(g Global) (server, key string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	server = firstNonEmpty(g.Server, rt.Getenv("SCRIOBH_URL"), cfg.Server)
+	server = strings.TrimSpace(firstNonEmpty(g.Server, rt.Getenv("SCRIOBH_URL"), cfg.Server))
 	key = firstNonEmpty(g.Key, rt.Getenv("SCRIOBH_API_KEY"), rt.Getenv("SCRIOBH_TOKEN"), cfg.Key)
-	return strings.TrimSpace(server), strings.TrimSpace(key), nil
+	if server == "" {
+		// Nothing configured: a desktop Scríobh on this computer, through the socket it recorded.
+		if p := rt.desktopSocket(); p != "" {
+			server = unixPrefix + p
+		}
+	}
+	return server, strings.TrimSpace(key), nil
 }
 
 func firstNonEmpty(xs ...string) string {
@@ -173,14 +179,22 @@ func firstNonEmpty(xs ...string) string {
 	return ""
 }
 
-// NormalizeServer checks and cleans a server URL.
+// NormalizeServer checks and cleans a server URL. "unix:<path>" names a desktop instance's socket; it comes back as a
+// URL with the scheme "unix" and the path as its opaque part.
 func NormalizeServer(s string) (*url.URL, error) {
+	if isSocketAddr(s) {
+		p, err := socketPath(s)
+		if err != nil {
+			return nil, err
+		}
+		return &url.URL{Scheme: "unix", Opaque: p}, nil
+	}
 	if !strings.Contains(s, "://") {
 		s = "http://" + s
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, &UsageError{Msg: fmt.Sprintf("%q is not a server URL", redactURL(s, u)), Hint: "Use something like https://write.example.com or http://127.0.0.1:8080"}
+		return nil, &UsageError{Msg: fmt.Sprintf("%q is not a server URL", redactURL(s, u)), Hint: "Use something like https://write.example.com or http://127.0.0.1:8080, or unix:<path> for a desktop app's socket"}
 	}
 	if u.User != nil {
 		return nil, &UsageError{
@@ -205,7 +219,10 @@ func isLoopback(u *url.URL) bool {
 
 // Client talks to one server with one key.
 type Client struct {
-	Base    *url.URL
+	Base *url.URL
+	// Socket is the path of the desktop instance's socket the client talks over, when it does; Base is then
+	// http://localhost, the one Host the server takes there.
+	Socket  string
 	Key     string
 	HTTP    *http.Client
 	Timeout time.Duration
@@ -234,12 +251,14 @@ func (rt *Runtime) NewClient(g Global) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	hc := rt.HTTP
-	if hc == nil {
-		hc = &http.Client{}
+	hc, socket, err := rt.transport(base)
+	if err != nil {
+		return nil, err
+	}
+	if socket != "" {
+		base = socketURL
 	}
 	hc2 := *hc
-	hc2.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	timeout := 60 * time.Second
 	if g.Timeout != "" {
 		d, err := time.ParseDuration(g.Timeout)
@@ -252,7 +271,46 @@ func (rt *Runtime) NewClient(g Global) (*Client, error) {
 	if g.retriesSet {
 		retries = g.Retries
 	}
-	return &Client{Base: base, Key: key, HTTP: &hc2, Timeout: timeout, Retries: retries, sleep: time.Sleep}, nil
+	return &Client{Base: base, Socket: socket, Key: key, HTTP: &hc2, Timeout: timeout, Retries: retries, sleep: time.Sleep}, nil
+}
+
+// transport is the HTTP client for a server address: the runtime's (or a plain one), never following a redirect,
+// and dialling the socket for a "unix:" address, once the socket is found to be the person's own. A loopback address
+// that is a desktop instance's window is refused with the socket to use instead. socket is the path, for a socket.
+func (rt *Runtime) transport(base *url.URL) (hc *http.Client, socket string, err error) {
+	hc = rt.HTTP
+	if hc == nil {
+		hc = &http.Client{}
+	}
+	c := *hc
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if base.Scheme == "unix" {
+		sc, err := socketClient(&c, base.Opaque)
+		if err != nil {
+			return nil, "", err
+		}
+		return sc, base.Opaque, nil
+	}
+	if p, yes := rt.desktopWindowPort(base); yes {
+		return nil, "", desktopPortFail(base, p)
+	}
+	return &c, "", nil
+}
+
+// Addr is the server address as the person would type it: unix:<path> for a desktop instance's socket.
+func (c *Client) Addr() string {
+	if c.Socket != "" {
+		return unixPrefix + c.Socket
+	}
+	return c.Base.String()
+}
+
+// where is what the client talks to, for a message.
+func (c *Client) where() string {
+	if c.Socket != "" {
+		return "the desktop app's socket " + c.Socket
+	}
+	return c.Base.Host
 }
 
 // Do sends one request. Network failures and 502/503/504 are retried a few
@@ -307,13 +365,17 @@ func (c *Client) once(ctx context.Context, method, rawURL string, body []byte, h
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, &Fail{Code: "unreachable", Message: "Could not reach " + c.Base.Host + ": " + scrub(err, c.Key), Exit: ExitUnreachable,
-			Hint: "Check the server URL and your network.", Cause: err}
+		hint := "Check the server URL and your network."
+		if c.Socket != "" {
+			hint = "Is the desktop app running? Its socket exists only while it does."
+		}
+		return nil, &Fail{Code: "unreachable", Message: "Could not reach " + c.where() + ": " + scrub(err, c.Key), Exit: ExitUnreachable,
+			Hint: hint, Cause: err}
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, 512<<20))
 	if err != nil {
-		return nil, &Fail{Code: "unreachable", Message: "The connection to " + c.Base.Host + " broke: " + scrub(err, c.Key), Exit: ExitUnreachable, Cause: err}
+		return nil, &Fail{Code: "unreachable", Message: "The connection to " + c.where() + " broke: " + scrub(err, c.Key), Exit: ExitUnreachable, Cause: err}
 	}
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
 		return nil, &Fail{Code: "redirect", Message: fmt.Sprintf("The server redirected the request (%d) to %s. Redirects are not followed, so the key stays where you sent it.", res.StatusCode, redactURL(res.Header.Get("Location"), nil)),

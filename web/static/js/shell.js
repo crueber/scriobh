@@ -315,17 +315,29 @@
       if (e.detail.target !== body) return;
       // Named by the heading of whatever was loaded into it; nothing to point at while it is empty.
       if ($("#dialog-title", body)) dlg.setAttribute("aria-labelledby", "dialog-title"); else dlg.removeAttribute("aria-labelledby");
+      // A text field the dialog starts in is not given the browser's [autofocus] (which draws a focus ring before this runs): it is
+      // marked, and focused without the ring once the swap has settled (batch A, card 2).
+      var af = $("[autofocus]", body);
+      if (af && af.matches("input,textarea")) { af.removeAttribute("autofocus"); af.dataset.calm = ""; }
       if (!dlg.open) dlg.showModal();
+      // Focused in the same task as the dialog opens, so no frame shows a ring (batch A, card 2).
+      var cf = $("[data-calm]", body);
+      if (cf) { cf.blur(); cf.focus({ focusVisible: false }); }
     });
     // htmx focuses [autofocus] once it settles. A form re-rendered with errors
     // must instead put focus on the first field in error, and never on <body>.
     doc.addEventListener("htmx:afterSettle", function () {
       var scope = $("dialog[open]") || doc, bad = $('[aria-invalid="true"]', scope);
       if (bad) { bad.focus(); return; }
-      var a = doc.activeElement;
-      if (a && a !== doc.body && a.isConnected) return;
-      var f = $("[autofocus]", scope) || $("#dialog-title", scope);
-      if (f) { if (!f.hasAttribute("autofocus")) f.tabIndex = -1; f.focus(); }
+      var a = doc.activeElement, f = $("[autofocus],[data-calm]", scope) || $("#dialog-title", scope);
+      // In a dialog a text field is focused without the ring (batch A, card 2): its caret shows where typing goes, and the browser may
+      // already have focused it, with the ring. Any other control keeps the ring, which is its focus indicator.
+      var inDialog = scope !== doc;
+      if (a && a !== doc.body && a.isConnected && !(inDialog && a === f)) return;
+      if (f) {
+        if (!f.hasAttribute("autofocus") && !f.hasAttribute("data-calm")) f.tabIndex = -1;
+        if (inDialog && f.matches("input,textarea")) { f.blur(); f.focus({ focusVisible: false }); } else f.focus();
+      }
     });
     // A failed request keeps the form as it is. While the dialog is open a toast
     // would sit outside the modal, so the message goes inside it.

@@ -306,7 +306,7 @@ export function buildKeymaps({onSource, onFlush, onLink}) {
       "Mod-b": toggleBold,
       "Mod-i": toggleItalic,
       "Mod-Shift-x": toggleStrike,
-      "Mod-k": link,
+      "Alt-Shift-k": link, // Mod+K is the palette on every page (F-164); the link has its own Alt+Shift chord
       "Mod-e": (state, dispatch, view) => { onSource(); return true },
       "Mod-s": () => { onFlush(); return true },
       "Mod-Enter": insertSceneBreak,

@@ -1,0 +1,147 @@
+diff --git a/v3/pkg/application/navigation.go b/v3/pkg/application/navigation.go
+index 9928335..f8516d7 100644
+--- a/v3/pkg/application/navigation.go
++++ b/v3/pkg/application/navigation.go
+@@ -13,6 +13,16 @@ type NavigationRequest struct {
+ 	// which frame a navigation targets, so on Linux every navigation is
+ 	// reported as the main frame.
+ 	IsMainFrame bool
++
++	// IsNewWindow reports a request to open the URL in a new window
++	// (target="_blank", window.open). A Wails window never lets the webview
++	// open a window of its own: the request is refused whatever the policy
++	// answers, and the policy is told so that the application can act on the
++	// URL itself, for instance by offering it to the system browser or by
++	// loading it in this window. The policy runs inside the webview's
++	// callback, so it must not navigate or show a dialog there; it can
++	// schedule that with InvokeAsync.
++	IsNewWindow bool
+ }
+ 
+ // shouldNavigate applies the window's OnBeforeNavigate to request. A window
+@@ -58,6 +68,17 @@ func decideNavigation(windowID uint, request NavigationRequest) bool {
+ 	return allowNavigation(window, request)
+ }
+ 
++// reportNewWindow tells the window's OnBeforeNavigate about a request for a
++// new window, which the platform layer refuses whatever the answer. A window
++// without OnBeforeNavigate is not told.
++func reportNewWindow(windowID uint, url string) {
++	window := navigationWindow(windowID)
++	if window == nil || !window.interceptsNavigation() {
++		return
++	}
++	allowNavigation(window, NavigationRequest{URL: url, IsMainFrame: true, IsNewWindow: true})
++}
++
+ func navigationWindow(windowID uint) *WebviewWindow {
+ 	if globalApplication == nil {
+ 		return nil
+diff --git a/v3/pkg/application/navigation_darwin.go b/v3/pkg/application/navigation_darwin.go
+index c6add96..16ae14d 100644
+--- a/v3/pkg/application/navigation_darwin.go
++++ b/v3/pkg/application/navigation_darwin.go
+@@ -16,6 +16,14 @@ func windowInterceptsNavigation(windowID C.uint) C.bool {
+ 	return C.bool(windowInterceptsNavigationByID(uint(windowID)))
+ }
+ 
++// processNewWindowRequest reports a request for a new window that the
++// WKUIDelegate in webview_window_darwin.m refuses. Called on the main thread.
++//
++//export processNewWindowRequest
++func processNewWindowRequest(windowID C.uint, url *C.char) {
++	reportNewWindow(uint(windowID), C.GoString(url))
++}
++
+ // processNavigationAction answers a navigation WebKit is holding for the
+ // window's OnBeforeNavigate. Called on the main thread.
+ //
+diff --git a/v3/pkg/application/navigation_test.go b/v3/pkg/application/navigation_test.go
+index ceee34f..6a27558 100644
+--- a/v3/pkg/application/navigation_test.go
++++ b/v3/pkg/application/navigation_test.go
+@@ -144,3 +144,22 @@ func withNavigationWindow(t *testing.T, windowID uint, policy func(Window, Navig
+ 	t.Cleanup(func() { globalApplication = previous })
+ 	return app
+ }
++
++// A request for a new window reaches the policy marked as one, and a window
++// without a policy is not asked at all.
++func TestReportNewWindow(t *testing.T) {
++	var got []NavigationRequest
++	withNavigationWindow(t, 1, func(_ Window, request NavigationRequest) bool {
++		got = append(got, request)
++		return true
++	})
++	reportNewWindow(1, "https://example.com/popup")
++	reportNewWindow(2, "https://example.com/unknown-window")
++	want := NavigationRequest{URL: "https://example.com/popup", IsMainFrame: true, IsNewWindow: true}
++	if len(got) != 1 || got[0] != want {
++		t.Errorf("the policy was asked %+v, want exactly %+v", got, want)
++	}
++
++	withNavigationWindow(t, 1, nil)
++	reportNewWindow(1, "https://example.com/no-policy")
++}
+diff --git a/v3/pkg/application/webview_window_darwin.m b/v3/pkg/application/webview_window_darwin.m
+index cce0ee8..08198f5 100644
+--- a/v3/pkg/application/webview_window_darwin.m
++++ b/v3/pkg/application/webview_window_darwin.m
+@@ -18,6 +18,7 @@ extern bool hasListeners(unsigned int);
+ extern int resolveMediaCapturePermission(unsigned int, bool, bool);
+ extern bool windowInterceptsNavigation(unsigned int);
+ extern bool processNavigationAction(unsigned int, const char*, bool);
++extern void processNewWindowRequest(unsigned int, const char*);
+ extern bool windowShouldUnconditionallyClose(unsigned int);
+ extern bool windowIsHidden(unsigned int);
+ 
+@@ -988,13 +989,30 @@ BOOL dispatchKeyEquivalent(NSEvent* event, NSWindow* window) {
+         return;
+     }
+     NSString *url = navigationAction.request.URL.absoluteString;
+-    // A nil targetFrame is a request for a new window: a new top-level
+-    // document, so it counts as the main frame.
+     WKFrameInfo *targetFrame = navigationAction.targetFrame;
+-    bool isMainFrame = targetFrame == nil || targetFrame.isMainFrame;
+-    bool allow = processNavigationAction(self.windowId, url != nil ? [url UTF8String] : "", isMainFrame);
++    // A nil targetFrame is a request for a new window (a link with
++    // target="_blank"). No window is ever opened: the request is cancelled
++    // here, so WebKit does not go on to createWebViewWithConfiguration, and
++    // reported once to OnBeforeNavigate.
++    if (targetFrame == nil) {
++        processNewWindowRequest(self.windowId, url != nil ? [url UTF8String] : "");
++        decisionHandler(WKNavigationActionPolicyCancel);
++        return;
++    }
++    bool allow = processNavigationAction(self.windowId, url != nil ? [url UTF8String] : "", targetFrame.isMainFrame);
+     decisionHandler(allow ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+ }
++// WKUIDelegate - window.open and the like. Returning nil refuses the new
++// window, which is also what WebKit does when the method is missing; a window
++// with an OnBeforeNavigate is told the URL first.
++- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
++    forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
++    if (windowInterceptsNavigation(self.windowId)) {
++        NSString *url = navigationAction.request.URL.absoluteString;
++        processNewWindowRequest(self.windowId, url != nil ? [url UTF8String] : "");
++    }
++    return nil;
++}
+ // WKNavigationDelegate (macOS 26+) - A back/forward navigation that resumes a
+ // suspended page (Instant Back) can skip decidePolicyForNavigationAction, so
+ // ask OnBeforeNavigate here too. Otherwise the normal load that follows asks
+diff --git a/v3/pkg/application/webview_window_options.go b/v3/pkg/application/webview_window_options.go
+index 16d2b2e..eb5a0da 100644
+--- a/v3/pkg/application/webview_window_options.go
++++ b/v3/pkg/application/webview_window_options.go
+@@ -204,6 +204,10 @@ type WebviewWindowOptions struct {
+ 	// It is called on the main thread and the navigation waits for its
+ 	// answer, so it should return quickly. A panic counts as a refusal.
+ 	//
++	// A request for a new window (target="_blank", window.open) is never
++	// granted: it reaches the policy with IsNewWindow set, and its answer is
++	// ignored.
++	//
+ 	// Supported on macOS, Windows and Linux. On Linux every navigation is
+ 	// reported as the main frame (see NavigationRequest.IsMainFrame). On iOS
+ 	// and Android it is ignored and a warning is logged when the window is

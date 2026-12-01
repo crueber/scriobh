@@ -209,7 +209,6 @@ body.write .scriobh-prose:focus-visible { box-shadow: -2px 0 0 var(--accent); }
 .sheet-field { display: flex; align-items: center; gap: var(--s-3); flex: none; height: 52px; padding: 0 var(--s-4); border-bottom: 1px solid var(--line); color: var(--muted); }
 .sheet-field input { flex: 1; min-width: 0; height: 100%; min-height: 0; padding: 0; border: 0; background: none; color: var(--fg); font-size: var(--text-lg); }
 .sheet-field input:focus-visible { outline-offset: -2px; }
-.sheet-field:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
 .sheet-list { flex: 1; min-height: 0; overflow: auto; padding: var(--s-2); }
 .sheet-list li, .sheet-item { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-1); background: none; color: var(--fg); text-align: left; cursor: pointer; }
 .sheet-list li[aria-selected="true"], .sheet-item:hover { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
@@ -269,9 +268,12 @@ li[data-current] .j-title { font-weight: 600; }
 /* ---- desktop ------------------------------------------------------------------- */
 @media (min-width: 1024px) {
   .crumb-write { margin-left: 26px; gap: var(--s-2); flex: 1 1 auto; min-width: 18rem; } /* from 1024 to 1279 px the trail keeps 18rem, the room its names need, so the page tabs scroll in what is left and never sit under it */
-  .crumb-write .crumb-lib, .crumb-write .crumb-project, .crumb-write .crumb-sep, .crumb-write .crumb-part { display: inline-flex; }
+  .crumb-write .crumb-project, .crumb-write .crumb-sep { display: inline-flex; }
+  /* below 1600 px: project and chapter only (the wordmark is the Library link; parts are in the tree) */
+  .crumb-write .crumb-lib + .crumb-sep, .crumb-write .crumb-sep:has(+ .crumb-part) { display: none; }
   .crumb-write .crumb-lib .icon, .tree-toggle { display: none; }
-  .crumb-write .crumb-project, .crumb-write .crumb-part { align-items: center; min-height: var(--target); color: var(--fg-2); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
+  /* the chapter keeps its name; the other names share what is left, down to 3rem and an ellipsis */
+  .crumb-write .crumb-project, .crumb-write .crumb-part { align-items: center; min-height: var(--target); color: var(--fg-2); text-decoration: none; overflow: hidden; white-space: nowrap; flex: 1 1 0; min-width: 3rem; max-width: max-content; }
   .crumb-write .crumb-project:hover { color: var(--fg); }
   .crumb-write .crumb-here { max-width: 40ch; flex: 0 1 auto; min-width: 6rem; }
   .topbar > .crumb-write { overflow: hidden; } /* the trail draws only inside its own box, so it can never sit over the page tabs */ /* a name that does not fit is cut with an ellipsis; the chapter keeps 6rem, and the page tabs give way before the header grows */
@@ -310,7 +312,7 @@ li[data-current] .j-title { font-weight: 600; }
 .ai-chip:hover .ai-chip-box { background: var(--surface-2); }
 .ai-chip[data-state="on"] .ai-chip-box { border-color: var(--accent); color: var(--fg); }
 .ai-chip-s { display: none; }
-.crumb-write .crumb-project > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.crumb-write .crumb-project > span, .crumb-write .crumb-part > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 28ch; }
 @media (max-width: 1023px) {
   .ai-chip { margin-left: 0; }
   .ai-chip-l { display: none; }
@@ -330,16 +332,65 @@ li[data-current] .j-title { font-weight: 600; }
   #comp-open { display: inline-flex; align-items: center; gap: var(--s-1); width: auto; padding: 0 var(--s-2); }
   #comp-open .comp-label { display: inline; font: 500 var(--text-sm)/1 var(--font-ui); color: var(--fg-2); }
 }
+/* A phone has no room for the header's Focus button beside the chapter's name: its way in is the account menu's Focus mode item. */
+@media (max-width: 639px) { #focus-open { display: none; } }
+/* The Focus button is the viewfinder icon alone at every width, with its name and its tooltip (which gives the key): a word beside it took the page tabs' room at 1440 px and cut off Compile. */
 @media (min-width: 1440px) {
   .topbar > .crumb-write { max-width: 20rem; }
+}
+@media (min-width: 1600px) {
+  .topbar > .crumb-write { max-width: 28rem; }
+  .crumb-write .crumb-lib, .crumb-write .crumb-part, .crumb-write .crumb-lib + .crumb-sep, .crumb-write .crumb-sep:has(+ .crumb-part) { display: inline-flex; }
+}
+@media (min-width: 1800px) {
+  .topbar > .crumb-write { max-width: 36rem; }
+}
+/* UX-FIXES batch B2: from 768 to 1149 px the sidebar is an overlay, so when it is open the text column takes its width from the page
+   instead of running under it: the column ends at the sidebar's left edge and stays centred in what is left (about 420 px of text at
+   768 px, 44 characters at 19 px). Opening or closing the sidebar reflows the text once; typing never moves it. Not in focus mode, where
+   the sidebar is hidden. */
+@media (min-width: 768px) and (max-width: 1149px) {
+  body.write:not(.focus-mode):has(#inspector.is-open) .paper { margin-right: var(--inspector-w); }
+}
+/* Below 1024 px the sidebar stops above the formatting bar and the tab bar, so their right-hand buttons stay reachable with it open. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  body.write .inspector { bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--fmt-h)); }
 }
 .comp-label { display: none; }
 @media (max-width: 1279px) {
   /* below 1280 px there is no room for it: the Sidebar toggle opens the sidebar (and on a phone the sheet, whose tab strip names Compendium) */
   #comp-open { display: none; }
 }
-@media (max-width: 360px) {
-  #ver-open { display: none; }
-}
+/* The header's Versions button opens the sidebar on its Versions tab. From 768 px the sidebar starts open on every chapter (batch B),
+   with Versions one tab away, so there the button gives its room to the Focus button and the page tabs fit at 1280 and 1440. Below
+   768 px the sidebar (or the phone's sheet) starts closed, and the button keeps a restore to three taps. */
+@media (min-width: 768px) { #ver-open { display: none; } }
+@media (max-width: 360px) { #ver-open { display: none; } }
 /* A notice bar (offline, signed out) sits over the bottom of the page: the inspector can still be scrolled clear of it. */
 body:has(.notice-bar) .insp-body { padding-bottom: 9rem; }
+
+/* ---- focus mode (UX-FIXES batch B, card 2): only the text and the formatting bar ----------------------------------------------------
+   The class is on the body before the first paint (the scriobh_focus cookie), so nothing moves when the page opens in it. The header
+   stays as a strip at the top right with "Saved" and Leave focus; the trail, the page tabs, the tools, the tree, the sidebar, the status
+   bar and a phone's bottom bar are hidden. Nothing here transitions, so reduced motion has nothing to take out. */
+body.focus-mode .topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 25; height: auto; padding: var(--s-2) var(--s-4); border-bottom: 0; background: none; pointer-events: none; }
+body.focus-mode .topbar > :not(.topbar-right) { display: none !important; } /* !important: some header controls carry an id, which outranks a selector */
+body.focus-mode .topbar-right { display: flex; justify-content: flex-end; pointer-events: none; }
+body.focus-mode .topbar-right > :not(#save-state):not(#focus-leave) { display: none !important; }
+body.focus-mode .topbar-right > #save-state:not([hidden]), body.focus-mode .topbar-right > #focus-leave { display: inline-flex; pointer-events: auto; }
+.focus-leave { display: none; }
+body.focus-mode .focus-leave { align-items: center; min-height: var(--target); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface); color: var(--fg-2); font: 500 var(--text-sm)/1 var(--font-ui); }
+body.focus-mode .focus-leave:hover { color: var(--fg); }
+body.focus-mode .rail, body.focus-mode .statusbar, body.focus-mode .inspector { display: none; }
+body.focus-mode .tabbar { display: none; }
+body.focus-mode .fmtbar { bottom: var(--safe-b); }
+html.kb body.focus-mode .fmtbar { bottom: var(--kb, 0px); }
+@media (max-width: 1023px) {
+  body.focus-mode.write .shell { padding-bottom: calc(var(--fmt-h) + var(--safe-b)); }
+  /* the notices sit on the formatting bar, which is now at the bottom edge: above it, and above the keyboard when there is one */
+  body.focus-mode .notices { bottom: calc(var(--safe-b) + var(--fmt-h)); }
+  html.kb body.focus-mode .notices { bottom: calc(var(--kb, 0px) + var(--fmt-h)); }
+}
+@media (min-width: 1024px) {
+  body.focus-mode .notices { left: 0; bottom: var(--s-3); } /* no status bar and no tree in focus mode */
+}

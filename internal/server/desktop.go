@@ -3,9 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -40,11 +39,17 @@ type desktopRT struct {
 	svc    *desktop.Service
 	// save is the "save now" round the shell starts before it installs an update (desktop_save.go).
 	save *saveHub
+	// refusals counts the port check's refusals in a development build (desktop_transport.go).
+	refusals portRefusals
+	// port and socket are the two ways in: the window's port behind the port check, and the socket (desktop_transport.go).
+	port, socket http.Handler
+	// signin is the browser sign-in and its short-lived listener (desktop_signin.go).
+	signin *signinHub
 }
 
 // initDesktop builds the desktop parts. It is called by New, before the routes, and only in desktop mode.
-func (s *Server) initDesktop(key []byte) error {
-	rt := &desktopRT{launch: desktopidp.NewLaunch(s.Cfg.LaunchToken), save: newSaveHub()}
+func (s *Server) initDesktop(key []byte, lc net.ListenConfig) error {
+	rt := &desktopRT{launch: desktopidp.NewLaunch(s.Cfg.LaunchToken), save: newSaveHub(), signin: newSigninHub(lc)}
 	rt.svc = &desktop.Service{On: true, Embedded: s.Cfg.DesktopEmbedded(), DataDir: s.Cfg.DataDir, Version: s.Cfg.Version, Box: secrets.New(key)}
 	s.Reg.Env().SetService(desktop.ServiceName, rt.svc)
 	if s.Cfg.DesktopEmbedded() {
@@ -65,8 +70,9 @@ func (s *Server) initDesktop(key []byte) error {
 		if err != nil {
 			return err
 		}
-		// The application reaches its own issuer over loopback, at the address it bound and nowhere else.
-		s.OIDC.HTTP = auth.PinnedClient(func() string { return strings.TrimPrefix(s.Cfg.BaseURLString(), "http://") })
+		// The application asks its own issuer in this process, with no connection at all: the window's port answers only
+		// the holder of the launch cookie, and these requests (discovery, the key set, the token exchange) carry none.
+		s.OIDC.HTTP = auth.InProcessClient(s.Cfg.BaseURLString, desktopidp.MountPath, http.StripPrefix(desktopidp.MountPath, rt.issuer.Handler()))
 	}
 	s.desk = rt
 	return nil
@@ -94,7 +100,12 @@ func (s *Server) registerDesktop(m *http.ServeMux) {
 	m.HandleFunc("GET /desktop/save-status", s.desktopSaveStatus)
 	m.HandleFunc("POST /desktop/saved", s.desktopSaved)
 	m.HandleFunc("GET /desktop/identity", s.desktopIdentityPage)
-	m.HandleFunc("GET /desktop/identity/verify", s.desktopIdentityVerify)
+	// The browser sign-in (desktop_signin.go): the window's side. Its listener's own two addresses are not on this mux.
+	m.HandleFunc("GET /desktop/signin", s.desktopSignInPage)
+	m.HandleFunc("POST /desktop/signin", s.desktopSignInBegin)
+	m.HandleFunc("GET /desktop/signin/status", s.desktopSignInStatus)
+	m.HandleFunc("POST /desktop/signin/handoff", s.desktopSignInHandoff)
+	m.HandleFunc("GET /desktop/signin-port", s.desktopSignInPort)
 	s.uiRoute("POST /ui/desktop/identity/{action}", s.uiDesktopIdentity)
 	m.HandleFunc("GET /desktop/local-model", s.desktopLocalModelPage)
 	s.uiRoute("POST /ui/desktop/local-model/{action}", s.uiDesktopLocalModel)
@@ -126,24 +137,6 @@ func (s *Server) desktopHealthz(next http.Handler) http.Handler {
 
 const desktopIssuerMount = desktopidp.MountPath + "/"
 
-// desktopHost refuses, in desktop mode, every request whose Host header is not this instance's own loopback address
-// and port: a web page that reached the port through a name of its own (DNS rebinding) is turned away before any
-// handler runs. Outside desktop mode it is not in the chain.
-func (s *Server) desktopHost(next http.Handler) http.Handler {
-	if !s.Cfg.Desktop {
-		return next
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !desktopidp.HostAllowed(r.Host, s.Cfg.BaseURLString()) {
-			s.Log.Warn("desktop: a request for another host was refused")
-			w.Header().Set("Cache-Control", "no-store")
-			http.Error(w, http.StatusText(http.StatusMisdirectedRequest), http.StatusMisdirectedRequest)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
 // desktopStart is where the shell opens its window: GET /desktop/start?t=<launch token>. The right token, once, is
 // exchanged for the launch cookie and the window goes on to the application; anything else is the page an unknown
 // address gets. The token is in the query, which no log line of this program carries.
@@ -151,8 +144,9 @@ func (s *Server) desktopStart(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	// Another site's page (an image, a frame, a link) cannot use or spend the token. A request with no Sec-Fetch headers
 	// (the shell's webview, curl) is the shell's own.
+	// Refused, it is answered exactly as the port check answers an unknown address (desktop_transport.go).
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		s.notFound(w, r)
+		refuse(w)
 		return
 	}
 	t := ""
@@ -161,19 +155,16 @@ func (s *Server) desktopStart(w http.ResponseWriter, r *http.Request) {
 	}
 	cookie, ok := s.desk.launch.Redeem(t)
 	if !ok {
-		s.notFound(w, r)
+		refuse(w)
 		return
 	}
 	s.desk.launch.SetCookie(w, cookie)
 	http.SetCookie(w, &http.Cookie{Name: desktopSignedOut, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	if s.desk.issuer == nil && !s.principal(r).Authenticated() {
 		// The instance signs in through an external provider. Its sign-in page is another site, which the shell's
-		// window does not open: the way in is an ordinary browser, at this address. (A window that still holds a
-		// session goes on to the library and keeps working.)
-		p := s.page(r, "", map[string]any{"Address": s.Cfg.BaseURLString()})
-		p.Lang, p.UIDir = sharePageLang(r, s.testLocales())
-		p.Title = p.T("desktop.ext_title")
-		s.render(w, r, http.StatusOK, "desktop-external", p)
+		// window does not open: the sign-in is done in the person's browser and handed to this window
+		// (desktop_signin.go). A window that still holds a session goes on to the library and keeps working.
+		http.Redirect(w, r, signinPagePath, http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -192,8 +183,18 @@ func (s *Server) desktopAutoSignIn(r *http.Request) bool {
 // desktopLoginGate answers a sign-in that cannot succeed (the embedded issuer, and a browser that is not the shell's
 // window) with words instead of the issuer's bare refusal. It reports whether it answered.
 func (s *Server) desktopLoginGate(w http.ResponseWriter, r *http.Request) bool {
-	if s.desk == nil || s.desk.issuer == nil {
+	if s.desk == nil {
 		return false
+	}
+	if s.desk.issuer == nil {
+		// An external provider: the sign-in is never begun in the window, whose port the provider could not send the
+		// browser back to. The window is shown "Continue in your browser" (desktop_signin.go).
+		if s.desk.launch.CookieOK(r) {
+			http.Redirect(w, r, signinPagePath, http.StatusSeeOther)
+		} else {
+			s.notFound(w, r)
+		}
+		return true
 	}
 	if !s.desk.launch.CookieOK(r) {
 		s.render(w, r, http.StatusForbidden, "error", s.page(r, s.tr(r, "desktop.window_h"), map[string]any{
@@ -299,8 +300,8 @@ type desktopIdentityData struct {
 	Issuer, Client string // the form as shown
 	Admin, Writer  string
 	Reader, Port   string
-	// Ticket is the address for a web browser, shown once after it is asked for.
-	Ticket string
+	// Prove is the browser sign-in that proves the provider (change 26), when this window began one.
+	Prove signinView
 }
 
 func (s *Server) desktopIdentityPage(w http.ResponseWriter, r *http.Request) {
@@ -320,10 +321,10 @@ func (s *Server) desktopIdentityPage(w http.ResponseWriter, r *http.Request) {
 			d.Port = strconv.Itoa(x.Port)
 		}
 	}
-	fl := s.flashTake(r)
-	if fl != nil {
-		d.Ticket = fl["ticket"]
+	if s.desk.issuer != nil {
+		d.Prove = s.desktopProveView(r, p.UserID)
 	}
+	fl := s.flashTake(r)
 	if fl != nil && fl["err"] != "" {
 		d.Error, d.Field = fl["err"], fl["field"]
 		if fl["form"] == "1" {
@@ -394,15 +395,9 @@ func (s *Server) uiDesktopIdentity(w http.ResponseWriter, r *http.Request) {
 	case "cancel":
 		call("desktop.idp.cancel", struct{}{}, "")
 	case "ticket":
-		// The application's own window does not open another site's page, and the provider's sign-in is one. The
-		// administrator is given an address for an ordinary web browser instead, good once and for five minutes.
-		t, err := s.desk.svc.SealTicket(p.UserID)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		s.flashSet(r, map[string]string{"ticket": s.Cfg.BaseURLString() + "/desktop/identity/verify?ticket=" + url.QueryEscape(t)})
-		http.Redirect(w, r, "/desktop/identity#di-switch", http.StatusSeeOther)
+		// The application's own window does not open another site's page, and the provider's sign-in is one: it is done
+		// in the person's browser, through the browser sign-in's listener (desktop_signin.go).
+		s.desktopProveBegin(w, r, p)
 	default:
 		s.notFound(w, r)
 	}
@@ -418,141 +413,6 @@ func (s *Server) desktopCandidate(ctx context.Context) (*auth.OIDC, desktop.Exte
 	rp := auth.NewOIDCFor(s.Cfg, s.Sess.Key, auth.Provider{Issuer: issuer, ClientID: clientID, ClientSecret: secret})
 	rp.Log = s.Log
 	return rp, x, nil
-}
-
-// desktopIdentityVerify begins a sign-in at the provider the administrator entered, to prove the settings work and
-// to learn who the administrator is there. It is a navigation, as /auth/login is (a form may not redirect to another
-// site under this application's policy); it changes nothing by itself, and is refused when another site started it.
-func (s *Server) desktopIdentityVerify(w http.ResponseWriter, r *http.Request) {
-	ticket := r.URL.Query().Get("ticket")
-	if s.desk.issuer == nil || !desktopidp.OwnNavigation(r, s.Cfg.BaseURLString()) {
-		s.fail(w, r, ops.Forbidden("Start this from the identity page."))
-		return
-	}
-	if ticket != "" {
-		// A web browser with the administrator's ticket and no session: the address was made in the application's
-		// window, which cannot show the provider's page itself.
-		if _, ok := s.desk.svc.OpenTicket(ticket, false); !ok {
-			s.desktopPlain(w, r, http.StatusForbidden, "desktop.id_ticket_bad_h", "desktop.id_ticket_bad_p")
-			return
-		}
-		http.SetCookie(w, &http.Cookie{Name: desktopTicketCookie, Value: ticket, Path: "/auth", MaxAge: int(desktop.ProofTTL.Seconds()), HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	} else if _, ok := s.adminOnly(w, r); !ok {
-		return
-	}
-	back := func(msg string) {
-		if ticket != "" {
-			s.desktopPlainText(w, r, http.StatusBadGateway, s.tr(r, "desktop.id_ticket_bad_h"), msg)
-			return
-		}
-		s.desktopIdentityBack(w, r, msg, nil)
-	}
-	rp, _, err := s.desktopCandidate(r.Context())
-	if err != nil {
-		back(ops.AsError(err).Message)
-		return
-	}
-	dest, err := rp.Begin(r.Context(), w, "/desktop/identity")
-	if err != nil {
-		s.Log.Warn("desktop: the external provider could not be reached to prove its settings", "err", err)
-		back(s.tr(r, "desktop.id_err_unreachable"))
-		return
-	}
-	http.Redirect(w, r, dest, http.StatusFound)
-}
-
-// desktopTicketCookie carries the administrator's ticket across the provider's redirect in the web browser.
-const desktopTicketCookie = "scriobh_desktop_ticket"
-
-// desktopPlain answers with a page of a heading and a paragraph, for a browser nobody is signed in on.
-func (s *Server) desktopPlain(w http.ResponseWriter, r *http.Request, status int, headingKey, messageKey string) {
-	lang, _ := sharePageLang(r, s.testLocales())
-	s.desktopPlainText(w, r, status, i18n.Default.T(lang, headingKey), i18n.Default.T(lang, messageKey))
-}
-
-func (s *Server) desktopPlainText(w http.ResponseWriter, r *http.Request, status int, heading, message string) {
-	s.render(w, r, status, "error", s.page(r, heading, map[string]any{"Heading": heading, "Message": message, "Code": status}))
-}
-
-// desktopLinkCallback finishes that sign-in. It reports whether the callback was its own. It is the administrator's
-// either by their session (the callback came back to the window they began in) or by their ticket (it came back to
-// the web browser they opened the ticket's address in); the identity the provider showed is sealed into a proof and
-// recorded through desktop.idp.verify as that administrator. Nothing is switched here.
-func (s *Server) desktopLinkCallback(w http.ResponseWriter, r *http.Request) bool {
-	if s.desk == nil || s.desk.issuer == nil {
-		return false
-	}
-	rp, x, err := s.desktopCandidate(r.Context())
-	if err != nil || !rp.Owns(r) {
-		return false
-	}
-	p := s.principal(r)
-	byTicket := false
-	if c, cerr := r.Cookie(desktopTicketCookie); cerr == nil {
-		http.SetCookie(w, &http.Cookie{Name: desktopTicketCookie, Value: "", Path: "/auth", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-		if !p.Authenticated() {
-			id, ok := s.desk.svc.OpenTicket(c.Value, true)
-			u, uerr := s.Users.Get(r.Context(), id)
-			if !ok || uerr != nil || u.Role != ops.RoleAdmin {
-				s.desktopPlain(w, r, http.StatusForbidden, "desktop.id_ticket_bad_h", "desktop.id_ticket_bad_p")
-				return true
-			}
-			p, byTicket = ops.Principal{UserID: u.ID, Email: u.Email, Name: u.DisplayName, Role: u.Role, Via: "session"}, true
-		}
-	}
-	if !byTicket {
-		var ok bool
-		if p, ok = s.adminOnly(w, r); !ok {
-			return true
-		}
-	}
-	back := func(msg string) {
-		if byTicket {
-			s.desktopPlainText(w, r, http.StatusForbidden, s.tr(r, "desktop.id_ticket_bad_h"), msg)
-			return
-		}
-		s.desktopIdentityBack(w, r, msg, nil)
-	}
-	cl, issuer, _, err := rp.Complete(r.Context(), w, r)
-	if err != nil {
-		var denied *auth.DeniedError
-		msg := s.tr(r, "desktop.id_err_unreachable")
-		if errors.As(err, &denied) {
-			msg = s.tr(r, "desktop.id_err_refused")
-		}
-		s.Log.Warn("desktop: the sign-in at the external provider did not complete", "err", err)
-		back(msg)
-		return true
-	}
-	switch {
-	case cl.Subject == "" || cl.Email == "" || !cl.EmailVerified:
-		// Sign-in after the switch needs a verified address, as on any instance: say so now, not after the restart.
-		back(s.tr(r, "desktop.id_err_email"))
-		return true
-	case x.AdminGroup != "" && !contains(cl.Groups, x.AdminGroup):
-		back(s.tr(r, "desktop.id_err_group"))
-		return true
-	}
-	proof, err := s.desk.svc.SealProof(r.Context(), s.DB, p.UserID, desktop.Identity{Issuer: issuer, Subject: cl.Subject, Email: strings.ToLower(strings.TrimSpace(cl.Email)), Name: cl.Name})
-	if err == nil {
-		_, err = s.Reg.Call(r.Context(), p, "desktop.idp.verify", desktop.VerifyIn{Proof: proof})
-	}
-	if err != nil {
-		e := ops.AsError(err)
-		if e.Code != ops.CodeInvalid && e.Code != ops.CodeConflict {
-			s.fail(w, r, err)
-			return true
-		}
-		back(e.Message)
-		return true
-	}
-	if byTicket {
-		// Nobody is signed in on this browser, and nobody is signed in by this: the page says to go back to the application.
-		s.desktopPlain(w, r, http.StatusOK, "desktop.id_ticket_done_h", "desktop.id_ticket_done_p")
-		return true
-	}
-	http.Redirect(w, r, "/desktop/identity?verified=1", http.StatusSeeOther)
-	return true
 }
 
 // ---- a model on this computer ----------------------------------------------

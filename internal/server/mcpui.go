@@ -52,6 +52,8 @@ type mcpData struct {
 	AdminTools     bool
 	PermanentTools bool
 	Origins        int
+	// Desktop: a desktop instance, which takes MCP on its socket only and so has no address to show.
+	Desktop bool
 }
 
 // mcpSets are the choices the page offers, in order: what goes in ?groups= for each.
@@ -164,6 +166,19 @@ func (s *Server) mcpPage(w http.ResponseWriter, r *http.Request) {
 			Text: d.URL + "\nAuthorization: Bearer " + key},
 		{ID: "mcp-opencode", Title: pg.T("mcp.sn_opencode"), Note: pg.T("mcp.sn_opencode_note"),
 			Text: jsonIndent(map[string]any{"mcp": map[string]any{"scriobh": map[string]any{"type": "remote", "url": d.URL, "headers": map[string]string{"Authorization": "Bearer " + key}}}})},
+	}
+	if s.desk != nil {
+		d.Desktop, d.URL = true, ""
+		// A desktop instance takes MCP on its socket only (docs/plans/DESKTOP-IPC.md): its window's port answers nothing
+		// but the window, so there is no HTTP address to give. The stdio proxy finds the desktop app's socket by itself.
+		local := map[string]string{"SCRIOBH_API_KEY": key}
+		d.Snippets = []mcpSnippet{
+			{ID: "mcp-desktop", Title: pg.T("mcp.sn_desktop"), Note: pg.T("mcp.sn_desktop_note"),
+				Text: jsonIndent(map[string]any{"mcpServers": map[string]any{"scriobh": map[string]any{"command": "scriobh-cli", "args": args, "env": local}}})},
+			{ID: "mcp-cli", Title: pg.T("mcp.sn_cli"), Note: pg.T("mcp.sn_cli_desktop_note"), Text: "SCRIOBH_API_KEY=" + key + " " + cli},
+			{ID: "mcp-opencode", Title: pg.T("mcp.sn_opencode"), Note: pg.T("mcp.sn_opencode_desktop_note"),
+				Text: jsonIndent(map[string]any{"mcp": map[string]any{"scriobh": map[string]any{"type": "local", "command": append([]string{"scriobh-cli"}, args...), "environment": local}}})},
+		}
 	}
 	if d.CanKeys {
 		if out, err := s.Reg.Call(r.Context(), p, "key.list", keys.ListIn{}); err == nil {

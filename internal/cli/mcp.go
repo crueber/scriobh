@@ -80,20 +80,23 @@ func (a *app) mcpCmd(args []string) error {
 		return err
 	}
 	if server == "" || key == "" {
-		return &Fail{Code: "no_server", Message: "scriobh-cli mcp needs SCRIOBH_URL and SCRIOBH_API_KEY (or a saved login).", Exit: ExitUsage,
-			Hint: "Set them in the MCP client's configuration for this server."}
+		return &Fail{Code: "no_server", Message: "scriobh-cli mcp needs SCRIOBH_URL and SCRIOBH_API_KEY (or a saved login); for a desktop app, SCRIOBH_API_KEY alone.", Exit: ExitUsage,
+			Hint: "Set them in the MCP client's configuration for this server. A desktop app's socket is found when SCRIOBH_URL is unset, or name it as unix:<path>."}
 	}
 	base, err := NormalizeServer(server)
 	if err != nil {
 		return err
 	}
-	hc := a.rt.HTTP
-	if hc == nil {
-		hc = &http.Client{}
+	// The same transport as every other command: a desktop instance's socket, checked before the key is sent to it.
+	hc, socket, err := a.rt.transport(base)
+	if err != nil {
+		return err
 	}
-	hc2 := *hc
-	hc2.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	p := &mcpProxy{in: a.rt.Stdin, out: a.rt.Stdout, errw: a.rt.Stderr, hc: &hc2, key: key, host: base.Host, timeout: 120 * time.Second, inflight: map[string]context.CancelFunc{}, stopped: map[string]bool{}}
+	host := base.Host
+	if socket != "" {
+		base, host = socketURL, "the desktop app's socket "+socket
+	}
+	p := &mcpProxy{in: a.rt.Stdin, out: a.rt.Stdout, errw: a.rt.Stderr, hc: hc, key: key, host: host, timeout: 120 * time.Second, inflight: map[string]context.CancelFunc{}, stopped: map[string]bool{}}
 	if a.g.Timeout != "" {
 		if d, err := time.ParseDuration(a.g.Timeout); err == nil && d > 0 {
 			p.timeout = d
@@ -121,7 +124,8 @@ const mcpHelp = `scriobh-cli mcp: serve the Model Context Protocol over stdio.
 
   scriobh-cli mcp [--groups doc,search,...] [--read-only] [--permanent]
 
-Reads SCRIOBH_URL and SCRIOBH_API_KEY like every other command (or the saved login).
+Reads SCRIOBH_URL and SCRIOBH_API_KEY like every other command (or the saved login). For a desktop app,
+SCRIOBH_URL is unix:<path> of its socket, or is left unset and the app's socket is found by itself.
 The client starts this process; it forwards each message to the server's /mcp endpoint.
 --groups limits the tools to those op groups (doc, project, compendium, entity, search, ...).
 --read-only offers only the tools that cannot change anything.

@@ -7,6 +7,9 @@
     <button type="button" class="icon-btn dialog-close" data-dialog-close aria-label="{{.T "kb.close"}}">{{template "icon" "close"}}</button>
   </div>
   <p class="kb-lede">{{.T "kb.lede"}}</p>
+  <div class="kb-find"><label class="sr-only" for="kb-q">{{.T "kb.search"}}</label><input id="kb-q" class="kb-q" type="search" autocomplete="off" spellcheck="false" placeholder="{{.T "kb.search"}}"></div>
+  <div class="kb-tabs" role="tablist" aria-label="{{.T "kb.tabs"}}">{{range .Tabs}}<button type="button" role="tab" id="kb-t-{{.ID}}" aria-controls="kb-p-{{.ID}}" aria-selected="{{if .Open}}true{{else}}false{{end}}" tabindex="{{if .Open}}0{{else}}-1{{end}}" data-tab="{{.ID}}">{{.Name}}</button>{{end}}</div>
+  {{range .Tabs}}<div class="kb-panel" id="kb-p-{{.ID}}" role="tabpanel" aria-labelledby="kb-t-{{.ID}}" data-tab-panel="{{.ID}}" data-tab-name="{{.Name}}"{{if not .Open}} hidden{{end}}>
   <div class="kb-groups">{{range .Sections}}
     <section class="kb-group{{if .Here}} is-here{{end}}" aria-labelledby="kb-g-{{.ID}}">
       <h3 id="kb-g-{{.ID}}">{{.Name}}{{if .Here}} <span class="kb-here">{{$.T "kb.here"}}</span>{{end}}</h3>
@@ -14,5 +17,7 @@
         <div class="kb-row" data-row="{{.ID}}"><dt>{{.Words}}</dt><dd>{{range $i, $a := .Alts}}<span class="kb-alt"{{if $a.Mac}} data-os="mac" hidden{{end}}>{{if $i}}<span class="kb-or">{{$.T "kb.or"}}</span> {{end}}{{range $a.Caps}}<kbd{{with .Key}} data-k="{{.}}"{{end}}{{with .Code}} data-code="{{.}}"{{end}}>{{if .Label}}<span aria-hidden="true">{{.Text}}</span><span class="sr-only">{{.Label}}</span>{{else}}{{.Text}}{{end}}</kbd>{{end}}</span> {{end}}</dd></div>{{end}}
       </dl>
     </section>{{end}}
-  </div>
+  </div></div>{{end}}
+  <div class="kb-results" hidden></div>
+  <p class="kb-none" hidden>{{.T "kb.nomatch"}}</p>
 </div>{{end}}

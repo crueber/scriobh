@@ -52,6 +52,12 @@ func TestRegistryIsWellFormed(t *testing.T) {
 			}
 			if strings.HasPrefix(c, "Alt+Shift+") {
 				altShift = true
+				if e.Editor {
+					if e.Claim != "" {
+						t.Errorf("entry %s is the editor's chord %s, and must not also be claimed (%q): the command would run twice", e.ID, c, e.Claim)
+					}
+					continue
+				}
 				if want := "Key" + strings.TrimPrefix(c, "Alt+Shift+"); e.Claim != want {
 					t.Errorf("entry %s: the chord %s is claimed as %q, want %q", e.ID, c, e.Claim, want)
 				}
@@ -187,6 +193,12 @@ func TestEveryEntryHasItsWords(t *testing.T) {
 	}
 	for _, m := range modifiers {
 		used["kb.k."+strings.ToLower(m)] = true
+	}
+	for _, tb := range Tabs { // the tabs' names and the window's search and tab list (tabs.go, the partial)
+		used["kb.tab."+tb.ID] = true
+	}
+	for _, k := range []string{"kb.search", "kb.tabs", "kb.nomatch"} {
+		used[k] = true
 	}
 	for _, m := range []string{"command", "option", "control"} { // the Mac's names of the modifiers, for the sign's tooltip
 		used["kb.k."+m] = true
@@ -325,4 +337,37 @@ func TestDesktopChordsAreTheModAndAltShiftOnes(t *testing.T) {
 			t.Errorf("%s is not a modifier chord", not)
 		}
 	}
+}
+
+// Cmd or Ctrl+K means one thing on every page, the command palette, as the header chip says (batch A, card 1). The link command has
+// its own chord, an Alt+Shift letter like the other commands of the writing view, so nothing overrides the palette in the editor.
+func TestModKIsThePaletteEverywhere(t *testing.T) {
+	link, ok := ByID("link")
+	if !ok || !slicesEqual(link.Keys, []string{"Alt+Shift+K"}) {
+		t.Errorf("link has keys %v, want [Alt+Shift+K]", link.Keys)
+	}
+	pk, ok := ByID("palette_k")
+	if !ok || !slicesEqual(pk.Keys, []string{"Mod+K"}) {
+		t.Errorf("palette_k has keys %v, want [Mod+K]", pk.Keys)
+	}
+	for _, e := range Entries {
+		if e.ID != "palette_k" && contains(e.Keys, "Mod+K") {
+			t.Errorf("%s has Mod+K, which is the palette everywhere", e.ID)
+		}
+		if contains(e.Over, "palette_k") {
+			t.Errorf("%s takes over the palette's key, and no entry should now", e.ID)
+		}
+	}
+}
+
+func slicesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

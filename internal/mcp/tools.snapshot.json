@@ -17525,5 +17525,5 @@
       "reason": "webhooks send data out of the instance to an address; configuring one is the project owner's act"
     }
   ],
-  "schema_hash": "sha256:8e4a490ef6e0d7c74854e15e5ffb905d31f2f91ed4af080f6d0bf0361250d34d"
+  "schema_hash": "sha256:d1142203dc08cd9b6bbb1f75df2fadb202d54d4d3482174ae186d6a2a8d78308"
 }

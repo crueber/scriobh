@@ -49,7 +49,7 @@ type globalFlag struct {
 }
 
 var globalFlags = []globalFlag{
-	{"server", "", false, "Server URL (or SCRIOBH_URL)."},
+	{"server", "", false, "Server URL, or unix:<path> for a desktop app's socket (or SCRIOBH_URL; unset, a desktop app's socket is found)."},
 	{"key", "", false, "API key (or SCRIOBH_API_KEY, or the saved login)."},
 	{"json", "", true, "Print the JSON envelope even on a terminal."},
 	{"dry-run", "", true, "Run the command on the server and roll it back; nothing is changed."},

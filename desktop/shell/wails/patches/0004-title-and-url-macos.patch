@@ -1,0 +1,208 @@
+diff --git a/v3/pkg/application/page_state.go b/v3/pkg/application/page_state.go
+new file mode 100644
+index 0000000..40e8352
+--- /dev/null
++++ b/v3/pkg/application/page_state.go
+@@ -0,0 +1,32 @@
++package application
++
++// currentURLReader is implemented by the platform windows that can say which
++// address their webview shows.
++type currentURLReader interface {
++	currentURL() string
++}
++
++// URL returns the address of the document the window's webview shows, as the
++// webview reports it, or "" when it shows none or the platform cannot say.
++// Called from any goroutine; it waits for the main thread.
++func (w *WebviewWindow) URL() string {
++	if w.impl == nil || w.isDestroyed() {
++		return ""
++	}
++	reader, ok := w.impl.(currentURLReader)
++	if !ok {
++		return ""
++	}
++	return InvokeSyncWithResult(reader.currentURL)
++}
++
++// titleChanged passes a new document title to the window's OnTitleChanged.
++// Called on the main thread.
++func titleChanged(windowID uint, title string) {
++	window := navigationWindow(windowID)
++	if window == nil || window.options.OnTitleChanged == nil {
++		return
++	}
++	defer handlePanic()
++	window.options.OnTitleChanged(window, title)
++}
+diff --git a/v3/pkg/application/page_state_darwin.go b/v3/pkg/application/page_state_darwin.go
+new file mode 100644
+index 0000000..769189e
+--- /dev/null
++++ b/v3/pkg/application/page_state_darwin.go
+@@ -0,0 +1,16 @@
++//go:build darwin && !ios && !server && !purego
++
++package application
++
++/*
++#include <stdlib.h>
++*/
++import "C"
++
++// processTitleChanged is called by the key-value observer of the WKWebView's
++// title in webview_window_darwin.m, on the main thread.
++//
++//export processTitleChanged
++func processTitleChanged(windowID C.uint, title *C.char) {
++	titleChanged(uint(windowID), C.GoString(title))
++}
+diff --git a/v3/pkg/application/webview_panel_darwin.m b/v3/pkg/application/webview_panel_darwin.m
+index 4cae3c8..85f2068 100644
+--- a/v3/pkg/application/webview_panel_darwin.m
++++ b/v3/pkg/application/webview_panel_darwin.m
+@@ -104,6 +104,7 @@ extern void processWindowKeyDownEvent(unsigned int, const char*);
+ 
+ - (void)dealloc {
+     [self.webView.configuration.userContentController removeScriptMessageHandlerForName:@"external"];
++    windowStopObservingWebView(self.webView, [super delegate]);
+     id<NSWindowDelegate> retainedDelegate = [super delegate];
+     [super setDelegate:nil];
+     [retainedDelegate release];
+diff --git a/v3/pkg/application/webview_window_darwin.go b/v3/pkg/application/webview_window_darwin.go
+index c727d11..f05c120 100644
+--- a/v3/pkg/application/webview_window_darwin.go
++++ b/v3/pkg/application/webview_window_darwin.go
+@@ -226,6 +226,7 @@ void* windowNew(unsigned int id, int width, int height, bool fraudulentWebsiteWa
+ 	}
+ 
+ 	window.webView = webView;
++	windowObserveWebView(webView, delegate);
+ 	if (isNotchWindow) {
+ 		NSString* targetScreenID = nil;
+ 		if (notchScreenID != NULL && notchScreenID[0] != '\0') {
+@@ -526,6 +527,13 @@ void windowExecJS(void* nsWindow, const char* js) {
+ 	free((void*)js);
+ }
+ 
++// The address the webview shows, or NULL. The caller frees it.
++char* windowCurrentURL(void* nsWindow) {
++	NSWindow<WailsWebviewWindow>* window = webviewHost(nsWindow);
++	NSString* url = window.webView.URL.absoluteString;
++	return url != nil ? strdup([url UTF8String]) : NULL;
++}
++
+ // Execute JS without allocation - buffer is NOT freed
+ void windowExecJSNoAlloc(void* nsWindow, const char* js) {
+ 	NSWindow<WailsWebviewWindow>* window = webviewHost(nsWindow);
+@@ -1434,6 +1442,18 @@ func (w *macosWebviewWindow) execJSDragOver(buffer []byte) {
+ 	C.windowExecJSNoAlloc(w.nsWindow, (*C.char)(unsafe.Pointer(&buffer[0])))
+ }
+ 
++func (w *macosWebviewWindow) currentURL() string {
++	if w.nsWindow == nil {
++		return ""
++	}
++	url := C.windowCurrentURL(w.nsWindow)
++	if url == nil {
++		return ""
++	}
++	defer C.free(unsafe.Pointer(url))
++	return C.GoString(url)
++}
++
+ func (w *macosWebviewWindow) setURL(uri string) {
+ 	C.navigationLoadURL(w.nsWindow, C.CString(uri))
+ }
+diff --git a/v3/pkg/application/webview_window_darwin.h b/v3/pkg/application/webview_window_darwin.h
+index 66730a7..a5143f3 100644
+--- a/v3/pkg/application/webview_window_darwin.h
++++ b/v3/pkg/application/webview_window_darwin.h
+@@ -31,6 +31,7 @@
+ @property unsigned int invisibleTitleBarHeight;
+ @property BOOL showToolbarWhenFullscreen;
+ @property NSWindowStyleMask previousStyleMask; // Used to restore the window style mask when using frameless
++@property (assign) WKWebView* observedWebView; // The webview whose title this delegate observes
+ 
+ - (void)handleLeftMouseUp:(NSWindow *)window;
+ - (void)handleLeftMouseDown:(NSEvent*)event;
+@@ -54,6 +55,11 @@ BOOL dispatchKeyEquivalent(NSEvent* event, NSWindow* window);
+ 
+ void windowSetScreen(void* window, void* screen, int yOffset);
+ 
++// Start and stop observing the webview's title for the window's delegate.
++// Every window class removes the observer in its dealloc.
++void windowObserveWebView(WKWebView* webView, WebviewWindowDelegate* delegate);
++void windowStopObservingWebView(WKWebView* webView, id delegate);
++
+ // Liquid Glass support functions
+ bool isLiquidGlassSupported();
+ void windowSetLiquidGlass(void* window, int style, int material, double cornerRadius, 
+diff --git a/v3/pkg/application/webview_window_darwin.m b/v3/pkg/application/webview_window_darwin.m
+index 7c5dcc0..e1fbb25 100644
+--- a/v3/pkg/application/webview_window_darwin.m
++++ b/v3/pkg/application/webview_window_darwin.m
+@@ -23,6 +23,23 @@ extern void processNewWindowRequest(unsigned int, const char*);
+ extern bool windowInterceptsDownloads(unsigned int);
+ extern char* processDownloadDestination(unsigned int, unsigned long long, const char*, const char*);
+ extern void processDownloadFinished(unsigned int, unsigned long long, bool, const char*);
++extern void processTitleChanged(unsigned int, const char*);
++static char wailsTitleContext;
++void windowObserveWebView(WKWebView* webView, WebviewWindowDelegate* delegate) {
++    [webView addObserver:delegate forKeyPath:@"title" options:NSKeyValueObservingOptionNew context:&wailsTitleContext];
++    delegate.observedWebView = webView;
++}
++void windowStopObservingWebView(WKWebView* webView, id delegate) {
++    if (webView == nil || ![delegate isKindOfClass:[WebviewWindowDelegate class]]) {
++        return;
++    }
++    WebviewWindowDelegate* d = (WebviewWindowDelegate*)delegate;
++    if (d.observedWebView != webView) {
++        return;
++    }
++    [webView removeObserver:d forKeyPath:@"title" context:&wailsTitleContext];
++    d.observedWebView = nil;
++}
+ extern bool windowShouldUnconditionallyClose(unsigned int);
+ extern bool windowIsHidden(unsigned int);
+ 
+@@ -390,6 +407,7 @@ BOOL dispatchKeyEquivalent(NSEvent* event, NSWindow* window) {
+     // Remove the script handler, otherwise WebviewWindowDelegate won't get deallocated
+     // See: https://stackoverflow.com/questions/26383031/wkwebview-causes-my-view-controller-to-leak
+     [self.webView.configuration.userContentController removeScriptMessageHandlerForName:@"external"];
++    windowStopObservingWebView(self.webView, self.delegate);
+     if (self.delegate) {
+         [self.delegate release];
+     }
+@@ -1135,6 +1153,15 @@ static BOOL wailsResponseIsAttachment(NSURLResponse *response) {
+     [self endDownload:download success:false reason:error.localizedDescription];
+ }
+ #endif
++// Key-value observation of the webview's title (windowObserveWebView).
++- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
++    if (context != &wailsTitleContext) {
++        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
++        return;
++    }
++    NSString *title = [(WKWebView *)object title];
++    processTitleChanged(self.windowId, title != nil ? [title UTF8String] : "");
++}
+ // WKUIDelegate - window.open and the like. Returning nil refuses the new
+ // window, which is also what WebKit does when the method is missing; a window
+ // with an OnBeforeNavigate is told the URL first.
+diff --git a/v3/pkg/application/webview_window_options.go b/v3/pkg/application/webview_window_options.go
+index 64582ba..6c6b30b 100644
+--- a/v3/pkg/application/webview_window_options.go
++++ b/v3/pkg/application/webview_window_options.go
+@@ -235,6 +235,10 @@ type WebviewWindowOptions struct {
+ 	// block (start the save dialog or the move from here, asynchronously).
+ 	OnDownloadFinished func(window Window, result DownloadResult)
+ 
++	// OnTitleChanged is told the document's title each time it changes. It is
++	// the page's text: clean it before showing it. Called on the main thread.
++	OnTitleChanged func(window Window, title string)
++
+ 	// OpenInspectorOnStartup will open the inspector when the window is first shown.
+ 	// On macOS this uses a private WebKit API and is ignored unless built with
+ 	// -tags private_mac_apis. Safari inspection remains available on macOS 13.3+

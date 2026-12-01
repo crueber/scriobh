@@ -1,0 +1,719 @@
+diff --git a/v3/internal/webview2/pkg/edge/ICoreWebView2DocumentTitleChangedEventHandler.go b/v3/internal/webview2/pkg/edge/ICoreWebView2DocumentTitleChangedEventHandler.go
+new file mode 100644
+index 0000000..dea44ed
+--- /dev/null
++++ b/v3/internal/webview2/pkg/edge/ICoreWebView2DocumentTitleChangedEventHandler.go
+@@ -0,0 +1,82 @@
++//go:build windows
++
++package edge
++
++import (
++	"unsafe"
++
++	"golang.org/x/sys/windows"
++)
++
++type _ICoreWebView2DocumentTitleChangedEventHandlerVtbl struct {
++	_IUnknownVtbl
++	Invoke ComProc
++}
++
++type ICoreWebView2DocumentTitleChangedEventHandler struct {
++	vtbl *_ICoreWebView2DocumentTitleChangedEventHandlerVtbl
++	impl _ICoreWebView2DocumentTitleChangedEventHandlerImpl
++}
++
++func _ICoreWebView2DocumentTitleChangedEventHandlerIUnknownQueryInterface(this *ICoreWebView2DocumentTitleChangedEventHandler, refiid, object uintptr) uintptr {
++	return this.impl.QueryInterface(refiid, object)
++}
++
++func _ICoreWebView2DocumentTitleChangedEventHandlerIUnknownAddRef(this *ICoreWebView2DocumentTitleChangedEventHandler) uintptr {
++	return handlerAddRef(unsafe.Pointer(this))
++}
++
++func _ICoreWebView2DocumentTitleChangedEventHandlerIUnknownRelease(this *ICoreWebView2DocumentTitleChangedEventHandler) uintptr {
++	return handlerRelease(unsafe.Pointer(this))
++}
++
++func _ICoreWebView2DocumentTitleChangedEventHandlerInvoke(this *ICoreWebView2DocumentTitleChangedEventHandler, sender *ICoreWebView2, _ *IUnknown) uintptr {
++	return this.impl.DocumentTitleChanged(sender)
++}
++
++type _ICoreWebView2DocumentTitleChangedEventHandlerImpl interface {
++	_IUnknownImpl
++	DocumentTitleChanged(sender *ICoreWebView2) uintptr
++}
++
++var _ICoreWebView2DocumentTitleChangedEventHandlerFn = _ICoreWebView2DocumentTitleChangedEventHandlerVtbl{
++	_IUnknownVtbl{
++		NewComProc(_ICoreWebView2DocumentTitleChangedEventHandlerIUnknownQueryInterface),
++		NewComProc(_ICoreWebView2DocumentTitleChangedEventHandlerIUnknownAddRef),
++		NewComProc(_ICoreWebView2DocumentTitleChangedEventHandlerIUnknownRelease),
++	},
++	NewComProc(_ICoreWebView2DocumentTitleChangedEventHandlerInvoke),
++}
++
++func newICoreWebView2DocumentTitleChangedEventHandler(impl _ICoreWebView2DocumentTitleChangedEventHandlerImpl) *ICoreWebView2DocumentTitleChangedEventHandler {
++	return &ICoreWebView2DocumentTitleChangedEventHandler{
++		vtbl: &_ICoreWebView2DocumentTitleChangedEventHandlerFn,
++		impl: impl,
++	}
++}
++
++func (i *ICoreWebView2) AddDocumentTitleChanged(eventHandler *ICoreWebView2DocumentTitleChangedEventHandler, token *_EventRegistrationToken) error {
++	hr, _, _ := i.vtbl.AddDocumentTitleChanged.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(unsafe.Pointer(eventHandler)),
++		uintptr(unsafe.Pointer(token)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
++
++func (i *ICoreWebView2) GetDocumentTitle() (string, error) {
++	var _title *uint16
++	hr, _, _ := i.vtbl.GetDocumentTitle.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(unsafe.Pointer(&_title)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return "", windows.Errno(hr)
++	}
++	title := windows.UTF16PtrToString(_title)
++	windows.CoTaskMemFree(unsafe.Pointer(_title))
++	return title, nil
++}
+diff --git a/v3/internal/webview2/pkg/edge/ICoreWebView2Download.go b/v3/internal/webview2/pkg/edge/ICoreWebView2Download.go
+new file mode 100644
+index 0000000..651d6e1
+--- /dev/null
++++ b/v3/internal/webview2/pkg/edge/ICoreWebView2Download.go
+@@ -0,0 +1,306 @@
++//go:build windows
++
++package edge
++
++import (
++	"unsafe"
++
++	"golang.org/x/sys/windows"
++)
++
++// COREWEBVIEW2_DOWNLOAD_STATE
++const (
++	COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS = 0
++	COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED = 1
++	COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED   = 2
++)
++
++type _ICoreWebView2DownloadStartingEventArgsVtbl struct {
++	_IUnknownVtbl
++	GetDownloadOperation ComProc
++	GetCancel            ComProc
++	PutCancel            ComProc
++	GetResultFilePath    ComProc
++	PutResultFilePath    ComProc
++	GetHandled           ComProc
++	PutHandled           ComProc
++	GetDeferral          ComProc
++}
++
++type ICoreWebView2DownloadStartingEventArgs struct {
++	vtbl *_ICoreWebView2DownloadStartingEventArgsVtbl
++}
++
++func (i *ICoreWebView2DownloadStartingEventArgs) GetDownloadOperation() (*ICoreWebView2DownloadOperation, error) {
++	var op *ICoreWebView2DownloadOperation
++	hr, _, _ := i.vtbl.GetDownloadOperation.Call(uintptr(unsafe.Pointer(i)), uintptr(unsafe.Pointer(&op)))
++	if windows.Handle(hr) != windows.S_OK {
++		return nil, windows.Errno(hr)
++	}
++	return op, nil
++}
++
++// PutCancel cancels the download when cancel is true.
++func (i *ICoreWebView2DownloadStartingEventArgs) PutCancel(cancel bool) error {
++	hr, _, _ := i.vtbl.PutCancel.Call(uintptr(unsafe.Pointer(i)), uintptr(boolToInt(cancel)))
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
++
++// GetResultFilePath is where WebView2 would write the download by default: its
++// file name is WebView2's suggestion.
++func (i *ICoreWebView2DownloadStartingEventArgs) GetResultFilePath() (string, error) {
++	var _path *uint16
++	hr, _, _ := i.vtbl.GetResultFilePath.Call(uintptr(unsafe.Pointer(i)), uintptr(unsafe.Pointer(&_path)))
++	if windows.Handle(hr) != windows.S_OK {
++		return "", windows.Errno(hr)
++	}
++	path := windows.UTF16PtrToString(_path)
++	windows.CoTaskMemFree(unsafe.Pointer(_path))
++	return path, nil
++}
++
++func (i *ICoreWebView2DownloadStartingEventArgs) PutResultFilePath(path string) error {
++	_path, err := windows.UTF16PtrFromString(path)
++	if err != nil {
++		return err
++	}
++	hr, _, _ := i.vtbl.PutResultFilePath.Call(uintptr(unsafe.Pointer(i)), uintptr(unsafe.Pointer(_path)))
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
++
++// PutHandled with true hides WebView2's own download UI for this download.
++func (i *ICoreWebView2DownloadStartingEventArgs) PutHandled(handled bool) error {
++	hr, _, _ := i.vtbl.PutHandled.Call(uintptr(unsafe.Pointer(i)), uintptr(boolToInt(handled)))
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
++
++type _ICoreWebView2DownloadOperationVtbl struct {
++	_IUnknownVtbl
++	AddBytesReceivedChanged       ComProc
++	RemoveBytesReceivedChanged    ComProc
++	AddEstimatedEndTimeChanged    ComProc
++	RemoveEstimatedEndTimeChanged ComProc
++	AddStateChanged               ComProc
++	RemoveStateChanged            ComProc
++	GetUri                        ComProc
++	GetContentDisposition         ComProc
++	GetMimeType                   ComProc
++	GetTotalBytesToReceive        ComProc
++	GetBytesReceived              ComProc
++	GetEstimatedEndTime           ComProc
++	GetResultFilePath             ComProc
++	GetState                      ComProc
++	GetInterruptReason            ComProc
++	Cancel                        ComProc
++	Pause                         ComProc
++	Resume                        ComProc
++	GetCanResume                  ComProc
++}
++
++type ICoreWebView2DownloadOperation struct {
++	vtbl *_ICoreWebView2DownloadOperationVtbl
++}
++
++func (i *ICoreWebView2DownloadOperation) AddRef() uint32 {
++	ret, _, _ := i.vtbl.AddRef.Call(uintptr(unsafe.Pointer(i)))
++	return uint32(ret)
++}
++
++func (i *ICoreWebView2DownloadOperation) Release() uint32 {
++	ret, _, _ := i.vtbl.Release.Call(uintptr(unsafe.Pointer(i)))
++	return uint32(ret)
++}
++
++func (i *ICoreWebView2DownloadOperation) GetUri() (string, error) {
++	var _uri *uint16
++	hr, _, _ := i.vtbl.GetUri.Call(uintptr(unsafe.Pointer(i)), uintptr(unsafe.Pointer(&_uri)))
++	if windows.Handle(hr) != windows.S_OK {
++		return "", windows.Errno(hr)
++	}
++	uri := windows.UTF16PtrToString(_uri)
++	windows.CoTaskMemFree(unsafe.Pointer(_uri))
++	return uri, nil
++}
++
++func (i *ICoreWebView2DownloadOperation) GetState() (uint32, error) {
++	var state uint32
++	hr, _, _ := i.vtbl.GetState.Call(uintptr(unsafe.Pointer(i)), uintptr(unsafe.Pointer(&state)))
++	if windows.Handle(hr) != windows.S_OK {
++		return 0, windows.Errno(hr)
++	}
++	return state, nil
++}
++
++// GetInterruptReason is a COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON.
++func (i *ICoreWebView2DownloadOperation) GetInterruptReason() (uint32, error) {
++	var reason uint32
++	hr, _, _ := i.vtbl.GetInterruptReason.Call(uintptr(unsafe.Pointer(i)), uintptr(unsafe.Pointer(&reason)))
++	if windows.Handle(hr) != windows.S_OK {
++		return 0, windows.Errno(hr)
++	}
++	return reason, nil
++}
++
++func (i *ICoreWebView2DownloadOperation) AddStateChanged(eventHandler *ICoreWebView2StateChangedEventHandler, token *_EventRegistrationToken) error {
++	hr, _, _ := i.vtbl.AddStateChanged.Call(uintptr(unsafe.Pointer(i)), uintptr(unsafe.Pointer(eventHandler)), uintptr(unsafe.Pointer(token)))
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
++
++func (i *ICoreWebView2DownloadOperation) RemoveStateChanged(token _EventRegistrationToken) error {
++	hr, _, _ := i.vtbl.RemoveStateChanged.Call(uintptr(unsafe.Pointer(i)), uintptr(token.value))
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
++
++// DownloadStarting handler.
++
++type _ICoreWebView2DownloadStartingEventHandlerVtbl struct {
++	_IUnknownVtbl
++	Invoke ComProc
++}
++
++type ICoreWebView2DownloadStartingEventHandler struct {
++	vtbl *_ICoreWebView2DownloadStartingEventHandlerVtbl
++	impl _ICoreWebView2DownloadStartingEventHandlerImpl
++}
++
++func _ICoreWebView2DownloadStartingEventHandlerIUnknownQueryInterface(this *ICoreWebView2DownloadStartingEventHandler, refiid, object uintptr) uintptr {
++	return this.impl.QueryInterface(refiid, object)
++}
++
++func _ICoreWebView2DownloadStartingEventHandlerIUnknownAddRef(this *ICoreWebView2DownloadStartingEventHandler) uintptr {
++	return handlerAddRef(unsafe.Pointer(this))
++}
++
++func _ICoreWebView2DownloadStartingEventHandlerIUnknownRelease(this *ICoreWebView2DownloadStartingEventHandler) uintptr {
++	return handlerRelease(unsafe.Pointer(this))
++}
++
++func _ICoreWebView2DownloadStartingEventHandlerInvoke(this *ICoreWebView2DownloadStartingEventHandler, sender *ICoreWebView2, args *ICoreWebView2DownloadStartingEventArgs) uintptr {
++	return this.impl.DownloadStarting(sender, args)
++}
++
++type _ICoreWebView2DownloadStartingEventHandlerImpl interface {
++	_IUnknownImpl
++	DownloadStarting(sender *ICoreWebView2, args *ICoreWebView2DownloadStartingEventArgs) uintptr
++}
++
++var _ICoreWebView2DownloadStartingEventHandlerFn = _ICoreWebView2DownloadStartingEventHandlerVtbl{
++	_IUnknownVtbl{
++		NewComProc(_ICoreWebView2DownloadStartingEventHandlerIUnknownQueryInterface),
++		NewComProc(_ICoreWebView2DownloadStartingEventHandlerIUnknownAddRef),
++		NewComProc(_ICoreWebView2DownloadStartingEventHandlerIUnknownRelease),
++	},
++	NewComProc(_ICoreWebView2DownloadStartingEventHandlerInvoke),
++}
++
++func newICoreWebView2DownloadStartingEventHandler(impl _ICoreWebView2DownloadStartingEventHandlerImpl) *ICoreWebView2DownloadStartingEventHandler {
++	return &ICoreWebView2DownloadStartingEventHandler{vtbl: &_ICoreWebView2DownloadStartingEventHandlerFn, impl: impl}
++}
++
++// StateChanged handler of a download operation.
++
++type _ICoreWebView2StateChangedEventHandlerVtbl struct {
++	_IUnknownVtbl
++	Invoke ComProc
++}
++
++type ICoreWebView2StateChangedEventHandler struct {
++	vtbl *_ICoreWebView2StateChangedEventHandlerVtbl
++	impl _ICoreWebView2StateChangedEventHandlerImpl
++}
++
++func _ICoreWebView2StateChangedEventHandlerIUnknownQueryInterface(this *ICoreWebView2StateChangedEventHandler, refiid, object uintptr) uintptr {
++	return this.impl.QueryInterface(refiid, object)
++}
++
++func _ICoreWebView2StateChangedEventHandlerIUnknownAddRef(this *ICoreWebView2StateChangedEventHandler) uintptr {
++	return handlerAddRef(unsafe.Pointer(this))
++}
++
++func _ICoreWebView2StateChangedEventHandlerIUnknownRelease(this *ICoreWebView2StateChangedEventHandler) uintptr {
++	return handlerRelease(unsafe.Pointer(this))
++}
++
++func _ICoreWebView2StateChangedEventHandlerInvoke(this *ICoreWebView2StateChangedEventHandler, sender *ICoreWebView2DownloadOperation, _ *IUnknown) uintptr {
++	return this.impl.StateChanged(sender)
++}
++
++type _ICoreWebView2StateChangedEventHandlerImpl interface {
++	_IUnknownImpl
++	StateChanged(sender *ICoreWebView2DownloadOperation) uintptr
++}
++
++var _ICoreWebView2StateChangedEventHandlerFn = _ICoreWebView2StateChangedEventHandlerVtbl{
++	_IUnknownVtbl{
++		NewComProc(_ICoreWebView2StateChangedEventHandlerIUnknownQueryInterface),
++		NewComProc(_ICoreWebView2StateChangedEventHandlerIUnknownAddRef),
++		NewComProc(_ICoreWebView2StateChangedEventHandlerIUnknownRelease),
++	},
++	NewComProc(_ICoreWebView2StateChangedEventHandlerInvoke),
++}
++
++func newICoreWebView2StateChangedEventHandler(impl _ICoreWebView2StateChangedEventHandlerImpl) *ICoreWebView2StateChangedEventHandler {
++	return &ICoreWebView2StateChangedEventHandler{vtbl: &_ICoreWebView2StateChangedEventHandlerFn, impl: impl}
++}
++
++// downloadWatch follows one download operation until it ends.
++type downloadWatch struct {
++	e       *Chromium
++	op      *ICoreWebView2DownloadOperation
++	handler *ICoreWebView2StateChangedEventHandler
++	token   _EventRegistrationToken
++	done    func(completed bool, interruptReason uint32)
++}
++
++func (d *downloadWatch) QueryInterface(_, _ uintptr) uintptr { return 0 }
++
++func (d *downloadWatch) StateChanged(sender *ICoreWebView2DownloadOperation) uintptr {
++	state, err := d.op.GetState()
++	if err != nil || state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
++		return 0
++	}
++	reason, _ := d.op.GetInterruptReason()
++	d.e.downloadsMu.Lock()
++	delete(d.e.downloads, d)
++	d.e.downloadsMu.Unlock()
++	_ = d.op.RemoveStateChanged(d.token)
++	d.op.Release()
++	if d.done != nil && !d.e.shuttingDown {
++		d.done(state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, reason)
++	}
++	return 0
++}
++
++// WatchDownload calls done once, on the UI thread, when the download operation
++// completes or is interrupted. It holds a reference to the operation until then.
++func (e *Chromium) WatchDownload(op *ICoreWebView2DownloadOperation, done func(completed bool, interruptReason uint32)) error {
++	d := &downloadWatch{e: e, op: op, done: done}
++	d.handler = newICoreWebView2StateChangedEventHandler(d)
++	op.AddRef()
++	if err := op.AddStateChanged(d.handler, &d.token); err != nil {
++		op.Release()
++		return err
++	}
++	e.downloadsMu.Lock()
++	if e.downloads == nil {
++		e.downloads = map[*downloadWatch]struct{}{}
++	}
++	e.downloads[d] = struct{}{}
++	e.downloadsMu.Unlock()
++	return nil
++}
+diff --git a/v3/internal/webview2/pkg/edge/ICoreWebView2_4.go b/v3/internal/webview2/pkg/edge/ICoreWebView2_4.go
+new file mode 100644
+index 0000000..b285ff7
+--- /dev/null
++++ b/v3/internal/webview2/pkg/edge/ICoreWebView2_4.go
+@@ -0,0 +1,53 @@
++//go:build windows
++
++package edge
++
++import (
++	"unsafe"
++
++	"golang.org/x/sys/windows"
++)
++
++type iCoreWebView2_4Vtbl struct {
++	iCoreWebView2_3Vtbl
++	AddFrameCreated        ComProc
++	RemoveFrameCreated     ComProc
++	AddDownloadStarting    ComProc
++	RemoveDownloadStarting ComProc
++}
++
++type ICoreWebView2_4 struct {
++	vtbl *iCoreWebView2_4Vtbl
++}
++
++func (i *ICoreWebView2_4) Release() uint32 {
++	ret, _, _ := i.vtbl.Release.Call(uintptr(unsafe.Pointer(i)))
++	return uint32(ret)
++}
++
++// GetICoreWebView2_4 returns the ICoreWebView2_4 interface, or nil when the
++// installed WebView2 runtime does not have it (it came with runtime 1.0.902).
++func (i *ICoreWebView2) GetICoreWebView2_4() *ICoreWebView2_4 {
++	var result *ICoreWebView2_4
++	iid := NewGUID("{20d02d59-6df2-42dc-bd06-f98a694b1302}")
++	hr, _, _ := i.vtbl.QueryInterface.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(unsafe.Pointer(iid)),
++		uintptr(unsafe.Pointer(&result)))
++	if windows.Handle(hr) != windows.S_OK {
++		return nil
++	}
++	return result
++}
++
++func (i *ICoreWebView2_4) AddDownloadStarting(eventHandler *ICoreWebView2DownloadStartingEventHandler, token *_EventRegistrationToken) error {
++	hr, _, _ := i.vtbl.AddDownloadStarting.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(unsafe.Pointer(eventHandler)),
++		uintptr(unsafe.Pointer(token)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
+diff --git a/v3/internal/webview2/pkg/edge/chromium.go b/v3/internal/webview2/pkg/edge/chromium.go
+index dd0fc43..9a5214c 100644
+--- a/v3/internal/webview2/pkg/edge/chromium.go
++++ b/v3/internal/webview2/pkg/edge/chromium.go
+@@ -11,6 +11,7 @@ import (
+ 	"path/filepath"
+ 	"runtime"
+ 	"strings"
++	"sync"
+ 	"sync/atomic"
+ 	"syscall"
+ 	"time"
+@@ -74,6 +75,10 @@ type Chromium struct {
+ 	navigationStarting               *ICoreWebView2NavigationStartingEventHandler
+ 	frameNavigationStarting          *ICoreWebView2NavigationStartingEventHandler
+ 	newWindowRequested               *ICoreWebView2NewWindowRequestedEventHandler
++	documentTitleChanged             *ICoreWebView2DocumentTitleChangedEventHandler
++	downloadStarting                 *ICoreWebView2DownloadStartingEventHandler
++	downloadsMu                      sync.Mutex
++	downloads                        map[*downloadWatch]struct{}
+ 	navigationCompleted              *ICoreWebView2NavigationCompletedEventHandler
+ 	processFailed                    *ICoreWebView2ProcessFailedEventHandler
+ 
+@@ -94,12 +99,16 @@ type Chromium struct {
+ 	globalPermission *CoreWebView2PermissionState
+ 
+ 	// Callbacks
+-	MessageCallback                          func(message string, sender *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs)
+-	MessageWithAdditionalObjectsCallback     func(message string, sender *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs)
+-	WebResourceRequestedCallback             func(request *ICoreWebView2WebResourceRequest, args *ICoreWebView2WebResourceRequestedEventArgs)
+-	NavigationStartingCallback               func(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs)
+-	FrameNavigationStartingCallback          func(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs)
+-	NewWindowRequestedCallback               func(sender *ICoreWebView2, args *ICoreWebView2NewWindowRequestedEventArgs)
++	MessageCallback                      func(message string, sender *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs)
++	MessageWithAdditionalObjectsCallback func(message string, sender *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs)
++	WebResourceRequestedCallback         func(request *ICoreWebView2WebResourceRequest, args *ICoreWebView2WebResourceRequestedEventArgs)
++	NavigationStartingCallback           func(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs)
++	FrameNavigationStartingCallback      func(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs)
++	NewWindowRequestedCallback           func(sender *ICoreWebView2, args *ICoreWebView2NewWindowRequestedEventArgs)
++	DocumentTitleChangedCallback         func(title string)
++	// DownloadStartingCallback is only called when the WebView2 runtime has
++	// ICoreWebView2_4 (runtime 1.0.902 or later).
++	DownloadStartingCallback                 func(sender *ICoreWebView2, args *ICoreWebView2DownloadStartingEventArgs)
+ 	NavigationCompletedCallback              func(sender *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs)
+ 	ProcessFailedCallback                    func(sender *ICoreWebView2, args *ICoreWebView2ProcessFailedEventArgs)
+ 	ContainsFullScreenElementChangedCallback func(sender *ICoreWebView2, args *ICoreWebView2ContainsFullScreenElementChangedEventArgs)
+@@ -145,6 +154,8 @@ func NewChromium() *Chromium {
+ 	e.navigationStarting = newICoreWebView2NavigationStartingEventHandler(e)
+ 	e.frameNavigationStarting = newICoreWebView2NavigationStartingEventHandler(frameNavigationStartingImpl{e})
+ 	e.newWindowRequested = newICoreWebView2NewWindowRequestedEventHandler(e)
++	e.documentTitleChanged = newICoreWebView2DocumentTitleChangedEventHandler(e)
++	e.downloadStarting = newICoreWebView2DownloadStartingEventHandler(e)
+ 	e.navigationCompleted = newICoreWebView2NavigationCompletedEventHandler(e)
+ 	e.processFailed = newICoreWebView2ProcessFailedEventHandler(e)
+ 	e.containsFullScreenElementChanged = newICoreWebView2ContainsFullScreenElementChangedEventHandler(e)
+@@ -181,6 +192,8 @@ func (e *Chromium) ShuttingDown() {
+ 	e.NavigationStartingCallback = nil
+ 	e.FrameNavigationStartingCallback = nil
+ 	e.NewWindowRequestedCallback = nil
++	e.DocumentTitleChangedCallback = nil
++	e.DownloadStartingCallback = nil
+ 	e.NavigationCompletedCallback = nil
+ 	e.ProcessFailedCallback = nil
+ 	e.ContainsFullScreenElementChangedCallback = nil
+@@ -697,6 +710,19 @@ func (e *Chromium) initializeController(controller *ICoreWebView2Controller) uin
+ 	if err != nil {
+ 		return e.initializationFailed(err)
+ 	}
++	err = e.webview.AddDocumentTitleChanged(e.documentTitleChanged, &token)
++	if err != nil {
++		return e.initializationFailed(err)
++	}
++	// Downloads need ICoreWebView2_4. Without it WebView2 keeps its own
++	// download handling, as it does when no DownloadStartingCallback is set.
++	if webview4 := e.webview.GetICoreWebView2_4(); webview4 != nil {
++		err = webview4.AddDownloadStarting(e.downloadStarting, &token)
++		webview4.Release()
++		if err != nil {
++			return e.initializationFailed(err)
++		}
++	}
+ 	err = e.webview.AddProcessFailed(e.processFailed, &token)
+ 	if err != nil {
+ 		return e.initializationFailed(err)
+@@ -1023,6 +1049,38 @@ func (f frameNavigationStartingImpl) NavigationStarting(sender *ICoreWebView2, a
+ 	return f.FrameNavigationStarting(sender, args)
+ }
+ 
++func (e *Chromium) DocumentTitleChanged(sender *ICoreWebView2) uintptr {
++	if e.shuttingDown || e.DocumentTitleChangedCallback == nil || sender == nil {
++		return 0
++	}
++	title, err := sender.GetDocumentTitle()
++	if err != nil {
++		e.errorCallback(err)
++		return 0
++	}
++	e.DocumentTitleChangedCallback(title)
++	return 0
++}
++
++func (e *Chromium) DownloadStarting(sender *ICoreWebView2, args *ICoreWebView2DownloadStartingEventArgs) uintptr {
++	if !e.shuttingDown && e.DownloadStartingCallback != nil {
++		e.DownloadStartingCallback(sender, args)
++	}
++	return 0
++}
++
++// Source is the address of the document the webview shows, or "".
++func (e *Chromium) Source() string {
++	if e.webview == nil {
++		return ""
++	}
++	source, err := e.webview.GetSource()
++	if err != nil {
++		return ""
++	}
++	return source
++}
++
+ func (e *Chromium) NewWindowRequested(sender *ICoreWebView2, args *ICoreWebView2NewWindowRequestedEventArgs) uintptr {
+ 	if !e.shuttingDown && e.NewWindowRequestedCallback != nil {
+ 		e.NewWindowRequestedCallback(sender, args)
+diff --git a/v3/pkg/application/downloads.go b/v3/pkg/application/downloads.go
+index 3d42414..1349bfd 100644
+--- a/v3/pkg/application/downloads.go
++++ b/v3/pkg/application/downloads.go
+@@ -1,6 +1,15 @@
+ package application
+ 
+-import "sync"
++import (
++	"sync"
++	"sync/atomic"
++)
++
++// lastDownloadID numbers the downloads of the platforms whose webview does not
++// (Windows, Linux). macOS numbers its own in webview_window_darwin.m.
++var lastDownloadID atomic.Uint64
++
++func newDownloadID() uint64 { return lastDownloadID.Add(1) }
+ 
+ // DownloadRequest describes a download the webview is about to write, for a
+ // window's OnDownloadStarting.
+diff --git a/v3/pkg/application/webview_window_windows.go b/v3/pkg/application/webview_window_windows.go
+index e060245..b81a604 100644
+--- a/v3/pkg/application/webview_window_windows.go
++++ b/v3/pkg/application/webview_window_windows.go
+@@ -7,6 +7,7 @@ import (
+ 	"fmt"
+ 	"math"
+ 	"net/url"
++	"path/filepath"
+ 	"strconv"
+ 	"strings"
+ 	"sync"
+@@ -2631,6 +2632,10 @@ func (w *windowsWebviewWindow) setupChromium(recovering bool) (ready bool) {
+ 		chromium.FrameNavigationStartingCallback = w.frameNavigationStarting
+ 		chromium.NewWindowRequestedCallback = w.newWindowRequested
+ 	}
++	if w.parent.interceptsDownloads() {
++		chromium.DownloadStartingCallback = w.downloadStarting
++	}
++	chromium.DocumentTitleChangedCallback = func(title string) { titleChanged(w.parent.id, title) }
+ 	chromium.NavigationCompletedCallback = w.navigationCompleted
+ 	chromium.AcceleratorKeyCallback = w.processKeyBinding
+ 	chromium.MoveFocusRequestedCallback = w.moveFocusRequested
+@@ -2912,23 +2917,86 @@ func (w *windowsWebviewWindow) allowNavigation(args *edge.ICoreWebView2Navigatio
+ 	return false
+ }
+ 
+-// newWindowRequested applies the window's OnBeforeNavigate to a request to
+-// open a new window (target="_blank", window.open), a new top-level document.
+-// Marking the request handled without supplying a window stops WebView2 from
+-// opening one; an allowed request keeps WebView2's default handling.
++// newWindowRequested refuses a request to open a new window
++// (target="_blank", window.open) and tells the window's OnBeforeNavigate about
++// it. Marking the request handled without supplying a window stops WebView2
++// from opening one. It is refused whatever the policy answers: WebView2's
++// default handling would open a pop-up window of its own, outside Wails.
+ func (w *windowsWebviewWindow) newWindowRequested(_ *edge.ICoreWebView2, args *edge.ICoreWebView2NewWindowRequestedEventArgs) {
+ 	if args == nil {
+ 		return
+ 	}
++	if err := args.PutHandled(true); err != nil {
++		globalApplication.error("webview2: refusing new window: %v", err)
++	}
+ 	uri, err := args.GetUri()
+ 	if err != nil {
+ 		globalApplication.error("webview2: reading new window URL: %v", err)
+-	} else if allowNavigation(w.parent, NavigationRequest{URL: uri, IsMainFrame: true}) {
++		return
++	}
++	allowNavigation(w.parent, NavigationRequest{URL: uri, IsMainFrame: true, IsNewWindow: true})
++}
++
++// downloadStarting asks OnDownloadStarting where to write a download. A path
++// is given to WebView2 and the download is marked handled, so WebView2's own
++// download UI never shows; no path cancels it. The end of the download is
++// reported to OnDownloadFinished.
++func (w *windowsWebviewWindow) downloadStarting(_ *edge.ICoreWebView2, args *edge.ICoreWebView2DownloadStartingEventArgs) {
++	if args == nil {
++		return
++	}
++	cancel := func() {
++		if err := args.PutCancel(true); err != nil {
++			globalApplication.error("webview2: cancelling download: %v", err)
++		}
++	}
++	op, err := args.GetDownloadOperation()
++	if err != nil || op == nil {
++		cancel()
++		return
++	}
++	uri, err := op.GetUri()
++	if err != nil {
++		cancel()
++		return
++	}
++	suggested, _ := args.GetResultFilePath()
++	request := DownloadRequest{ID: newDownloadID(), URL: uri, SuggestedFilename: filepath.Base(suggested)}
++	if suggested == "" {
++		request.SuggestedFilename = ""
++	}
++	path := decideDownload(w.parent.id, request)
++	if path == "" {
++		cancel()
++		return
++	}
++	if err := args.PutResultFilePath(path); err != nil {
++		finishDownload(w.parent.id, request.ID, false, err.Error())
++		cancel()
+ 		return
+ 	}
+ 	if err := args.PutHandled(true); err != nil {
+-		globalApplication.error("webview2: refusing new window: %v", err)
++		globalApplication.error("webview2: hiding the download UI: %v", err)
++	}
++	windowID := w.parent.id
++	err = w.chromium.WatchDownload(op, func(completed bool, reason uint32) {
++		message := ""
++		if !completed {
++			message = fmt.Sprintf("interrupted (COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON %d)", reason)
++		}
++		finishDownload(windowID, request.ID, completed, message)
++	})
++	if err != nil {
++		finishDownload(windowID, request.ID, false, err.Error())
++		cancel()
++	}
++}
++
++func (w *windowsWebviewWindow) currentURL() string {
++	if w.chromium == nil {
++		return ""
+ 	}
++	return w.chromium.Source()
+ }
+ 
+ func (w *windowsWebviewWindow) navigationCompleted(

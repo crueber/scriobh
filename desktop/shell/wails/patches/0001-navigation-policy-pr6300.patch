@@ -1,0 +1,936 @@
+diff --git a/v3/internal/webview2/pkg/edge/ICoreWebView2NavigationStartingEventArgs.go b/v3/internal/webview2/pkg/edge/ICoreWebView2NavigationStartingEventArgs.go
+new file mode 100644
+index 0000000..37c4db0
+--- /dev/null
++++ b/v3/internal/webview2/pkg/edge/ICoreWebView2NavigationStartingEventArgs.go
+@@ -0,0 +1,52 @@
++//go:build windows
++
++package edge
++
++import (
++	"unsafe"
++
++	"golang.org/x/sys/windows"
++)
++
++// The args of both NavigationStarting and FrameNavigationStarting.
++type _ICoreWebView2NavigationStartingEventArgsVtbl struct {
++	_IUnknownVtbl
++	GetUri             ComProc
++	GetIsUserInitiated ComProc
++	GetIsRedirected    ComProc
++	GetRequestHeaders  ComProc
++	GetCancel          ComProc
++	PutCancel          ComProc
++	GetNavigationId    ComProc
++}
++
++type ICoreWebView2NavigationStartingEventArgs struct {
++	vtbl *_ICoreWebView2NavigationStartingEventArgsVtbl
++}
++
++func (i *ICoreWebView2NavigationStartingEventArgs) GetUri() (string, error) {
++	var _uri *uint16
++	hr, _, _ := i.vtbl.GetUri.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(unsafe.Pointer(&_uri)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return "", windows.Errno(hr)
++	}
++	uri := windows.UTF16PtrToString(_uri)
++	windows.CoTaskMemFree(unsafe.Pointer(_uri))
++	return uri, nil
++}
++
++// PutCancel cancels the navigation when cancel is true. NavigationStarting
++// takes no deferral, so it must be called before the event handler returns.
++func (i *ICoreWebView2NavigationStartingEventArgs) PutCancel(cancel bool) error {
++	hr, _, _ := i.vtbl.PutCancel.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(boolToInt(cancel)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
+diff --git a/v3/internal/webview2/pkg/edge/ICoreWebView2NavigationStartingEventHandler.go b/v3/internal/webview2/pkg/edge/ICoreWebView2NavigationStartingEventHandler.go
+index 076784d..51e5ba3 100644
+--- a/v3/internal/webview2/pkg/edge/ICoreWebView2NavigationStartingEventHandler.go
++++ b/v3/internal/webview2/pkg/edge/ICoreWebView2NavigationStartingEventHandler.go
+@@ -32,13 +32,13 @@ func _ICoreWebView2NavigationStartingEventHandlerIUnknownRelease(this *ICoreWebV
+ 	return handlerRelease(unsafe.Pointer(this))
+ }
+ 
+-func _ICoreWebView2NavigationStartingEventHandlerInvoke(this *ICoreWebView2NavigationStartingEventHandler, sender *ICoreWebView2, args *IUnknown) uintptr {
++func _ICoreWebView2NavigationStartingEventHandlerInvoke(this *ICoreWebView2NavigationStartingEventHandler, sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs) uintptr {
+ 	return this.impl.NavigationStarting(sender, args)
+ }
+ 
+ type _ICoreWebView2NavigationStartingEventHandlerImpl interface {
+ 	_IUnknownImpl
+-	NavigationStarting(sender *ICoreWebView2, args *IUnknown) uintptr
++	NavigationStarting(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs) uintptr
+ }
+ 
+ var _ICoreWebView2NavigationStartingEventHandlerFn = _ICoreWebView2NavigationStartingEventHandlerVtbl{
+diff --git a/v3/internal/webview2/pkg/edge/ICoreWebView2NewWindowRequestedEventHandler.go b/v3/internal/webview2/pkg/edge/ICoreWebView2NewWindowRequestedEventHandler.go
+new file mode 100644
+index 0000000..104ef12
+--- /dev/null
++++ b/v3/internal/webview2/pkg/edge/ICoreWebView2NewWindowRequestedEventHandler.go
+@@ -0,0 +1,99 @@
++//go:build windows
++
++package edge
++
++import (
++	"unsafe"
++
++	"golang.org/x/sys/windows"
++)
++
++type _ICoreWebView2NewWindowRequestedEventArgsVtbl struct {
++	_IUnknownVtbl
++	GetUri             ComProc
++	PutNewWindow       ComProc
++	GetNewWindow       ComProc
++	PutHandled         ComProc
++	GetHandled         ComProc
++	GetIsUserInitiated ComProc
++	GetDeferral        ComProc
++	GetWindowFeatures  ComProc
++}
++
++type ICoreWebView2NewWindowRequestedEventArgs struct {
++	vtbl *_ICoreWebView2NewWindowRequestedEventArgsVtbl
++}
++
++func (i *ICoreWebView2NewWindowRequestedEventArgs) GetUri() (string, error) {
++	var _uri *uint16
++	hr, _, _ := i.vtbl.GetUri.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(unsafe.Pointer(&_uri)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return "", windows.Errno(hr)
++	}
++	uri := windows.UTF16PtrToString(_uri)
++	windows.CoTaskMemFree(unsafe.Pointer(_uri))
++	return uri, nil
++}
++
++// PutHandled with true and no NewWindow set stops WebView2 from opening the
++// window.
++func (i *ICoreWebView2NewWindowRequestedEventArgs) PutHandled(handled bool) error {
++	hr, _, _ := i.vtbl.PutHandled.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(boolToInt(handled)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++	return nil
++}
++
++type _ICoreWebView2NewWindowRequestedEventHandlerVtbl struct {
++	_IUnknownVtbl
++	Invoke ComProc
++}
++
++type ICoreWebView2NewWindowRequestedEventHandler struct {
++	vtbl *_ICoreWebView2NewWindowRequestedEventHandlerVtbl
++	impl _ICoreWebView2NewWindowRequestedEventHandlerImpl
++}
++
++func _ICoreWebView2NewWindowRequestedEventHandlerIUnknownQueryInterface(this *ICoreWebView2NewWindowRequestedEventHandler, refiid, object uintptr) uintptr {
++	return this.impl.QueryInterface(refiid, object)
++}
++
++func _ICoreWebView2NewWindowRequestedEventHandlerIUnknownAddRef(this *ICoreWebView2NewWindowRequestedEventHandler) uintptr {
++	return handlerAddRef(unsafe.Pointer(this))
++}
++
++func _ICoreWebView2NewWindowRequestedEventHandlerIUnknownRelease(this *ICoreWebView2NewWindowRequestedEventHandler) uintptr {
++	return handlerRelease(unsafe.Pointer(this))
++}
++
++func _ICoreWebView2NewWindowRequestedEventHandlerInvoke(this *ICoreWebView2NewWindowRequestedEventHandler, sender *ICoreWebView2, args *ICoreWebView2NewWindowRequestedEventArgs) uintptr {
++	return this.impl.NewWindowRequested(sender, args)
++}
++
++type _ICoreWebView2NewWindowRequestedEventHandlerImpl interface {
++	_IUnknownImpl
++	NewWindowRequested(sender *ICoreWebView2, args *ICoreWebView2NewWindowRequestedEventArgs) uintptr
++}
++
++var _ICoreWebView2NewWindowRequestedEventHandlerFn = _ICoreWebView2NewWindowRequestedEventHandlerVtbl{
++	_IUnknownVtbl{
++		NewComProc(_ICoreWebView2NewWindowRequestedEventHandlerIUnknownQueryInterface),
++		NewComProc(_ICoreWebView2NewWindowRequestedEventHandlerIUnknownAddRef),
++		NewComProc(_ICoreWebView2NewWindowRequestedEventHandlerIUnknownRelease),
++	},
++	NewComProc(_ICoreWebView2NewWindowRequestedEventHandlerInvoke),
++}
++
++func newICoreWebView2NewWindowRequestedEventHandler(impl _ICoreWebView2NewWindowRequestedEventHandlerImpl) *ICoreWebView2NewWindowRequestedEventHandler {
++	return &ICoreWebView2NewWindowRequestedEventHandler{
++		vtbl: &_ICoreWebView2NewWindowRequestedEventHandlerFn,
++		impl: impl,
++	}
++}
+diff --git a/v3/internal/webview2/pkg/edge/chromium.go b/v3/internal/webview2/pkg/edge/chromium.go
+index b9e29fb..dd0fc43 100644
+--- a/v3/internal/webview2/pkg/edge/chromium.go
++++ b/v3/internal/webview2/pkg/edge/chromium.go
+@@ -72,6 +72,8 @@ type Chromium struct {
+ 	moveFocusRequested               *ICoreWebView2MoveFocusRequestedEventHandler
+ 	cursorChanged                    *iCoreWebView2CursorChangedEventHandler
+ 	navigationStarting               *ICoreWebView2NavigationStartingEventHandler
++	frameNavigationStarting          *ICoreWebView2NavigationStartingEventHandler
++	newWindowRequested               *ICoreWebView2NewWindowRequestedEventHandler
+ 	navigationCompleted              *ICoreWebView2NavigationCompletedEventHandler
+ 	processFailed                    *ICoreWebView2ProcessFailedEventHandler
+ 
+@@ -95,7 +97,9 @@ type Chromium struct {
+ 	MessageCallback                          func(message string, sender *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs)
+ 	MessageWithAdditionalObjectsCallback     func(message string, sender *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs)
+ 	WebResourceRequestedCallback             func(request *ICoreWebView2WebResourceRequest, args *ICoreWebView2WebResourceRequestedEventArgs)
+-	NavigationStartingCallback               func(sender *ICoreWebView2)
++	NavigationStartingCallback               func(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs)
++	FrameNavigationStartingCallback          func(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs)
++	NewWindowRequestedCallback               func(sender *ICoreWebView2, args *ICoreWebView2NewWindowRequestedEventArgs)
+ 	NavigationCompletedCallback              func(sender *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs)
+ 	ProcessFailedCallback                    func(sender *ICoreWebView2, args *ICoreWebView2ProcessFailedEventArgs)
+ 	ContainsFullScreenElementChangedCallback func(sender *ICoreWebView2, args *ICoreWebView2ContainsFullScreenElementChangedEventArgs)
+@@ -139,6 +143,8 @@ func NewChromium() *Chromium {
+ 	e.moveFocusRequested = newICoreWebView2MoveFocusRequestedEventHandler(e)
+ 	e.cursorChanged = newICoreWebView2CursorChangedEventHandler(e)
+ 	e.navigationStarting = newICoreWebView2NavigationStartingEventHandler(e)
++	e.frameNavigationStarting = newICoreWebView2NavigationStartingEventHandler(frameNavigationStartingImpl{e})
++	e.newWindowRequested = newICoreWebView2NewWindowRequestedEventHandler(e)
+ 	e.navigationCompleted = newICoreWebView2NavigationCompletedEventHandler(e)
+ 	e.processFailed = newICoreWebView2ProcessFailedEventHandler(e)
+ 	e.containsFullScreenElementChanged = newICoreWebView2ContainsFullScreenElementChangedEventHandler(e)
+@@ -173,6 +179,8 @@ func (e *Chromium) ShuttingDown() {
+ 	e.MessageWithAdditionalObjectsCallback = nil
+ 	e.WebResourceRequestedCallback = nil
+ 	e.NavigationStartingCallback = nil
++	e.FrameNavigationStartingCallback = nil
++	e.NewWindowRequestedCallback = nil
+ 	e.NavigationCompletedCallback = nil
+ 	e.ProcessFailedCallback = nil
+ 	e.ContainsFullScreenElementChangedCallback = nil
+@@ -677,6 +685,14 @@ func (e *Chromium) initializeController(controller *ICoreWebView2Controller) uin
+ 	if err != nil {
+ 		return e.initializationFailed(err)
+ 	}
++	err = e.webview.AddFrameNavigationStarting(e.frameNavigationStarting, &token)
++	if err != nil {
++		return e.initializationFailed(err)
++	}
++	err = e.webview.AddNewWindowRequested(e.newWindowRequested, &token)
++	if err != nil {
++		return e.initializationFailed(err)
++	}
+ 	err = e.webview.AddNavigationCompleted(e.navigationCompleted, &token)
+ 	if err != nil {
+ 		return e.initializationFailed(err)
+@@ -984,9 +1000,32 @@ func boolToInt(input bool) int {
+ 	return 0
+ }
+ 
+-func (e *Chromium) NavigationStarting(sender *ICoreWebView2, _ *IUnknown) uintptr {
++func (e *Chromium) NavigationStarting(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs) uintptr {
+ 	if !e.shuttingDown && e.NavigationStartingCallback != nil {
+-		e.NavigationStartingCallback(sender)
++		e.NavigationStartingCallback(sender, args)
++	}
++	return 0
++}
++
++func (e *Chromium) FrameNavigationStarting(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs) uintptr {
++	if !e.shuttingDown && e.FrameNavigationStartingCallback != nil {
++		e.FrameNavigationStartingCallback(sender, args)
++	}
++	return 0
++}
++
++// frameNavigationStartingImpl routes FrameNavigationStarting, which WebView2
++// delivers through the same handler interface as NavigationStarting, to its
++// own callback.
++type frameNavigationStartingImpl struct{ *Chromium }
++
++func (f frameNavigationStartingImpl) NavigationStarting(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs) uintptr {
++	return f.FrameNavigationStarting(sender, args)
++}
++
++func (e *Chromium) NewWindowRequested(sender *ICoreWebView2, args *ICoreWebView2NewWindowRequestedEventArgs) uintptr {
++	if !e.shuttingDown && e.NewWindowRequestedCallback != nil {
++		e.NewWindowRequestedCallback(sender, args)
+ 	}
+ 	return 0
+ }
+diff --git a/v3/internal/webview2/pkg/edge/chromium_recovery_test.go b/v3/internal/webview2/pkg/edge/chromium_recovery_test.go
+index 90a606f..c044b60 100644
+--- a/v3/internal/webview2/pkg/edge/chromium_recovery_test.go
++++ b/v3/internal/webview2/pkg/edge/chromium_recovery_test.go
+@@ -64,12 +64,18 @@ func TestControllerInitializationFailures(t *testing.T) {
+ func TestAbandonedChromiumIgnoresLateCallbacks(t *testing.T) {
+ 	e := NewChromium()
+ 	e.ShuttingDown()
+-	e.NavigationStartingCallback = func(*ICoreWebView2) { t.Error("late navigation starting") }
++	e.NavigationStartingCallback = func(*ICoreWebView2, *ICoreWebView2NavigationStartingEventArgs) { t.Error("late navigation starting") }
++	e.FrameNavigationStartingCallback = func(*ICoreWebView2, *ICoreWebView2NavigationStartingEventArgs) {
++		t.Error("late frame navigation starting")
++	}
++	e.NewWindowRequestedCallback = func(*ICoreWebView2, *ICoreWebView2NewWindowRequestedEventArgs) { t.Error("late new window request") }
+ 	e.NavigationCompletedCallback = func(*ICoreWebView2, *ICoreWebView2NavigationCompletedEventArgs) { t.Error("late navigation completed") }
+ 	e.ProcessFailedCallback = func(*ICoreWebView2, *ICoreWebView2ProcessFailedEventArgs) { t.Error("late process failure") }
+ 	e.EnvironmentCompleted(0, nil)
+ 	e.CreateCoreWebView2CompositionControllerCompleted(0, nil)
+ 	e.NavigationStarting(nil, nil)
++	e.FrameNavigationStarting(nil, nil)
++	e.NewWindowRequested(nil, nil)
+ 	e.NavigationCompleted(nil, nil)
+ 	e.ProcessFailed(nil, nil)
+ 	closed := false
+diff --git a/v3/internal/webview2/pkg/edge/com_refs_test.go b/v3/internal/webview2/pkg/edge/com_refs_test.go
+index b6611a6..1e2cbb6 100644
+--- a/v3/internal/webview2/pkg/edge/com_refs_test.go
++++ b/v3/internal/webview2/pkg/edge/com_refs_test.go
+@@ -38,7 +38,9 @@ func abandonWithHostCallbacks() (comAddr, weak.Pointer[hostWindow]) {
+ 	e.MessageCallback = func(string, *ICoreWebView2, *ICoreWebView2WebMessageReceivedEventArgs) { w.events++ }
+ 	e.MessageWithAdditionalObjectsCallback = e.MessageCallback
+ 	e.WebResourceRequestedCallback = func(*ICoreWebView2WebResourceRequest, *ICoreWebView2WebResourceRequestedEventArgs) { w.events++ }
+-	e.NavigationStartingCallback = func(*ICoreWebView2) { w.events++ }
++	e.NavigationStartingCallback = func(*ICoreWebView2, *ICoreWebView2NavigationStartingEventArgs) { w.events++ }
++	e.FrameNavigationStartingCallback = func(*ICoreWebView2, *ICoreWebView2NavigationStartingEventArgs) { w.events++ }
++	e.NewWindowRequestedCallback = func(*ICoreWebView2, *ICoreWebView2NewWindowRequestedEventArgs) { w.events++ }
+ 	e.NavigationCompletedCallback = func(*ICoreWebView2, *ICoreWebView2NavigationCompletedEventArgs) { w.events++ }
+ 	e.ProcessFailedCallback = func(*ICoreWebView2, *ICoreWebView2ProcessFailedEventArgs) { w.events++ }
+ 	e.ContainsFullScreenElementChangedCallback = func(*ICoreWebView2, *ICoreWebView2ContainsFullScreenElementChangedEventArgs) { w.events++ }
+diff --git a/v3/internal/webview2/pkg/edge/corewebview2.go b/v3/internal/webview2/pkg/edge/corewebview2.go
+index 6e48128..64e079c 100644
+--- a/v3/internal/webview2/pkg/edge/corewebview2.go
++++ b/v3/internal/webview2/pkg/edge/corewebview2.go
+@@ -233,6 +233,32 @@ func (i *ICoreWebView2) AddNavigationCompleted(eventHandler *ICoreWebView2Naviga
+ 	return nil
+ }
+ 
++func (i *ICoreWebView2) AddFrameNavigationStarting(eventHandler *ICoreWebView2NavigationStartingEventHandler, token *_EventRegistrationToken) error {
++	hr, _, _ := i.vtbl.AddFrameNavigationStarting.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(unsafe.Pointer(eventHandler)),
++		uintptr(unsafe.Pointer(token)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++
++	return nil
++}
++
++func (i *ICoreWebView2) AddNewWindowRequested(eventHandler *ICoreWebView2NewWindowRequestedEventHandler, token *_EventRegistrationToken) error {
++	hr, _, _ := i.vtbl.AddNewWindowRequested.Call(
++		uintptr(unsafe.Pointer(i)),
++		uintptr(unsafe.Pointer(eventHandler)),
++		uintptr(unsafe.Pointer(token)),
++	)
++	if windows.Handle(hr) != windows.S_OK {
++		return windows.Errno(hr)
++	}
++
++	return nil
++}
++
+ func (i *ICoreWebView2) AddPermissionRequested(handler *iCoreWebView2PermissionRequestedEventHandler, token *_EventRegistrationToken) error {
+ 	hr, _, _ := i.vtbl.AddPermissionRequested.Call(
+ 		uintptr(unsafe.Pointer(i)),
+diff --git a/v3/pkg/application/linux_cgo.c b/v3/pkg/application/linux_cgo.c
+index fb1ea70..ffa16d2 100644
+--- a/v3/pkg/application/linux_cgo.c
++++ b/v3/pkg/application/linux_cgo.c
+@@ -187,6 +187,13 @@ int is_user_media_for_video(WebKitPermissionRequest *request) {
+     return webkit_user_media_permission_is_for_video_device(WEBKIT_USER_MEDIA_PERMISSION_REQUEST(request)) ? 1 : 0;
+ }
+ 
++const char* navigation_policy_decision_uri(WebKitPolicyDecision *decision) {
++    WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
++    WebKitURIRequest *request = action != NULL ? webkit_navigation_action_get_request(action) : NULL;
++    const char *uri = request != NULL ? webkit_uri_request_get_uri(request) : NULL;
++    return uri != NULL ? uri : "";
++}
++
+ // ============================================================================
+ // WebView helpers
+ // ============================================================================
+diff --git a/v3/pkg/application/linux_cgo.go b/v3/pkg/application/linux_cgo.go
+index 810ba97..c97517a 100644
+--- a/v3/pkg/application/linux_cgo.go
++++ b/v3/pkg/application/linux_cgo.go
+@@ -1418,6 +1418,9 @@ func (w *linuxWebviewWindow) setupSignalHandlers(emit func(e events.WindowEventT
+ 	wv := unsafe.Pointer(w.webview)
+ 	C.signal_connect(wv, c.String("load-changed"), C.handleLoadChanged, winID)
+ 	C.signal_connect(wv, c.String("permission-request"), C.handlePermissionRequest, winID)
++	if w.parent.interceptsNavigation() {
++		C.signal_connect(wv, c.String("decide-policy"), C.handleDecidePolicy, winID)
++	}
+ 
+ 	contentManager := C.webkit_web_view_get_user_content_manager(w.webKitWebView())
+ 	C.signal_connect(unsafe.Pointer(contentManager), c.String("script-message-received::external"), C.sendMessageToBackend, 0)
+@@ -1515,6 +1518,30 @@ func handlePermissionRequest(wv *C.WebKitWebView, request *C.WebKitPermissionReq
+ 	return C.gboolean(1)
+ }
+ 
++//export handleDecidePolicy
++func handleDecidePolicy(wv *C.WebKitWebView, decision *C.WebKitPolicyDecision, decisionType C.WebKitPolicyDecisionType, data C.uintptr_t) C.gboolean {
++	// Only connected for windows with an OnBeforeNavigate. Response decisions
++	// (what to do with a loaded resource) are left to WebKit.
++	if decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
++		decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION {
++		return C.gboolean(0)
++	}
++	request := NavigationRequest{
++		URL: C.GoString(C.navigation_policy_decision_uri(decision)),
++		// WebKitGTK does not say which frame a navigation targets, so every
++		// one is treated as the main frame: a policy that keeps the main
++		// frame on the app's origin then refuses off-origin iframes too,
++		// rather than letting main-frame navigations through as iframes.
++		IsMainFrame: true,
++	}
++	if decideNavigation(uint(data), request) {
++		C.webkit_policy_decision_use(decision)
++	} else {
++		C.webkit_policy_decision_ignore(decision)
++	}
++	return C.gboolean(1)
++}
++
+ //export handleLoadChanged
+ func handleLoadChanged(wv *C.WebKitWebView, event C.WebKitLoadEvent, data C.uintptr_t) {
+ 	switch event {
+diff --git a/v3/pkg/application/linux_cgo.h b/v3/pkg/application/linux_cgo.h
+index 91f41fa..b977e53 100644
+--- a/v3/pkg/application/linux_cgo.h
++++ b/v3/pkg/application/linux_cgo.h
+@@ -63,6 +63,7 @@ extern gboolean handleFocusEnter(GtkEventController*, uintptr_t);
+ extern gboolean handleFocusLeave(GtkEventController*, uintptr_t);
+ extern void handleLoadChanged(WebKitWebView*, WebKitLoadEvent, uintptr_t);
+ extern gboolean handlePermissionRequest(WebKitWebView*, WebKitPermissionRequest*, uintptr_t);
++extern gboolean handleDecidePolicy(WebKitWebView*, WebKitPolicyDecision*, WebKitPolicyDecisionType, uintptr_t);
+ extern void handleButtonPressed(GtkGestureClick*, gint, gdouble, gdouble, uintptr_t);
+ extern void handleButtonReleased(GtkGestureClick*, gint, gdouble, gdouble, uintptr_t);
+ extern gboolean handleKeyPressed(GtkEventControllerKey*, guint, guint, GdkModifierType, uintptr_t);
+@@ -85,6 +86,9 @@ int is_user_media_permission_request(WebKitPermissionRequest *request);
+ int is_user_media_for_audio(WebKitPermissionRequest *request);
+ int is_user_media_for_video(WebKitPermissionRequest *request);
+ 
++// The URL a navigation or new-window policy decision is asking to load.
++const char* navigation_policy_decision_uri(WebKitPolicyDecision *decision);
++
+ // ============================================================================
+ // Main thread dispatch
+ // ============================================================================
+diff --git a/v3/pkg/application/linux_cgo_gtk3.go b/v3/pkg/application/linux_cgo_gtk3.go
+index cad5272..2f6082f 100644
+--- a/v3/pkg/application/linux_cgo_gtk3.go
++++ b/v3/pkg/application/linux_cgo_gtk3.go
+@@ -83,6 +83,7 @@ extern gboolean handleDeleteEvent(GtkWidget*, GdkEvent*, uintptr_t);
+ extern gboolean handleFocusEvent(GtkWidget*, GdkEvent*, uintptr_t);
+ extern void handleLoadChanged(WebKitWebView*, WebKitLoadEvent, uintptr_t);
+ extern gboolean handlePermissionRequest(WebKitWebView*, WebKitPermissionRequest*, uintptr_t);
++extern gboolean handleDecidePolicy(WebKitWebView*, WebKitPolicyDecision*, WebKitPolicyDecisionType, uintptr_t);
+ void handleClick(void*);
+ extern gboolean onButtonEvent(GtkWidget *widget, GdkEventButton *event, uintptr_t user_data);
+ extern gboolean onMenuButtonEvent(GtkWidget *widget, GdkEventButton *event, uintptr_t user_data);
+@@ -123,6 +124,14 @@ static int is_user_media_for_video(WebKitPermissionRequest *request) {
+ 	return webkit_user_media_permission_is_for_video_device(WEBKIT_USER_MEDIA_PERMISSION_REQUEST(request)) ? 1 : 0;
+ }
+ 
++// The URL a navigation or new-window policy decision is asking to load.
++static const char* navigation_policy_decision_uri(WebKitPolicyDecision *decision) {
++	WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
++	WebKitURIRequest *request = action != NULL ? webkit_navigation_action_get_request(action) : NULL;
++	const char *uri = request != NULL ? webkit_uri_request_get_uri(request) : NULL;
++	return uri != NULL ? uri : "";
++}
++
+ static void* new_message_dialog(GtkWindow *parent, const gchar *msg, int dialogType, bool hasButtons) {
+    // gtk_message_dialog_new is variadic!  Can't call from cgo directly
+    GtkWidget *dialog;
+@@ -1899,6 +1908,30 @@ func handlePermissionRequest(webview *C.WebKitWebView, request *C.WebKitPermissi
+ 	return C.gboolean(1)
+ }
+ 
++//export handleDecidePolicy
++func handleDecidePolicy(webview *C.WebKitWebView, decision *C.WebKitPolicyDecision, decisionType C.WebKitPolicyDecisionType, data C.uintptr_t) C.gboolean {
++	// Only connected for windows with an OnBeforeNavigate. Response decisions
++	// (what to do with a loaded resource) are left to WebKit.
++	if decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
++		decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION {
++		return C.gboolean(0)
++	}
++	request := NavigationRequest{
++		URL: C.GoString(C.navigation_policy_decision_uri(decision)),
++		// WebKitGTK does not say which frame a navigation targets, so every
++		// one is treated as the main frame: a policy that keeps the main
++		// frame on the app's origin then refuses off-origin iframes too,
++		// rather than letting main-frame navigations through as iframes.
++		IsMainFrame: true,
++	}
++	if decideNavigation(uint(data), request) {
++		C.webkit_policy_decision_use(decision)
++	} else {
++		C.webkit_policy_decision_ignore(decision)
++	}
++	return C.gboolean(1)
++}
++
+ //export handleLoadChanged
+ func handleLoadChanged(webview *C.WebKitWebView, event C.WebKitLoadEvent, data C.uintptr_t) {
+ 	switch event {
+@@ -1929,6 +1962,9 @@ func (w *linuxWebviewWindow) setupSignalHandlers(emit func(e events.WindowEventT
+ 	C.signal_connect(unsafe.Pointer(w.window), c.String("focus-out-event"), C.handleFocusEvent, winID)
+ 	C.signal_connect(wv, c.String("load-changed"), C.handleLoadChanged, winID)
+ 	C.signal_connect(wv, c.String("permission-request"), C.handlePermissionRequest, winID)
++	if w.parent.interceptsNavigation() {
++		C.signal_connect(wv, c.String("decide-policy"), C.handleDecidePolicy, winID)
++	}
+ 	C.signal_connect(unsafe.Pointer(w.window), c.String("configure-event"), C.handleConfigureEvent, winID)
+ 
+ 	contentManager := C.webkit_web_view_get_user_content_manager(w.webKitWebView())
+diff --git a/v3/pkg/application/navigation.go b/v3/pkg/application/navigation.go
+new file mode 100644
+index 0000000..9928335
+--- /dev/null
++++ b/v3/pkg/application/navigation.go
+@@ -0,0 +1,71 @@
++package application
++
++// NavigationRequest describes a navigation that a window's OnBeforeNavigate
++// is being asked to allow or refuse.
++type NavigationRequest struct {
++	// URL is the absolute URL the frame is about to load.
++	URL string
++
++	// IsMainFrame reports whether the navigation replaces the window's
++	// top-level document rather than the content of an iframe. A request to
++	// open a new window (target="_blank", window.open) is a new top-level
++	// document too, and is reported as the main frame. WebKitGTK does not say
++	// which frame a navigation targets, so on Linux every navigation is
++	// reported as the main frame.
++	IsMainFrame bool
++}
++
++// shouldNavigate applies the window's OnBeforeNavigate to request. A window
++// without one allows everything, as the webview does by default.
++func (w *WebviewWindow) shouldNavigate(request NavigationRequest) bool {
++	policy := w.options.OnBeforeNavigate
++	if policy == nil {
++		return true
++	}
++	return policy(w, request)
++}
++
++// interceptsNavigation reports whether the window has an OnBeforeNavigate,
++// so the platform layer can leave navigations to the webview's default
++// handling when it does not.
++func (w *WebviewWindow) interceptsNavigation() bool {
++	return w.options.OnBeforeNavigate != nil
++}
++
++// allowNavigation reports whether request may go ahead in window. The
++// platform layer calls it on the main thread while the webview holds the
++// navigation. A policy that panics refuses: the panic is passed to the
++// application's PanicHandler and the zero result stands.
++func allowNavigation(window *WebviewWindow, request NavigationRequest) (allow bool) {
++	defer handlePanic()
++	return window.shouldNavigate(request)
++}
++
++// windowInterceptsNavigationByID is interceptsNavigation for platform
++// callbacks that only carry a window ID.
++func windowInterceptsNavigationByID(windowID uint) bool {
++	window := navigationWindow(windowID)
++	return window != nil && window.interceptsNavigation()
++}
++
++// decideNavigation is allowNavigation for platform callbacks that only carry
++// a window ID. A window that has gone away refuses.
++func decideNavigation(windowID uint, request NavigationRequest) bool {
++	window := navigationWindow(windowID)
++	if window == nil {
++		return false
++	}
++	return allowNavigation(window, request)
++}
++
++func navigationWindow(windowID uint) *WebviewWindow {
++	if globalApplication == nil {
++		return nil
++	}
++	window, ok := globalApplication.Window.GetByID(windowID)
++	if !ok {
++		return nil
++	}
++	webviewWindow, _ := window.(*WebviewWindow)
++	return webviewWindow
++}
+diff --git a/v3/pkg/application/navigation_darwin.go b/v3/pkg/application/navigation_darwin.go
+new file mode 100644
+index 0000000..c6add96
+--- /dev/null
++++ b/v3/pkg/application/navigation_darwin.go
+@@ -0,0 +1,28 @@
++//go:build darwin && !ios && !server
++
++package application
++
++/*
++#include <stdbool.h>
++*/
++import "C"
++
++// windowInterceptsNavigation lets the WKNavigationDelegate in
++// webview_window_darwin.m allow a navigation on the spot when the window has
++// no OnBeforeNavigate, which is the common case.
++//
++//export windowInterceptsNavigation
++func windowInterceptsNavigation(windowID C.uint) C.bool {
++	return C.bool(windowInterceptsNavigationByID(uint(windowID)))
++}
++
++// processNavigationAction answers a navigation WebKit is holding for the
++// window's OnBeforeNavigate. Called on the main thread.
++//
++//export processNavigationAction
++func processNavigationAction(windowID C.uint, url *C.char, isMainFrame C.bool) C.bool {
++	return C.bool(decideNavigation(uint(windowID), NavigationRequest{
++		URL:         C.GoString(url),
++		IsMainFrame: bool(isMainFrame),
++	}))
++}
+diff --git a/v3/pkg/application/navigation_test.go b/v3/pkg/application/navigation_test.go
+new file mode 100644
+index 0000000..ceee34f
+--- /dev/null
++++ b/v3/pkg/application/navigation_test.go
+@@ -0,0 +1,146 @@
++package application
++
++import "testing"
++
++func TestShouldNavigateWithoutPolicyAllows(t *testing.T) {
++	window := &WebviewWindow{}
++	if !window.shouldNavigate(NavigationRequest{URL: "https://example.com/"}) {
++		t.Error("a window without OnBeforeNavigate should allow every navigation")
++	}
++}
++
++func TestShouldNavigatePassesRequestAndWindow(t *testing.T) {
++	var gotWindow Window
++	var gotRequest NavigationRequest
++	window := &WebviewWindow{
++		options: WebviewWindowOptions{
++			OnBeforeNavigate: func(w Window, request NavigationRequest) bool {
++				gotWindow = w
++				gotRequest = request
++				return false
++			},
++		},
++	}
++
++	request := NavigationRequest{URL: "https://example.com/login", IsMainFrame: true}
++	if window.shouldNavigate(request) {
++		t.Error("shouldNavigate should return the policy's refusal")
++	}
++	if gotWindow != Window(window) {
++		t.Error("the policy should be given the window being navigated")
++	}
++	if gotRequest != request {
++		t.Errorf("the policy got %+v, want %+v", gotRequest, request)
++	}
++}
++
++func TestInterceptsNavigation(t *testing.T) {
++	withNavigationWindow(t, 1, func(Window, NavigationRequest) bool { return true })
++
++	if !windowInterceptsNavigationByID(1) {
++		t.Error("a window with OnBeforeNavigate should intercept navigation")
++	}
++	if windowInterceptsNavigationByID(2) {
++		t.Error("an unknown window should not intercept navigation")
++	}
++
++	withNavigationWindow(t, 1, nil)
++	if windowInterceptsNavigationByID(1) {
++		t.Error("a window without OnBeforeNavigate should not intercept navigation")
++	}
++}
++
++func TestDecideNavigation(t *testing.T) {
++	sameOrigin := func(_ Window, request NavigationRequest) bool {
++		return !request.IsMainFrame || request.URL == "wails://localhost/"
++	}
++
++	tests := []struct {
++		name     string
++		windowID uint
++		policy   func(Window, NavigationRequest) bool
++		request  NavigationRequest
++		want     bool
++	}{
++		{
++			name:     "allowed by the policy",
++			windowID: 1,
++			policy:   sameOrigin,
++			request:  NavigationRequest{URL: "wails://localhost/", IsMainFrame: true},
++			want:     true,
++		},
++		{
++			name:     "refused by the policy",
++			windowID: 1,
++			policy:   sameOrigin,
++			request:  NavigationRequest{URL: "https://example.com/", IsMainFrame: true},
++			want:     false,
++		},
++		{
++			name:     "an iframe is reported as such",
++			windowID: 1,
++			policy:   sameOrigin,
++			request:  NavigationRequest{URL: "https://example.com/", IsMainFrame: false},
++			want:     true,
++		},
++		{
++			// The window may close while the webview is waiting on an answer.
++			name:     "a window that has gone away is refused",
++			windowID: 2,
++			policy:   func(Window, NavigationRequest) bool { return true },
++			request:  NavigationRequest{URL: "wails://localhost/", IsMainFrame: true},
++			want:     false,
++		},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			withNavigationWindow(t, 1, tt.policy)
++
++			if got := decideNavigation(tt.windowID, tt.request); got != tt.want {
++				t.Errorf("decideNavigation(%+v) = %t, want %t", tt.request, got, tt.want)
++			}
++		})
++	}
++}
++
++// A policy that panics must still give the webview an answer, and the answer
++// must be a refusal.
++func TestDecideNavigationRefusesWhenPolicyPanics(t *testing.T) {
++	app := withNavigationWindow(t, 1, func(Window, NavigationRequest) bool {
++		panic("policy failed")
++	})
++	panics := make(chan *PanicDetails, 1)
++	app.options.PanicHandler = func(details *PanicDetails) { panics <- details }
++
++	if decideNavigation(1, NavigationRequest{URL: "wails://localhost/", IsMainFrame: true}) {
++		t.Error("a panicking policy should refuse the navigation")
++	}
++	select {
++	case <-panics:
++	default:
++		t.Error("the panic should reach the application's PanicHandler")
++	}
++}
++
++// withNavigationWindow installs an application holding one window with the
++// given OnBeforeNavigate, and restores the previous one when the test ends.
++func withNavigationWindow(t *testing.T, windowID uint, policy func(Window, NavigationRequest) bool) *App {
++	t.Helper()
++
++	previous := globalApplication
++
++	app := &App{
++		windows: map[uint]Window{
++			windowID: &WebviewWindow{
++				id:      windowID,
++				options: WebviewWindowOptions{OnBeforeNavigate: policy},
++			},
++		},
++	}
++	app.Window = newWindowManager(app)
++
++	globalApplication = app
++	t.Cleanup(func() { globalApplication = previous })
++	return app
++}
+diff --git a/v3/pkg/application/webview_window.go b/v3/pkg/application/webview_window.go
+index 00214aa..34ae668 100644
+--- a/v3/pkg/application/webview_window.go
++++ b/v3/pkg/application/webview_window.go
+@@ -375,6 +375,10 @@ func NewWindow(options WebviewWindowOptions) *WebviewWindow {
+ 
+ 	result.setupEventMapping()
+ 
++	if options.OnBeforeNavigate != nil && (runtime.GOOS == "ios" || runtime.GOOS == "android") && globalApplication != nil {
++		globalApplication.warning("window %q: OnBeforeNavigate is not supported on %s and will not be called", options.Name, runtime.GOOS)
++	}
++
+ 	// Listen for window closing events and de
+ 	result.OnWindowEvent(events.Common.WindowClosing, func(event *WindowEvent) {
+ 		if !result.closeStarted.CompareAndSwap(false, true) {
+diff --git a/v3/pkg/application/webview_window_darwin.m b/v3/pkg/application/webview_window_darwin.m
+index ab035ac..cce0ee8 100644
+--- a/v3/pkg/application/webview_window_darwin.m
++++ b/v3/pkg/application/webview_window_darwin.m
+@@ -16,6 +16,8 @@ extern char* acceleratorFromKeyPress(unsigned short keyCode, unsigned long modif
+ extern bool processWindowKeyEquivalent(unsigned int, const char*);
+ extern bool hasListeners(unsigned int);
+ extern int resolveMediaCapturePermission(unsigned int, bool, bool);
++extern bool windowInterceptsNavigation(unsigned int);
++extern bool processNavigationAction(unsigned int, const char*, bool);
+ extern bool windowShouldUnconditionallyClose(unsigned int);
+ extern bool windowIsHidden(unsigned int);
+ 
+@@ -975,6 +977,38 @@ BOOL dispatchKeyEquivalent(NSEvent* event, NSWindow* window) {
+     }
+     [webView reload];
+ }
++// WKNavigationDelegate - Ask the window's OnBeforeNavigate whether a frame may
++// load a URL. WebKit asks before every navigation, server redirects included.
++// Without an OnBeforeNavigate this allows everything, which is what WebKit
++// does when the method is not implemented.
++- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
++    decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
++    if (!windowInterceptsNavigation(self.windowId)) {
++        decisionHandler(WKNavigationActionPolicyAllow);
++        return;
++    }
++    NSString *url = navigationAction.request.URL.absoluteString;
++    // A nil targetFrame is a request for a new window: a new top-level
++    // document, so it counts as the main frame.
++    WKFrameInfo *targetFrame = navigationAction.targetFrame;
++    bool isMainFrame = targetFrame == nil || targetFrame.isMainFrame;
++    bool allow = processNavigationAction(self.windowId, url != nil ? [url UTF8String] : "", isMainFrame);
++    decisionHandler(allow ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
++}
++// WKNavigationDelegate (macOS 26+) - A back/forward navigation that resumes a
++// suspended page (Instant Back) can skip decidePolicyForNavigationAction, so
++// ask OnBeforeNavigate here too. Otherwise the normal load that follows asks
++// it through decidePolicyForNavigationAction, so allow. Older macOS never
++// calls this method.
++- (void)webView:(WKWebView *)webView shouldGoToBackForwardListItem:(WKBackForwardListItem *)item
++    willUseInstantBack:(BOOL)willUseInstantBack completionHandler:(void (^)(BOOL))completionHandler {
++    if (!willUseInstantBack || !windowInterceptsNavigation(self.windowId)) {
++        completionHandler(YES);
++        return;
++    }
++    NSString *url = item.URL.absoluteString;
++    completionHandler(processNavigationAction(self.windowId, url != nil ? [url UTF8String] : "", true));
++}
+ // WKUIDelegate - Handle file input element clicks
+ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
+     initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> * URLs))completionHandler {
+diff --git a/v3/pkg/application/webview_window_options.go b/v3/pkg/application/webview_window_options.go
+index 4f7c75f..16d2b2e 100644
+--- a/v3/pkg/application/webview_window_options.go
++++ b/v3/pkg/application/webview_window_options.go
+@@ -194,6 +194,22 @@ type WebviewWindowOptions struct {
+ 	// per-platform meaning of the default.
+ 	Permissions map[PermissionType]Permission
+ 
++	// OnBeforeNavigate, when set, is asked before the webview loads a URL into
++	// any of the window's frames, and the navigation goes ahead only if it
++	// returns true. It is consulted for every navigation — link clicks, form
++	// submissions, script-initiated loads, server redirects, and the window's
++	// own initial load and SetURL calls — so a policy that refuses everything
++	// off the app's origin must still allow the app's own URLs.
++	//
++	// It is called on the main thread and the navigation waits for its
++	// answer, so it should return quickly. A panic counts as a refusal.
++	//
++	// Supported on macOS, Windows and Linux. On Linux every navigation is
++	// reported as the main frame (see NavigationRequest.IsMainFrame). On iOS
++	// and Android it is ignored and a warning is logged when the window is
++	// created.
++	OnBeforeNavigate func(window Window, request NavigationRequest) bool
++
+ 	// OpenInspectorOnStartup will open the inspector when the window is first shown.
+ 	// On macOS this uses a private WebKit API and is ignored unless built with
+ 	// -tags private_mac_apis. Safari inspection remains available on macOS 13.3+
+diff --git a/v3/pkg/application/webview_window_windows.go b/v3/pkg/application/webview_window_windows.go
+index 797c3e4..e060245 100644
+--- a/v3/pkg/application/webview_window_windows.go
++++ b/v3/pkg/application/webview_window_windows.go
+@@ -2627,6 +2627,10 @@ func (w *windowsWebviewWindow) setupChromium(recovering bool) (ready bool) {
+ 	chromium.WebResourceRequestedCallback = w.processRequest
+ 	chromium.ContainsFullScreenElementChangedCallback = w.fullscreenChanged
+ 	chromium.NavigationStartingCallback = w.navigationStarting
++	if w.parent.interceptsNavigation() {
++		chromium.FrameNavigationStartingCallback = w.frameNavigationStarting
++		chromium.NewWindowRequestedCallback = w.newWindowRequested
++	}
+ 	chromium.NavigationCompletedCallback = w.navigationCompleted
+ 	chromium.AcceleratorKeyCallback = w.processKeyBinding
+ 	chromium.MoveFocusRequestedCallback = w.moveFocusRequested
+@@ -2875,10 +2879,58 @@ func (w *windowsWebviewWindow) flash(enabled bool) {
+ 	w32.FlashWindow(w.hwnd, enabled)
+ }
+ 
+-func (w *windowsWebviewWindow) navigationStarting(_ *edge.ICoreWebView2) {
++func (w *windowsWebviewWindow) navigationStarting(_ *edge.ICoreWebView2, args *edge.ICoreWebView2NavigationStartingEventArgs) {
++	// A refused navigation leaves the current document, and the regions it
++	// reported, in place.
++	if !w.allowNavigation(args, true) {
++		return
++	}
+ 	w.setNonClientHitTestRegions(nil)
+ }
+ 
++func (w *windowsWebviewWindow) frameNavigationStarting(_ *edge.ICoreWebView2, args *edge.ICoreWebView2NavigationStartingEventArgs) {
++	w.allowNavigation(args, false)
++}
++
++// allowNavigation applies the window's OnBeforeNavigate to a navigation
++// WebView2 is about to start, and cancels it when refused. NavigationStarting
++// takes no deferral, so the policy runs here, on the UI thread, before the
++// event handler returns. A URL that cannot be read refuses.
++func (w *windowsWebviewWindow) allowNavigation(args *edge.ICoreWebView2NavigationStartingEventArgs, isMainFrame bool) bool {
++	if !w.parent.interceptsNavigation() || args == nil {
++		return true
++	}
++	uri, err := args.GetUri()
++	if err != nil {
++		globalApplication.error("webview2: reading navigation URL: %v", err)
++	} else if allowNavigation(w.parent, NavigationRequest{URL: uri, IsMainFrame: isMainFrame}) {
++		return true
++	}
++	if err := args.PutCancel(true); err != nil {
++		globalApplication.error("webview2: cancelling navigation: %v", err)
++	}
++	return false
++}
++
++// newWindowRequested applies the window's OnBeforeNavigate to a request to
++// open a new window (target="_blank", window.open), a new top-level document.
++// Marking the request handled without supplying a window stops WebView2 from
++// opening one; an allowed request keeps WebView2's default handling.
++func (w *windowsWebviewWindow) newWindowRequested(_ *edge.ICoreWebView2, args *edge.ICoreWebView2NewWindowRequestedEventArgs) {
++	if args == nil {
++		return
++	}
++	uri, err := args.GetUri()
++	if err != nil {
++		globalApplication.error("webview2: reading new window URL: %v", err)
++	} else if allowNavigation(w.parent, NavigationRequest{URL: uri, IsMainFrame: true}) {
++		return
++	}
++	if err := args.PutHandled(true); err != nil {
++		globalApplication.error("webview2: refusing new window: %v", err)
++	}
++}
++
+ func (w *windowsWebviewWindow) navigationCompleted(
+ 	sender *edge.ICoreWebView2,
+ 	args *edge.ICoreWebView2NavigationCompletedEventArgs,

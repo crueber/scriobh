@@ -233,7 +233,9 @@ func (s *sshServer) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 			_, _ = ch.SendRequest("exit-status", false, []byte{0, 0, 0, 127})
 			return
 		}
-		cmd := exec.Command("git", sub, filepath.Join(s.root, path))
+		// No automatic maintenance after a push: git starts it detached (maintenance.autoDetach), so it would go on
+		// writing into the repository after receive-pack returned, while the test removes its folder.
+		cmd := exec.Command("git", "-c", "receive.autogc=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0", sub, filepath.Join(s.root, path))
 		cmd.Stdin = ch
 		cmd.Stdout = ch
 		cmd.Stderr = ch.Stderr()

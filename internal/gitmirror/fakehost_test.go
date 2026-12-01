@@ -129,6 +129,13 @@ func (f *fakeHost) addRepo(owner, name string, private bool) *fakeRepo {
 	if out, err := exec.Command("git", "-C", dir, "config", "http.receivepack", "true").CombinedOutput(); err != nil {
 		f.t.Fatalf("git config: %v\n%s", err, out)
 	}
+	// No automatic maintenance after a push: git starts it detached (maintenance.autoDetach), so it would go on writing
+	// into the repository after the push was answered, while the test removes its folder.
+	for _, kv := range [][2]string{{"receive.autogc", "false"}, {"maintenance.auto", "false"}, {"gc.auto", "0"}} {
+		if out, err := exec.Command("git", "-C", dir, "config", kv[0], kv[1]).CombinedOutput(); err != nil {
+			f.t.Fatalf("git config %s: %v\n%s", kv[0], err, out)
+		}
+	}
 	r := &fakeRepo{owner: owner, name: name, private: private, branch: "trunk"}
 	f.mu.Lock()
 	f.repos[owner+"/"+name] = r

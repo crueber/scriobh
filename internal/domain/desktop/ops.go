@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -106,7 +107,7 @@ type SetIn struct {
 	AdminGroup   string  `json:"admin_group,omitempty" desc:"The provider group whose members administer this instance. Empty: the account that makes the switch stays the administrator."`
 	WriterGroup  string  `json:"writer_group,omitempty"`
 	ReaderGroup  string  `json:"reader_group,omitempty"`
-	Port         int     `json:"port,omitempty" desc:"A fixed loopback port (1024 to 65535) for a provider that wants one exact redirect address; 0 for a port the system picks at every start."`
+	Port         int     `json:"port,omitempty" desc:"A fixed loopback port (1024 to 65535) for a provider that wants one exact redirect address: the browser sign-in's listener takes it only while a sign-in through the provider is under way, and the window never does; 0 for a port the system picks at each sign-in."`
 }
 
 // check checks the provider's settings. It is called by the op, after it knows this is a desktop instance: outside
@@ -191,17 +192,20 @@ type proof struct {
 }
 
 // SealProof is called by the server when a signed-in administrator has completed a sign-in at the candidate
-// provider: it seals who they were there, for whom, and for which settings. Only this process can make one (it is
-// sealed with the instance key), so desktop.idp.verify cannot be told an identity nobody proved.
-func (s *Service) SealProof(ctx context.Context, d *db.DB, userID string, id Identity) (string, error) {
+// provider: it seals who they were there, for whom, and for which settings. began is the provider's settings as they
+// were when that sign-in began, which are the ones its checks (the administrators' group) were made against: the proof
+// is sealed for those, so desktop.idp.verify refuses it if the settings changed meanwhile, and so does this. Only this
+// process can make one (it is sealed with the instance key), so desktop.idp.verify cannot be told an identity nobody
+// proved.
+func (s *Service) SealProof(ctx context.Context, d *db.DB, userID string, id Identity, began External) (string, error) {
 	st, err := LoadState(ctx, d.Read())
 	if err != nil {
 		return "", err
 	}
-	if st.External == nil || st.External.Issuer != id.Issuer {
+	if st.External == nil || began.Issuer != id.Issuer || st.External.hash() != began.hash() {
 		return "", ops.Conflict("The provider's settings changed while you were signing in. Sign in at the provider again.")
 	}
-	raw, _ := json.Marshal(proof{Identity: id, UserID: userID, Config: st.External.hash(), Exp: s.now().Add(ProofTTL).Unix()})
+	raw, _ := json.Marshal(proof{Identity: id, UserID: userID, Config: began.hash(), Exp: s.now().Add(ProofTTL).Unix()})
 	return s.Box.Seal(raw, proofContext)
 }
 
@@ -527,6 +531,10 @@ func idpOut(c *ops.Ctx, s *Service) (IdPOut, error) {
 		out.Pending = st.Pending.To
 	}
 	if x := st.External; x != nil {
+		if x.Port != 0 {
+			// The browser sign-in's listener takes this port while a sign-in is under way; the window never does.
+			out.RedirectHint = "http://127.0.0.1:" + strconv.Itoa(x.Port) + "/auth/oidc/callback"
+		}
 		out.External = &ExternalOut{Issuer: x.Issuer, ClientID: x.ClientID, SecretSet: x.Secret != "", AdminGroup: x.AdminGroup, WriterGroup: x.WriterGroup, ReaderGroup: x.ReaderGroup, Port: x.Port}
 	}
 	if st.Verified != nil && st.External != nil && st.Verified.Config == st.External.hash() && st.Verified.UserID == c.P.UserID {

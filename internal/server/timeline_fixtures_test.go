@@ -150,7 +150,7 @@ func pageFixtures() []fixture {
 }
 func fragmentFixtures() []fragmentFixture {
 	f := append(append(append(baseFragmentFixtures(), tlFragmentFixtures()...), p7MailFragmentFixtures()...), p7FragmentFixtures()...)
-	return append(append(append(f, studioFragmentFixtures()...), lookupFragmentFixtures()...), importFragmentFixtures()...)
+	return append(append(append(append(f, studioFragmentFixtures()...), lookupFragmentFixtures()...), importFragmentFixtures()...), desktopFragmentFixtures()...)
 }
 
 func tlPageFixtures() []fixture {

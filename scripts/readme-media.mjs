@@ -191,12 +191,16 @@ async function video() {
   await click(page.locator("a", { hasText: "The Long Slack" }).first(), { after: 1500 });
   await page.waitForSelector(".scriobh-prose");
   await page.evaluate(() => document.fonts.ready);
+  // The right sidebar opens with the writing view at this width; the demo shows the page on its own.
+  await page.evaluate(() => window.scriobh.inspector.close());
   await caption("The writing view: calm, with the manuscript tree");
   await sleep(1500);
   await click(page.locator("#tree a, nav a, .tree a", { hasText: "The Gauge" }).first(), { after: 1300 });
   await page.waitForSelector(".scriobh-prose .scriobh-alt");
   await page.evaluate(() => window.scriobh.inspector.close());
   await sleep(900);
+  // The poster is this moment: the chapter open and settled, nothing moving yet.
+  const posterAt = (Date.now() - t0) / 1000 - start - 0.3;
 
   log("type");
   await caption("Type; nothing moves while you write");
@@ -259,13 +263,13 @@ async function video() {
   const vpath = await page.video().path();
   await ctx.close();
   log("recorded", dur.toFixed(1) + "s");
-  encode(vpath, start, dur);
+  encode(vpath, start, dur, posterAt);
   optimise();
   await kit.finish("readme-video");
 }
 
 // WebM (VP8) and an animated WebP poster, as the owner's other projects ship them, and an MP4 (H.264) for anything that wants one.
-function encode(src, start, dur) {
+function encode(src, start, dur, posterAt) {
   const meta = ["-an", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact"];
   const webm = join(OUT, "demo.webm"), mp4 = join(OUT, "demo.mp4"), webp = join(OUT, "demo.webp");
   ff(["-ss", String(start), "-i", src, "-t", String(dur), "-c:v", "libvpx", "-b:v", "0", "-crf", process.env.CRF || "26", "-qmin", "4", "-qmax", "42", "-pix_fmt", "yuv420p", "-auto-alt-ref", "0", ...meta, webm]);
@@ -284,7 +288,7 @@ function encode(src, start, dur) {
     const r = spawnSync("img2webp", [list], { encoding: "utf8" });
     if (r.status !== 0) throw new Error("img2webp: " + r.stderr + r.stdout);
   } finally { rmSync(fr, { recursive: true, force: true }); }
-  ff(["-ss", "6", "-i", webm, "-frames:v", "1", join(OUT, "demo-poster.png")]); // the writing view, as a still for a video's poster
+  ff(["-ss", posterAt.toFixed(2), "-i", webm, "-frames:v", "1", join(OUT, "demo-poster.png")]); // the writing view, as a still for a video's poster
   for (const f of [webm, mp4, webp]) console.log(f, Math.round(statSync(f).size / 1024), "KB");
 }
 

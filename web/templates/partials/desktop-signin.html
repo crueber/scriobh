@@ -1,0 +1,15 @@
+{{define "desktop-signin"}}{{$v := .Data}}{{$k := $v.Kind}}<div id="dx-status" class="dx-status" data-phase="{{$v.Phase}}"{{if eq $v.Phase "waiting"}} hx-get="/desktop/signin/status{{if eq $k "prove"}}?kind=prove{{end}}" hx-trigger="every 2s" hx-swap="outerHTML" hx-push-url="false"{{end}}>
+{{if eq $v.Phase "waiting"}}
+  <p id="dx-waiting" role="status">{{$.T "desktop.signin_waiting"}}</p>
+  <p><a class="btn solid" id="dx-open" href="{{$v.Start}}" rel="noreferrer">{{$.T "desktop.signin_open"}}</a></p>
+  <p class="fine">{{$.T "desktop.signin_open_note"}}{{if eq $k "prove"}} {{$.T "desktop.id_ticket_note"}}{{end}}</p>
+{{else if eq $v.Phase "done"}}
+  <p role="status" id="dx-done">{{if $v.WhoEmail}}{{$.T "desktop.signin_done_window" "name" $v.Who "email" $v.WhoEmail}}{{else}}{{$.T "desktop.signin_done_window_noemail" "name" $v.Who}}{{end}}</p>
+  {{if $v.Handoff}}<form method="post" action="/desktop/signin/handoff"><input type="hidden" name="_csrf" value="{{$v.HandoffToken}}"><input type="hidden" name="h" value="{{$v.Handoff}}"><button class="btn solid" type="submit" id="dx-continue-as">{{$.T "desktop.signin_continue_as" "name" $v.Who}}</button></form>
+  <p class="fine">{{$.T "desktop.signin_not_you"}}</p>{{end}}
+{{else}}
+  {{if eq $v.Phase "failed"}}<p class="field-error" role="alert" id="dx-error">{{$.T "desktop.signin_failed_window"}} {{$v.Problem}}</p>
+  {{else if $v.Problem}}<p class="field-error" role="alert" id="dx-error">{{$v.Problem}}</p>{{end}}
+{{end}}
+  <form method="post" action="{{if eq $k "prove"}}/ui/desktop/identity/ticket{{else}}/desktop/signin{{end}}"><input type="hidden" name="_csrf" value="{{$v.Token}}"><button class="btn{{if or (eq $v.Phase "none") (eq $v.Phase "failed")}} solid{{end}}" type="submit" id="dx-continue">{{if or (eq $v.Phase "waiting") (eq $v.Phase "done")}}{{$.T "desktop.signin_again"}}{{else if eq $k "prove"}}{{$.T "desktop.id_ticket_go"}}{{else}}{{$.T "desktop.signin_go"}}{{end}}</button></form>
+</div>{{end}}

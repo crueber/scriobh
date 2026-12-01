@@ -103,10 +103,12 @@ await kit.test("the header icon is there at 1280 px, named, and opens the window
   eq(code.length, 1, "and the window's script was fetched then, once");
   eq(await pg.locator("#dialog").getAttribute("aria-labelledby"), "dialog-title", "the dialog is named by its title");
   eq(await pg.locator("#dialog-title").innerText(), "Keyboard shortcuts", "its title");
-  eq(await activeDesc(pg), "#dialog-title|H2||Keyboard shortcuts", "focus is on the title");
-  const heads = await pg.locator("#dialog .kb-group h3").evaluateAll((h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
+  eq(await activeDesc(pg), "#kb-t-everywhere|BUTTON||Everywhere", "focus is on the active tab (the library's, Everywhere)");
+  const heads = await pg.locator("#dialog [role=tabpanel]:not([hidden]) .kb-group h3").evaluateAll((h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
   ok(/^Palette and help On this page$/.test(heads[0]), "the library's own section is first, marked: " + heads[0]);
-  ok(heads.length >= 5 && !heads.some((h, i) => i > 0 && /On this page/.test(h)), "and only that one is marked: " + heads.join(" / "));
+  ok((await pg.locator("#dialog [role=tab]").count()) >= 5, "the window has its tabs");
+  const marks = await pg.locator("#dialog .kb-group.is-here h3").evaluateAll((h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
+  ok(marks.length === 1 && /^Palette and help On this page$/.test(marks[0]), "the Everywhere tab is the one marked on the library, and only its section: " + marks.join(" / "));
   ok((await pg.locator("#dialog .kb-lede").innerText()).includes("Ctrl on Windows and Linux, Command on a Mac."), "the lede says which key is which");
   await pg.keyboard.press("Escape");
   await waitFor(async () => !(await opened(pg)), "Esc to close it");
@@ -131,7 +133,7 @@ await kit.test("? opens it from the library and from the outline (the outline's 
   await waitFor(() => pg.evaluate(() => !!window.scriobh && !!window.scriobh.palette), "the palette script");
   await pg.keyboard.press("Shift+Slash");
   await waitOpen(pg, "? to open it in the outline");
-  const first = await pg.locator("#dialog .kb-group h3").first().innerText();
+  const first = await pg.locator("#dialog [role=tabpanel]:not([hidden]) .kb-group h3").first().innerText();
   ok(/^Outline/.test(first) && /On this page/.test(first), "the outline's keys come first: " + first);
   ok((await pg.locator("#dialog .kb-row").count()) > 40, "and the rest follow");
   await pg.keyboard.press("Escape");
@@ -178,7 +180,7 @@ await kit.test("in the editor and in the Markdown source a ? is a question mark;
   ok(t.includes("Keyboard shortcuts") && t.trim().endsWith("?"), "the palette lists it, with its key: " + t);
   await pg.keyboard.press("Enter");
   await waitOpen(pg, "the palette command to open it");
-  const heads = await pg.locator("#dialog .kb-group h3").evaluateAll((h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
+  const heads = await pg.locator("#dialog [role=tabpanel]:not([hidden]) .kb-group h3").evaluateAll((h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
   ok(/^Writing and format On this page$/.test(heads[0]), "the writing view's keys come first: " + heads.join(" / "));
   ok(!heads.some((h) => /Writing partner/.test(h)), "no writing partner while AI is off");
   await pg.keyboard.press("Escape");
@@ -219,9 +221,10 @@ await kit.test("the words come from the catalogue: every row has its words, and 
   const rows = await pg.locator("#dialog .kb-row").evaluateAll((r) => r.map((x) => ({ id: x.dataset.row, words: x.querySelector("dt").textContent.trim(), keys: x.querySelectorAll("kbd").length })));
   ok(rows.length >= 55, "rows: " + rows.length);
   ok(rows.every((r) => r.words && !/^kb\./.test(r.words) && r.keys > 0), "a row has no words or no keys: " + JSON.stringify(rows.find((r) => !r.words || /^kb\./.test(r.words) || !r.keys)));
-  const heads = await pg.locator("#dialog .kb-group h3").evaluateAll((h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
+  await pg.locator('#dialog [role=tab][data-tab="revising"]').click(); // the writing partner's keys are on the Revising tab
+  const heads = await pg.locator("#dialog [role=tabpanel]:not([hidden]) .kb-group h3").evaluateAll((h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
   ok(heads.some((h) => /^Writing partner On this page$/.test(h)), "the writing partner's keys are there when AI is on: " + heads.join(" / "));
-  eq(heads.indexOf("Palette and help"), heads.length - 1, "the application's keys come last in the writing view");
+  ok(heads.indexOf("Palette and help") === -1, "the application's keys are on the Everywhere tab, not in the Revising panel");
   const none = await pg.evaluate(() => [...document.querySelectorAll("#dialog *")].filter((e) => e.hasAttribute("style")).length);
   eq(none, 0, "no style attribute in the dialog");
   // what it says is what the page does: every Alt+Shift key in it is claimed, and every claim is in it
@@ -237,15 +240,17 @@ await kit.test("the words come from the catalogue: every row has its words, and 
   await waitOpen(pg, "the window again");
   const claimed = await pg.evaluate(() => Object.keys(window.scriobh.chords).filter((k) => k !== "clash"));
   eq(await pg.evaluate(() => window.scriobh.chords.clash.length), 0, "no chord is claimed twice");
-  eq(said.slice().sort().join(","), claimed.slice().sort().join(","), "the Alt+Shift keys of the window and the keys the page claims are the same set (AI on)");
-  ok(said.length === 11, "eleven of them (the Compendium tab's and the Comments tab's are two): " + said.join(","));
+  // The link's Alt+Shift+K is the editor's own keymap (Editor in the registry), so it is in the window and not in scriobh.chords.
+  eq(said.filter((c) => c !== "KeyK").sort().join(","), claimed.slice().sort().join(","), "the Alt+Shift keys of the window and the keys the page claims are the same set (AI on), the editor's link key aside");
+  ok(said.includes("KeyK"), "the link's Alt+Shift+K is in the window (the editor's keymap takes it)");
+  ok(said.length === 13, "thirteen of them (the Compendium tab's and the Comments tab's are two, the link's is the editor's, and focus mode's Alt+Shift+F is one): " + said.join(","));
   await pg.keyboard.press("Escape");
   await openWrite(pg, book, doc);
   await pg.locator(".topbar .kb-open").click();
   await waitOpen(pg, "open with AI off");
   const said0 = await pg.evaluate(() => [...document.querySelectorAll("#dialog .kb-alt")].map((a) => [...a.querySelectorAll("kbd")]).filter((k) => k.length === 3 && k[0].dataset.k === "Alt" && k[1].dataset.k === "Shift").map((k) => "Key" + k[2].textContent));
   const claimed0 = await pg.evaluate(() => Object.keys(window.scriobh.chords).filter((k) => k !== "clash"));
-  eq(said0.slice().sort().join(","), claimed0.slice().sort().join(","), "and the same with AI off, where the writing partner has no claim and no row");
+  eq(said0.filter((c) => c !== "KeyK").sort().join(","), claimed0.slice().sort().join(","), "and the same with AI off, where the writing partner has no claim and no row, the editor's link key aside");
   await pg.keyboard.press("Escape");
 });
 
@@ -264,8 +269,8 @@ await kit.test("a Mac sees the command, shift and option signs; every other comp
     eq((await caps(page, "tree_move")).join(","), "↑,↓", `${platform}: arrows`);
     eq((await caps(page, "tree_trash")).join(","), mac ? "Delete,Backspace" : "Delete", `${platform}: the trash key, with Backspace on a Mac only`);
     eq((await caps(page, "palette")).join(","), `${mod}|${shift}|P,${mod}|/`, `${platform}: the palette's keys, which work in the editor too`);
-    eq((await caps(page, "palette_k")).join(","), `${mod}|K`, `${platform}: Mod+K, which the editor keeps for a link`);
-    eq((await caps(page, "link")).join(","), `${mod}|K`, `${platform}: and the link is the same key`);
+    eq((await caps(page, "palette_k")).join(","), `${mod}|K`, `${platform}: Mod+K is the palette on every page, the editor too`);
+    eq((await caps(page, "link")).join(","), `${alt}|${shift}|K`, `${platform}: the link has its own Alt+Shift chord`);
     eq((await caps(page, "help")).join(","), "?", `${platform}: the help key`);
     await page.keyboard.press("Escape");
     await waitFor(async () => !(await opened(page)), "close");
@@ -295,7 +300,7 @@ await kit.test("it is the window's job to say the same on every page family: eve
     if (path.endsWith("/read")) await pg.locator("body").click({ position: { x: 3, y: 300 } });
     await pg.keyboard.press("Shift+Slash");
     await waitOpen(pg, `? on ${path}`);
-    const h = await pg.locator("#dialog .kb-group h3").first().innerText();
+    const h = await pg.locator("#dialog [role=tabpanel]:not([hidden]) .kb-group h3").first().innerText();
     ok(h.startsWith(first) && /On this page/.test(h), `${path}: starts with ${first}, got ${h}`);
     seen.push(path);
     await pg.keyboard.press("Escape");
@@ -309,7 +314,7 @@ await kit.test("the reading view's keys are all there (F-701) and the review key
   await waitFor(() => pg.evaluate(() => !!window.scriobh && !!window.scriobh.palette), "the palette script");
   await pg.keyboard.press("Shift+Slash");
   await waitOpen(pg, "open in the reading view");
-  const rows = await pg.locator("#dialog .kb-group.is-here .kb-row").evaluateAll((r) => r.map((x) => x.dataset.row));
+  const rows = await pg.locator("#dialog [role=tabpanel]:not([hidden]) .kb-group.is-here .kb-row").evaluateAll((r) => r.map((x) => x.dataset.row));
   for (const want of ["read_next", "read_prev", "review_caret", "review_select", "review_comment", "review_suggest", "review_margin", "review_thread", "review_show", "review_reply", "review_resolve", "review_next", "review_leave"]) ok(rows.includes(want), `the reading section lacks ${want}: ${rows.join(",")}`);
   eq((await caps(pg, "review_caret")).join(","), "]," + "[", "the paragraph keys");
   eq((await caps(pg, "read_next")).join(","), "→,J", "the page-turning keys");
@@ -361,7 +366,7 @@ await kit.test("at 390 px on a phone: no icon, and with the keyboard alone the a
   await waitOpen(page, "the window from the account menu");
   eq(await page.evaluate(() => document.querySelector("#account:popover-open") === null), true, "the menu closed");
   const lay = await page.evaluate(() => {
-    const d = document.querySelector("#dialog"), g = [...d.querySelectorAll(".kb-group")], r = d.getBoundingClientRect();
+    const d = document.querySelector("#dialog"), g = [...d.querySelectorAll("[role=tabpanel]:not([hidden]) .kb-group")], r = d.getBoundingClientRect();
     const x = g.map((s) => Math.round(s.getBoundingClientRect().left));
     return { cols: new Set(x).size, left: x[0], dw: d.clientWidth, dsw: d.scrollWidth, dh: d.clientHeight, dsh: d.scrollHeight, w: Math.round(r.width), bodyW: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth, closeW: document.querySelector("#dialog .dialog-close").getBoundingClientRect().width, closeH: document.querySelector("#dialog .dialog-close").getBoundingClientRect().height };
   });
@@ -376,7 +381,7 @@ await kit.test("at 390 px on a phone: no icon, and with the keyboard alone the a
   // the keyboard scrolls it (End), and Esc closes it with focus back on the account button
   await page.keyboard.press("Tab");
   await page.evaluate(() => { document.querySelector("#dialog").scrollTop = 0; });
-  await page.locator("#dialog .kb-group").last().scrollIntoViewIfNeeded();
+  await page.locator("#dialog [role=tabpanel]:not([hidden]) .kb-group").last().scrollIntoViewIfNeeded();
   ok(await page.evaluate(() => document.querySelector("#dialog").scrollTop > 0), "the dialog scrolled");
   if (shots) { await sleep(500); await page.screenshot({ path: `${shots}/phone-light-bottom.png` }); }
   await page.keyboard.press("Escape");
@@ -402,7 +407,7 @@ await kit.test("both themes: the window reads well in Paper and Ink at 1280 and 
       eq(await page.evaluate(() => /gradient/.test(getComputedStyle(document.querySelector("#dialog")).backgroundImage + getComputedStyle(document.querySelector(".kb kbd")).backgroundImage)), false, "no gradient");
       await noSideways(page, `${scheme} ${vp.width}`);
       if (vp.width > 1000) {
-        const cols = await page.evaluate(() => new Set([...document.querySelectorAll("#dialog .kb-group")].map((s) => Math.round(s.getBoundingClientRect().left))).size);
+        const cols = await page.evaluate(() => new Set([...document.querySelectorAll("#dialog [role=tabpanel]:not([hidden]) .kb-group")].map((s) => Math.round(s.getBoundingClientRect().left))).size);
         eq(cols, 2, "two columns on a wide screen");
       }
       if (shots) { await sleep(500); await page.screenshot({ path: `${shots}/${scheme}-${vp.width}.png` }); } // after the dialog's fade
@@ -501,6 +506,124 @@ await kit.test("the window and the script do not wake the editor: nothing moves 
   await pg.keyboard.press("Escape");
   await waitFor(async () => !(await opened(pg)), "close");
   eq(await box(), before, "the paper did not move");
+});
+
+// Batch A, card 2: a dialog that focuses a text field on open shows no focus ring there (the caret is the sign that typing goes
+// there), and a keyboard user who Tabs to a control still sees a ring (WCAG 2.4.7).
+const fieldState = (page, sel) => page.evaluate((s) => {
+  const el = document.querySelector(s);
+  return { on: !!el && document.activeElement === el, ring: !!el && el.matches(":focus-visible"), outline: el ? getComputedStyle(el).outlineStyle : "" };
+}, sel);
+const calmOnOpen = async (page, sel, what) => {
+  await waitFor(async () => (await fieldState(page, sel)).on, `${what}: the field takes focus on open`);
+  const s = await fieldState(page, sel);
+  eq(s.ring, false, `${what}: the field has no focus ring when the dialog opens`);
+  eq(s.outline, "none", `${what}: the field has no outline when the dialog opens`);
+};
+const ringOnTab = async (page, shift, what) => {
+  await page.keyboard.press(shift ? "Shift+Tab" : "Tab");
+  await sleep(120);
+  const r = await page.evaluate(() => !!document.activeElement && document.activeElement.matches(":focus-visible") && getComputedStyle(document.activeElement).outlineStyle !== "none");
+  ok(r, `${what}: a keyboard move to a control shows its focus ring`);
+};
+
+await kit.test("batch A: the palette, New project, the chapter jump and the link box open calm, and Tab still shows a ring", async () => {
+  await pg.goto(`${base()}/`);
+  await waitFor(() => pg.evaluate(() => !!window.scriobh && !!window.scriobh.palette), "the palette script");
+  await pg.keyboard.press(`${MOD}+k`);
+  await pg.locator("dialog#palette[open]").waitFor();
+  await calmOnOpen(pg, "#palette-input", "the palette");
+  await pg.keyboard.press("Escape");
+  await waitFor(async () => !(await pg.locator("dialog#palette").evaluate((d) => d.open)), "the palette to close");
+  // New project, from the palette: a dialog loaded into #dialog, which focuses its name field
+  await pg.keyboard.press(`${MOD}+k`);
+  await pg.locator("#palette-input").fill("New project");
+  await pg.keyboard.press("Enter");
+  await pg.locator("#np-title").waitFor();
+  await calmOnOpen(pg, "#np-title", "New project");
+  await ringOnTab(pg, false, "New project, Tab");
+  await ringOnTab(pg, true, "New project, Shift+Tab back into the name");
+  await pg.keyboard.press("Escape");
+  await waitFor(async () => !(await pg.locator("#dialog").evaluate((d) => d.open)), "New project to close");
+  // the chapter switcher (Mod+O opens the palette in its switch mode), and the Go to chapter dialog from the page's own button
+  await openWrite(pg, book, doc);
+  await pg.keyboard.press(`${MOD}+o`);
+  await pg.locator("dialog#palette[open]").waitFor();
+  await calmOnOpen(pg, "#palette-input", "the chapter switcher (Mod+O)");
+  await pg.keyboard.press("Escape");
+  await waitFor(async () => !(await pg.locator("dialog#palette").evaluate((d) => d.open)), "the switcher to close");
+  await pg.locator("#jump-open").click();
+  await pg.locator("#jump[open]").waitFor();
+  await calmOnOpen(pg, "#jump-input", "Go to chapter");
+  await pg.keyboard.press("Escape");
+  await waitFor(async () => !(await pg.locator("#jump").evaluate((d) => d.open)), "the jump to close");
+  // the link box (Alt+Shift+K, the editor's link command) on a selection
+  // a chapter of its own: earlier steps left their leases on the shared one, and a tab that finds a chapter held reads it only
+  const lk = (await api(main, "POST", "/api/v1/projects", { title: "Link box", kind: "novel" })).json.item;
+  const lkDoc = (await api(main, "GET", `/api/v1/projects/${lk.id}/docs`)).json.order[0];
+  const lkCur = (await api(main, "GET", `/api/v1/docs/${lkDoc}`)).json.item;
+  await api(main, "PATCH", `/api/v1/docs/${lkDoc}`, { base_revision: lkCur.revision, title: "Harbour", content: TEXT });
+  await openWrite(pg, lk, lkDoc);
+  await waitFor(() => pg.evaluate(() => window.scriobh.write.editor.view.editable), "the chapter to be open for writing");
+  await pg.locator(".scriobh-prose").click();
+  await pg.evaluate(() => { const ed = window.scriobh.write.editor; let at = -1; ed.view.state.doc.descendants((node, pos) => { if (at < 0 && node.isText) { const i = node.text.indexOf("harbour"); if (i >= 0) at = pos + i; } }); ed.alts.select(at, at + 7); ed.view.focus(); });
+  await sleep(150);
+  await pg.keyboard.press("Alt+Shift+KeyK");
+  await sleep(200);
+  await pg.locator("#link-dialog[open]").waitFor();
+  await calmOnOpen(pg, "#link-url", "the link box");
+  await ringOnTab(pg, false, "the link box, Tab");
+  await pg.keyboard.press("Escape");
+});
+
+// Batch A, card 3: the window is in tabs. The page's tab opens, the arrows, Home and End move between tabs, search finds a key from
+// another tab and says which tab it is on, and every tab fits at 1280 x 800 without scrolling.
+const tabsNow = (page) => page.evaluate(() => {
+  const tabs = [...document.querySelectorAll("#dialog [role=tab]")];
+  return { tabs: tabs.map((t) => ({ id: t.dataset.tab, sel: t.getAttribute("aria-selected") === "true", focus: document.activeElement === t })), shown: [...document.querySelectorAll("#dialog [role=tabpanel]")].filter((p) => !p.hidden).map((p) => p.dataset.tabPanel) };
+});
+const selectedTab = (st) => (st.tabs.find((t) => t.sel) || {}).id;
+
+await kit.test("batch A: the window is in tabs: the page's tab opens, the arrows, Home and End move, search finds keys from every tab, each tab fits at 1280 x 800", async () => {
+  await openWrite(pg, book, doc);
+  await pg.locator(".topbar .kb-open").click();
+  await waitOpen(pg, "the window on the writing page");
+  let st = await tabsNow(pg);
+  eq(selectedTab(st), "writing", "the writing page opens on the Writing tab");
+  ok((st.tabs.find((t) => t.id === "writing") || {}).focus, "focus starts on the active tab, not on a key");
+  eq(st.shown.join(","), "writing", "only the selected tab's panel is shown");
+  await pg.keyboard.press("ArrowRight");
+  st = await tabsNow(pg);
+  eq(selectedTab(st), "revising", "ArrowRight moves to the next tab");
+  ok((st.tabs.find((t) => t.id === "revising") || {}).focus, "and focus moves with it");
+  await pg.keyboard.press("Home");
+  eq(selectedTab(await tabsNow(pg)), "everywhere", "Home goes to the first tab");
+  await pg.keyboard.press("End");
+  eq(selectedTab(await tabsNow(pg)), "reading", "End goes to the last tab");
+  await pg.keyboard.press("ArrowRight");
+  eq(selectedTab(await tabsNow(pg)), "everywhere", "ArrowRight from the last tab wraps to the first");
+  await pg.keyboard.press("Home");
+  // every tab fits at 1280 x 800: the window's bottom edge is on the screen and its panel does not scroll
+  for (let i = 0; i < 6; i++) {
+    const fit = await pg.evaluate(() => {
+      const d = document.querySelector("#dialog").getBoundingClientRect();
+      const p = document.querySelector("#dialog [role=tabpanel]:not([hidden])");
+      return { bottom: Math.round(d.bottom), vh: innerHeight, scroll: p.scrollHeight - p.clientHeight, tab: p.dataset.tabPanel };
+    });
+    ok(fit.bottom <= fit.vh && fit.scroll <= 1, `the ${fit.tab} tab fits at 1280 x 800 (window bottom ${fit.bottom} of ${fit.vh}, panel overflow ${fit.scroll})`);
+    await pg.keyboard.press("ArrowRight");
+  }
+  // search: "ghost" is an alternatives key, from the Revising tab, while the window opened on Writing
+  await pg.keyboard.press("Home");
+  await pg.locator("#dialog #kb-q").fill("ghost");
+  await waitFor(async () => (await pg.locator("#dialog .kb-results [data-row]").count()) > 0, "the search results");
+  const hits = await pg.evaluate(() => [...document.querySelectorAll("#dialog .kb-results [data-row]")].map((r) => ({ row: r.dataset.row, from: (r.querySelector(".kb-from") || {}).textContent || "" })));
+  ok(hits.some((h) => h.row === "ghost" && /Revising/i.test(h.from)), "search finds Ghost on the Revising tab, and says so: " + JSON.stringify(hits));
+  await pg.locator("#dialog #kb-q").fill("");
+  await waitFor(async () => (await pg.locator("#dialog .kb-results [data-row]").count()) === 0, "the results to clear");
+  eq(selectedTab(await tabsNow(pg)), "everywhere", "clearing the search goes back to the tabs, on the one that was chosen (Home went to Everywhere)");
+  await pg.keyboard.press("Escape");
+  await waitFor(async () => !(await opened(pg)), "close");
 });
 
 await kit.finish("e2e-shortcuts");

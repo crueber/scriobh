@@ -223,7 +223,7 @@ step_namcap() {
 }
 
 step_deps_run() {
-  pac -S --needed --noconfirm xorg-server-xvfb xorg-xauth dbus procps-ng python curl ttf-dejavu mesa file desktop-file-utils elfutils xorg-xwininfo
+  pac -S --needed --noconfirm xorg-server-xvfb xorg-xauth dbus procps-ng iproute2 python curl ttf-dejavu mesa file desktop-file-utils elfutils xorg-xwininfo
 }
 
 step_launch() {

@@ -21,6 +21,7 @@ import (
 
 	"github.com/crueber/scriobh/internal/config"
 	"github.com/crueber/scriobh/internal/db"
+	"github.com/crueber/scriobh/internal/desktopsock"
 	"github.com/crueber/scriobh/internal/domain/links"
 	"github.com/crueber/scriobh/internal/domain/mentions"
 	"github.com/crueber/scriobh/internal/imports"
@@ -206,14 +207,14 @@ func serve(stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer d.Close()
-	listen := cfg.Listen
+	avoid := 0 // desktop mode: an external provider's fixed port, which the window never binds
 	if cfg.Desktop {
-		if listen, err = desktopPrepare(cfg, d, log); err != nil {
+		if avoid, err = desktopPrepare(cfg, d, log); err != nil {
 			fmt.Fprintln(stderr, "scriobh:", err)
 			return 1
 		}
 	}
-	srv, err := server.New(server.Deps{Cfg: cfg, DB: d, Log: log})
+	srv, err := server.New(server.Deps{Cfg: cfg, DB: d, Log: log, DesktopListen: desktopListenConfig()})
 	if err != nil {
 		fmt.Fprintln(stderr, "scriobh:", err)
 		return 1
@@ -226,13 +227,24 @@ func serve(stdout, stderr io.Writer) int {
 	}
 	var ln net.Listener
 	if cfg.Desktop {
-		ln, err = desktopListen(cfg, listen, log)
+		ln, err = desktopListen(cfg, avoid, log)
 	} else {
-		ln, err = net.Listen("tcp", listen)
+		ln, err = net.Listen("tcp", cfg.Listen)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "scriobh:", err)
 		return 1
+	}
+	// A desktop instance's socket, for the shell's control routes and REST and MCP (docs/plans/DESKTOP-IPC.md). It is
+	// bound here, with the data folder's lock held, because a socket left by a server that died is removed first.
+	var sock net.Listener
+	var sockPath string
+	if cfg.Desktop {
+		if sock, sockPath, err = desktopsock.Listen(cfg.DataDir); err != nil {
+			ln.Close()
+			fmt.Fprintln(stderr, "scriobh: desktop socket:", err)
+			return 1
+		}
 	}
 	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -250,7 +262,7 @@ func serve(stdout, stderr io.Writer) int {
 	bgWG.Add(2)
 	go func() { defer bgWG.Done(); rebuildLinksOnce(ctx, d, log) }()
 	go func() { defer bgWG.Done(); mentions.Run(ctx, d, log) }()
-	if err := srv.Serve(ctx, ln); err != nil {
+	if err := srv.ServeDesktop(ctx, ln, sock, sockPath); err != nil {
 		fmt.Fprintln(stderr, "scriobh:", err)
 		return 1
 	}

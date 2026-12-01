@@ -50,4 +50,5 @@
 <symbol id="lab" viewBox="0 0 20 20"><path d="M8 3h4M9 3v5.5L4.5 16h11L11 8.5V3"/><path d="M6.5 13h7"/></symbol>
 <symbol id="comment" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9H9.5L6 16.5v-3H3.5z"/></symbol>
 <symbol id="keyboard" viewBox="0 0 20 20"><rect x="2" y="4.5" width="16" height="11" rx="1.6"/><path d="M5.5 8h.01M8.5 8h.01M11.5 8h.01M14.5 8h.01M5.5 11.5h.01M14.5 11.5h.01M8 11.5h4"/></symbol>
+<symbol id="focus" viewBox="0 0 20 20"><path d="M3.5 7.5V5A1.5 1.5 0 0 1 5 3.5h2.5M12.5 3.5H15A1.5 1.5 0 0 1 16.5 5v2.5M16.5 12.5V15A1.5 1.5 0 0 1 15 16.5h-2.5M7.5 16.5H5A1.5 1.5 0 0 1 3.5 15v-2.5"/><circle cx="10" cy="10" r=".9"/></symbol>
 </svg>

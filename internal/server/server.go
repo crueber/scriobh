@@ -61,6 +61,9 @@ type Deps struct {
 	// Templates and Static default to the embedded ones; tests override them.
 	Templates fs.FS
 	Static    fs.FS
+	// DesktopListen is how a desktop instance binds the listener of a browser sign-in (desktop_signin.go): the same
+	// settings as the window's port (on Windows the port is taken exclusively). The zero value is a plain listener.
+	DesktopListen net.ListenConfig
 }
 
 // Server wires everything together.
@@ -119,14 +122,17 @@ type Server struct {
 
 // httpServer is the http.Server the process runs, with its timeouts. The cover form's route moves its own read deadline
 // with the bytes it gets (uiRouteStream), in place of ReadTimeout.
-func (s *Server) httpServer() *http.Server {
+func (s *Server) httpServer(h http.Handler) *http.Server {
 	return &http.Server{
-		Handler:           s.handler,
+		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(s.Log.Handler(), slog.LevelWarn),
+		// "OPTIONS *" goes to the handler like any request, so on a desktop instance the Host check and the port check
+		// (or the socket's) answer it, instead of the standard library ahead of them.
+		DisableGeneralOptionsHandler: true,
 	}
 }
 
@@ -233,7 +239,7 @@ func New(d Deps) (*Server, error) {
 		ai.CloseInterrupted(context.Background(), d.DB) // runs a stopped server left running no longer hold budget
 	}
 	if d.Cfg.Desktop {
-		if err := s.initDesktop(key); err != nil {
+		if err := s.initDesktop(key, d.DesktopListen); err != nil {
 			return nil, fmt.Errorf("desktop mode: %w", err)
 		}
 	}
@@ -267,11 +273,30 @@ func New(d Deps) (*Server, error) {
 			ri.route = r.Pattern
 		}
 	}))
+	if s.desk != nil {
+		// Desktop mode: the window's port behind the port check, and the socket (desktop_transport.go).
+		s.desk.port, s.desk.socket = s.portHandler(s.handler), s.socketHandler(s.handler)
+	}
 	return s, nil
 }
 
-// Handler is the full handler, middleware included.
-func (s *Server) Handler() http.Handler { return s.handler }
+// Handler is the full handler, middleware included. In desktop mode it is the window's port: behind the Host check
+// and the port check, which only the holder of the launch token gets past.
+func (s *Server) Handler() http.Handler {
+	if s.desk != nil {
+		return s.desk.port
+	}
+	return s.handler
+}
+
+// SocketHandler is what a desktop instance serves on its socket: the shell's control routes, and REST and MCP with an
+// API key. It is nil outside desktop mode, which has no socket.
+func (s *Server) SocketHandler() http.Handler {
+	if s.desk == nil {
+		return nil
+	}
+	return s.desk.socket
+}
 
 func (s *Server) routes() {
 	m := s.mux
@@ -395,6 +420,15 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 // the listening URL (for wrappers and tests that use an ephemeral port) and
 // optionally writes the port file.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	return s.ServeDesktop(ctx, ln, nil, "")
+}
+
+// ServeDesktop is Serve with a desktop instance's socket as well (sock, bound at sockPath by internal/desktopsock while
+// the data folder's lock is held). It prints "SOCKET <path>" after "LISTEN". sock is nil outside desktop mode.
+func (s *Server) ServeDesktop(ctx context.Context, ln, sock net.Listener, sockPath string) error {
+	if sock != nil && s.desk == nil {
+		return errors.New("a socket is served in desktop mode only")
+	}
 	s.Cfg.SetBoundAddr(ln.Addr())
 	if err := config.ValidateStubBase(s.Cfg); err != nil {
 		return err
@@ -409,7 +443,11 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 			return fmt.Errorf("port file: %w", err)
 		}
 	}
-	srv := s.httpServer()
+	srv := s.httpServer(s.Handler())
+	var sockSrv *http.Server
+	if sock != nil {
+		sockSrv = s.httpServer(s.SocketHandler())
+	}
 	defer s.observeOutbound()()
 	attachments.SweepTemp(s.Cfg.DataDir) // uploads that were in flight when the last process stopped
 	// Not derived from ctx: the mirror keeps working while the last requests
@@ -444,10 +482,14 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		_ = s.cards.Flush(context.Background())     // and the progress cards' views
 		s.gateService().Flush(context.Background()) // the keys' use of protected projects
 	}()
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- srv.Serve(ln) }()
 	fmt.Printf("LISTEN %s\n", boundURL(ln.Addr()))
-	s.Log.Info("listening", "addr", ln.Addr().String(), "base_url", s.Cfg.BaseURLString(), "stub_idp", s.Cfg.OIDCStub)
+	if sockSrv != nil {
+		go func() { errc <- sockSrv.Serve(sock) }()
+		fmt.Printf("SOCKET %s\n", sockPath)
+	}
+	s.Log.Info("listening", "addr", ln.Addr().String(), "base_url", s.Cfg.BaseURLString(), "stub_idp", s.Cfg.OIDCStub, "socket", sockPath != "")
 	select {
 	case err := <-errc:
 		if errors.Is(err, http.ErrServerClosed) {
@@ -456,15 +498,33 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		return err
 	case <-ctx.Done():
 	}
+	s.CloseDesktopSignIn()    // a browser sign-in under way ends with the server
 	imports.StopPDFChildren() // a PDF being read is not worth waiting for
 	s.StopStreams()           // Shutdown waits for open requests; a live stream never ends by itself
 	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutCtx); err != nil {
+	var sockErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if sockSrv != nil {
+			if sockErr = sockSrv.Shutdown(shutCtx); sockErr != nil {
+				_ = sockSrv.Close()
+			}
+		}
+	}()
+	err := srv.Shutdown(shutCtx)
+	if err != nil {
 		_ = srv.Close() // connections that outlive the grace period are cut
+	}
+	<-done
+	if n := s.PortRefusals(); n > 0 || (s.desk != nil && countPortRefusals) {
+		s.Log.Info("desktop: the port check's refusals while this server ran", "count", n)
+	}
+	if err != nil {
 		return err
 	}
-	return nil
+	return sockErr
 }
 
 // webhookLimits turns the configuration into the webhook service's settings.

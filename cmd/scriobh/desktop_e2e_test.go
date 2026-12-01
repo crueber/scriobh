@@ -26,7 +26,8 @@ import (
 )
 
 // Desktop mode, as the shell runs it: the production build (which has no development issuer in it), started with
-// SCRIOBH_DESKTOP=1 and a launch token, no data directory named, driven over loopback HTTP and by signals.
+// SCRIOBH_DESKTOP=1 and a launch token, no data directory named, driven over the window's port (with the launch
+// cookie, as the window is), over the socket, and by signals.
 
 const (
 	dtToken = "5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e"
@@ -36,9 +37,32 @@ const (
 type dproc struct {
 	cmd    *exec.Cmd
 	base   string
+	sock   string // the path the SOCKET line names
 	stdout *syncBuf
 	logs   *syncBuf
 	done   chan struct{}
+}
+
+// logged reports whether the server's standard error comes to hold want within ten seconds. The server writes a warning
+// before it prints LISTEN, but its standard error reaches p.logs through a copying goroutine of os/exec, apart from the
+// standard output the LISTEN line is read from, so a check made as soon as LISTEN arrives can run before the line is
+// copied (seen on CI: an empty log). A process that has exited has had all of its output copied.
+func (p *dproc) logged(want string) bool {
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if strings.Contains(p.logs.String(), want) {
+			return true
+		}
+		select {
+		case <-p.done:
+			return strings.Contains(p.logs.String(), want)
+		default:
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // desktopEnv is the environment the shell gives the sidecar, with HOME at home. extra adds or, with an empty value
@@ -46,6 +70,9 @@ type dproc struct {
 func desktopEnv(home, token string, extra ...string) []string {
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "APPDATA=" + filepath.Join(home, "AppData"), "SCRIOBH_DESKTOP=1", "SCRIOBH_LISTEN=127.0.0.1:0",
 		"SCRIOBH_LAUNCH_TOKEN=" + token, "SCRIOBH_SECRET_KEY=" + dtKey}
+	if testRuntimeDir != "" {
+		env = append(env, "XDG_RUNTIME_DIR="+testRuntimeDir)
+	}
 	for _, e := range extra {
 		name, val, _ := strings.Cut(e, "=")
 		kept := env[:0]
@@ -83,7 +110,7 @@ func startDesktop(t *testing.T, bin string, env []string) *dproc {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	found := make(chan string, 1)
+	found, sock := make(chan string, 1), make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(out)
 		for sc.Scan() {
@@ -94,19 +121,55 @@ func startDesktop(t *testing.T, bin string, env []string) *dproc {
 				default:
 				}
 			}
+			// The rest of the line is the path: the macOS data folder's has a space in it.
+			if rest, ok := strings.CutPrefix(sc.Text(), "SOCKET "); ok {
+				select {
+				case sock <- rest:
+				default:
+				}
+			}
 		}
 		_ = cmd.Wait()
 		close(p.done)
 	}()
 	t.Cleanup(func() { p.signal(t, syscall.SIGKILL) })
-	select {
-	case p.base = <-found:
-	case <-p.done:
-		t.Fatalf("the desktop server exited before it listened (%v); output:\n%s\n%s", cmd.ProcessState, p.stdout, p.logs)
-	case <-time.After(30 * time.Second):
-		t.Fatalf("no LISTEN line; logs:\n%s", p.logs)
+	for p.base == "" || p.sock == "" {
+		select {
+		case p.base = <-found:
+		case p.sock = <-sock:
+		case <-p.done:
+			t.Fatalf("the desktop server exited before it listened (%v); output:\n%s\n%s", cmd.ProcessState, p.stdout, p.logs)
+		case <-time.After(30 * time.Second):
+			t.Fatalf("no LISTEN and SOCKET lines; logs:\n%s", p.logs)
+		}
+	}
+	if !filepath.IsAbs(p.sock) || filepath.Base(p.sock) != "scriobh.sock" {
+		t.Fatalf("SOCKET %q", p.sock)
+	}
+	// A long data folder's socket is in the person's own folder, named by the data folder: removed after the test.
+	if dir := filepath.Dir(p.sock); strings.HasPrefix(filepath.Base(dir), "scriobh-") {
+		t.Cleanup(func() { os.RemoveAll(dir) })
 	}
 	return p
+}
+
+// onSocket is one GET over the socket, as the shell and the command line make it.
+func (p *dproc) onSocket(t *testing.T, path string, hdr map[string]string) (int, string) {
+	t.Helper()
+	c := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", p.sock)
+	}}}
+	req, _ := http.NewRequest("GET", "http://localhost"+path, nil)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatalf("GET %s over the socket: %v", path, err)
+	}
+	b := body(t, resp)
+	return resp.StatusCode, b
 }
 
 // signal sends sig and waits for the exit; it returns the exit status (-1 when the process had to be killed).
@@ -195,9 +258,23 @@ func TestDesktopBinary(t *testing.T) {
 		if !regexp.MustCompile(`^http://127\.0\.0\.1:[1-9][0-9]*$`).MatchString(p.base) {
 			t.Fatalf("LISTEN %q", p.base)
 		}
-		resp, err := http.Get(p.base + "/healthz")
-		if err != nil || !strings.Contains(body(t, resp), `"status":"ok"`) {
-			t.Fatalf("/healthz: %v", err)
+		// Plain /healthz is asked over the socket; on the window's port it is an unknown address.
+		if code, b := p.onSocket(t, "/healthz", nil); code != 200 || !strings.Contains(b, `"status":"ok"`) {
+			t.Fatalf("/healthz over the socket: %d %s", code, b)
+		}
+		if resp, err := http.Get(p.base + "/healthz"); err != nil || status(t, resp) != http.StatusNotFound {
+			t.Errorf("plain /healthz on the window's port: %v, want 404", err)
+		}
+		if rec, err := os.ReadFile(filepath.Join(dir, "desktop", "socket")); err != nil || strings.TrimSpace(string(rec)) != p.sock {
+			t.Errorf("desktop/socket holds %q (%v), want the SOCKET line's %q", rec, err, p.sock)
+		}
+		if runtime.GOOS != "windows" {
+			if fi, err := os.Lstat(p.sock); err != nil || fi.Mode()&os.ModeSocket == 0 || fi.Mode().Perm() != 0o600 {
+				t.Errorf("the socket: %v %v, want a socket 0600", fi, err)
+			}
+			if di, err := os.Stat(filepath.Dir(p.sock)); err != nil || di.Mode().Perm() != 0o700 {
+				t.Errorf("the socket's folder: %v %v, want 0700", di, err)
+			}
 		}
 		st, err := os.Stat(dir)
 		if err != nil {
@@ -232,9 +309,9 @@ func TestDesktopBinary(t *testing.T) {
 		if stdout.String() != "ALREADY_RUNNING\n" {
 			t.Errorf("second instance stdout %q, want the one line ALREADY_RUNNING", stdout.String())
 		}
-		// The first is untouched.
-		if resp, err := http.Get(p.base + "/healthz"); err != nil || status(t, resp) != 200 {
-			t.Errorf("the first instance after the second tried: %v", err)
+		// The first is untouched, and so is its socket (the second never held the lock, so it removed nothing).
+		if code, _ := p.onSocket(t, "/healthz", nil); code != 200 {
+			t.Errorf("the first instance after the second tried: %d", code)
 		}
 	})
 
@@ -263,14 +340,14 @@ func TestDesktopBinary(t *testing.T) {
 		if got != want || info.Mode != "embedded" || !filepath.IsAbs(info.DataDir) {
 			t.Errorf("desktop.info: %s, want the data directory %s", raw, dir)
 		}
-		// The sign-in's own requests to the issuer were counted, and nothing went anywhere else.
-		if info.Outbound == 0 || info.Elsewhere == nil || *info.Elsewhere != 0 {
-			t.Errorf("outbound connections: %s; want some to this computer (the sign-in) and none elsewhere", raw)
+		// The sign-in asks the issuer in this process: no connection at all, here or anywhere else.
+		if info.Outbound != 0 || info.Elsewhere == nil || *info.Elsewhere != 0 {
+			t.Errorf("outbound connections: %s; want none", raw)
 		}
-		// A stranger with no launch cookie cannot sign in, and the token does not work twice.
+		// A stranger with no launch cookie gets nothing on the port, and the token does not work twice.
 		stranger := client()
 		resp, _ = stranger.Get(p.base + "/auth/login")
-		if status(t, resp) != http.StatusForbidden {
+		if status(t, resp) != http.StatusNotFound {
 			t.Error("a client without the launch cookie reached the sign-in")
 		}
 		resp, _ = stranger.Get(p.base + "/desktop/start?t=" + dtToken)
@@ -395,22 +472,25 @@ func TestDesktopStopsWhenTheShellIsGone(t *testing.T) {
 	go func() {
 		sc := bufio.NewScanner(out)
 		for sc.Scan() {
-			if rest, ok := strings.CutPrefix(sc.Text(), "LISTEN "); ok {
+			if rest, ok := strings.CutPrefix(sc.Text(), "SOCKET "); ok {
 				listening <- rest
 			}
 		}
 		done <- cmd.Wait()
 	}()
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
-	var base string
+	var sock string
 	select {
-	case base = <-listening:
+	case sock = <-listening:
 	case <-time.After(30 * time.Second):
-		t.Fatalf("no LISTEN line:\n%s", logs)
+		t.Fatalf("no SOCKET line:\n%s", logs)
+	}
+	if dir := filepath.Dir(sock); strings.HasPrefix(filepath.Base(dir), "scriobh-") {
+		t.Cleanup(func() { os.RemoveAll(dir) })
 	}
 	// While the pipe is open the server serves, however long nothing is written to it.
-	if resp, err := http.Get(base + "/healthz"); err != nil || status(t, resp) != 200 {
-		t.Fatalf("/healthz with the pipe open: %v", err)
+	if code, _ := (&dproc{sock: sock}).onSocket(t, "/healthz", nil); code != 200 {
+		t.Fatalf("/healthz with the pipe open: %d", code)
 	}
 	select {
 	case err := <-done:
@@ -453,7 +533,7 @@ func TestDesktopKeepsItsPort(t *testing.T) {
 		if p.base != first {
 			// Another program may take the port between a stop and a start (the tests of other packages run beside
 			// this one). That is the documented fallback, and the log must say so; anything else is a failure.
-			if !strings.Contains(p.logs.String(), "the port used last time is in use") {
+			if !p.logged("the port used last time is in use") {
 				t.Fatalf("start %d listens on %s, want the last port (%s), and the log does not say the port was taken", i+2, p.base, first)
 			}
 			t.Logf("port %s was taken by another program; the server moved to %s and said so", first, p.base)
@@ -470,13 +550,13 @@ func TestDesktopKeepsItsPort(t *testing.T) {
 	if p2.base == first || !strings.HasPrefix(p2.base, "http://127.0.0.1:") {
 		t.Fatalf("with the port taken, LISTEN %s", p2.base)
 	}
-	if !strings.Contains(p2.logs.String(), "the port used last time is in use") {
+	if !p2.logged("the port used last time is in use") {
 		t.Errorf("no warning about the port:\n%s", p2.logs)
 	}
 	p2.signal(t, syscall.SIGTERM)
 	busy.Close()
 	p3 := startDesktop(t, bin, desktopEnv(home, strings.Repeat("2b", 32)))
-	if p3.base != p2.base && !strings.Contains(p3.logs.String(), "the port used last time is in use") {
+	if p3.base != p2.base && !p3.logged("the port used last time is in use") {
 		t.Errorf("after a change of port the next start listens on %s, want the new one (%s)", p3.base, p2.base)
 	}
 	p3.signal(t, syscall.SIGTERM)
@@ -493,9 +573,10 @@ func TestDesktopKeepsItsPort(t *testing.T) {
 	}
 }
 
-// TestDesktopExternalProviderFixedPort: an instance that signs in through an external provider binds the port stored
-// with the provider instead of the "any port" the shell passes, does not mount the embedded issuer, and falls back to
-// a free port, saying so, when the fixed one is taken.
+// TestDesktopExternalProviderFixedPort: an instance that signs in through an external provider whose settings name a
+// fixed loopback port does not mount the embedded issuer, and its window never takes that port, not even as the port
+// it bound last time: the port belongs to the sign-in listener (docs/plans/DESKTOP-IPC.md, stage 2). An install whose
+// window had it moves to a new port once, and says so.
 func TestDesktopExternalProviderFixedPort(t *testing.T) {
 	bin := buildBinary(t, "prod")
 	home := t.TempDir()
@@ -503,12 +584,9 @@ func TestDesktopExternalProviderFixedPort(t *testing.T) {
 	if code := first.signal(t, syscall.SIGTERM); code != 0 {
 		t.Fatalf("first start: exit %d", code)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
+	// The provider's fixed port is the port the window bound last time, as it was on an install made before this rule.
+	u, _ := url.Parse(first.base)
+	port, _ := strconv.Atoi(u.Port())
 	d, err := db.Open(filepath.Join(desktopDataDir(home), "scriobh.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -524,40 +602,36 @@ func TestDesktopExternalProviderFixedPort(t *testing.T) {
 	}
 
 	p := startDesktop(t, bin, desktopEnv(home, strings.Repeat("0d", 32)))
-	if p.base != "http://127.0.0.1:"+strconv.Itoa(port) {
-		if strings.Contains(p.logs.String(), "the fixed port of the external provider's settings is in use") {
-			t.Skipf("port %d was taken by another program before the server could bind it; the fallback was taken and said", port)
-		}
-		t.Fatalf("LISTEN %s, want the provider's fixed port %d", p.base, port)
+	if p.base == "http://127.0.0.1:"+strconv.Itoa(port) {
+		t.Fatalf("the window took the provider's fixed port %d", port)
+	}
+	if !p.logged("now kept for the provider's sign-in") {
+		t.Errorf("the move of the window's port is not said:\n%s", p.logs)
+	}
+	// Nothing of this process holds the fixed port: it can be bound while the server runs.
+	if ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port)); err != nil {
+		t.Errorf("the provider's fixed port is held while the server runs: %v", err)
+	} else {
+		ln.Close()
+	}
+	c := client()
+	// The start address sends the window (it has the launch cookie now) to the browser sign-in of an external provider.
+	resp, err := c.Get(p.base + "/desktop/start?t=" + strings.Repeat("0d", 32))
+	if page := body(t, resp); err != nil || !strings.Contains(page, `id="dx-continue"`) || strings.Contains(page, `class="signed-in`) {
+		t.Errorf("the start address in external mode: %v", err)
 	}
 	for _, path := range []string{"/desktop-idp/jwks", "/desktop-idp/.well-known/openid-configuration", "/desktop/profile"} {
-		if resp, _ := http.Get(p.base + path); status(t, resp) != http.StatusNotFound {
+		if resp, _ := c.Get(p.base + path); status(t, resp) != http.StatusNotFound {
 			t.Errorf("%s answers on an instance that signs in through an external provider", path)
 		}
-	}
-	// The sign-in goes to the provider, with this port's callback as the redirect address; nothing is asked of the
-	// provider to find that out here, because it is not there: the 502 page says so and names it.
-	c := client()
-	resp, err := c.Get(p.base + "/desktop/start?t=" + strings.Repeat("0d", 32))
-	if page := body(t, resp); err != nil || !strings.Contains(page, `id="dx-address"`) || !strings.Contains(page, p.base) || strings.Contains(page, `class="signed-in`) {
-		t.Errorf("the start address in external mode must say where to sign in: %v", err)
 	}
 	if code := p.signal(t, syscall.SIGTERM); code != 0 {
 		t.Errorf("exit %d", code)
 	}
-
-	// The fixed port is taken: a free one is used, and the log says why sign-in may be refused.
-	busy, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
-	if err != nil {
-		t.Skipf("could not take port %d back: %v", port, err)
-	}
-	defer busy.Close()
+	// The next start keeps the window's new port, still not the provider's.
 	p2 := startDesktop(t, bin, desktopEnv(home, strings.Repeat("0c", 32)))
-	if p2.base == "http://127.0.0.1:"+strconv.Itoa(port) || !strings.HasPrefix(p2.base, "http://127.0.0.1:") {
-		t.Errorf("with the fixed port taken, LISTEN %s", p2.base)
-	}
-	if !strings.Contains(p2.logs.String(), "the fixed port of the external provider's settings is in use") {
-		t.Errorf("no warning about the fixed port:\n%s", p2.logs)
+	if p2.base == "http://127.0.0.1:"+strconv.Itoa(port) || (p2.base != p.base && !p2.logged("the port used last time is in use")) {
+		t.Errorf("the next start listens on %s, want the window's new port %s", p2.base, p.base)
 	}
 	p2.signal(t, syscall.SIGTERM)
 
@@ -567,8 +641,20 @@ func TestDesktopExternalProviderFixedPort(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "at its next start") {
 		t.Fatalf("recovery: %v %s", err, out)
 	}
+	// Back on the embedded issuer with the provider still stored, the window keeps off its fixed port too (the proof
+	// before a switch uses the sign-in listener on it), even when that was the port it bound last time.
+	if err := os.WriteFile(filepath.Join(desktopDataDir(home), "desktop", "port"), []byte(strconv.Itoa(port)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	p3 := startDesktop(t, bin, desktopEnv(home, strings.Repeat("0b", 32)))
-	if resp, _ := http.Get(p3.base + "/desktop-idp/jwks"); status(t, resp) != http.StatusOK {
+	if p3.base == "http://127.0.0.1:"+strconv.Itoa(port) {
+		t.Errorf("on the embedded issuer the window took the stored provider's fixed port %d", port)
+	}
+	c3 := client()
+	if at, _ := desktopFirstRun(t, c3, p3.base, strings.Repeat("0b", 32), "x"); at != "/" {
+		t.Errorf("after the recovery the window is at %s, not signed in through the embedded issuer\n%s", at, p3.logs)
+	}
+	if resp, _ := c3.Get(p3.base + "/desktop-idp/jwks"); status(t, resp) != http.StatusOK {
 		t.Errorf("after the recovery the embedded issuer is not mounted\n%s", p3.logs)
 	}
 	p3.signal(t, syscall.SIGTERM)
@@ -589,6 +675,41 @@ func TestWithoutDesktopModeASecondInstanceIsAsBefore(t *testing.T) {
 		t.Errorf("a second instance outside desktop mode: %v stdout %q stderr %q; want exit 1 and the old message", err, stdout.String(), stderr.String())
 	}
 	_ = io.Discard
+}
+
+// TestWithoutDesktopModeThereIsNoSocket: the web version prints LISTEN and no SOCKET line, makes no socket and no
+// record of one, and keeps every route (plain /healthz among them) on its one TCP listener.
+func TestWithoutDesktopModeThereIsNoSocket(t *testing.T) {
+	bin := buildBinary(t, "")
+	data := t.TempDir()
+	cmd := exec.Command(bin)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "SCRIOBH_LISTEN=127.0.0.1:0", "SCRIOBH_DATA_DIR=" + data, "SCRIOBH_OIDC_STUB=1"}
+	out := &syncBuf{}
+	cmd.Stdout, cmd.Stderr = out, io.Discard
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Signal(syscall.SIGTERM); _ = cmd.Wait() }()
+	var base string
+	for i := 0; i < 200 && base == ""; i++ {
+		if m := regexp.MustCompile(`(?m)^LISTEN (\S+)$`).FindStringSubmatch(out.String()); m != nil {
+			base = m[1]
+		}
+		time.Sleep(50 * time.Millisecond) // timing: not a budget: polling for the LISTEN line
+	}
+	if base == "" {
+		t.Fatal("no LISTEN line")
+	}
+	if resp, err := http.Get(base + "/healthz"); err != nil || status(t, resp) != 200 {
+		t.Errorf("plain /healthz on the web version: %v", err)
+	}
+	time.Sleep(200 * time.Millisecond) // timing: not a budget: a SOCKET line would follow LISTEN at once
+	if strings.Contains(out.String(), "SOCKET") {
+		t.Errorf("the web version printed a SOCKET line: %q", out.String())
+	}
+	if _, err := os.Stat(filepath.Join(data, "desktop")); err == nil {
+		t.Error("the web version made a desktop folder")
+	}
 }
 
 // TestDesktopAdoptAdminCommand: a data directory restored from a server instance. The production binary refuses the

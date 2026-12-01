@@ -591,6 +591,14 @@ const geometry = (page) => page.evaluate(() => {
 });
 const setMarks = (page, on) => page.evaluate((v) => window.scriobh.cmarks.show(v), on);
 const layoutShifts = (page) => page.evaluate(() => { window.__shifts = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shifts.push(e.value); }).observe({ type: "layout-shift" }); });
+// A chapter of its own with one shared comment on "tide turned", for a step that types into a marked paragraph. The chapter the
+// later steps read ("Marked") is never typed into: an autosave of unsaved keys that lands before the next page opens would change its words.
+const scratchChapter = async () => {
+  const made = await api(main, "POST", `/api/v1/projects/${P.id}/docs`, { title: "Scratch", kind: "chapter", content: MK_BODY });
+  ok(made.status === 201, `scratch chapter: ${made.status}`);
+  eq((await api(main, "POST", cbase, { document_id: made.json.item.id, quote: "tide turned", body: "SCRATCH-REMARK" })).status, 201, "the scratch chapter's comment");
+  return made.json.item.id;
+};
 
 await kit.test("marks are drawn on load, on the words of each open comment and no others", async () => {
   await pg.goto("about:blank");
@@ -625,6 +633,9 @@ await kit.test("typing before and inside a mark keeps it on the words it is on, 
 });
 
 await kit.test("drawing and toggling a mark moves nothing: the same geometry, and no layout shift without input", async () => {
+  const SCR = await scratchChapter();
+  await open(pg, P, SCR);
+  await waitFor(() => pg.evaluate(() => document.querySelectorAll(".scriobh-prose .cm-mark").length === 1), "the scratch chapter's mark", 8000);
   await sleep(1500); // the page settles first (the formatting bar arrives after the load)
   await layoutShifts(pg);
   await setMarks(pg, false);
@@ -635,7 +646,7 @@ await kit.test("drawing and toggling a mark moves nothing: the same geometry, an
   const gOn = await geometry(pg);
   eq(gOn, gOff, "the page is laid out the same with the marks drawn and without them");
   // type into a marked paragraph, one key at a time, and compare each key's geometry with and without the marks
-  const at0 = await at(pg, "tide Xturned", 2);
+  const at0 = await at(pg, "tide turned", 2);
   await select(pg, at0, at0);
   for (const key of ["a", "b", "c", " ", "d"]) {
     await pg.keyboard.type(key);
@@ -668,6 +679,7 @@ await kit.test("the off switch hides the marks, the choice survives a reload, an
 });
 
 await kit.test("a click on a mark opens its comment in the Comments tab, and does not move the caret, focus or page", async () => {
+  await pg.evaluate(() => localStorage.setItem("scriobh-marks", "on")); // the marks are on for this step: the switch step leaves them on, but this step does not rely on it
   await open(pg, P, MK);
   await pg.locator(".scriobh-prose").click();
   const y = await pg.evaluate(() => window.scrollY);
@@ -724,6 +736,34 @@ await kit.test("asking the server again with nothing changed replaces no mark", 
   await sleep(1800);
   eq(await pg.evaluate(() => window.__gone), 0, "no mark was taken out of the text by the answer");
   eq(await pg.evaluate(() => document.querySelectorAll(".scriobh-prose .cm-mark").length), 2, "and both are still there");
+});
+
+// The race the marks must survive: a letter typed and deleted before the comments' answer arrives (the editor's dirty flag is set by any
+// edit, and the text is then the saved text again), and a slow answer. The marks come, and the chapter is not left "unsaved".
+await kit.test("a letter typed and deleted while the comments are on their way: the marks are still drawn, and nothing is left unsaved", async () => {
+  const slow = async (r) => { await new Promise((x) => setTimeout(x, 2500)); await r.continue().catch(() => {}); }; // unrouted while it waits: already continued
+  await pg.route("**/api/v1/projects/*/comments?*", slow);
+  await open(pg, P, MK);
+  await pg.evaluate(() => { const v = window.scriobh.write.editor.view, p = v.state.selection.head; v.dispatch(v.state.tr.insertText("x", p)); v.dispatch(v.state.tr.delete(p, p + 1)); });
+  await pg.unroute("**/api/v1/projects/*/comments?*", slow);
+  await waitFor(() => pg.evaluate(() => document.querySelectorAll(".scriobh-prose .cm-mark").length === 2), "two marks after the edit", 8000);
+  const got = await marksOf(pg);
+  ok(got.length === 2 && got.includes("first paragraph is plain") && got.some((t) => t.includes("tide")), "the marks are on the words of the two comments (" + JSON.stringify(got) + ")");
+  eq(await pg.evaluate(() => window.scriobh.write.unsaved()), false, "the text is the saved text, so nothing is unsaved");
+});
+
+// The tab opened first and the scripts that draw the marks arriving in the other order: the Comments tab's cookie opens review.js at once,
+// and the marks file is slow, so either may come first.
+await kit.test("the marks come when the Comments tab opens first and the marks file arrives last", async () => {
+  await pg.evaluate(() => { document.cookie = "scriobh_insp=comments; path=/"; });
+  const slow = async (r) => { await new Promise((x) => setTimeout(x, 2500)); await r.continue().catch(() => {}); }; // unrouted while it waits: already continued
+  await pg.route("**/js/review.js*", slow);
+  await pg.route("**/js/cmarks.js*", slow);
+  await open(pg, P, MK);
+  await waitFor(() => pg.evaluate(() => document.querySelectorAll(".scriobh-prose .cm-mark").length === 2), "two marks with the tab first", 8000);
+  await pg.unroute("**/js/review.js*", slow);
+  await pg.unroute("**/js/cmarks.js*", slow);
+  await pg.evaluate(() => { document.cookie = "scriobh_insp=details; path=/"; });
 });
 
 await kit.test("the marks at 390 px: drawn, no horizontal scroll, in both themes", async () => {

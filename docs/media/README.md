@@ -8,7 +8,7 @@ Made by `node scripts/readme-media.mjs` from a seeded throwaway instance (`scrip
 
 | File | What it is |
 | --- | --- |
-| `demo.webm` | The 46-second demo, 1280x720, VP8, no sound. The file to play. |
+| `demo.webm` | The 50-second demo, 1280x720, VP8, no sound. The file to play. |
 | `demo.mp4` | The same video as H.264 (`yuv420p`, `faststart`), for a player or a browser that wants MP4. |
 | `demo.webp` | An 800-pixel animated WebP of the same video. It plays inside a README, where GitHub will not play a `<video>`; link it to `demo.webm`. |
 | `demo-poster.png` | One still of the writing view, 1280x720, for a `<video poster>` or a social card. |

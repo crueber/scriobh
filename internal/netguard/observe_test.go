@@ -75,17 +75,20 @@ func TestIsLoopbackAddress(t *testing.T) {
 // are observed (see Note). A new one fails TestEveryDialSiteIsObserved until it is listed with its reason, which is
 // what keeps "nothing leaves the machine" a statement about the whole program and not about the paths a test walks.
 var dialSites = map[string]string{
-	"internal/netguard/netguard.go":     "the guarded dialer: Note is its first statement",
-	"internal/ai/client.go":             "dials through netguard.Dialer",
-	"internal/webhook/send.go":          "dials through netguard.Dialer",
-	"internal/gitmirror/provider.go":    "dials through netguard.Dialer",
-	"internal/gitmirror/netguard.go":    "Git sync's own guarded dialer: guardedDial and the resolver call Note",
-	"internal/auth/oidc.go":             "the sign-in client and the pinned client: both wrap their dial in netguard.Observed",
-	"internal/domain/desktop/ollama.go": "the look for a local model server: netguard.Observed, one fixed loopback address",
-	"internal/cli/client.go":            "the command-line client: another program, which talks to the server the person named",
-	"internal/cli/mcp.go":               "the command-line client's MCP bridge: another program",
-	"internal/bench/soak.go":            "the soak test's own load generator, against a server it started on loopback",
-	"cmd/scriobh/main.go":               "the healthcheck command: asks this machine's own listener",
+	"internal/netguard/netguard.go":       "the guarded dialer: Note is its first statement",
+	"internal/ai/client.go":               "dials through netguard.Dialer",
+	"internal/webhook/send.go":            "dials through netguard.Dialer",
+	"internal/gitmirror/provider.go":      "dials through netguard.Dialer",
+	"internal/gitmirror/netguard.go":      "Git sync's own guarded dialer: guardedDial and the resolver call Note",
+	"internal/auth/oidc.go":               "the sign-in client: wraps its dial in netguard.Observed",
+	"internal/auth/inprocess.go":          "the desktop instance's client of its own issuer: it opens no connection, it calls the issuer's handler in this process",
+	"internal/domain/desktop/ollama.go":   "the look for a local model server: netguard.Observed, one fixed loopback address",
+	"internal/cli/client.go":              "the command-line client: another program, which talks to the server the person named",
+	"internal/cli/mcp.go":                 "the command-line client's MCP bridge: another program",
+	"internal/cli/socket.go":              "the command-line client's way to a desktop instance's socket: another program, a Unix socket on this computer",
+	"internal/desktopsock/desktopsock.go": "Dial, which the command line uses for that socket, with the peer-credential check: a Unix socket on this computer, never the server's process",
+	"internal/bench/soak.go":              "the soak test's own load generator, against a server it started on loopback",
+	"cmd/scriobh/main.go":                 "the healthcheck command: asks this machine's own listener",
 }
 
 // dialNames are the identifiers that open a connection or build something that does, by package.

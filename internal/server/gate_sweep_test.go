@@ -385,7 +385,11 @@ var notProject = map[string]routeClass{
 	// administrator's pages about this computer, none of which shows a project
 	"GET /desktop/start": {"desktop: the launch token is exchanged for the launch cookie", ""}, "GET /desktop/profile": {"desktop: the first-run profile form", ""},
 	"POST /desktop/profile": {"desktop: makes the one local profile, once", ""}, "GET /desktop/identity": {"desktop administration", ""},
-	"GET /desktop/identity/verify":       {"desktop administration: begins a sign-in at the provider being switched to", ""},
+	"GET /desktop/signin":                {"desktop: a signed-out window's \"Continue in your browser\" (an external provider); the launch cookie", ""},
+	"POST /desktop/signin":               {"desktop: the window asks for a browser sign-in; the launch cookie and its form token", ""},
+	"GET /desktop/signin/status":         {"desktop: how the window's browser sign-in stands; the launch cookie", ""},
+	"POST /desktop/signin/handoff":       {"desktop: \"Continue as …\": the session of a finished browser sign-in, once; the launch cookie and its form token", ""},
+	"GET /desktop/signin-port":           {"desktop: the socket only, the shell's key: the browser sign-in listener's port", ""},
 	"POST /ui/desktop/identity/{action}": {"desktop administration", ""}, "GET /desktop/local-model": {"desktop administration", ""},
 	"POST /ui/desktop/local-model/{action}": {"desktop administration", ""},
 	"POST /desktop/save-now":                {"desktop: the shell asks the open writing pages to save before an update; proved by a key from the launch token", ""},

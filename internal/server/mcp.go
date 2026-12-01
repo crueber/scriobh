@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/crueber/scriobh/internal/desktopsock"
 	"io"
 	"mime"
 	"net/http"
@@ -369,6 +370,9 @@ func (m *mcpInvoker) Invoke(ctx context.Context, id mcp.Identity, r mcp.Request)
 	}
 	req.RequestURI = u
 	req.RemoteAddr = "127.0.0.1:0"
+	if v, _ := ctx.Value(keySocket).(bool); v {
+		req.RemoteAddr = desktopsock.RemoteAddr // a tool call that came over a desktop instance's socket has the address "local"
+	}
 	if r.Body != nil {
 		req.Header.Set("Content-Type", "application/json")
 		req.ContentLength = int64(len(r.Body))

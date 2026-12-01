@@ -37,6 +37,14 @@ const panel = async (p, name) => {
     if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
     return;
   }
+  // From 768 px the sidebar starts open and the header has no Versions button: its Versions tab is the way in.
+  if (name === "Versions" && !(await p.locator("#ver-open").isVisible())) {
+    const side = p.getByRole("button", { name: "Sidebar", exact: true });
+    if ((await side.getAttribute("aria-expanded")) !== "true") await side.click();
+    const tab = p.getByRole("tab", { name: "Versions", exact: true });
+    if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+    return;
+  }
   const b = p.getByRole("button", { name, exact: true });
   if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
 };
@@ -84,7 +92,7 @@ await kit.test("versions: three clicks restore yesterday's chapter", async () =>
   eq(await p.evaluate(() => window.scriobh.write.editor.getMarkdown()), V3.trimEnd() === V3 ? V3 : V3.replace(/\n$/, "") + "\n", "starts on today's text");
   const credit = async () => (await api(main, "GET", `/api/v1/projects/${book.id}/stats/today`)).json.words_added;
   const creditBefore = await credit();
-  await p.getByRole("button", { name: "Versions", exact: true }).click();                              // click 1
+  await p.getByRole("tab", { name: "Versions", exact: true }).click();                                 // click 1 (the sidebar starts open)
   await p.getByRole("button", { name: /^Yesterday/ }).click();                            // click 2
   await p.getByRole("button", { name: /^Restore the version/ }).first().click();          // click 3
   await waitFor(async () => (await p.evaluate(() => window.scriobh.write.editor.getMarkdown())).includes("a third time"), "the editor to hold yesterday's text");
@@ -142,7 +150,7 @@ await kit.test("versions: view, compare, name, rename and delete", async () => {
   await p.getByRole("button", { name: /All versions/ }).click();
   // Name the current text, then delete the named version.
   await p.getByLabel("Name for this version").fill("Before the rewrite");
-  await p.getByRole("button", { name: "Keep a named version" }).click();
+  await p.getByRole("button", { name: "Keep a version now" }).click();
   await waitFor(async () => (await api(main, "GET", `/api/v1/docs/${doc}/revisions?reason=manual`)).json.items.some((r) => r.label === "Before the rewrite"), "the named version");
   await p.getByRole("button", { name: /^Today/ }).click();
   await p.getByRole("button", { name: /^Delete the named version/ }).first().click();
@@ -380,6 +388,98 @@ await kit.test("phone: the inspector is a bottom sheet and the Versions panel fi
   ok(small2.length === 0, "details: touch targets under 44 px: " + small2.join(", "));
   eq(await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false, "details: no sideways scroll");
   await ctx.close();
+});
+
+// ---- when versions are kept: the header's line, the explainer, Keep a version now ----------------------------
+// The clock: a chapter's history is written by a server whose clock is 20 minutes behind, so its newest version is
+// 20 minutes old when the real clock's server reads it. Then the window has passed, and a save inside it can be tested.
+const cadenceOf = async (id) => (await api(main, "GET", `/api/v1/docs/${id}/revisions?limit=1`)).json.cadence;
+const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const LONG = Array.from({ length: 40 }, (_, i) => `Paragraph ${i + 1} holds a few ordinary words about the harbour and the boats that came in at dawn.`).join("\n\n") + "\n";
+let late;
+const openVersions = async (p) => {
+  await p.goto(`${base()}/p/${book.slug}/d/${late}`);
+  await p.waitForSelector(".scriobh-prose");
+  await waitFor(() => p.evaluate(() => !!(window.scriobh && window.scriobh.inspector)), "the inspector script", 10000);
+  await panel(p, "Versions");
+  await p.locator("#ipanel-versions .ver-now").waitFor();
+};
+
+await kit.test("cadence: a last version twenty minutes old says the next one comes with your next change", async () => {
+  await kit.srv.stop();
+  kit.srv = await startServer(kit.bin, kit.dataDir, { SCRIOBH_DEV_CLOCK_OFFSET_SECONDS: "-1200", SCRIOBH_SESSION_HOURS: "400", SCRIOBH_SESSION_IDLE_MINUTES: "100000" });
+  const made = await api(main, "POST", `/api/v1/projects/${book.id}/docs`, { title: "Cadence chapter", kind: "chapter", content: "The first text of the chapter." });
+  ok(made.json && made.json.item, "the chapter: " + made.status);
+  late = made.json.item.id;
+  eq((await api(main, "PATCH", `/api/v1/docs/${late}`, { base_revision: (await stored(late)).revision, content: "The second text of the chapter." })).status, 200, "a save, 20 minutes behind");
+  await kit.srv.stop();
+  kit.srv = await startServer(kit.bin, kit.dataDir, { SCRIOBH_SESSION_HOURS: "400", SCRIOBH_SESSION_IDLE_MINUTES: "100000" });
+  const c = await cadenceOf(late);
+  ok(c.newest && c.newest.reason === "autosave", "the newest version is an autosave: " + JSON.stringify(c.newest));
+  ok(Date.parse(c.next_at) < Date.now(), "the window has passed on the real clock: " + c.next_at);
+  const p = page();
+  await openVersions(p);
+  const t = await p.locator("#ipanel-versions .ver-now").innerText();
+  ok(t.includes(`Last version kept ${hhmm(c.newest.kept_at)} (Autosaved)`), "the newest version's time and reason: " + t);
+  ok(t.includes("with your next change"), "after the window it says so: " + t);
+});
+
+await kit.test("cadence: inside the window it names the next time; a big cut is named as one", async () => {
+  const p = page();
+  // A longer text keeps the text before it now (the window has passed), so the window is open from this moment.
+  eq((await api(main, "PATCH", `/api/v1/docs/${late}`, { base_revision: (await stored(late)).revision, content: LONG })).status, 200, "a longer save");
+  const c = await cadenceOf(late);
+  ok(c.newest && c.newest.reason === "autosave" && Date.parse(c.next_at) > Date.now(), "the window is open: " + JSON.stringify(c.newest) + " next " + c.next_at);
+  await openVersions(p);
+  let t = await p.locator("#ipanel-versions .ver-now").innerText();
+  ok(t.includes(`Last version kept ${hhmm(c.newest.kept_at)} (Autosaved)`), "the newest version: " + t);
+  ok(t.includes(`The next automatic version is kept with your first change after ${hhmm(c.next_at)}.`), "the next one is named: " + t);
+  // A cut of more than 200 words keeps the long text before it, labelled.
+  eq((await api(main, "PATCH", `/api/v1/docs/${late}`, { base_revision: (await stored(late)).revision, content: "A short line.\n" })).status, 200, "a big cut");
+  eq((await cadenceOf(late)).newest.reason, "cut", "the big cut is the newest version");
+  await openVersions(p);
+  t = await p.locator("#ipanel-versions .ver-now").innerText();
+  ok(t.includes("(Before a large cut)"), "after a big cut: " + t);
+});
+
+await kit.test("cadence: Keep a version now adds one at the top, by mouse and by keyboard", async () => {
+  const p = page();
+  await openVersions(p);
+  const count = async () => (await api(main, "GET", `/api/v1/docs/${late}/revisions?limit=200`)).json.items.length;
+  const before = await count();
+  await p.getByRole("button", { name: "Keep a version now" }).click();
+  await waitFor(async () => (await count()) === before + 1, "a version kept by the button", 10000);
+  await waitFor(async () => (await p.locator("#ipanel-versions .ver-item").first().locator(".ver-reason").innerText()) === "Kept by hand", "the new version at the top of the list", 10000);
+  // By keyboard: focus the name box and press Enter with nothing typed.
+  await p.getByLabel("Name for this version (optional)").focus();
+  await p.keyboard.press("Enter");
+  await waitFor(async () => (await count()) === before + 2, "a version kept from the keyboard", 10000);
+});
+
+await kit.test("cadence: the explainer opens and shows the server's numbers", async () => {
+  const p = page();
+  await openVersions(p);
+  const c = await cadenceOf(late);
+  await p.getByText("How versions work", { exact: true }).click();
+  ok(await p.locator("#ipanel-versions details.ver-how").evaluate((d) => d.open), "the explainer opens");
+  const how = await p.locator("#ipanel-versions details.ver-how").innerText();
+  ok(how.includes(`each ${c.autosave_interval_seconds / 60} minutes`), "the interval: " + how);
+  ok(how.includes(`more than ${c.cut_words} words, or more than one in ${c.cut_one_in} of the chapter's words`), "the cut rule: " + how);
+  ok(how.includes(`from the last ${c.policy.autosave_days} days`), "the pruning window: " + how);
+  ok(how.includes("never deletes anything"), "restoring never deletes: " + how);
+});
+
+await kit.test("cadence: nothing on the page moves while typing with the panel open", async () => {
+  const p = page();
+  await openVersions(p);
+  const prose = () => p.evaluate(() => { const r = document.querySelector(".scriobh-prose").getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width)]; });
+  await p.locator(".scriobh-prose").click();
+  await p.keyboard.press(`${MOD}+End`);
+  const before = await prose();
+  await p.keyboard.type(" Typed while the panel is open.");
+  await waitFor(async () => (await stored(late)).content.includes("Typed while the panel"), "the typing to be saved", 10000);
+  await kit.sleep(800);
+  eq(JSON.stringify(await prose()), JSON.stringify(before), "the text stayed where it was while typing and saving");
 });
 
 await kit.finish("e2e-write2");

@@ -64,6 +64,8 @@
       add({ label: "Show the comments of this chapter", run: function () { S.inspector.open("comments", true); } });
     }
     add({ label: "Show or hide the details", run: function () { click("#insp-open"); } });
+    // Focus mode: only the text and the formatting bar, the same as its key (js/focus.js).
+    add({ label: "Focus mode: only the text and the formatting bar", kid: "focus_mode", run: function () { if (S.focus) S.focus.toggle(); } });
     add({ label: "Show or hide the versions", run: function () { click("#ver-open"); } });
     add({ label: "Show or hide the underlined names from the Compendium", run: function () { if (S.mentions) S.mentions.toggle(); } });
     add({ label: "Show the entry for the name under the cursor", run: function () { if (S.mentions) S.mentions.open(); } });
@@ -108,6 +110,11 @@
         if (S.toast) S.toast(src ? b.dataset.off : S.write && S.write.locked ? "This chapter is open for writing in another tab, so there is nothing to " + c + " here." : ro ? "This chapter cannot be edited, so there is nothing to " + c + "." : "There is nothing to " + c + " here.");
       } });
     });
+    // Add link…: the format bar's Link button, which opens the link box on the selection (js/format.js). Mod+K is the palette, not this.
+    if (canEdit) add({ label: M.link || "Add link\u2026", kid: "link", run: function () {
+      var b = $('#fmtbar [data-cmd="link"]');
+      if (b && !b.disabled) b.click(); else if (S.toast) S.toast(M.nolink || "There is no text to link here.");
+    } });
     add({ label: "Show or hide Markdown source", kid: "source", run: function () { if (S.write) S.write.editor.toggleSource(); } });
     if (doc.getElementById("sprint-open")) add({ label: "Start or stop a sprint\u2026", run: function () { click("#sprint-open"); } });
     if (write.dataset.next) add({ label: "Next chapter", kid: "chapter_next", run: function () { go(write.dataset.next); } });
@@ -262,6 +269,10 @@
     mode = m || "";
     chapters();
     returnTo = doc.activeElement;
+    // The editor reads a key's change of selection a moment after the key: take it in now, before the palette has the
+    // focus, so a command run from here (Add link…) acts on the words that were selected, all of them.
+    var ev = S.write && S.write.editor && S.write.editor.view;
+    if (ev && ev.dom.contains(returnTo) && ev.domObserver) ev.domObserver.flush();
     // A text box loses its caret when the dialog takes the page inert; it gets it back on close.
     caret = returnTo && returnTo.selectionStart != null ? [returnTo.selectionStart, returnTo.selectionEnd] : null;
     input.value = "";
@@ -271,7 +282,8 @@
     loadProjects();
     render();
     pal.showModal();
-    input.focus();
+    // Focused without the ring (batch A, card 2): the caret says typing goes here, and the ring is for focus a key moves to.
+    input.blur(); input.focus({ focusVisible: false });
   }
   function run(o) {
     if (!o) return;
@@ -302,7 +314,7 @@
     if (returnTo && returnTo.isConnected && (!doc.activeElement || doc.activeElement === doc.body)) returnTo.focus({ preventScroll: true });
   });
   doc.addEventListener("keydown", function (e) {
-    // The editor keeps Mod+K for links (F-063); Mod+Shift+P opens the palette from inside the page.
+    // Mod+K is the palette on every page, the editor included; the link command has its own chord, Alt+Shift+K (F-063). Mod+Shift+P also opens it.
     if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     var k = e.key.toLowerCase();
     // Mod+/ also opens it: Firefox keeps Mod+Shift+P for private windows.

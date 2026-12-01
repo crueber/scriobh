@@ -2636,7 +2636,7 @@ scriobh-cli desktop idp set --client-id text --issuer text
 - `--client-id, --client client name or id  (required, name or id)`
 - `--client-secret TEXT  Write-only: sealed with the instance's secret key and never returned. Leave out to keep the stored one; send an empty string for a public client with none.`
 - `--issuer TEXT  (required)  The provider's issuer URL, exactly as its discovery document names it. https, or http on this computer.`
-- `--port N  A fixed loopback port (1024 to 65535) for a provider that wants one exact redirect address; 0 for a port the system picks at every start.`
+- `--port N  A fixed loopback port (1024 to 65535) for a provider that wants one exact redirect address: the browser sign-in's listener takes it only while a sign-in through the provider is under way, and the window never does; 0 for a port the system picks at each sign-in.`
 - `--reader-group TEXT`
 - `--writer-group TEXT`
 
@@ -7218,4 +7218,4 @@ scriobh-cli webhook update "The Salt Road" text
 - `--url TEXT  A new address, replacing the whole of the old one (the old path and query are never shown, so they cannot be edited). The failure count starts again.`
 
 
-Schema hash: `sha256:8e4a490ef6e0d7c74854e15e5ffb905d31f2f91ed4af080f6d0bf0361250d34d`. `scriobh-cli skill check` compares an installed copy, and this CLI, with the server.
+Schema hash: `sha256:d1142203dc08cd9b6bbb1f75df2fadb202d54d4d3482174ae186d6a2a8d78308`. `scriobh-cli skill check` compares an installed copy, and this CLI, with the server.

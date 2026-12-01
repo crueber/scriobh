@@ -670,6 +670,8 @@ const P = [
   { id: "notfound", who: "owner", path: () => "/p/no-such-book", status: 404, titleOk: true },
   { id: "write-project", who: "owner", path: () => `/p/${S.slug}`, wait: ".scriobh-prose", titleOk: true },
   { id: "write", who: "owner", expect: [/ERR_INTERNET_DISCONNECTED/], path: () => `/p/${S.slug}/d/${S.doc}`, wait: ".scriobh-prose", titleOk: true, dialogs: ["account", "palette", "inspector", "jump", "aimenu"], write: true, inspectorTabs: true },
+  // The same page in focus mode (UX-FIXES batch B): the header is a strip of "Saved" and Leave focus, the text and the formatting bar are what is left.
+  { id: "write-focus", who: "owner", expect: [/ERR_INTERNET_DISCONNECTED/], path: () => `/p/${S.slug}/d/${S.doc}`, wait: ".scriobh-prose", titleOk: true, write: true, focus: true, dialogs: ["palette"], pre: (pg) => pg.evaluate(() => window.scriobh.focus.toggle()) }, // the sidebar and the header's chapter jump are hidden in focus mode, so only the palette is checked here
   { id: "write-note", who: "owner", path: () => `/p/${S.slug}/d/${S.note}`, wait: ".scriobh-prose" },
   { id: "outline", who: "owner", path: () => `/p/${S.slug}/outline`, wait: "#o-live" },
   { id: "cards", who: "owner", path: () => `/p/${S.slug}/cards`, wait: "#b-live" },
@@ -1417,7 +1419,7 @@ for (const entry of P) {
     cur.vp = "1280";
     if (entry.dialogs) await dialogs(entry, desk, "1280", entry.dialogs);
     if (entry.inspectorTabs) await inspectorTabs(entry, desk, "1280");
-    if (entry.write) { await dialogs(entry, touch, "390", ["inspector"]); await editorSemantics(entry, desk, "1280"); await aiFlow(entry, desk, "1280", false); await aiFlow(entry, touch, "390", true); await liveRegions(entry, desk, "1280", (await pageFor(entry.who, "desk")).ctx); }
+    if (entry.write && !entry.focus) { await dialogs(entry, touch, "390", ["inspector"]); await editorSemantics(entry, desk, "1280"); await aiFlow(entry, desk, "1280", false); await aiFlow(entry, touch, "390", true); await liveRegions(entry, desk, "1280", (await pageFor(entry.who, "desk")).ctx); }
     await load(entry, desk, VP.desk, { reduced: true });
     await desk.waitForTimeout(500);
     await motion(entry, desk, "reduced motion");

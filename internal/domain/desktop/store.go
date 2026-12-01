@@ -49,8 +49,9 @@ type External struct {
 	AdminGroup  string `json:"admin_group,omitempty"`
 	WriterGroup string `json:"writer_group,omitempty"`
 	ReaderGroup string `json:"reader_group,omitempty"`
-	// Port, when not 0, is the loopback port the instance binds while it signs in through this provider, for a
-	// provider that wants one exact redirect address.
+	// Port, when not 0, is the loopback port of the browser sign-in's listener, which is open only while a sign-in
+	// through this provider (or the proof before a switch to it) is under way, for a provider that wants one exact
+	// redirect address. The window never binds it.
 	Port int `json:"port,omitempty"`
 }
 

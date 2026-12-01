@@ -104,8 +104,10 @@ pub const APP_CHORDS: &[&str] = &[
     "Alt+Shift+S",
     "Alt+Shift+I",
     "Alt+Shift+J",
+    "Alt+Shift+K",
     "Alt+Shift+B",
     "Alt+Shift+C",
+    "Alt+Shift+F",
     "Alt+Shift+M",
 ];
 

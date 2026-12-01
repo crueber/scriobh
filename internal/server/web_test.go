@@ -370,6 +370,9 @@ func visibleText(doc string) string {
 	return reStrip.ReplaceAllString(doc, " ")
 }
 
+// reSigninStart is the start address of a desktop instance's browser sign-in, the one off-origin link a page may have.
+var reSigninStart = regexp.MustCompile(`^http://127\.0\.0\.1:[0-9]{1,5}/(desktop/signin/start|desktop/identity/verify)\?ticket=[A-Za-z0-9_-]+$`)
+
 var urlAttrs = map[string]bool{"href": true, "src": true, "action": true, "formaction": true, "poster": true, "data": true,
 	"srcset": true, "xlink:href": true, "hx-get": true, "hx-post": true, "hx-put": true, "hx-patch": true, "hx-delete": true, "hx-push-url": true}
 
@@ -395,7 +398,11 @@ func lintTo(fail func(string, ...any), doc string) {
 				if strings.HasPrefix(lv, "javascript:") || strings.HasPrefix(lv, "data:text/html") || strings.HasPrefix(lv, "vbscript:") {
 					fail("<%s %s> is a script URL: %q", tg.name, k, v)
 				}
-				if strings.HasPrefix(lv, "http://") || strings.HasPrefix(lv, "https://") || strings.HasPrefix(lv, "//") {
+				// One link leaves the origin on purpose: a desktop window's start address of a browser sign-in, on the
+				// sign-in listener's loopback port (desktop_signin.go), which the shell offers to the system browser. It
+				// is a link the person follows, never something the page loads.
+				signinStart := tg.name == "a" && k == "href" && reSigninStart.MatchString(v)
+				if (strings.HasPrefix(lv, "http://") || strings.HasPrefix(lv, "https://") || strings.HasPrefix(lv, "//")) && !signinStart {
 					fail("<%s %s> points off-origin: %q", tg.name, k, v)
 				}
 			}
@@ -533,6 +540,8 @@ func TestLintCatchesWhatItShould(t *testing.T) {
 		"javascript url":  `<a href="javascript:alert(1)">x</a>`,
 		"off-origin href": `<a href="https://example.com/">x</a>`,
 		"off-origin hx":   `<a hx-get="//example.com/x">x</a>`,
+		"loopback href":   `<a href="http://127.0.0.1:4000/settings">x</a>`,
+		"start as a src":  `<img src="http://127.0.0.1:4000/desktop/signin/start?ticket=abc" alt="">`,
 		"hx-on":           `<a hx-on:click="x()">x</a>`,
 		"exclamation":     `<p>Saved!</p>`,
 		"oops":            `<p>Oops, no</p>`,
@@ -712,6 +721,7 @@ var lazyJS = map[string]int{
 	"js/inspector.js":     6400, // the inspector, and the chords that open its Compendium (Alt+Shift+C) and Comments (Alt+Shift+M) tabs, with the hand-off of the editor's selection (want)
 	"js/lock.js":          1536, // the locked page only (another tab holds the chapter): the banner, Take over, and what frees it
 	"js/selbar.js":        2048, // the writing view: the selection bar over a finished selection (Add to Compendium, Look up, Comment), fetched at the first one; its three paths are the chords
+	"js/focus.js":         1536, // the writing view's focus mode (F-1332): the Focus and Leave focus controls, Alt+Shift+F, Escape, the caret and the Source view's place kept on the screen, the session's cookie and a reload that starts out of it
 	"js/phone.js":         1792, // the writing view on a phone (under 640 px): the sheet gives the caret back when a finger opened it (a key gets focus back where it was), a tap on the text or Escape closes it, the caret line is kept above it and the keyboard, and the Aa button shows the formatting strip (U11.3; 1,701 B)
 	"js/resume.js":        1024, // the writing view: the caret and the scroll back after a Back-button, a reload or "Back to writing"; per tab, only while the writer has done nothing
 	"js/lookup.js":        6656, // the Compendium tab of the inspector: one save at a time, the revision and its conflict, the selection, Esc back to the caret, the last save on the way out, the answer to the last thing asked, the scene the events are of, and a note that is not lost
@@ -721,7 +731,7 @@ var lazyJS = map[string]int{
 	"js/outsort.js":       2 * 1024,
 	"js/scene.js":         4 * 1024,
 	"js/today.js":         768,
-	"js/versions.js":      5 * 1024,
+	"js/versions.js":      6 * 1024, // the Versions panel: the cadence line (the newest version, the next automatic one, the server's numbers), the explainer and the one-click keep, with the line that changes when its window ends (5,120 B before the cadence line, 5,793 B with it; ARCHITECTURE.md)
 	"js/wiki.js":          4 * 1024,
 	"js/themes.js":        1024,      // the Settings theme picker, loaded on that page only
 	"js/import.js":        2560,      // the import pages only: sends a chosen file at once, sends only what an import reads from a chosen folder, says how much has gone, and focuses the control the server marked after a swap (the review is drawn by the server)
@@ -754,7 +764,7 @@ var lazyJS = map[string]int{
 	"js/aichat.js":        3584,      // the chat view
 	"js/aireviews.js":     5632,      // the reviews view, the summary proposal and the extraction list
 	"js/lab.js":           8192,      // the Lab tab: the local checks (no AI needed), marks in the text, accept and dismiss, accept all after a preview
-	"js/shortcuts.js":     2 * 1024,  // every signed-in page, only when the keyboard shortcuts window is first asked for: the fragment fetched and put in the page's own dialog, the Mac's signs and the layout's letters on its caps, Tab kept inside
+	"js/shortcuts.js":     3 * 1024,  // every signed-in page, only when the keyboard shortcuts window is first asked for: the fragment fetched and put in the page's own dialog, the tabs by place (a tablist: arrows, Home and End; batch A card 3 raised this from 2 KB, which the tabs and the search outgrew at 2,625 B), the search across the tabs, the Mac's signs and the layout's letters on its caps, Tab kept inside
 	"js/sprint.js":        2944,      // the writing view, only while a sprint runs or when one is started from the status bar: the sprint line (one text, rewritten when the minute changes), the end's notice (of the sprint that ended, by its id and state) and the focus put back in the text (2,560 until the Phase 7.5 fix round, 2,816 after its first pass)
 	"js/studio.js":        1280,      // the dashboard only: the calendar opens at its newest week, and a day's figure is read by tap, click or the arrow keys
 	"js/cover.js":         5 * 1024,  // the cover page only: a picture chosen or dropped is sent at once, the position grid answers the up and down keys, and a page-mode front is redrawn as the controls change (an SVG placed by the server's own arithmetic)
@@ -823,8 +833,13 @@ func TestCSSBudgetPerPage(t *testing.T) {
 	}
 	for page, total := range worst {
 		t.Logf("%-24s %6d bytes gzip of CSS on load", page, total)
-		if total > 25*1024 {
-			t.Errorf("%s loads %d bytes gzip of CSS, the per-page budget is %d", page, total, 25*1024)
+		limit := 25 * 1024
+		// The writing page alone has 26,500 bytes: raised by the owner on 2026-11-30, after batch B left 228 bytes (docs/ARCHITECTURE.md).
+		if strings.HasPrefix(page, "write") {
+			limit = 26500
+		}
+		if total > limit {
+			t.Errorf("%s loads %d bytes gzip of CSS, the per-page budget is %d", page, total, limit)
 		}
 	}
 }
@@ -891,9 +906,9 @@ func TestAssetBudgets(t *testing.T) {
 		}
 	}
 	sprite, _ := fs.ReadFile(static, "icons/sprite.svg")
-	// 50: the keyboard icon of the shortcuts window (F-1250) was the 49th symbol; the comment bubble of the format bar's Comment button (F-1284) is the 50th, and nothing already in the sprite draws a speech bubble.
-	if n := strings.Count(string(sprite), "<symbol "); n == 0 || n > 50 {
-		t.Errorf("sprite has %d symbols; expected 1 to 50", n)
+	// 51: the keyboard icon of the shortcuts window (F-1250) was the 49th symbol; the comment bubble of the format bar's Comment button (F-1284) is the 50th, and nothing already in the sprite draws a speech bubble. The focus-mode icon (batch B2) is the 51st: a viewfinder's four corners and a dot, because the Focus button's pencil also means Write (the Write tab and the reading view's "Back to writing"), so the pencil cannot stand for focus.
+	if n := strings.Count(string(sprite), "<symbol "); n == 0 || n > 51 {
+		t.Errorf("sprite has %d symbols; expected 1 to 51", n)
 	}
 	if strings.Contains(strings.ToLower(string(sprite)), "gradient") {
 		t.Errorf("sprite contains a gradient")

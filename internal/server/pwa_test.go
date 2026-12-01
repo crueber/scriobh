@@ -95,7 +95,7 @@ func TestServiceWorkerIsServedAtTheRoot(t *testing.T) {
 		}
 	}
 	// The source: scope, credentials, the update protocol and the cache policy.
-	for _, want := range []string{`credentials: "omit"`, `type === "SKIP_WAITING"`, "self.skipWaiting()", `req.mode === "navigate"`, `url.pathname.indexOf("/static/") === 0`, "CONFIG.offline"} {
+	for _, want := range []string{`new Request(u, { cache: "reload" })`, `type === "SKIP_WAITING"`, "self.skipWaiting()", `req.mode === "navigate"`, `url.pathname.indexOf("/static/") === 0`, "CONFIG.offline"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("the worker lacks %s", want)
 		}
@@ -297,7 +297,7 @@ func TestPagesLinkTheManifestAndRegisterTheWorker(t *testing.T) {
 	for _, path := range []string{"/", "/offline"} {
 		rec := get(s, path, nil)
 		body := rec.Body.String()
-		if !strings.Contains(body, `<link rel="manifest" href="/manifest.webmanifest">`) || !regexp.MustCompile(`<script src="/static/js/pwa\.[0-9a-f]{8}\.js" defer></script>`).MatchString(body) {
+		if !strings.Contains(body, `<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">`) || !regexp.MustCompile(`<script src="/static/js/pwa\.[0-9a-f]{8}\.js" defer></script>`).MatchString(body) {
 			t.Errorf("%s: manifest or pwa.js missing", path)
 		}
 	}

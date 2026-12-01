@@ -646,9 +646,9 @@ await kit.test("compile can be found: the card's menu, the palette by export or 
   await pg.keyboard.press("Enter");
   await pg.waitForURL(new RegExp(`/p/${p.slug}/compile$`));
   // The top tabs: Compile is there, and the bar does not have to scroll to reach it, on the outline at 1280 and 1024 and on the
-  // writing view at 1280. (The writing view at 1024 already overflowed before Compile; docs/OPEN-QUESTIONS.md says so.)
+  // writing view at 1280 and 1440 (where a Focus label once cut Compile off). (The writing view at 1024 already overflowed before Compile; docs/OPEN-QUESTIONS.md says so.)
   const tabs = pg.locator("nav.ptabs");
-  for (const [w, path] of [[1280, "outline"], [1024, "outline"], [1280, "write"]]) {
+  for (const [w, path] of [[1280, "outline"], [1024, "outline"], [1280, "write"], [1440, "write"]]) {
     await pg.setViewportSize({ width: w, height: 800 });
     await pg.goto(`${base()}/p/${p.slug}${path === "write" ? "" : "/outline"}`);
     await pg.waitForSelector("nav.ptabs");

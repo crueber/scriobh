@@ -103,8 +103,7 @@ func (s *Server) chain(next http.Handler) http.Handler {
 	h = s.limits(h)
 	h = s.sessions(h) // before limits: buckets are per principal when signed in
 	h = s.securityHeaders(h)
-	h = s.desktopHost(h) // desktop mode only: nothing but this instance's own Host gets further
-	h = s.mcpCORS(h)     // outside the key check, so a preflight (which carries no key) and a refusal can be answered to the page
+	h = s.mcpCORS(h) // outside the key check, so a preflight (which carries no key) and a refusal can be answered to the page
 	h = s.logging(h)
 	h = s.recoverer(h)
 	return h

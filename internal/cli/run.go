@@ -217,7 +217,7 @@ func (a *app) execute(ix *Index, inv *Invocation) error {
 	}
 	if cl.Key == "" {
 		return &Fail{Code: "no_credentials", Exit: ExitAuth, Message: "No API key is configured.",
-			Hint: "Run: scriobh-cli login --url " + cl.Base.String() + " --key scr_…   (or set SCRIOBH_API_KEY). Create a key in Settings, or with: scriobh-cli key create"}
+			Hint: "Run: scriobh-cli login --url " + cl.Addr() + " --key scr_…   (or set SCRIOBH_API_KEY). Create a key in Settings, or with: scriobh-cli key create"}
 	}
 	if cl.Base.Scheme == "http" && !isLoopback(cl.Base) && !g.Quiet {
 		fmt.Fprintf(a.rt.Stderr, "warning: %s is not https; the key travels in clear text.\n", cl.Base.Host)

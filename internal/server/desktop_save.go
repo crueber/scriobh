@@ -133,7 +133,7 @@ func writeSaveJSON(w http.ResponseWriter, status int, v any) {
 // desktopSaveNow is POST /desktop/save-now.
 func (s *Server) desktopSaveNow(w http.ResponseWriter, r *http.Request) {
 	if !s.desk.launch.ShellOK(r) {
-		s.notFound(w, r)
+		refuse(w) // as an unknown address, on the socket as on the port
 		return
 	}
 	n, pages := s.desk.save.ask()
@@ -143,7 +143,7 @@ func (s *Server) desktopSaveNow(w http.ResponseWriter, r *http.Request) {
 // desktopSaveStatus is GET /desktop/save-status?n=N.
 func (s *Server) desktopSaveStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.desk.launch.ShellOK(r) {
-		s.notFound(w, r)
+		refuse(w) // as an unknown address, on the socket as on the port
 		return
 	}
 	n, err := strconv.ParseInt(r.URL.Query().Get("n"), 10, 64)

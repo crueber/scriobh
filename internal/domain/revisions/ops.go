@@ -58,9 +58,30 @@ func (in ListIn) DocID() string { return in.ID }
 
 // ListOut is a page of versions.
 type ListOut struct {
-	Items []Revision `json:"items"`
-	Next  string     `json:"next,omitempty" desc:"Pass as before to get the next page; empty on the last page."`
-	Head  Head       `json:"head"`
+	Items   []Revision `json:"items"`
+	Next    string     `json:"next,omitempty" desc:"Pass as before to get the next page; empty on the last page."`
+	Head    Head       `json:"head"`
+	Cadence Cadence    `json:"cadence" desc:"When versions are kept: the newest one, when the next automatic one can be kept, and the rules' numbers. Not affected by the filters."`
+}
+
+// Cadence is what the Versions panel says about saving: the newest version, the earliest time the next
+// automatic version can be kept, and the numbers the rules use. The page shows these; it has none of its own.
+type Cadence struct {
+	Newest          *Kept  `json:"newest,omitempty" desc:"The newest stored version, by the time it was written. Absent when there is none."`
+	NextAt          string `json:"next_at,omitempty" desc:"The earliest time an automatic version can be kept: the newest version's kept_at plus autosave_interval_seconds. A save after it keeps the text before it, if that text is not the newest version already. Empty when there is no newest version."`
+	IntervalSeconds int    `json:"autosave_interval_seconds" desc:"The least time between two automatic versions."`
+	CutWords        int    `json:"cut_words" desc:"A save that removes more than this many words keeps a version before it."`
+	CutOneIn        int    `json:"cut_one_in" desc:"A save that removes more than one in this many of the chapter's words keeps a version before it."`
+	Policy          Policy `json:"policy"`
+}
+
+// Kept is the newest version, as the autosave window counts from it.
+type Kept struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+	Label  string `json:"label"`
+	KeptAt string `json:"kept_at" desc:"When it was written. The autosave window counts from this time."`
+	Pinned bool   `json:"pinned"`
 }
 
 // DaysIn asks which days have versions.
@@ -302,7 +323,32 @@ func list(c *ops.Ctx, in ListIn) (ListOut, error) {
 			EXISTS(SELECT 1 FROM revision_blobs b WHERE b.document_id = d.id AND b.content_hash = d.content_hash)
 		FROM documents d WHERE d.id = ?`, in.ID).Scan(&out.Head.Revision, &out.Head.WordCount, &out.Head.ContentHash, &out.Head.UpdatedAt, &saved)
 	out.Head.Saved = saved == 1
+	if err != nil {
+		return out, err
+	}
+	out.Cadence, err = cadence(c, in.ID)
 	return out, err
+}
+
+// cadence reads the newest version the way the autosave window does (store.latest: the one written last) and
+// the numbers the rules apply.
+func cadence(c *ops.Ctx, docID string) (Cadence, error) {
+	out := Cadence{IntervalSeconds: int(AutosaveInterval / time.Second), CutWords: CutWords, CutOneIn: cutFifth, Policy: LoadPolicy(c, c.DB())}
+	var k Kept
+	err := c.DB().Read().QueryRowContext(c, `SELECT id, reason, label, recorded_at FROM document_revisions WHERE document_id = ?
+		ORDER BY recorded_at DESC, id DESC LIMIT 1`, docID).Scan(&k.ID, &k.Reason, &k.Label, &k.KeptAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	k.Pinned = pinned(k.Reason, k.Label)
+	out.Newest = &k
+	if t, err := db.Parse(k.KeptAt); err == nil {
+		out.NextAt = db.Format(t.Add(AutosaveInterval))
+	}
+	return out, nil
 }
 
 // ---- days ------------------------------------------------------------------------

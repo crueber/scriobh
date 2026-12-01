@@ -518,7 +518,7 @@
   }
   function jgo(o) { if (!o) return; jump.close(); W.go(o.dataset.href); }
   if (jump) {
-    jopen.addEventListener("click", function () { jreturn = jopen; jin.value = ""; jfilter(); jump.showModal(); jin.focus(); });
+    jopen.addEventListener("click", function () { jreturn = jopen; jin.value = ""; jfilter(); jump.showModal(); jin.blur(); jin.focus({ focusVisible: false }); }); // calm: no focus ring on open (batch A, card 2)
     jin.addEventListener("input", jfilter);
     jin.addEventListener("keydown", function (e) {
       var n = jshown.length;

@@ -156,6 +156,8 @@ const SPEC = {
   compendium_panel: ed(),
   // the Comments tab: the chord opens it on the selected words, with the composer for them
   comments_panel: ed(),
+  // focus mode: the text is open and focused, and the chord turns the chrome off (js/focus.js)
+  focus_mode: ed(),
   compendium_open: async (page) => { await compendiumSearch(page, "Captain"); },
   compendium_esc: async (page) => { await compendiumSearch(page, ""); },
   // chapters
@@ -297,6 +299,8 @@ const walk = async (page, name, url, expectHere, opts = {}) => {
       const key = r.id === "tree_jump" ? "h" : chordOf(caps); // a letter: High Water starts with it, and the row in focus does not
       n++;
       try {
+        // focus mode is kept for the session (a cookie), so a key that turned it on would leave the next key's page without its tree: leave it first
+        await page.evaluate(() => { if (document.body.classList.contains("focus-mode")) document.getElementById("focus-leave").click(); });
         await SPEC[r.id](page);
         await arm(page);
         await stable(page);
@@ -385,7 +389,7 @@ await kit.test("the writing view, for a reader: what it lists works, and the key
   const { c, page } = await platform({ label: "write reader", from: reader.ctx });
   const { rows } = await walk(page, "write (reader)", `${base()}/p/${B.slug}/d/${ids.main}`, R_NOEDIT, {});
   eq(rows.some((r) => ["bold", "tree_rename", "tree_trash", "split", "undo", "ai_menu"].includes(r.id)), false, "no key for editing is listed to a reader");
-  eq(rows.filter((r) => r.group === "write").map((r) => r.id).join(","), "source", "of the writing keys a reader has the Markdown source and nothing else");
+  eq(rows.filter((r) => r.group === "write").map((r) => r.id).join(","), "source,focus_mode", "of the writing keys a reader has the Markdown source and focus mode (a view, open to everyone), and nothing else");
   await c.close();
 });
 

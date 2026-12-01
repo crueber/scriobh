@@ -1,9 +1,12 @@
 /* The inspector (details, links, versions), the wiki-link list and card, and the status bar's "today" figure.
    Loaded with the writing view on a document page. Tokens only, flat fills, nothing moves while typing. */
 
-/* Closed by default at every width; a column beside the page when open on a wide screen, a sheet below. */
+/* Open on every chapter at 768 px and up (a column beside the page from 1150 px, an overlay from 768 px, which leaves the text its
+   width: js/inspector.js and write.css); a phone's sheet and a 640 to 767 px window start closed, since an open overlay there would leave
+   the text about 290 px. The server draws the open state before the first paint, and a narrow window hides that until the script has
+   closed it. */
 @media (min-width: 1150px) { .inspector:not(.is-open) { display: none; } }
-@media (max-width: 1149px) { .inspector.pre { display: none; } }
+@media (max-width: 767px) { .inspector.pre { display: none; } }
 @media (max-width: 639px) {
   .inspector { top: auto; left: 0; bottom: calc(var(--tabbar-h) + var(--safe-b)); width: auto; max-height: 50dvh; border-left: 0; border-top: 1px solid var(--line); border-radius: var(--r-2) var(--r-2) 0 0; transform: translateY(100%); padding-bottom: var(--s-5); }
   .inspector.is-open { transform: none; }
@@ -65,6 +68,16 @@
 .ver-time { font: 500 var(--text-sm)/var(--lh-sm) var(--font-mono); }
 .ver-reason { font-size: var(--text-sm); color: var(--fg); }
 .ver-meta { margin: 0; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ver-now { margin: 0 0 var(--s-3); }
+.ver-now p { margin: 0; }
+.ver-last { font-size: var(--text-sm); color: var(--fg); }
+.ver-how { margin: var(--s-3) 0 0; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--muted); }
+.ver-how summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; color: var(--fg); }
+.ver-how summary::-webkit-details-marker { display: none; }
+.ver-how summary::before { content: "\25B8" / ""; margin-right: var(--s-2); color: var(--muted); }
+.ver-how[open] summary::before { content: "\25BE" / ""; }
+.ver-how-list { margin: 0; padding-left: var(--s-4); }
+.ver-how-list li { margin: 0 0 var(--s-1); }
 .ver-acts { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-top: var(--s-2); }
 .ver-text { margin: var(--s-3) 0; padding: var(--s-3); max-height: 50dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--bg); font: 400 var(--text-sm)/1.6 var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ver-diff ins { background: var(--accent-soft); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .15em; }

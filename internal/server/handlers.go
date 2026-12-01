@@ -28,6 +28,11 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/auth/login", http.StatusSeeOther)
 			return
 		}
+		if s.desktopSignInOK(r) {
+			// The window of an instance that signs in through an external provider: "Continue in your browser".
+			http.Redirect(w, r, signinPagePath, http.StatusSeeOther)
+			return
+		}
 		s.render(w, r, http.StatusOK, "signin", s.page(r, "Sign in", nil))
 		return
 	}
@@ -127,25 +132,49 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
-	if s.desktopLinkCallback(w, r) {
-		return
-	}
 	cl, issuer, next, err := s.OIDC.Complete(r.Context(), w, r)
 	if err != nil {
 		s.signInFailed(w, r, err)
 		return
 	}
-	res, err := s.Users.SignIn(r.Context(), issuer, cl)
+	res, err := s.signInIdentity(r, issuer, cl)
 	if err != nil {
-		s.Events.Audit(r.Context(), "", ops.AuditEntry{Action: "auth.denied", Detail: map[string]any{"reason": err.Error()}}, s.Sess.IPHash(auth.ClientIP(r, s.Cfg.TrustProxy)))
 		s.signInFailed(w, r, err)
 		return
 	}
-	ip := auth.ClientIP(r, s.Cfg.TrustProxy)
-	tok, exp, err := s.Sess.Create(r.Context(), res.User.ID, r.UserAgent(), ip)
+	dest, err := s.startSession(w, r, res)
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if dest == "" {
+		dest = auth.SafeNext(next)
+	}
+	http.Redirect(w, r, dest, http.StatusSeeOther)
+}
+
+// signInIdentity is the account rule for an identity a provider vouched for (Users.SignIn: found by issuer and
+// subject, never by an address alone), with the audit of a refusal. Every sign-in goes through it: the callback on
+// the application's own address, and a desktop instance's browser sign-in (desktop_signin.go), whose session is made
+// later, in the window.
+func (s *Server) signInIdentity(r *http.Request, issuer string, cl auth.Claims) (auth.SignInResult, error) {
+	res, err := s.Users.SignIn(r.Context(), issuer, cl)
+	if err != nil {
+		s.Events.Audit(r.Context(), "", ops.AuditEntry{Action: "auth.denied", Detail: map[string]any{"reason": err.Error()}}, s.Sess.IPHash(auth.ClientIP(r, s.Cfg.TrustProxy)))
+		return auth.SignInResult{}, err
+	}
+	return res, nil
+}
+
+// startSession is what follows a sign-in, on the request that is to carry the session: the session and its cookie,
+// the audit, and the first-user claim. It returns where to go when that is decided here ("" otherwise). The callback
+// calls it on its own request; a desktop instance's browser sign-in calls it on the window's handoff
+// (desktop_signin.go), so the session is set in the window and never in the browser.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, res auth.SignInResult) (string, error) {
+	ip := auth.ClientIP(r, s.Cfg.TrustProxy)
+	tok, exp, err := s.Sess.Create(r.Context(), res.User.ID, r.UserAgent(), ip)
+	if err != nil {
+		return "", err
 	}
 	s.Sess.SetCookie(w, tok, exp)
 	s.Events.Audit(r.Context(), res.User.ID, ops.AuditEntry{Action: "auth.login", TargetType: "user", TargetID: res.User.ID}, s.Sess.IPHash(ip))
@@ -158,10 +187,9 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if res.OfferAdminClaim {
-		http.Redirect(w, r, "/auth/claim-admin", http.StatusSeeOther)
-		return
+		return "/auth/claim-admin", nil
 	}
-	http.Redirect(w, r, auth.SafeNext(next), http.StatusSeeOther)
+	return "", nil
 }
 
 func (s *Server) signInFailed(w http.ResponseWriter, r *http.Request, err error) {

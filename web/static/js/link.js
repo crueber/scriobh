@@ -27,6 +27,6 @@
     d.dataset.text = info.text || "";
     $("#link-url").value = "";
     d.showModal();
-    $("#link-url").focus();
+    $("#link-url").blur(); $("#link-url").focus({ focusVisible: false }); // calm: no focus ring on open (batch A, card 2)
   };
 })();

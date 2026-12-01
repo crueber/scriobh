@@ -54,11 +54,13 @@ fn real_server_follows_the_current_contract() {
     let port = server.port;
 
     // Change 10: only the bound address is a Host. `localhost` is refused, the shell's own address works.
-    let localhost = launch::loopback_get(port, "/healthz", "", 256).unwrap();
-    assert!(localhost.starts_with("HTTP/1.1 200"), "{localhost}");
+    // The window's port answers /healthz only with the shell's challenge (docs/plans/DESKTOP-IPC.md, the port check).
+    let challenge = format!("X-Scriobh-Challenge: {}\r\n", "cd".repeat(32));
+    let own = launch::loopback_get(port, "/healthz", &challenge, 256).unwrap();
+    assert!(own.starts_with("HTTP/1.1 200"), "{own}");
     let mut raw = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
     use std::io::{Read, Write};
-    write!(raw, "GET /healthz HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n").unwrap();
+    write!(raw, "GET /healthz HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n{challenge}\r\n").unwrap();
     let mut out = String::new();
     raw.read_to_string(&mut out).unwrap();
     assert_eq!(status_of(&out), "421", "{out}");
@@ -68,7 +70,7 @@ fn real_server_follows_the_current_contract() {
     assert!(server.start_url(&token).unwrap().contains("/desktop/start?t="));
     assert_eq!(server.start_url(&"1".repeat(64)), Err(launch::StartRefused::NotTheServer));
     let plain = launch::loopback_get(port, "/healthz", "", 4096).unwrap();
-    assert!(plain.starts_with("HTTP/1.1 200") && !plain.contains("X-Scriobh-Proof"), "{plain}");
+    assert!(plain.starts_with("HTTP/1.1 404") && !plain.contains("X-Scriobh-Proof"), "{plain}");
     let nonce = "ab".repeat(32);
     let asked = launch::loopback_get(port, "/healthz", &format!("X-Scriobh-Challenge: {nonce}\r\n"), 4096).unwrap();
     assert!(asked.contains(&format!("X-Scriobh-Proof: {}", launch::expected_proof(&token, &nonce))), "{asked}");

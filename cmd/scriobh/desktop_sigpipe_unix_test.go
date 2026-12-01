@@ -4,8 +4,8 @@ package main
 
 import (
 	"bufio"
+	"github.com/crueber/scriobh/internal/desktopsock"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,6 +39,9 @@ func TestDesktopSurvivesClosedOutput(t *testing.T) {
 	outW.Close()
 	errW.Close()
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	if sp, fallback, err := desktopsock.Path(dir); err == nil && fallback {
+		t.Cleanup(func() { os.RemoveAll(filepath.Dir(sp)) }) // a long data folder's socket, in the person's own folder
+	}
 
 	found := make(chan string, 1)
 	go func() {
@@ -62,7 +65,7 @@ func TestDesktopSurvivesClosedOutput(t *testing.T) {
 	if at, _ := desktopFirstRun(t, c, base, dtToken, "Peig Sayers"); at != "/" {
 		t.Fatalf("first run ended at %s", at)
 	}
-	if resp, err := http.Get(base + "/healthz"); err != nil || status(t, resp) != 200 {
+	if resp, err := c.Get(base + "/healthz"); err != nil || status(t, resp) != 200 { // the window, with its launch cookie
 		t.Fatalf("/healthz: %v", err)
 	}
 	// Something is waiting in the write-ahead log, so that its absence afterwards means a checkpoint was made.

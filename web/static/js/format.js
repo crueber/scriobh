@@ -8,7 +8,6 @@
   var $ = function (s, r) { return (r || doc).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); };
   var ed = W.editor, markdown = win.scriobhEditor.markdown, fmtbar = $("#fmtbar"), cs = $("#st-sel");
-  var isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   var wr = W.cfg.canEdit && W.cfg.readonly !== "length";
   var tools = fmtbar ? $$(".tb[data-cmd]", fmtbar) : [], selTimer = 0;
   function hasMark(state, type) {
@@ -60,9 +59,9 @@
     if (name === "source") { ed.toggleSource(); update(); W.counts(); return; }
     if (name === "split" || name === "comment") { var go = name === "split" ? S.split : S.inspector && function () { S.inspector.want("comments"); }; if (go) go(); else if (S.toast) S.toast($('[data-cmd="' + name + '"]').dataset.wait); return; } // js/split.js and js/inspector.js, which may not have arrived yet
     if (name === "link") {
-      // Mod+K is the editor's own link command (set, or remove when already linked).
+      // Alt+Shift+K is the editor's own link command (set, or remove when already linked): the registry's chord for "link".
       ed.view.focus();
-      var fire = function () { ed.view.dom.dispatchEvent(new win.KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: !isMac, metaKey: isMac, bubbles: true, cancelable: true })); };
+      var fire = function () { ed.view.dom.dispatchEvent(new win.KeyboardEvent("keydown", { key: "K", code: "KeyK", keyCode: 75, altKey: true, shiftKey: true, bubbles: true, cancelable: true })); };
       var sel = ed.view.state.selection;
       if (sel.empty && hasMark(ed.view.state, markdown.schema.marks.link)) {
         // A caret inside a link: select the whole link first, so the command removes it.

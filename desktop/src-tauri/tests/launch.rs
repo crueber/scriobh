@@ -124,8 +124,10 @@ fn a_second_server_on_the_same_data_reports_already_running() {
         Err(LaunchError::AlreadyRunning) => {}
         other => panic!("expected AlreadyRunning, got {:?}", other.map(|r| r.port)),
     }
-    // The first is untouched by the second's attempt.
-    assert!(get(first.port, "/healthz").starts_with("HTTP/1.1 200"));
+    // The first is untouched by the second's attempt. (The window's port answers /healthz only with the shell's
+    // challenge: docs/plans/DESKTOP-IPC.md.)
+    let challenge = format!("X-Scriobh-Challenge: {}\r\n", "ab".repeat(32));
+    assert!(launch::loopback_get(first.port, "/healthz", &challenge, 4096).unwrap().starts_with("HTTP/1.1 200"));
     assert_eq!(first.shutdown(Duration::from_secs(5)), Shutdown::Clean(Some(0)));
 }
 
@@ -261,7 +263,10 @@ fn the_stand_in_answers_only_to_its_own_address_and_has_no_lockout() {
         assert_eq!(status(&get_as(port, &format!("127.0.0.1:{}", port.wrapping_add(1)), path, "")), "421");
         assert_eq!(status(&get_as(port, "example.com", path, "")), "421");
     }
-    assert_eq!(status(&get_as(port, &format!("127.0.0.1:{port}"), "/healthz", "")), "200");
+    // The port check (docs/plans/DESKTOP-IPC.md): plain /healthz is an unknown address; with the challenge it answers.
+    assert_eq!(status(&get_as(port, &format!("127.0.0.1:{port}"), "/healthz", "")), "404");
+    let challenge = format!("X-Scriobh-Challenge: {}\r\n", "ab".repeat(32));
+    assert_eq!(status(&get_as(port, &format!("127.0.0.1:{port}"), "/healthz", &challenge)), "200");
 
     // A request from another site does not spend the token; twelve wrong ones lock nothing.
     let path = format!("/desktop/start?t={}", token.as_str());

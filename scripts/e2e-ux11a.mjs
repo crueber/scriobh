@@ -177,6 +177,48 @@ await kit.test("header: Saved stays visible, and the breadcrumb never overlaps t
   }
 });
 
+// The trail in a part: below 1600 px it is the project and the chapter (the wordmark goes to the Library, the parts are in the tree);
+// from 1600 px it is the whole path. At every width each name it shows is at least a few letters wide, a name that does not fit ends
+// in an ellipsis rather than a cut letter, and a short chapter name is never cut. At 1280 px it once drew "Library / AI off / / The
+// Gau…": the project and the part squeezed to nothing.
+await kit.test("header: the breadcrumb in a part shows no empty crumb and cuts names only with an ellipsis", async () => {
+  const proj = (await api(main, "POST", "/api/v1/projects", { title: "The Long Slack", kind: "novel" })).json.item;
+  const part = (await api(main, "POST", `/api/v1/projects/${proj.id}/docs`, { title: "Part One: Slack Water", kind: "part" })).json.item;
+  const ch = (await api(main, "POST", `/api/v1/projects/${proj.id}/docs`, { title: "The Gauge", kind: "chapter", parent_id: part.id, content: "Words.\n" })).json.item;
+  for (const w of [1024, 1280, 1366, 1440, 1600, 1920]) {
+    const ctx = await kit.newContext({ viewport: { width: w, height: 860 } });
+    await ctx.addCookies(await main.cookies());
+    const pg = await ctx.newPage();
+    kit.watch(pg, `crumb${w}`);
+    await pg.goto(`${kit.base()}/p/${proj.slug}/d/${ch.id}`, { waitUntil: "load" });
+    await pg.evaluate(() => document.fonts.ready);
+    const m = await pg.evaluate(() => {
+      const shown = (e) => !!e && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0;
+      const nav = document.querySelector(".crumb-write"), nr = nav.getBoundingClientRect();
+      const names = [...nav.querySelectorAll(".crumb-lib, .crumb-project, .crumb-part, .crumb-here")].filter(shown);
+      const texts = [...nav.querySelectorAll(".crumb-project > span, .crumb-part > span, #crumb-title")].filter(shown);
+      const seps = [...nav.querySelectorAll(".crumb-sep")].filter(shown);
+      return {
+        kinds: names.map((e) => e.className.split(" ")[0]),
+        narrow: names.filter((e) => e.getBoundingClientRect().width < 40).map((e) => e.textContent.trim()),
+        cut: texts.filter((e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow !== "ellipsis").map((e) => e.textContent.trim()),
+        outside: names.filter((e) => e.getBoundingClientRect().right > nr.right + 0.5).map((e) => e.textContent.trim()),
+        chapterCut: (() => { const t = document.querySelector("#crumb-title"); return t.scrollWidth > t.clientWidth; })(),
+        seps: seps.length,
+      };
+    });
+    const want = w >= 1600 ? ["crumb-lib", "crumb-project", "crumb-part", "crumb-here"] : ["crumb-project", "crumb-here"];
+    eq(m.kinds.join(" "), want.join(" "), `${w} px: the names in the trail`);
+    eq(m.seps, want.length - 1, `${w} px: one separator between each two names`);
+    eq(m.narrow.length, 0, `${w} px: names squeezed to a sliver: ${m.narrow.join(", ")}`);
+    eq(m.cut.length, 0, `${w} px: names cut without an ellipsis: ${m.cut.join(", ")}`);
+    eq(m.outside.length, 0, `${w} px: names drawn past the trail's edge: ${m.outside.join(", ")}`);
+    ok(!m.chapterCut, `${w} px: the chapter's short name is cut`);
+    if (w === 1280) await shot(pg, "crumb-part-1280");
+    await ctx.close();
+  }
+});
+
 await kit.test("phone: the header stays one line at 390 px", async () => {
   const { ctx, pg } = await open(390, { touch: true });
   const h = await pg.evaluate(() => document.querySelector(".topbar").getBoundingClientRect().height);

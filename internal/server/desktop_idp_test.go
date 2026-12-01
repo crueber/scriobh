@@ -4,12 +4,15 @@ package server
 
 import (
 	"context"
+	"github.com/crueber/scriobh/internal/desktopidp"
 	"html"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -59,6 +62,144 @@ func (win *window) signInAt(x *extIdP, p page, sub string) page {
 	return win.do("POST", x.issuer+"/authorize", form, nil)
 }
 
+// ---- the browser sign-in (desktop_signin.go), driven as a person does it ----------
+
+// startRE is the start address the window is shown, on the sign-in listener.
+var startRE = regexp.MustCompile(`id="dx-open" href="([^"]+)"`)
+
+func startOf(t *testing.T, body string) string {
+	t.Helper()
+	m := startRE.FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("the page shows no start address:\n%.600s", body)
+	}
+	return html.UnescapeString(m[1])
+}
+
+// cookieWatch notes every Set-Cookie a client is sent, with the address that sent it.
+type cookieWatch struct {
+	base http.RoundTripper
+	mu   sync.Mutex
+	got  []string
+}
+
+func (c *cookieWatch) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := c.base.RoundTrip(r)
+	if err == nil {
+		c.mu.Lock()
+		for _, v := range resp.Header.Values("Set-Cookie") {
+			c.got = append(c.got, r.URL.Host+r.URL.Path+": "+v)
+		}
+		c.mu.Unlock()
+	}
+	return resp, err
+}
+
+// setBy is the Set-Cookie headers sent from host (127.0.0.1:<port>).
+func (c *cookieWatch) setBy(host string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, g := range c.got {
+		if strings.HasPrefix(g, host+"/") {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// browser is the person's web browser: a client of its own, with none of the window's cookies, that follows
+// redirects (to the provider and back) and notes every cookie it is sent.
+type browser struct {
+	*window
+	watch *cookieWatch
+}
+
+func (w *deskWorld) browser() *browser {
+	win := w.window()
+	cw := &cookieWatch{base: win.c.Transport}
+	win.c.Transport = cw
+	return &browser{window: win, watch: cw}
+}
+
+// beginSignIn is the window's "Continue in your browser" (POST /desktop/signin), from the page that offers it.
+func (win *window) beginSignIn() page {
+	win.w.t.Helper()
+	p := win.get("/desktop/signin")
+	if p.status != 200 || !strings.Contains(p.body, `id="dx-continue"`) {
+		win.w.t.Fatalf("/desktop/signin: %d, no \"Continue in your browser\":\n%.400s", p.status, p.body)
+	}
+	return win.do("POST", "/desktop/signin", url.Values{"_csrf": {csrfOf(win.w.t, p.body)}}, nil)
+}
+
+// beginProof is the identity page's "sign in at the provider in your browser" (change 26).
+func (win *window) beginProof() page {
+	win.w.t.Helper()
+	return win.identityForm("ticket", url.Values{})
+}
+
+// inBrowser opens the start address in a new browser and signs in at the provider there as sub. It returns the page
+// the browser ends on (the sign-in listener's) and the browser.
+func (w *deskWorld) inBrowser(x *extIdP, start, sub string) (page, *browser) {
+	w.t.Helper()
+	b := w.browser()
+	return b.signInAt(x, b.get(start), sub), b
+}
+
+// signInThroughBrowser is the whole sign-in on an instance that uses an external provider: the window asks, the
+// browser signs in at the provider, the window polls and is handed its session. It returns the window's last page.
+func (win *window) signInThroughBrowser(x *extIdP, sub string) page {
+	t := win.w.t
+	t.Helper()
+	start := startOf(t, win.beginSignIn().body)
+	p, b := win.w.inBrowser(x, start, sub)
+	if p.status != 200 || !strings.Contains(p.body, "Signed in. Go back to Scr") {
+		t.Fatalf("the browser after the provider: %s %d\n%.400s", p.url, p.status, p.body)
+	}
+	if got := b.watch.setBy(hostOf(t, start)); len(got) != 0 {
+		t.Fatalf("the sign-in listener set a cookie on the browser: %v", got)
+	}
+	st := win.get("/desktop/signin/status")
+	if st.status != 200 || !strings.Contains(st.body, `id="dx-continue-as"`) {
+		t.Fatalf("the window's status after the sign-in: %d\n%.300s", st.status, st.body)
+	}
+	return win.continueAs()
+}
+
+var continueAsRE = regexp.MustCompile(`(?s)<form method="post" action="/desktop/signin/handoff"><input type="hidden" name="_csrf" value="([^"]+)"><input type="hidden" name="h" value="([^"]+)">`)
+
+// continueAs is the window's "Continue as …" after a finished browser sign-in: the form on its page, posted.
+func (win *window) continueAs() page {
+	t := win.w.t
+	t.Helper()
+	m := continueAsRE.FindStringSubmatch(win.get("/desktop/signin").body)
+	if m == nil {
+		t.Fatal("the window offers no \"Continue as\"")
+	}
+	return win.do("POST", "/desktop/signin/handoff", url.Values{"_csrf": {html.UnescapeString(m[1])}, "h": {html.UnescapeString(m[2])}}, nil)
+}
+
+// proveInBrowser proves the provider as sub through the browser; it returns the browser's last page.
+func (win *window) proveInBrowser(x *extIdP, sub string) page {
+	t := win.w.t
+	t.Helper()
+	start := startOf(t, win.beginProof().body)
+	p, b := win.w.inBrowser(x, start, sub)
+	if got := b.watch.setBy(hostOf(t, start)); len(got) != 0 {
+		t.Fatalf("the sign-in listener set a cookie on the browser: %v", got)
+	}
+	return p
+}
+
+func hostOf(t *testing.T, raw string) string {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Host
+}
+
 func (w *deskWorld) idpState() desktop.State {
 	st, err := desktop.LoadState(context.Background(), w.d.Read())
 	if err != nil {
@@ -92,7 +233,7 @@ func TestDesktopTheSwitchBindsTheIdentityThePageShowed(t *testing.T) {
 	if st, _ := win.json("PUT", "/api/v1/desktop/idp", `{"issuer":"`+x.issuer+`","client_id":"scriobh-at-corp","client_secret":"corp-client-secret-0123456789"}`); st != 200 {
 		t.Fatal("set")
 	}
-	win.signInAt(x, win.get("/desktop/identity/verify"), "dev-writer")
+	win.proveInBrowser(x, "dev-writer")
 	shown := win.get("/desktop/identity")
 	m := identityFieldRE.FindStringSubmatch(shown.body)
 	if m == nil || !strings.Contains(shown.body, "writer@dev.scriobh") {
@@ -102,7 +243,7 @@ func TestDesktopTheSwitchBindsTheIdentityThePageShowed(t *testing.T) {
 		t.Error("the page shows the subject")
 	}
 	// Another identity is proved after the page was drawn.
-	win.signInAt(x, win.get("/desktop/identity/verify"), "dev-admin")
+	win.proveInBrowser(x, "dev-admin")
 	if st := w.idpState(); st.Verified == nil || st.Verified.Subject != "dev-admin" {
 		t.Fatalf("the second proof was not recorded: %+v", st.Verified)
 	}
@@ -179,10 +320,18 @@ func TestDesktopSwitchToAnExternalProviderAndBack(t *testing.T) {
 		t.Fatal("a forged proof was recorded")
 	}
 
-	// Prove it: sign in at the provider as dev-writer (another address than the local profile's).
-	p = win.signInAt(x, win.get("/desktop/identity/verify"), "dev-writer")
-	if !strings.Contains(p.url, "/desktop/identity?verified=1") || !strings.Contains(p.body, "writer@dev.scriobh") {
-		t.Fatalf("after the sign-in at the provider: %s %d\n%.300s", p.url, p.status, p.body)
+	// Prove it: sign in at the provider as dev-writer (another address than the local profile's), in the browser.
+	p = win.proveInBrowser(x, "dev-writer")
+	if p.status != 200 || !strings.Contains(p.body, "Go back to Scríobh") || strings.Contains(p.body, "signed-in") {
+		t.Fatalf("the browser after the sign-in at the provider: %s %d\n%.300s", p.url, p.status, p.body)
+	}
+	// The window polls and is sent back to the identity page, which shows who was proved.
+	if st := win.get("/desktop/signin/status?kind=prove"); st.header.Get("HX-Redirect") != "/desktop/identity?verified=1" {
+		t.Errorf("the window's status after the proof: %d %q", st.status, st.header.Get("HX-Redirect"))
+	}
+	p = win.get("/desktop/identity?verified=1")
+	if !strings.Contains(p.body, "writer@dev.scriobh") {
+		t.Fatalf("the identity page after the proof:\n%.300s", p.body)
 	}
 	if us := w.users(); len(us) != 1 || us[0]["issuer"] != local["issuer"] {
 		t.Fatalf("proving the provider changed the accounts: %v", us)
@@ -222,25 +371,45 @@ func TestDesktopSwitchToAnExternalProviderAndBack(t *testing.T) {
 			t.Errorf("%s in external mode: %d, want 404 (the embedded issuer is not mounted)", path, p.status)
 		}
 	}
-	// The session survived the restart; a new window signs in at the provider and is the same account, with its book.
+	win2 := w.window()
+	// The shell's window cannot show the provider's page: the start address sends a signed-out window to "Continue in
+	// your browser".
+	p = win2.get("/desktop/start?t=" + w.env["SCRIOBH_LAUNCH_TOKEN"])
+	// The session survived the restart: the first window, given this launch's cookie as a reopened window is, still has
+	// its account and its book. Without this launch's cookie the port answers it nothing.
+	if st, _ := win.json("GET", "/api/v1/projects/"+pid, ""); st != http.StatusNotFound {
+		t.Errorf("the old session with the last launch's cookie: %d, want the port check's refusal", st)
+	}
+	baseURL, _ := url.Parse(w.base)
+	win.c.Jar.SetCookies(baseURL, []*http.Cookie{{Name: desktopidp.LaunchCookie, Value: w.cookieValue}})
 	if st, _ := win.json("GET", "/api/v1/projects/"+pid, ""); st != 200 {
 		t.Errorf("the old session after the restart: %d", st)
 	}
-	win2 := w.window()
-	// The shell's window cannot show the provider's page: the start address says so, with the address to open in a browser.
-	p = win2.get("/desktop/start?t=" + w.env["SCRIOBH_LAUNCH_TOKEN"])
-	if p.status != 200 || !strings.HasPrefix(p.url, w.base+"/desktop/start") || !strings.Contains(p.body, `id="dx-address"`) || !strings.Contains(p.body, w.base+"<") || strings.Contains(p.body, "signed-in") {
-		t.Fatalf("in external mode the start address must show where to sign in: %s %d", p.url, p.status)
+	if p.status != 200 || p.url != w.base+"/desktop/signin" || !strings.Contains(p.body, `id="dx-continue"`) || strings.Contains(p.body, "signed-in") {
+		t.Fatalf("in external mode the start address must offer the browser sign-in: %s %d", p.url, p.status)
 	}
 	lint(t, "desktop-external", p.body)
 	structure(t, "desktop-external", p.body)
-	if p := w.window().get("/desktop/start?t=" + w.env["SCRIOBH_LAUNCH_TOKEN"]); p.status != 404 {
+	if p := w.window().get("/desktop/start?t=" + w.env["SCRIOBH_LAUNCH_TOKEN"]); !p.refused() {
 		t.Errorf("the page is shown for a used token: %d", p.status)
 	}
-	if p := w.window().get("/desktop/start?t=" + strings.Repeat("9", 64)); p.status != 404 || strings.Contains(p.body, "dx-address") {
+	// A web browser, with no launch cookie, gets nothing from the window's port: not the page, not a sign-in.
+	for _, path := range []string{"/desktop/signin", "/auth/login", "/"} {
+		if p := w.browser().get(path); !p.refused() {
+			t.Errorf("a web browser at %s on the window's port: %d, want the port check's refusal", path, p.status)
+		}
+	}
+	if p := w.window().get("/desktop/start?t=" + strings.Repeat("9", 64)); p.status != 404 || strings.Contains(p.body, "dx-continue") {
 		t.Errorf("the page is shown without the launch token: %d", p.status)
 	}
-	p = win2.signInAt(x, win2.get("/auth/login"), "dev-writer")
+	// The window's own sign-in address, and its library, send it to the browser sign-in; the provider is never asked
+	// from the window.
+	for _, path := range []string{"/auth/login", "/"} {
+		if p := win2.get(path); p.url != w.base+"/desktop/signin" {
+			t.Errorf("the signed-out window at %s ends at %s", path, p.url)
+		}
+	}
+	p = win2.signInThroughBrowser(x, "dev-writer")
 	if p.url != w.base+"/" || !strings.Contains(p.body, "Before the switch") {
 		t.Fatalf("signing in at the provider: %s %d", p.url, p.status)
 	}
@@ -248,9 +417,8 @@ func TestDesktopSwitchToAnExternalProviderAndBack(t *testing.T) {
 		t.Errorf("after signing in at the provider: %v", us)
 	}
 	// Another identity at the provider is another account, and never the profile's, whatever its address.
-	win3 := w.window()
-	win3.get("/desktop/start?t=x")
-	p = win3.signInAt(x, win3.get("/auth/login"), "dev-reader")
+	win3 := w.launchOnly()
+	p = win3.signInThroughBrowser(x, "dev-reader")
 	if strings.Contains(p.body, "Before the switch") {
 		t.Error("another identity sees the profile's project")
 	}
@@ -323,14 +491,18 @@ func TestDesktopSwitchCannotLockTheAdministratorOut(t *testing.T) {
 			t.Fatalf("desktop.idp.set: %d %v", st, out)
 		}
 	}
-	// An administrators' group the identity is not in: the proof is refused, with the reason.
+	// An administrators' group the identity is not in: the proof is refused, with the reason, in the browser and in
+	// the window.
 	save(`,"admin_group":"scriobh-admins"`)
-	p := win.signInAt(x, win.get("/desktop/identity/verify"), "dev-writer")
-	if w.idpState().Verified != nil || !strings.Contains(p.body, "administrators") {
-		t.Errorf("an identity outside the administrators' group was accepted: %s", p.url)
+	p := win.proveInBrowser(x, "dev-writer")
+	if w.idpState().Verified != nil || p.status != http.StatusForbidden || !strings.Contains(p.body, "administrators") {
+		t.Errorf("an identity outside the administrators' group was accepted: %s %d", p.url, p.status)
+	}
+	if st := win.get("/desktop/signin/status?kind=prove"); !strings.Contains(st.body, `role="alert"`) || !strings.Contains(st.body, "administrators") || st.header.Get("HX-Redirect") != "" {
+		t.Errorf("the window is not told why the proof failed: %d\n%.300s", st.status, st.body)
 	}
 	// In it: accepted.
-	p = win.signInAt(x, win.get("/desktop/identity/verify"), "dev-admin")
+	p = win.proveInBrowser(x, "dev-admin")
 	if w.idpState().Verified == nil {
 		t.Fatalf("an identity in the administrators' group was refused: %s\n%.300s", p.url, p.body)
 	}
@@ -342,33 +514,44 @@ func TestDesktopSwitchCannotLockTheAdministratorOut(t *testing.T) {
 	if st, _ := win.json("POST", "/api/v1/desktop/idp/switch", `{"to":"external","confirm":"`+x.issuer+`"}`); st != http.StatusConflict {
 		t.Errorf("a switch after the settings changed: %d", st)
 	}
-	// A wrong client secret: the provider refuses the exchange, nothing is recorded, and the page says so.
+	// A wrong client secret: the provider refuses the exchange, nothing is recorded, and the window says so.
 	if st, _ := win.json("PUT", "/api/v1/desktop/idp", `{"issuer":"`+x.issuer+`","client_id":"scriobh-at-corp","client_secret":"wrong"}`); st != 200 {
 		t.Fatal("set")
 	}
-	p = win.signInAt(x, win.get("/desktop/identity/verify"), "dev-admin")
-	if w.idpState().Verified != nil || !strings.Contains(p.body, `role="alert"`) {
-		t.Errorf("a provider that refused the client was accepted: %s", p.url)
+	p = win.proveInBrowser(x, "dev-admin")
+	if w.idpState().Verified != nil || p.status != http.StatusForbidden {
+		t.Errorf("a provider that refused the client was accepted: %s %d", p.url, p.status)
 	}
-	// A provider that is not there.
+	if p := win.get("/desktop/identity"); !strings.Contains(p.body, `role="alert"`) || !strings.Contains(p.body, `data-phase="failed"`) {
+		t.Errorf("the identity page does not say the proof failed:\n%.300s", p.body)
+	}
+	// A provider that is not there: the window is told at once, and no listener is opened.
 	if st, _ := win.json("PUT", "/api/v1/desktop/idp", `{"issuer":"http://127.0.0.1:1","client_id":"c"}`); st != 200 {
 		t.Fatal("set")
 	}
-	if p := win.get("/desktop/identity/verify"); !strings.Contains(p.url, "/desktop/identity") || !strings.Contains(p.body, `role="alert"`) {
+	if p := win.beginProof(); !strings.Contains(p.url, "/desktop/identity") || !strings.Contains(p.body, `role="alert"`) || startRE.MatchString(p.body) {
 		t.Errorf("an unreachable provider: %s", p.url)
 	}
-	// The sign-in at the provider is begun only by this instance's own page.
-	if p := win.hop("GET", "/desktop/identity/verify", nil, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }); p.status != http.StatusForbidden {
-		t.Errorf("another site began the sign-in at the provider: %d", p.status)
+	if code, body, _ := w.onSocket("GET", "/desktop/signin-port", "", map[string]string{"X-Scriobh-Shell": shellKey(deskToken)}); code != 200 || body != `{"port":0}` {
+		t.Errorf("a listener is open after the provider could not be reached: %d %s", code, body)
+	}
+	// The start address is not spent by another site's page.
+	save("")
+	start := startOf(t, win.beginProof().body)
+	if p := w.browser().hop("GET", start, nil, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }); !p.refused() {
+		t.Errorf("another site's page at the start address: %d", p.status)
+	}
+	b := w.browser()
+	if p := b.signInAt(x, b.get(start), "dev-writer"); p.status != 200 {
+		t.Errorf("the start address after another site's page asked for it: %d", p.status)
 	}
 	// A proof is for the administrator who made it, for five minutes.
-	save("")
-	win.signInAt(x, win.get("/desktop/identity/verify"), "dev-writer")
 	if w.idpState().Verified == nil {
 		t.Fatal("control: the proof was not recorded")
 	}
 	svc := w.s.desk.svc
-	proof, err := svc.SealProof(context.Background(), w.d, "usr_someone_else", desktop.Identity{Issuer: x.issuer, Subject: "dev-admin", Email: "a@b.c"})
+	now := *w.idpState().External
+	proof, err := svc.SealProof(context.Background(), w.d, "usr_someone_else", desktop.Identity{Issuer: x.issuer, Subject: "dev-admin", Email: "a@b.c"}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +559,7 @@ func TestDesktopSwitchCannotLockTheAdministratorOut(t *testing.T) {
 		t.Error("a proof made for another administrator was accepted")
 	}
 	me := w.users()[0]["id"]
-	proof, _ = svc.SealProof(context.Background(), w.d, me, desktop.Identity{Issuer: x.issuer, Subject: "dev-admin", Email: "a@b.c"})
+	proof, _ = svc.SealProof(context.Background(), w.d, me, desktop.Identity{Issuer: x.issuer, Subject: "dev-admin", Email: "a@b.c"}, now)
 	svc.Now = func() time.Time { return time.Now().Add(desktop.ProofTTL + time.Second) }
 	if st, _ := win.json("POST", "/api/v1/desktop/idp/verify", `{"proof":"`+proof+`"}`); st == 200 {
 		t.Error("an old proof was accepted")
@@ -404,16 +587,16 @@ func TestDesktopRecoveryFromTheCommandLine(t *testing.T) {
 	if st, _ := win.json("PUT", "/api/v1/desktop/idp", `{"issuer":"`+x.issuer+`","client_id":"scriobh-at-corp","client_secret":"corp-client-secret-0123456789"}`); st != 200 {
 		t.Fatal("set")
 	}
-	win.signInAt(x, win.get("/desktop/identity/verify"), "dev-writer")
+	win.proveInBrowser(x, "dev-writer")
 	win.identityForm("switch", url.Values{"confirm": {x.issuer}})
 	w.restart("cc" + deskToken[2:])
 	x.ts.Close() // the provider is gone
 	stranded := w.window()
 	stranded.get("/desktop/start?t=" + w.env["SCRIOBH_LAUNCH_TOKEN"])
-	if p := stranded.get("/auth/login"); p.status != http.StatusBadGateway {
-		t.Fatalf("signing in with the provider gone: %d, want the 502 page", p.status)
+	if p := stranded.beginSignIn(); p.status != http.StatusBadGateway || !strings.Contains(p.body, `role="alert"`) {
+		t.Fatalf("signing in with the provider gone: %d, want the page with the reason", p.status)
 	}
-	w.hs.Close()
+	w.stop()
 	if changed, err := desktop.RequestEmbedded(context.Background(), w.d); err != nil || !changed {
 		t.Fatalf("recovery: %v %v", changed, err)
 	}
@@ -428,11 +611,10 @@ func TestDesktopRecoveryFromTheCommandLine(t *testing.T) {
 	}
 }
 
-var ticketRE = regexp.MustCompile(`<code dir="ltr">(http://[^<]*/desktop/identity/verify\?ticket=[^<]+)</code>`)
-
-// TestDesktopProveTheProviderFromAWebBrowser: the application's window does not open another site's page, so the
-// sign-in that proves the provider is done in an ordinary browser, which has no session and no launch cookie, with an
-// address made in the window. It records who the administrator is at the provider and signs nobody in.
+// TestDesktopProveTheProviderFromAWebBrowser (change 26): the application's window does not open another site's page,
+// so the sign-in that proves the provider is done in the person's browser, through the browser sign-in's listener,
+// with a start address the window asked for. The browser has no session and no launch cookie. It records who the
+// administrator is at the provider and signs nobody in, on the browser or in the window.
 func TestDesktopProveTheProviderFromAWebBrowser(t *testing.T) {
 	x := externalIdP(t)
 	w := newDesk(t, nil)
@@ -440,42 +622,54 @@ func TestDesktopProveTheProviderFromAWebBrowser(t *testing.T) {
 	if st, _ := win.json("PUT", "/api/v1/desktop/idp", `{"issuer":"`+x.issuer+`","client_id":"scriobh-at-corp","client_secret":"corp-client-secret-0123456789"}`); st != 200 {
 		t.Fatal("set")
 	}
-	address := func() string {
-		t.Helper()
-		p := win.identityForm("ticket", url.Values{})
-		m := ticketRE.FindStringSubmatch(p.body)
-		if m == nil {
-			t.Fatalf("the identity page shows no address for a web browser:\n%.300s", p.body)
-		}
-		lint(t, "desktop-identity with an address", p.body)
-		return html.UnescapeString(m[1])
+	// Before the window asks, there is no listener.
+	shell := map[string]string{"X-Scriobh-Shell": shellKey(deskToken)}
+	if code, body, _ := w.onSocket("GET", "/desktop/signin-port", "", shell); code != 200 || body != `{"port":0}` {
+		t.Fatalf("the sign-in port before any request: %d %s", code, body)
 	}
-	addr := address()
-	// The address is shown once: a reload of the page does not repeat it.
-	if p := win.get("/desktop/identity"); ticketRE.MatchString(p.body) {
-		t.Error("the address is shown again on a reload")
+	p := win.beginProof()
+	lint(t, "desktop-identity with a start address", p.body)
+	start := startOf(t, p.body)
+	su, _ := url.Parse(start)
+	if su.Hostname() != "127.0.0.1" || su.Port() == "" || su.Port() == mustURL(t, w.base).Port() || su.Path != "/desktop/identity/verify" || len(su.Query()["ticket"]) != 1 {
+		t.Fatalf("the start address: %s", start)
+	}
+	if code, body, _ := w.onSocket("GET", "/desktop/signin-port", "", shell); code != 200 || body != `{"port":`+su.Port()+`}` {
+		t.Errorf("the shell is not told the listener's port: %d %s", code, body)
+	}
+	// The window's page polls while the browser signs in, and shows the start address again on a reload.
+	if p := win.get("/desktop/identity"); startOf(t, p.body) != start || !strings.Contains(p.body, `hx-get="/desktop/signin/status?kind=prove"`) {
+		t.Error("the identity page does not wait for the proof")
+	}
+	// The address on the window's port is gone: the proof is never begun there.
+	if p := win.get("/desktop/identity/verify?ticket=" + su.Query().Get("ticket")); p.status != 404 {
+		t.Errorf("the proving address on the window's port: %d", p.status)
 	}
 
-	browser := w.window() // no launch cookie, no session
-	p := browser.signInAt(x, browser.get(addr), "dev-writer")
+	p, b := w.inBrowser(x, start, "dev-writer")
 	if p.status != 200 || !strings.Contains(p.body, "Go back to Scríobh") || strings.Contains(p.body, "signed-in") {
 		t.Fatalf("after the sign-in in the browser: %s %d\n%.300s", p.url, p.status, p.body)
 	}
-	baseURL, _ := url.Parse(w.base)
-	for _, c := range browser.c.Jar.Cookies(baseURL) {
-		if c.Name == "scriobh_session" {
-			t.Error("the browser was signed in by the ticket")
-		}
-	}
-	if p := browser.get("/desktop/identity"); strings.Contains(p.body, "External identity provider") {
-		t.Error("the browser can read the identity page")
+	if got := b.watch.setBy(su.Host); len(got) != 0 {
+		t.Errorf("the listener set cookies on the browser: %v", got)
 	}
 	v := w.idpState().Verified
 	if v == nil || v.Subject != "dev-writer" || v.UserID != w.users()[0]["id"] {
 		t.Fatalf("the proof recorded: %+v", v)
 	}
+	// The listener closed with the proof.
+	if c, err := net.DialTimeout("tcp", su.Host, time.Second); err == nil {
+		c.Close()
+		t.Error("the listener is still open after the proof")
+	}
+	if code, body, _ := w.onSocket("GET", "/desktop/signin-port", "", shell); code != 200 || body != `{"port":0}` {
+		t.Errorf("the sign-in port after the proof: %d %s", code, body)
+	}
 	// The window sees it and can confirm the switch.
-	if p := win.get("/desktop/identity"); !strings.Contains(p.body, "writer@dev.scriobh") {
+	if st := win.get("/desktop/signin/status?kind=prove"); st.header.Get("HX-Redirect") != "/desktop/identity?verified=1" {
+		t.Errorf("the window's status after the proof: %q", st.header.Get("HX-Redirect"))
+	}
+	if p := win.get("/desktop/identity"); !strings.Contains(p.body, "writer@dev.scriobh") || startRE.MatchString(p.body) {
 		t.Error("the window does not show who was proved")
 	}
 	win.identityForm("switch", url.Values{"confirm": {x.issuer}})
@@ -484,39 +678,34 @@ func TestDesktopProveTheProviderFromAWebBrowser(t *testing.T) {
 	}
 	win.identityForm("cancel", url.Values{})
 
-	// A ticket is good once.
-	if p := w.window().get(addr); p.status != http.StatusForbidden || !strings.Contains(p.body, "cannot be used") {
+	// A ticket is good once: a second use of the same address is refused (and the listener is gone anyway).
+	start = startOf(t, win.beginProof().body)
+	b = w.browser()
+	first := b.get(start)
+	if !strings.HasPrefix(first.url, x.issuer+"/authorize") {
+		t.Fatalf("the start address did not go to the provider: %s", first.url)
+	}
+	if p := w.browser().get(start); p.status != http.StatusForbidden || !strings.Contains(p.body, "cannot be used") {
 		t.Errorf("a used ticket: %d", p.status)
 	}
-	// Not after five minutes, not when forged, not when begun by another site's page.
-	old := address()
-	w.s.desk.svc.Now = func() time.Time { return time.Now().Add(desktop.ProofTTL + time.Second) }
-	if p := w.window().get(old); p.status != http.StatusForbidden {
-		t.Errorf("an old ticket: %d", p.status)
-	}
-	w.s.desk.svc.Now = nil
-	for _, forged := range []string{"x", "v1.AAAA.BBBB", strings.Repeat("A", 5000)} {
-		if p := w.window().get("/desktop/identity/verify?ticket=" + url.QueryEscape(forged)); p.status != http.StatusForbidden {
+	// A forged one, and one of the wrong length.
+	fu, _ := url.Parse(start)
+	for _, forged := range []string{"x", strings.Repeat("A", 43), strings.Repeat("A", 5000)} {
+		if p := w.browser().get("http://" + fu.Host + fu.Path + "?ticket=" + url.QueryEscape(forged)); p.status != http.StatusForbidden && p.status != 431 {
 			t.Errorf("a forged ticket: %d", p.status)
 		}
-	}
-	fresh := address()
-	if p := w.window().hop("GET", strings.TrimPrefix(fresh, w.base), nil, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }); p.status != http.StatusForbidden {
-		t.Errorf("a ticket's address followed from another site: %d", p.status)
 	}
 	// A ticket begun and then abandoned for another identity: whoever finishes the sign-in is who is recorded, and
 	// the window shows the name before anything is confirmed. An identity the checks refuse is not recorded.
 	if st, _ := win.json("PUT", "/api/v1/desktop/idp", `{"issuer":"`+x.issuer+`","client_id":"scriobh-at-corp","client_secret":"corp-client-secret-0123456789","admin_group":"scriobh-admins"}`); st != 200 {
 		t.Fatal("set")
 	}
-	b2 := w.window()
-	p = b2.signInAt(x, b2.get(address()), "dev-reader")
-	if w.idpState().Verified != nil || p.status != http.StatusForbidden || !strings.Contains(p.body, "administrators") {
+	if p := win.proveInBrowser(x, "dev-reader"); w.idpState().Verified != nil || p.status != http.StatusForbidden || !strings.Contains(p.body, "administrators") {
 		t.Errorf("an identity outside the administrators' group was recorded through a ticket: %d", p.status)
 	}
-	// Without a ticket and without a session there is nothing: the sign-in page.
-	if p := w.window().hop("GET", "/desktop/identity/verify", nil, nil); p.status != http.StatusSeeOther {
-		t.Errorf("the proving address with neither a session nor a ticket: %d", p.status)
+	// A proof is begun only by an administrator's own page, in a window of this launch.
+	if p := w.browser().get("/ui/desktop/identity/ticket"); !p.refused() {
+		t.Errorf("the proving action from a browser: %d", p.status)
 	}
 }
 

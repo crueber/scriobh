@@ -1,0 +1,253 @@
+diff --git a/v3/pkg/application/linux_cgo.go b/v3/pkg/application/linux_cgo.go
+index c97517a..9a45b53 100644
+--- a/v3/pkg/application/linux_cgo.go
++++ b/v3/pkg/application/linux_cgo.go
+@@ -1521,9 +1521,17 @@ func handlePermissionRequest(wv *C.WebKitWebView, request *C.WebKitPermissionReq
+ //export handleDecidePolicy
+ func handleDecidePolicy(wv *C.WebKitWebView, decision *C.WebKitPolicyDecision, decisionType C.WebKitPolicyDecisionType, data C.uintptr_t) C.gboolean {
+ 	// Only connected for windows with an OnBeforeNavigate. Response decisions
+-	// (what to do with a loaded resource) are left to WebKit.
+-	if decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
+-		decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION {
++	// (what to do with a loaded resource) are left to WebKit. (Downloads, the
++	// title and the URL are written for the GTK3 build only, in
++	// linux_cgo_gtk3.go.)
++	if decisionType == C.WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION {
++		// No window is ever opened: reported, then refused.
++		url := C.GoString(C.navigation_policy_decision_uri(decision))
++		C.webkit_policy_decision_ignore(decision)
++		reportNewWindow(uint(data), url)
++		return C.gboolean(1)
++	}
++	if decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION {
+ 		return C.gboolean(0)
+ 	}
+ 	request := NavigationRequest{
+diff --git a/v3/pkg/application/linux_cgo_gtk3.go b/v3/pkg/application/linux_cgo_gtk3.go
+index 2f6082f..5abaa05 100644
+--- a/v3/pkg/application/linux_cgo_gtk3.go
++++ b/v3/pkg/application/linux_cgo_gtk3.go
+@@ -84,6 +84,11 @@ extern gboolean handleFocusEvent(GtkWidget*, GdkEvent*, uintptr_t);
+ extern void handleLoadChanged(WebKitWebView*, WebKitLoadEvent, uintptr_t);
+ extern gboolean handlePermissionRequest(WebKitWebView*, WebKitPermissionRequest*, uintptr_t);
+ extern gboolean handleDecidePolicy(WebKitWebView*, WebKitPolicyDecision*, WebKitPolicyDecisionType, uintptr_t);
++extern void handleTitleChanged(WebKitWebView*, GParamSpec*, uintptr_t);
++extern void handleDownloadStarted(WebKitWebContext*, WebKitDownload*, uintptr_t);
++extern gboolean handleDownloadDecideDestination(WebKitDownload*, gchar*, uintptr_t);
++extern void handleDownloadFailed(WebKitDownload*, GError*, uintptr_t);
++extern void handleDownloadFinished(WebKitDownload*, uintptr_t);
+ void handleClick(void*);
+ extern gboolean onButtonEvent(GtkWidget *widget, GdkEventButton *event, uintptr_t user_data);
+ extern gboolean onMenuButtonEvent(GtkWidget *widget, GdkEventButton *event, uintptr_t user_data);
+@@ -125,6 +130,62 @@ static int is_user_media_for_video(WebKitPermissionRequest *request) {
+ }
+ 
+ // The URL a navigation or new-window policy decision is asking to load.
++// True when a response is one the server asks to be saved rather than shown,
++// or one WebKit cannot show.
++static gboolean response_policy_decision_is_download(WebKitPolicyDecision *decision) {
++	WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
++	if (!webkit_response_policy_decision_is_mime_type_supported(response)) {
++		return TRUE;
++	}
++	WebKitURIResponse *r = webkit_response_policy_decision_get_response(response);
++	SoupMessageHeaders *headers = r != NULL ? webkit_uri_response_get_http_headers(r) : NULL;
++	const char *disposition = headers != NULL ? soup_message_headers_get_one(headers, "Content-Disposition") : NULL;
++	if (disposition == NULL) {
++		return FALSE;
++	}
++	while (*disposition == ' ' || *disposition == '\t') disposition++;
++	if (g_ascii_strncasecmp(disposition, "attachment", 10) != 0) {
++		return FALSE;
++	}
++	char next = disposition[10];
++	return next == '\0' || next == ';' || next == ' ' || next == '\t';
++}
++
++// The address a download is fetching.
++static const char* download_uri(WebKitDownload *download) {
++	WebKitURIRequest *request = webkit_download_get_request(download);
++	const char *uri = request != NULL ? webkit_uri_request_get_uri(request) : NULL;
++	return uri != NULL ? uri : "";
++}
++
++// Where a download is written: webkit2gtk-4.1 takes a file URI.
++static void download_set_destination_path(WebKitDownload *download, const char *path) {
++	gchar *uri = g_filename_to_uri(path, NULL, NULL);
++	if (uri == NULL) {
++		webkit_download_cancel(download);
++		return;
++	}
++	webkit_download_set_allow_overwrite(download, FALSE);
++	webkit_download_set_destination(download, uri);
++	g_free(uri);
++}
++
++static void download_set_id(WebKitDownload *download, guint64 id) {
++	guint64 *stored = g_new(guint64, 1);
++	*stored = id;
++	g_object_set_data_full(G_OBJECT(download), "wails-download-id", stored, g_free);
++}
++
++static guint64 download_get_id(WebKitDownload *download) {
++	guint64 *stored = g_object_get_data(G_OBJECT(download), "wails-download-id");
++	return stored != NULL ? *stored : 0;
++}
++
++static guint download_window_id(WebKitDownload *download) {
++	WebKitWebView *webView = webkit_download_get_web_view(download);
++	return webView != NULL ? get_window_id(webView) : 0;
++}
++
+ static const char* navigation_policy_decision_uri(WebKitPolicyDecision *decision) {
+ 	WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
+ 	WebKitURIRequest *request = action != NULL ? webkit_navigation_action_get_request(action) : NULL;
+@@ -1910,14 +1971,44 @@ func handlePermissionRequest(webview *C.WebKitWebView, request *C.WebKitPermissi
+ 
+ //export handleDecidePolicy
+ func handleDecidePolicy(webview *C.WebKitWebView, decision *C.WebKitPolicyDecision, decisionType C.WebKitPolicyDecisionType, data C.uintptr_t) C.gboolean {
+-	// Only connected for windows with an OnBeforeNavigate. Response decisions
+-	// (what to do with a loaded resource) are left to WebKit.
+-	if decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
+-		decisionType != C.WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION {
++	// Connected for windows with an OnBeforeNavigate or an OnDownloadStarting.
++	windowID := uint(data)
++	downloads := windowInterceptsDownloadsByID(windowID)
++	switch decisionType {
++	case C.WEBKIT_POLICY_DECISION_TYPE_RESPONSE:
++		// A response the server sends as an attachment, or one WebKit cannot
++		// show, becomes a download when the window handles downloads.
++		// Otherwise WebKit decides.
++		if downloads && C.response_policy_decision_is_download(decision) != 0 {
++			C.webkit_policy_decision_download(decision)
++			return C.gboolean(1)
++		}
++		return C.gboolean(0)
++	case C.WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION:
++		// No window is ever opened. The request is reported to
++		// OnBeforeNavigate and refused whatever it answers.
++		url := C.GoString(C.navigation_policy_decision_uri(decision))
++		C.webkit_policy_decision_ignore(decision)
++		reportNewWindow(windowID, url)
++		return C.gboolean(1)
++	case C.WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION:
++	default:
++		return C.gboolean(0)
++	}
++	url := C.GoString(C.navigation_policy_decision_uri(decision))
++	// WebKitGTK does not say whether a navigation carries a download
++	// attribute. A blob: or data: URL is the page's own content: when the
++	// window handles downloads it becomes a download, which OnDownloadStarting
++	// then accepts or refuses, instead of a document.
++	if downloads && (strings.HasPrefix(url, "blob:") || strings.HasPrefix(url, "data:")) {
++		C.webkit_policy_decision_download(decision)
++		return C.gboolean(1)
++	}
++	if !windowInterceptsNavigationByID(windowID) {
+ 		return C.gboolean(0)
+ 	}
+ 	request := NavigationRequest{
+-		URL: C.GoString(C.navigation_policy_decision_uri(decision)),
++		URL: url,
+ 		// WebKitGTK does not say which frame a navigation targets, so every
+ 		// one is treated as the main frame: a policy that keeps the main
+ 		// frame on the app's origin then refuses off-origin iframes too,
+@@ -1932,6 +2023,82 @@ func handleDecidePolicy(webview *C.WebKitWebView, decision *C.WebKitPolicyDecisi
+ 	return C.gboolean(1)
+ }
+ 
++// The web context is shared by every window, so its download-started signal
++// is connected once.
++var connectDownloadStarted sync.Once
++
++//export handleTitleChanged
++func handleTitleChanged(webview *C.WebKitWebView, _ *C.GParamSpec, data C.uintptr_t) {
++	title := C.webkit_web_view_get_title(webview)
++	if title == nil {
++		titleChanged(uint(data), "")
++		return
++	}
++	titleChanged(uint(data), C.GoString(title))
++}
++
++//export handleDownloadStarted
++func handleDownloadStarted(_ *C.WebKitWebContext, download *C.WebKitDownload, _ C.uintptr_t) {
++	windowID := uint(C.download_window_id(download))
++	if windowID == 0 || !windowInterceptsDownloadsByID(windowID) {
++		// Not a window that handles its downloads: WebKit's default.
++		return
++	}
++	c := NewCalloc()
++	defer c.Free()
++	C.download_set_id(download, C.guint64(newDownloadID()))
++	d := unsafe.Pointer(download)
++	data := C.uintptr_t(windowID)
++	C.signal_connect(d, c.String("decide-destination"), C.handleDownloadDecideDestination, data)
++	C.signal_connect(d, c.String("failed"), C.handleDownloadFailed, data)
++	C.signal_connect(d, c.String("finished"), C.handleDownloadFinished, data)
++}
++
++//export handleDownloadDecideDestination
++func handleDownloadDecideDestination(download *C.WebKitDownload, suggested *C.gchar, data C.uintptr_t) C.gboolean {
++	path := decideDownload(uint(data), DownloadRequest{
++		ID:                uint64(C.download_get_id(download)),
++		URL:               C.GoString(C.download_uri(download)),
++		SuggestedFilename: C.GoString((*C.char)(suggested)),
++	})
++	if path == "" {
++		C.webkit_download_cancel(download)
++		return C.gboolean(1)
++	}
++	cPath := C.CString(path)
++	C.download_set_destination_path(download, cPath)
++	C.free(unsafe.Pointer(cPath))
++	return C.gboolean(1)
++}
++
++// "failed" comes before "finished" for a download that fails; the second
++// report of the same download is ignored by finishDownload.
++//
++//export handleDownloadFailed
++func handleDownloadFailed(download *C.WebKitDownload, err *C.GError, data C.uintptr_t) {
++	reason := "failed"
++	if err != nil && err.message != nil {
++		reason = C.GoString((*C.char)(err.message))
++	}
++	finishDownload(uint(data), uint64(C.download_get_id(download)), false, reason)
++}
++
++//export handleDownloadFinished
++func handleDownloadFinished(download *C.WebKitDownload, data C.uintptr_t) {
++	finishDownload(uint(data), uint64(C.download_get_id(download)), true, "")
++}
++
++func (w *linuxWebviewWindow) currentURL() string {
++	if w.webview == nil {
++		return ""
++	}
++	uri := C.webkit_web_view_get_uri(w.webKitWebView())
++	if uri == nil {
++		return ""
++	}
++	return C.GoString(uri)
++}
++
+ //export handleLoadChanged
+ func handleLoadChanged(webview *C.WebKitWebView, event C.WebKitLoadEvent, data C.uintptr_t) {
+ 	switch event {
+@@ -1962,9 +2129,14 @@ func (w *linuxWebviewWindow) setupSignalHandlers(emit func(e events.WindowEventT
+ 	C.signal_connect(unsafe.Pointer(w.window), c.String("focus-out-event"), C.handleFocusEvent, winID)
+ 	C.signal_connect(wv, c.String("load-changed"), C.handleLoadChanged, winID)
+ 	C.signal_connect(wv, c.String("permission-request"), C.handlePermissionRequest, winID)
+-	if w.parent.interceptsNavigation() {
++	if w.parent.interceptsNavigation() || w.parent.interceptsDownloads() {
+ 		C.signal_connect(wv, c.String("decide-policy"), C.handleDecidePolicy, winID)
+ 	}
++	C.signal_connect(wv, c.String("notify::title"), C.handleTitleChanged, winID)
++	connectDownloadStarted.Do(func() {
++		context := C.webkit_web_view_get_context(w.webKitWebView())
++		C.signal_connect(unsafe.Pointer(context), c.String("download-started"), C.handleDownloadStarted, 0)
++	})
+ 	C.signal_connect(unsafe.Pointer(w.window), c.String("configure-event"), C.handleConfigureEvent, winID)
+ 
+ 	contentManager := C.webkit_web_view_get_user_content_manager(w.webKitWebView())

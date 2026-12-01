@@ -7,7 +7,7 @@
    everything through /api, sending the passphrase's proof as a header, so this page is the same for every link that
    opens and carries no word of the book. */}}
 {{define "content"}}
-<div class="sh" id="sh" data-state="loading">
+<div class="sh" id="sh" data-state="loading"{{if .Desktop}} data-desktop{{end}}>
   <header class="sh-head">
     <h1 id="sh-title">{{$.T "sh.title"}}</h1>
     <p class="sh-sub" id="sh-sub"></p>

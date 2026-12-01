@@ -417,7 +417,7 @@ await kit.test("9. permissions follow the Compendium: the reason for a reader, n
   await p.goto(chapter());
   await p.waitForSelector(".scriobh-prose");
   await waitFor(() => p.evaluate(() => !!(window.scriobh && window.scriobh.inspector)), "scripts", 10000);
-  await p.locator("#insp-open").click();
+  if (!(await p.locator("#inspector.is-open").count())) await p.locator("#insp-open").click(); // the sidebar starts open (UX-FIXES batch B)
   await p.locator("#itab-compendium").click();
   await p.locator("#lk-closed").waitFor();
   const t = await p.locator("#lk-main").innerText();

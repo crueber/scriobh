@@ -57,7 +57,8 @@ func TestEmbeddedFilesAreTracked(t *testing.T) {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case "node_modules", ".git", ".claude":
+			// .wails: the patched Wails copy desktop/shell/wails/fork.sh writes, never committed (its patches are).
+			case "node_modules", ".git", ".claude", ".wails":
 				return filepath.SkipDir
 			}
 			return nil

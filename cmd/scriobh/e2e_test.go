@@ -37,6 +37,23 @@ type syncBuf struct {
 func (s *syncBuf) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.b.Write(p) }
 func (s *syncBuf) String() string              { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
 
+// holds waits up to ten seconds for the log to hold every one of want. A running server's standard error reaches the
+// log through a copying goroutine of os/exec, so a line written before LISTEN, or before a response was sent, may not
+// be in the log yet when the test reads it.
+func (s *syncBuf) holds(want ...string) bool {
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		all := true
+		for _, w := range want {
+			all = all && strings.Contains(s.String(), w)
+		}
+		if all || time.Now().After(deadline) {
+			return all
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func buildBinary(t *testing.T, tags string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "scriobh")
@@ -285,7 +302,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 	// The request log names the matched route and the signed-in principal, and
 	// never a query string or a body.
-	time.Sleep(200 * time.Millisecond)
+	p2.logs.holds(`"route":"GET /api/v1/projects"`, `"principal":"usr_`)
 	logs := p2.logs.String()
 	if !strings.Contains(logs, `"route":"GET /api/v1/projects"`) || !strings.Contains(logs, `"principal":"usr_`) {
 		t.Errorf("request log lacks a route or a principal:\n%s", logs)
@@ -320,6 +337,7 @@ func TestStubRefusedOnPublicBaseURL(t *testing.T) {
 func TestStartupWarnsAboutAnUnknownNameAndRefusesAMistypedBoolean(t *testing.T) {
 	bin := buildBinary(t, "")
 	p := start(t, bin, t.TempDir(), typo+"=very-private-value")
+	p.logs.holds(`"msg":"unknown environment variable ignored"`)
 	logs := p.logs.String()
 	if !strings.Contains(logs, `"msg":"unknown environment variable ignored"`) || !strings.Contains(logs, `"name":"`+typo+`"`) || !strings.Contains(logs, "did you mean SCRIOBH_TRUST_PROXY?") {
 		t.Errorf("no warning in the log:\n%s", logs)

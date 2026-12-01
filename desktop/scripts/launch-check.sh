@@ -11,7 +11,10 @@
 # see dialogs::note and SpawnConfig::echo_stderr), so the evidence is what the server itself leaves in the data
 # directory and what the operating system shows:
 #   - <data>/desktop/port      written by the server when it binds (cmd/scriobh/desktop.go, desktopListen),
-#   - GET /healthz on that port,
+#   - <data>/desktop/socket    the path of the server's socket (internal/desktopsock), where GET /healthz is asked:
+#                              the window's port answers only the launch cookie's holder (docs/plans/DESKTOP-IPC.md),
+#                              so plain /healthz there is an unknown address (404), which is checked too,
+#   - lsof (or ss): the server holds one TCP listener, on 127.0.0.1 and that port, and its socket, and nothing else,
 #   - <data>/scriobh.lock      the advisory lock the server holds for as long as it runs (internal/db/lock_unix.go),
 #   - <data>/secret.key        the first-run fallback when no keychain is usable (docs/p8-notes/desktop-shell.md),
 #   - the process table: the server is a child of the shell and its executable is scriobh-desktop-server.
@@ -92,6 +95,7 @@ fi
 
 shell_pid=""
 server_pid=""
+sock=""
 wrapper_pid=""
 launcher_pid=""
 term_cpu=""
@@ -148,8 +152,24 @@ read_port() {
   echo "$p"
 }
 
-healthz_code() { # the HTTP status of GET /healthz, or 000
-  curl -sS --noproxy '*' -o "$work/healthz.body" -w '%{http_code}' --max-time 3 "http://127.0.0.1:$1/healthz" 2>/dev/null || echo 000
+read_socket() { # the socket the server recorded
+  local p
+  [ -r "$data/desktop/socket" ] || return 1
+  p="$(head -1 "$data/desktop/socket")"
+  [ -S "$p" ] || return 1
+  echo "$p"
+}
+
+healthz_code() { # the HTTP status of GET /healthz over the server's socket ($1), or 000
+  local c
+  c="$(curl -sS --noproxy '*' --unix-socket "$1" -o "$work/healthz.body" -w '%{http_code}' --max-time 3 "http://localhost/healthz" 2>/dev/null)" || true
+  echo "${c:-000}" | head -c 3
+}
+
+port_code() { # the HTTP status of a plain GET /healthz on the window's port ($1), or 000 when nothing answers
+  local c
+  c="$(curl -sS --noproxy '*' -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$1/healthz" 2>/dev/null)" || true
+  echo "${c:-000}" | head -c 3
 }
 
 # 0 when the lock is free (this process took it and let it go), 10 when someone holds it.
@@ -286,6 +306,9 @@ cleanup() {
     [ -n "$shell_pid" ] && kill -KILL "$shell_pid" 2>/dev/null || true
     [ -n "$wrapper_pid" ] && kill -KILL "$wrapper_pid" 2>/dev/null || true
   fi
+  # The throwaway data folder's socket, when its path was too long for the usual place, is in a folder of the person's
+  # own named by that data folder's hash (on macOS outside $work): it goes too.
+  case "$(basename "$(dirname "${sock:-}")")" in scriobh-????????????????) rm -rf "$(dirname "$sock")" ;; esac
   rm -rf "$work"
   exit "$status"
 }
@@ -342,21 +365,26 @@ say "shell pid $shell_pid (executable: $(exe_of "$shell_pid"))"
 # ---- the server came up ---------------------------------------------------------------------------------------
 
 port=""
+sock=""
 code=000
 deadline=$(( $(now) + START_WAIT ))
 while :; do
   kill -0 "$shell_pid" 2>/dev/null || die "the shell exited before its server answered (port file: $([ -f "$data/desktop/port" ] && cat "$data/desktop/port" || echo none))"
-  if port="$(read_port)"; then
-    code="$(healthz_code "$port")"
+  if port="$(read_port)" && sock="$(read_socket)"; then
+    code="$(healthz_code "$sock")"
     [ "$code" = 200 ] && break
   fi
   if [ "$(now)" -ge "$deadline" ]; then
     if [ -z "$port" ]; then die "after ${START_WAIT} s the server had not bound a port: no usable $data/desktop/port"
-    else die "after ${START_WAIT} s GET /healthz on 127.0.0.1:$port answered '$code', not 200"; fi
+    elif [ -z "$sock" ]; then die "after ${START_WAIT} s the server had not recorded a socket: no usable $data/desktop/socket"
+    else die "after ${START_WAIT} s GET /healthz over the socket $sock answered '$code', not 200"; fi
   fi
   sleep 0.2
 done
-say "ok: the server bound 127.0.0.1:$port (desktop/port) and GET /healthz answered 200: $(head -c 120 "$work/healthz.body" | tr '\n' ' ')"
+say "ok: the server bound 127.0.0.1:$port (desktop/port), recorded its socket $sock, and GET /healthz over it answered 200: $(head -c 120 "$work/healthz.body" | tr '\n' ' ')"
+code="$(port_code "$port")"
+[ "$code" = 404 ] || die "a plain GET /healthz on the window's port answered '$code', want 404 (the port check)"
+say "ok: a plain GET /healthz on the window's port is an unknown address (404)"
 
 for _ in $(seq 1 50); do
   server_pid="$(find_server)" && break
@@ -364,6 +392,25 @@ for _ in $(seq 1 50); do
 done
 [ -n "$server_pid" ] || die "/healthz answered, but no child of the shell (pid $shell_pid) is running $server_name: the shell did not start the server that answered, or it already stopped it (its window could not be opened?)"
 say "ok: the shell's child $server_pid runs $(exe_of "$server_pid")"
+
+# From outside the process: one TCP listener, 127.0.0.1:<port>, and the socket; no UDP, no other listener.
+if command -v lsof >/dev/null 2>&1; then
+  listeners="$(lsof -nP -a -p "$server_pid" -iTCP -sTCP:LISTEN 2>/dev/null | tail -n +2 || true)"
+  udp="$(lsof -nP -a -p "$server_pid" -iUDP 2>/dev/null | tail -n +2 || true)"
+  unixs="$(lsof -nP -a -p "$server_pid" -U 2>/dev/null | tail -n +2 || true)"
+elif command -v ss >/dev/null 2>&1; then
+  listeners="$(ss -ltnpH 2>/dev/null | grep "pid=$server_pid," || true)"
+  udp="$(ss -lunpH 2>/dev/null | grep "pid=$server_pid," || true)"
+  unixs="$(ss -lxpH 2>/dev/null | grep "pid=$server_pid," || true)"
+else
+  die "neither lsof nor ss is available to look at the server's sockets"
+fi
+printf '%s\n%s\n' "$listeners" "$unixs" | sed '/^$/d; s/^/launch-check:   /'
+[ "$(printf '%s\n' "$listeners" | grep -c .)" = 1 ] || die "the server holds $(printf '%s\n' "$listeners" | grep -c .) TCP listeners, want exactly 1"
+printf '%s\n' "$listeners" | grep -q "127\.0\.0\.1:$port" || die "the server's one TCP listener is not 127.0.0.1:$port"
+[ -z "$udp" ] || die "the server holds a UDP socket: $udp"
+printf '%s\n' "$unixs" | grep -qF "$sock" || die "the server does not hold its socket $sock"
+say "ok: from outside, the server holds one TCP listener (127.0.0.1:$port) and its socket, and nothing else"
 
 # The lock is the server's: held while it runs. A probe that could never report "held" would prove nothing at quit.
 [ -f "$data/scriobh.lock" ] || die "no $data/scriobh.lock while the server runs"
@@ -380,7 +427,7 @@ fi
 # Still the same server a moment later: it did not exit as the window opened.
 sleep 2
 kill -0 "$server_pid" 2>/dev/null || die "the server (pid $server_pid) stopped by itself within 2 s of answering"
-[ "$(healthz_code "$port")" = 200 ] || die "GET /healthz stopped answering 200 two seconds later"
+[ "$(healthz_code "$sock")" = 200 ] || die "GET /healthz over the socket stopped answering 200 two seconds later"
 
 # ---- quit ------------------------------------------------------------------------------------------------------
 
@@ -407,8 +454,10 @@ while kill -0 "$server_pid" 2>/dev/null; do
   sleep 0.2
 done
 say "ok: the server process $server_pid is gone"
-code="$(healthz_code "$port")"
-[ "$code" != 200 ] || die "something still answers /healthz on port $port after the server exited"
+code="$(port_code "$port")"
+[ "$code" = 000 ] || die "something still answers on port $port after the server exited ($code)"
+code="$(healthz_code "$sock")"
+[ "$code" = 000 ] || die "something still answers /healthz on the socket $sock after the server exited ($code)"
 
 rc=0; lock_state || rc=$?
 [ "$rc" -eq 0 ] || die "the data directory's lock is still held after quit (probe status $rc)"

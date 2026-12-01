@@ -433,7 +433,8 @@ func TestTimingTestsCallTimingSkip(t *testing.T) {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case "node_modules", ".git", ".claude", "archive", "vendor", "tmp":
+			// .wails: the patched Wails copy desktop/shell/wails/fork.sh writes, never committed (its patches are).
+			case "node_modules", ".git", ".claude", "archive", "vendor", "tmp", ".wails":
 				return filepath.SkipDir
 			}
 			return nil

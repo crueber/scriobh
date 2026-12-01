@@ -25,57 +25,66 @@ const (
 
 // desktopPrepare is what desktop mode does between opening the database and building the server: it makes a switch
 // of identity provider that was asked for before this start, and, when the instance signs in through an external
-// provider, puts that provider into the configuration. It returns the address to listen on: the configured one, or
-// the provider's fixed loopback port when its settings name one and the configured port is "any".
-func desktopPrepare(cfg *config.Config, d *db.DB, log *slog.Logger) (string, error) {
+// provider, puts that provider into the configuration. It returns the stored provider's fixed loopback port when its
+// settings name one (0 otherwise), whether the instance signs in through it or is about to be switched to it: the
+// window never binds that port, which belongs to the browser sign-in's listener (internal/server/desktop_signin.go,
+// which the proof before a switch uses too), so desktopListen avoids it.
+func desktopPrepare(cfg *config.Config, d *db.DB, log *slog.Logger) (avoid int, err error) {
 	key, err := cfg.EnsureSecretKey()
 	if err != nil {
-		return "", fmt.Errorf("secret key: %w", err)
+		return 0, fmt.Errorf("secret key: %w", err)
 	}
 	box := secrets.New(key)
 	st, err := desktop.ApplyPending(context.Background(), d, box, log)
 	if err != nil {
-		return "", fmt.Errorf("desktop: reading the identity settings: %w", err)
+		return 0, fmt.Errorf("desktop: reading the identity settings: %w", err)
 	}
 	if st.Mode != desktop.ModeExternal {
-		return cfg.Listen, nil
+		if st.External != nil {
+			return st.External.Port, nil
+		}
+		return 0, nil
 	}
 	x, err := desktop.ExternalConfig(st, box)
 	if err != nil {
-		return "", fmt.Errorf("desktop: this instance signs in through an external provider, but %v. To go back to the local profile, run: scriobh desktop use-local-profile", err)
+		return 0, fmt.Errorf("desktop: this instance signs in through an external provider, but %v. To go back to the local profile, run: scriobh desktop use-local-profile", err)
 	}
 	if err := cfg.ApplyDesktopExternal(x); err != nil {
-		return "", err
+		return 0, err
 	}
-	listen := cfg.Listen
-	if host, port, err := net.SplitHostPort(cfg.Listen); err == nil && port == "0" && st.External != nil && st.External.Port != 0 {
-		listen = net.JoinHostPort(host, strconv.Itoa(st.External.Port))
+	if st.External != nil {
+		return st.External.Port, nil
 	}
-	return listen, nil
+	return 0, nil
 }
 
 // desktopPortFile is where a desktop instance remembers the port it last bound, under the data directory.
 const desktopPortFile = "desktop/port"
 
-// desktopListen binds the listener of a desktop instance. The shell asks for "any port", and a browser keeps what a
-// page stores (unsaved drafts, the service worker) by origin, which includes the port: so the port bound last time is
-// tried first, and a free one is taken only when it is in use. The port is remembered for the next start. It is not a
-// secret and nothing treats it as one. listen is the provider's fixed port when the instance signs in through an
-// external provider that has one; it comes first.
-func desktopListen(cfg *config.Config, listen string, log *slog.Logger) (net.Listener, error) {
+// desktopListen binds the window's listener of a desktop instance. The shell asks for "any port", and a browser keeps
+// what a page stores (unsaved drafts, the service worker) by origin, which includes the port: so the port bound last
+// time is tried first, and a free one is taken only when it is in use. The port is remembered for the next start. It
+// is not a secret and nothing treats it as one.
+//
+// avoid is an external provider's fixed port (0 for none). The window never takes it, not even as the port it bound
+// last time (before this rule an instance with such a provider bound it for the window): it belongs to the sign-in
+// listener (docs/plans/DESKTOP-IPC.md). An install that used it therefore moves its window to a new port once, and
+// what the browser kept for the old origin stays behind.
+func desktopListen(cfg *config.Config, avoid int, log *slog.Logger) (net.Listener, error) {
 	host, port, err := net.SplitHostPort(cfg.Listen)
 	if err != nil {
 		return nil, err
 	}
 	path := filepath.Join(cfg.DataDir, filepath.FromSlash(desktopPortFile))
 	var tries []string
-	if listen != cfg.Listen {
-		tries = append(tries, listen)
-	}
 	if port == "0" {
 		if raw, rerr := os.ReadFile(path); rerr == nil && len(raw) < 16 {
 			if n, perr := strconv.Atoi(strings.TrimSpace(string(raw))); perr == nil && n >= 1024 && n <= 65535 {
-				tries = append(tries, net.JoinHostPort(host, strconv.Itoa(n)))
+				if n == avoid {
+					log.Warn("desktop: the window used the external provider's fixed port, which is now kept for the provider's sign-in; the window moves to another port once, and what this browser kept for the old address (unsaved drafts) is not offered at the new one")
+				} else {
+					tries = append(tries, net.JoinHostPort(host, strconv.Itoa(n)))
+				}
 			}
 		}
 	}
@@ -87,15 +96,22 @@ func desktopListen(cfg *config.Config, listen string, log *slog.Logger) (net.Lis
 			break
 		}
 		if i < len(tries)-1 {
-			if addr == listen && listen != cfg.Listen {
-				log.Warn("desktop: the fixed port of the external provider's settings is in use; another is used, and sign-in at the provider may refuse its redirect address until the port is free", "err", err)
-			} else {
-				log.Warn("desktop: the port used last time is in use; a free one is used. What this browser kept for the old address (unsaved drafts) is not offered at the new one", "err", err)
-			}
+			log.Warn("desktop: the port used last time is in use; a free one is used. What this browser kept for the old address (unsaved drafts) is not offered at the new one", "err", err)
 		}
 	}
 	if err != nil {
 		return nil, err
+	}
+	// "Any port" may, rarely, be the provider's: that one is given back and another taken.
+	for i := 0; avoid != 0 && i < 8 && ln.Addr().(*net.TCPAddr).Port == avoid; i++ {
+		ln.Close()
+		if ln, err = lc.Listen(context.Background(), "tcp", cfg.Listen); err != nil {
+			return nil, err
+		}
+	}
+	if avoid != 0 && ln.Addr().(*net.TCPAddr).Port == avoid {
+		ln.Close()
+		return nil, fmt.Errorf("desktop: the system keeps giving the window the external provider's fixed port %d", avoid)
 	}
 	if _, bound, serr := net.SplitHostPort(ln.Addr().String()); serr == nil && port == "0" {
 		if werr := os.MkdirAll(filepath.Dir(path), 0o700); werr == nil {

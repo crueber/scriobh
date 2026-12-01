@@ -22,9 +22,10 @@ var CACHE = "scriobh-static-" + CONFIG.version;
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (cache) {
     // addAll is all or nothing: one missing file fails the install, so a half
-    // shell is never activated. The requests carry no cookies.
-    var reqs = CONFIG.static.map(function (u) { return new Request(u, { credentials: "omit", cache: "reload" }); });
-    reqs.push(new Request(CONFIG.offline, { credentials: "omit", cache: "reload", redirect: "error" }));
+    // shell is never activated. Same-origin credentials, as every request of
+    // the page: a desktop window's port answers only its launch cookie.
+    var reqs = CONFIG.static.map(function (u) { return new Request(u, { cache: "reload" }); });
+    reqs.push(new Request(CONFIG.offline, { cache: "reload", redirect: "error" }));
     return cache.addAll(reqs);
   }));
 });

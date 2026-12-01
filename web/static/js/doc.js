@@ -125,6 +125,9 @@
   // Text the server refused as too large: it stays in the editor and the draft, and nothing may call it saved.
   function blocked() { return !!want && tooLargeMd !== null && want.md === tooLargeMd; }
   function unsaved() { return needs() || inflight || blocked() || (ed && ed.isDirty()); }
+  // The editor is dirty from any edit until the host stores a version. An edit that leaves the text as it was saved (a letter typed and
+  // deleted) stores nothing, so the editor is told here that the text it holds is saved.
+  function clean() { if (ed && want && want.version != null && !needs()) ed.markSaved(want.version); }
 
   // ---- save state, notices, announcements ------------------------------------------
   var LABEL = { saved: "Saved", saving: "Saving…", offline: "Offline", signedout: "Signed out", conflict: "Conflict", locked: "Locked", toolarge: "Too large", error: "Not saved", paused: "Paused" };
@@ -240,7 +243,7 @@
   // ---- the save loop ----------------------------------------------------------------------
   function pump() {
     if (inflight || halted || locked || gated) return;
-    if (!needs()) { settle(true); return; }
+    if (!needs()) { clean(); settle(true); return; }
     if (!tabReady) { clashed.then(pump); return; }
     var sendMd = textPending();
     var snap = { md: sendMd ? want.md : null, ver: sendMd && want ? want.version : null, title: titlePending() ? titleNow() : null };
@@ -294,6 +297,7 @@
     }
     clearNet();
     if (needs()) { writeDraft(); pump(); return; }
+    clean();
     var d = readDraft();
     if (d && (!want || d.md === want.md || d.md === snap.md)) clearDraft();
     if (!halted) setState("saved");

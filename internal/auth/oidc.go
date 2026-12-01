@@ -83,7 +83,8 @@ func NewOIDC(cfg *config.Config, key []byte) *OIDC {
 const LinkFlowCookie = "scriobh_oidc_link"
 
 // NewOIDCFor returns a relying party for one named provider. It runs the same discovery, state, nonce, PKCE and
-// verification as the sign-in; its flow has its own cookie. Complete returns the provider's own issuer.
+// verification as the sign-in; a cookie flow (Begin) has its own cookie. Complete and CompleteFlow return the
+// provider's own issuer.
 func NewOIDCFor(cfg *config.Config, key []byte, p Provider) *OIDC {
 	return &OIDC{Cfg: cfg, Key: key, HTTP: observedClient(), fixed: &p, cookie: LinkFlowCookie}
 }
@@ -94,21 +95,6 @@ func observedClient() *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DialContext = netguard.Observed((&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext)
 	return &http.Client{Timeout: 10 * time.Second, Transport: tr}
-}
-
-// PinnedClient is the client a desktop instance uses to reach its own embedded issuer: whatever address a request
-// names, the connection goes to addr() (the listener this process bound), with no proxy. It is the whole of the
-// allowance for an issuer on plain http: one address, this process's own.
-func PinnedClient(addr func() string) *http.Client {
-	d := &net.Dialer{Timeout: 5 * time.Second}
-	tr := &http.Transport{
-		Proxy: nil,
-		DialContext: netguard.Observed(func(ctx context.Context, network, _ string) (net.Conn, error) {
-			return d.DialContext(ctx, "tcp", addr())
-		}),
-		MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second, ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 16 << 10,
-	}
-	return &http.Client{Timeout: 10 * time.Second, Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 // Issuer is the effective issuer URL.
@@ -205,7 +191,9 @@ func (o *OIDC) discover(ctx context.Context) (*oidc.Provider, error) {
 	return p, nil
 }
 
-func (o *OIDC) oauthConfig(p *oidc.Provider) *oauth2.Config {
+// oauthConfig is the client for the provider. redirect is the redirect address this flow uses: the application's own
+// callback, or, for a desktop instance's browser sign-in, the callback on the sign-in listener (see BeginFlow).
+func (o *OIDC) oauthConfig(p *oidc.Provider, redirect string) *oauth2.Config {
 	id, secret := o.clientCreds()
 	ep := p.Endpoint()
 	if o.fixed == nil && o.Cfg.DesktopEmbedded() {
@@ -213,7 +201,7 @@ func (o *OIDC) oauthConfig(p *oidc.Provider) *oauth2.Config {
 	}
 	return &oauth2.Config{
 		ClientID: id, ClientSecret: secret, Endpoint: ep,
-		RedirectURL: o.Cfg.OIDCCallbackURL(), Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
+		RedirectURL: redirect, Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
 	}
 }
 
@@ -257,25 +245,6 @@ func randToken(n int) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// Owns reports whether a callback request belongs to a flow this relying party began: its flow cookie is there, is
-// signed by this instance, and names the state the request carries. The callback address is shared by the sign-in and
-// by NewOIDCFor's flow; this tells them apart without consuming anything.
-func (o *OIDC) Owns(r *http.Request) bool {
-	c, err := r.Cookie(o.cookie)
-	if err != nil {
-		return false
-	}
-	payload, ok := o.verify(c.Value)
-	if !ok {
-		return false
-	}
-	var st flowState
-	if json.Unmarshal(payload, &st) != nil || st.State == "" {
-		return false
-	}
-	return hmac.Equal([]byte(st.State), []byte(r.URL.Query().Get("state")))
-}
-
 // Begin starts the authorization-code + PKCE (S256) flow: it sets the flow
 // cookie and returns the URL to redirect the browser to. next is a local path
 // to return to afterwards.
@@ -290,9 +259,53 @@ func (o *OIDC) Begin(ctx context.Context, w http.ResponseWriter, next string) (s
 		Name: o.cookie, Value: o.sign(raw), Path: "/auth", MaxAge: int(flowTTL.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: o.Cfg.Secure(),
 	})
-	return o.oauthConfig(p).AuthCodeURL(st.State,
-		oauth2.S256ChallengeOption(st.Verifier),
-		oidc.Nonce(st.Nonce)), nil
+	return o.authURL(p, st.State, st.Nonce, st.Verifier, o.Cfg.OIDCCallbackURL()), nil
+}
+
+func (o *OIDC) authURL(p *oidc.Provider, state, nonce, verifier, redirect string) string {
+	return o.oauthConfig(p, redirect).AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce))
+}
+
+// Flow is one authorization request whose state, nonce and PKCE verifier the server keeps itself, instead of in the
+// flow cookie: a desktop instance's browser sign-in, whose listener never sets a cookie (internal/server,
+// desktop_signin.go). Redirect is the redirect address the flow was begun with; the token request names it again.
+type Flow struct {
+	State, Nonce, Verifier string
+	Redirect               string
+	Expires                time.Time
+}
+
+// BeginFlow is Begin without the cookie: the same discovery, state, nonce and PKCE (S256), with redirect as the
+// redirect address. The caller keeps the Flow and hands it to CompleteFlow.
+func (o *OIDC) BeginFlow(ctx context.Context, redirect string) (Flow, string, error) {
+	p, err := o.discover(ctx)
+	if err != nil {
+		return Flow{}, "", err
+	}
+	f := Flow{State: randToken(24), Nonce: randToken(24), Verifier: oauth2.GenerateVerifier(), Redirect: redirect, Expires: time.Now().Add(flowTTL)}
+	return f, o.authURL(p, f.State, f.Nonce, f.Verifier, redirect), nil
+}
+
+// CompleteFlow is Complete for a Flow the caller kept: the same checks of state, code, PKCE, the ID token and its
+// nonce. It sets and clears no cookie.
+func (o *OIDC) CompleteFlow(ctx context.Context, f Flow, r *http.Request) (Claims, string, error) {
+	if e := r.URL.Query().Get("error"); e != "" {
+		return Claims{}, "", &DeniedError{"the identity provider refused the sign-in (" + sanitize(e) + ")"}
+	}
+	if f.State == "" || time.Now().After(f.Expires) {
+		return Claims{}, "", &DeniedError{"the sign-in took too long; try again"}
+	}
+	cl, issuer, err := o.finish(ctx, r, f.State, f.Nonce, f.Verifier, f.Redirect)
+	if err != nil {
+		return Claims{}, "", err
+	}
+	// The issuer strings this program stores for its own issuers are never the result of this flow: it serves an
+	// external provider, whose ID token names its own URL. (finish puts them in only for the configured embedded or
+	// development issuer, which a browser sign-in never uses; this keeps it so if that ever changes.)
+	if issuer == DesktopIdentityIssuer || issuer == StubIdentityIssuer {
+		return Claims{}, "", &DeniedError{"this sign-in is for an external identity provider"}
+	}
+	return cl, issuer, nil
 }
 
 // Complete finishes the flow on the callback: it checks state, exchanges the
@@ -316,20 +329,31 @@ func (o *OIDC) Complete(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if json.Unmarshal(payload, &st) != nil || time.Now().Unix() > st.Expires {
 		return Claims{}, "", "", &DeniedError{"the sign-in took too long; try again"}
 	}
-	if !hmac.Equal([]byte(st.State), []byte(r.URL.Query().Get("state"))) {
-		return Claims{}, "", "", &DeniedError{"the sign-in state did not match; try again"}
-	}
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		return Claims{}, "", "", &DeniedError{"the identity provider returned no code"}
-	}
-	p, err := o.discover(ctx)
+	cl, issuer, err := o.finish(ctx, r, st.State, st.Nonce, st.Verifier, o.Cfg.OIDCCallbackURL())
 	if err != nil {
 		return Claims{}, "", "", err
 	}
+	return cl, issuer, st.Next, nil
+}
+
+// finish is the part of a sign-in both flows share, once the flow's state is known: the state the request carries,
+// the code exchanged with the PKCE verifier, the ID token verified and its nonce. It returns the claims and the issuer
+// string to store with the account.
+func (o *OIDC) finish(ctx context.Context, r *http.Request, state, nonce, verifier, redirect string) (Claims, string, error) {
+	if !hmac.Equal([]byte(state), []byte(r.URL.Query().Get("state"))) {
+		return Claims{}, "", &DeniedError{"the sign-in state did not match; try again"}
+	}
+	code := r.URL.Query().Get("code")
+	if code == "" {
+		return Claims{}, "", &DeniedError{"the identity provider returned no code"}
+	}
+	p, err := o.discover(ctx)
+	if err != nil {
+		return Claims{}, "", err
+	}
 	hctx := oidc.ClientContext(ctx, o.HTTP)
-	cfg := o.oauthConfig(p)
-	tok, err := cfg.Exchange(hctx, code, oauth2.VerifierOption(st.Verifier))
+	cfg := o.oauthConfig(p, redirect)
+	tok, err := cfg.Exchange(hctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		var re *oauth2.RetrieveError
 		if errors.As(err, &re) && (re.ErrorCode == "invalid_client" || (re.Response != nil && re.Response.StatusCode == http.StatusUnauthorized)) {
@@ -337,22 +361,22 @@ func (o *OIDC) Complete(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			if code == "" {
 				code = "http 401"
 			}
-			return Claims{}, "", "", &ErrClientRejected{Issuer: o.Issuer(), ClientID: cfg.ClientID, Code: sanitize(code), Err: err}
+			return Claims{}, "", &ErrClientRejected{Issuer: o.Issuer(), ClientID: cfg.ClientID, Code: sanitize(code), Err: err}
 		}
 		o.warn("token exchange failed", err)
-		return Claims{}, "", "", &DeniedError{"the identity provider rejected the sign-in code"}
+		return Claims{}, "", &DeniedError{"the identity provider rejected the sign-in code"}
 	}
 	rawID, _ := tok.Extra("id_token").(string)
 	if rawID == "" {
-		return Claims{}, "", "", &DeniedError{"the identity provider returned no ID token"}
+		return Claims{}, "", &DeniedError{"the identity provider returned no ID token"}
 	}
 	id, err := p.Verifier(&oidc.Config{ClientID: cfg.ClientID}).Verify(hctx, rawID)
 	if err != nil {
 		o.warn("ID token verification failed", err)
-		return Claims{}, "", "", &DeniedError{"the ID token could not be verified"}
+		return Claims{}, "", &DeniedError{"the ID token could not be verified"}
 	}
-	if !hmac.Equal([]byte(id.Nonce), []byte(st.Nonce)) {
-		return Claims{}, "", "", &DeniedError{"the ID token nonce did not match; try again"}
+	if !hmac.Equal([]byte(id.Nonce), []byte(nonce)) {
+		return Claims{}, "", &DeniedError{"the ID token nonce did not match; try again"}
 	}
 	var raw struct {
 		Email         string          `json:"email"`
@@ -362,7 +386,7 @@ func (o *OIDC) Complete(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	if err := id.Claims(&raw); err != nil {
 		o.warn("ID token claims unreadable", err)
-		return Claims{}, "", "", &DeniedError{"the ID token claims could not be read"}
+		return Claims{}, "", &DeniedError{"the ID token claims could not be read"}
 	}
 	cl := Claims{Subject: id.Subject, Email: raw.Email, Name: raw.Name, Groups: parseGroups(raw.Groups), EmailVerified: parseBool(raw.EmailVerified)}
 	issuer := id.Issuer
@@ -373,7 +397,7 @@ func (o *OIDC) Complete(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	case o.Cfg.OIDCStub && o.Cfg.OIDCIssuer == "":
 		issuer = StubIdentityIssuer
 	}
-	return cl, issuer, st.Next, nil
+	return cl, issuer, nil
 }
 
 // parseBool accepts true and "true", which some providers send as a string.

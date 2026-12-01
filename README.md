@@ -18,8 +18,8 @@ Website: <https://crueber.github.io/scriobh/> · If it's useful to you, you can 
 - The book doesn't need it. Outline, characters, timeline, research, revisions and compile work without AI.
 
 <p align="center">
-  <a href="docs/media/demo.webm"><img src="docs/media/demo.webp" alt="Scríobh demo (46 seconds): the library, opening a project, typing in the writing view, cycling an alternative wording in place, the outline, the Writing Studio, then compiling an EPUB" width="860"></a><br>
-  <a href="docs/media/demo.webm"><b>&#9654; Watch the 46-second demo</b></a> &middot; the library, writing, alternatives, outline, studio and an EPUB compile, with captions, no sound (<a href="docs/media/demo.mp4">MP4</a>)
+  <a href="docs/media/demo.webm"><img src="docs/media/demo.webp" alt="Scríobh demo (50 seconds): the library, opening a project, typing in the writing view, cycling an alternative wording in place, the outline, the Writing Studio, then compiling an EPUB" width="860"></a><br>
+  <a href="docs/media/demo.webm"><b>&#9654; Watch the 50-second demo</b></a> &middot; the library, writing, alternatives, outline, studio and an EPUB compile, with captions, no sound (<a href="docs/media/demo.mp4">MP4</a>)
 </p>
 
 <p align="center">
@@ -174,7 +174,7 @@ The data directory must be one the service user owns. No service unit ships, so 
 
 ### The desktop app
 
-You open it like any application. There's no server to run and no identity provider to set up. A Tauri 2 shell (`desktop/`) starts the same server binary on a loopback port and shows it in a window. On first run you make a local profile (a name, no password). It signs in through an embedded OpenID Connect issuer; there's no bypass. Your writing is in the system's place for application data, and the instance key is in the system keychain.
+You open it like any application. There's no server to run and no identity provider to set up. A Tauri 2 shell (`desktop/`) starts the same server binary on a loopback port and shows it in a window. On first run you make a local profile (a name, no password). It signs in through an embedded OpenID Connect issuer; there's no bypass. The loopback port answers only that window. Other programs on the computer, such as `scriobh-cli` and MCP clients through `scriobh-cli mcp`, use a socket that only your account can open. Your writing is in the system's place for application data, and the instance key is in the system keychain.
 
 The desktop app isn't signed or notarised yet. It can check GitHub for a newer version, but only if you say yes the first time it opens (there's a switch in the Help menu): about once a day (the check is the same request for everyone; a download names the file for your system, as any download does), and it installs a new version only when you choose Restart to Update. Only builds the release workflow makes for a tag can do that; a build from source never looks. No release with the update key exists yet, so none has ever updated anything: the first one has to be installed by hand. Unsigned packages, when a release has them, are on the [releases page](https://github.com/crueber/scriobh/releases). None has been installed on a clean machine. The app has been run only as an unsigned development build on one Mac (Apple silicon). On Linux the CI runner builds a `.deb`, installs it and sees its server answer under a virtual display, but nobody has seen a Linux window. On Windows it hasn't been built or run. Read [docs/DESKTOP.md](docs/DESKTOP.md) (what is verified, and twelve known problems) before you rely on it.
 
@@ -188,7 +188,15 @@ make desktop-build    # the unsigned app and installers for this machine
 make desktop-test     # format check, lints and tests; opens no window
 ```
 
-A debug build of the shell is about 2.5 GB of build output. Set `CARGO_TARGET_DIR` to put it somewhere with room. Your writing lives in `~/Library/Application Support/Scriobh` (macOS), `${XDG_DATA_HOME:-~/.local/share}/scriobh` (Linux) or `%AppData%\Scriobh` (Windows), and Help, Show the Data Folder opens it. The app never checks for updates by itself, and with AI off nothing leaves the computer.
+A new shell written in Go with [Wails](https://wails.io) is in `desktop/shell/`. It takes over from the Tauri one when the release builds switch to it. It needs only Go, plus Xcode's command line tools on macOS. It has been built and used only on one Mac so far:
+
+```sh
+make desktop-go-build   # Scriobh.app, its .app.tar.gz and a .dmg in ./dist (macOS)
+make desktop-go-test    # vet, tests with the race detector, the lockdown test and the Windows build
+make desktop-go-smoke   # drives a development build's window; needs an unlocked screen
+```
+
+A debug build of the Tauri shell is about 2.5 GB of build output. Set `CARGO_TARGET_DIR` to put it somewhere with room. Your writing lives in `~/Library/Application Support/Scriobh` (macOS), `${XDG_DATA_HOME:-~/.local/share}/scriobh` (Linux) or `%AppData%\Scriobh` (Windows), and Help, Show the Data Folder opens it. The app never checks for updates by itself, and with AI off nothing leaves the computer.
 
 ## Configuration
 

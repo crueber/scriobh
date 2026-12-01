@@ -10,7 +10,7 @@
   if (!W) return;
   var el = function (tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   var api = W.api, id = W.cfg.id, canEdit = W.cfg.canEdit, base = "/api/v1/docs/" + id;
-  var root = null, state = { day: "", sub: null, days: null, items: null, head: null }, busy = false, refreshTimer = 0;
+  var root = null, state = { day: "", sub: null, days: null, items: null, head: null, cadence: null, howOpen: false }, busy = false, refreshTimer = 0, tickTimer = 0;
   var M = {}; // the words of the list, from the catalogue (data-versions-msgs on the writing view)
   try { M = JSON.parse(doc.getElementById("write").dataset.versionsMsgs); } catch (e) { M = {}; }
   var offset = -new Date().getTimezoneOffset(), writable = canEdit && !W.cfg.readonly;
@@ -46,12 +46,13 @@
     });
   }
   function loadDay() {
-    if (!state.day) { state.items = []; return api("GET", base + "/revisions?limit=1").then(function (r) { state.head = r.json && r.json.head; draw(); }); }
+    if (!state.day) { state.items = []; return api("GET", base + "/revisions?limit=1").then(function (r) { state.head = r.json && r.json.head; state.cadence = r.json && r.json.cadence; draw(); }); }
     var p = state.day.split("-"), from = new Date(+p[0], +p[1] - 1, +p[2]), to = new Date(+p[0], +p[1] - 1, +p[2] + 1);
     return api("GET", base + "/revisions?limit=100&from=" + encodeURIComponent(from.toISOString()) + "&to=" + encodeURIComponent(to.toISOString())).then(function (r) {
       if (!r.ok || !r.json) throw r;
       state.items = r.json.items || [];
       state.head = r.json.head;
+      state.cadence = r.json.cadence;
       draw();
     });
   }
@@ -67,7 +68,9 @@
     var kids = [], h = el("h2", "ver-h", "Versions");
     h.id = "ver-h"; h.tabIndex = -1;
     kids.push(h);
+    kids.push(cadenceBox());
     if (canEdit) kids.push(nameBox());
+    kids.push(how());
     var days = el("ul", "ver-days");
     days.setAttribute("aria-label", "Days with versions");
     (state.days || []).forEach(function (d) {
@@ -86,6 +89,7 @@
     (state.items || []).forEach(function (v) { list.append(row(v)); });
     if (state.day) kids.push(list);
     root.replaceChildren.apply(root, kids);
+    tick();
   }
   function row(v) {
     var li = el("li", "ver-item"), top = el("div", "ver-top"), t = time(v.created_at);
@@ -125,10 +129,44 @@
     return b;
   }
 
+  // ---- when versions are kept --------------------------------------------------------------------------------
+  // The server gives the newest version, the earliest time the next automatic one can be kept, and the rules'
+  // numbers (state.cadence, from revision.list); the page only words them.
+  function fill(s, o) { return String(s || "").replace(/\{(\w+)\}/g, function (m, k) { return o[k] != null ? o[k] : m; }); }
+  function cadenceBox() {
+    var c = state.cadence || {}, n = c.newest, box = el("div", "ver-now");
+    if (!n) box.append(el("p", "fine", M.none));
+    else {
+      box.append(el("p", "ver-last", fill(M.kept, { time: time(n.kept_at), reason: n.label || M["reason_" + n.reason] || n.reason })));
+      box.append(el("p", "fine", Date.now() < Date.parse(c.next_at) ? fill(M.next, { time: time(c.next_at) }) : M.next_passed));
+    }
+    return box;
+  }
+  // The line changes by itself when the window ends, while the panel is open: only that line is replaced.
+  function tick() {
+    clearTimeout(tickTimer);
+    var left = state.cadence && state.cadence.next_at ? Date.parse(state.cadence.next_at) - Date.now() : -1;
+    if (left >= 0) tickTimer = setTimeout(function () { var b = root && root.querySelector(".ver-now"); if (b) b.replaceWith(cadenceBox()); tick(); }, left + 500);
+  }
+  function how() {
+    var c = state.cadence || {}, p = c.policy || {}, d = el("details", "ver-how"), ul = el("ul", "ver-how-list"), li = function (t) { ul.append(el("li", "", t)); };
+    d.open = state.howOpen;
+    d.addEventListener("toggle", function () { state.howOpen = d.open; });
+    d.append(el("summary", "", M.how));
+    li(M.how_save);
+    li(fill(M.how_auto, { minutes: Math.round((c.autosave_interval_seconds || 300) / 60) }));
+    li(fill(M.how_cut, { words: c.cut_words, one_in: c.cut_one_in }));
+    li(M.how_named);
+    li(fill(p.autosave_days === 1 ? (p.keep_daily ? M.how_days_one : M.how_drop_one) : (p.keep_daily ? M.how_days : M.how_drop), { days: p.autosave_days }));
+    li(M.how_restore);
+    d.append(ul);
+    return d;
+  }
+
   // ---- naming ------------------------------------------------------------------------------------------------
   function nameBox() {
-    var f = el("form", "ver-name"), i = el("input"), l = el("label", "sr-only", "Name for this version"), b = el("button", "btn small", "Keep a named version");
-    i.type = "text"; i.maxLength = 100; i.placeholder = "A name, for example Draft 2"; i.autocomplete = "off"; i.id = "ver-name-in"; l.htmlFor = i.id;
+    var f = el("form", "ver-name"), i = el("input"), l = el("label", "sr-only", M.name_label), b = el("button", "btn small", M.keep_now);
+    i.type = "text"; i.maxLength = 100; i.placeholder = M.name_ph; i.autocomplete = "off"; i.id = "ver-name-in"; l.htmlFor = i.id;
     b.type = "submit";
     f.append(l, i, b);
     f.addEventListener("submit", function (e) {
