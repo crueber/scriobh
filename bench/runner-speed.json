@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "slow_ratio": 1.35,
+  "machines": {
+    "darwin/arm64/16cpu": {
+      "usual_ms": 100.557,
+      "recorded": "2026-12-01T14:59:06Z",
+      "note": "the development laptop (M4 Max), quiet"
+    },
+    "linux/amd64/4cpu": {
+      "usual_ms": 120.0,
+      "recorded": "2026-12-01T16:30:00Z",
+      "note": "the forge's fastest runner, the one the nightly runs on (nightly run 2147, every budget held): readings 147.4, 119.6, 116.2 and 119.7 ms; a runner on the slower host read 235 to 294 ms"
+    }
+  }
+}

@@ -316,13 +316,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: bash ../tools/desktop/scripts/build-macos.sh "${{ matrix.triple }}"
 
-      # UNVERIFIED, and allowed to fail: the AppImage. The bundler's build-time downloads are pinned and checked
-      # against a SHA-256 first, and the result is opened (`--appimage-extract`) and must hold the app and its server
-      # (../tools/desktop/scripts/linux-deb.sh, `appimage`). A failed or absent AppImage is simply not staged below.
+      # The AppImage, required: the landing page links it and the Linux updater installs it, so a release without one
+      # is a broken release (v2.6.0 was published without it while this step was allowed to fail, and the page then
+      # refused to deploy). The bundler's build-time downloads are pinned to fixed releases and checked against a
+      # SHA-256 first, and the result is opened (`--appimage-extract`) and must hold the app and its server
+      # (../tools/desktop/scripts/linux-deb.sh, `appimage`). The forge's desktop.yml builds it the same way first.
       - name: Build an AppImage (Linux)
         id: appimage
         if: runner.os == 'Linux'
-        continue-on-error: true
         timeout-minutes: 30
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -356,7 +357,6 @@ jobs:
       # would keep that nesting. They are copied flat into out/ and that is what is uploaded.
       - name: Stage the packages in one flat folder
         env:
-          APPIMAGE_OUTCOME: ${{ steps.appimage.outcome }}
           VERSION: ${{ needs.plan.outputs.version }}
           DIST_DIR: ${{ github.workspace }}/macos-dist
         run: |
@@ -376,10 +376,8 @@ jobs:
             Linux)
               cp -- "$b"/deb/*.deb out/
               for f in "$b"/deb/*.deb; do stage_sig "$f" "out/$(basename "$f")"; done
-              if [ "$APPIMAGE_OUTCOME" = success ]; then
-                cp -- "$b"/appimage/*.AppImage out/
-                for f in "$b"/appimage/*.AppImage; do stage_sig "$f" "out/$(basename "$f")"; done
-              fi ;;
+              cp -- "$b"/appimage/*.AppImage out/
+              for f in "$b"/appimage/*.AppImage; do stage_sig "$f" "out/$(basename "$f")"; done ;;
             macOS)
               cp -- "$DIST_DIR"/Scriobh_*.dmg out/
               # the update package (.app.tar.gz) and its signature, named by build-macos.sh for the architecture

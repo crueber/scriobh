@@ -2712,3 +2712,13 @@ Writers who learned the old keys: **Cmd+K now opens the command palette everywhe
 - **`versions.js` limit raised from 5 KB to 6 KB** for the cadence line, the explainer and the keep button (see ARCHITECTURE.md, the Versions panel row).
 - **The one-day wording.** A window of one day reads "from the last day", with its own catalogue sentences (`how_days_one`, `how_drop_one`); any other number reads "from the last {days} days".
 - **The e2e clock.** The cadence steps write a chapter's history with a server whose clock is 20 minutes behind (`SCRIOBH_DEV_CLOCK_OFFSET_SECONDS=-1200`), then restart on the real clock. A server ahead of the real clock cannot make the window pass, because the browser compares with the real time.
+
+## Release notes for v2.6.1
+
+A patch for v2.6.0, whose release went out without the Linux AppImage.
+
+- **The AppImage is back.** The v2.6.0 build refused the AppImage tool it downloads because upstream had replaced that file twelve minutes before the build, and the release was allowed to go out without it. The tool now comes from a fixed upstream release, checked against its hash, and a release without the AppImage now fails instead of publishing. AppImage users on 2.5.0 get this version as an update; v2.6.0 offered them none.
+- **The download page deploys again.** It refused to deploy for v2.6.0 because the release had no AppImage to link to.
+- Nothing else changes for writers. The rest of this release is the development forge's nightly checks: a speed check that tells a slow test machine from slow code, and the timing checks pinned to one machine.
+
+Not verified: the AppImage on a Linux desktop (it is built, unpacked and its server run in CI, as before).

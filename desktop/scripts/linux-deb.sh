@@ -184,11 +184,12 @@ step_name() {
 # which @tauri-apps/cli 2.12.5 uses; it skips a download when the file is already there):
 #   AppRun-x86_64                           github.com/tauri-apps/binary-releases, tag apprun-old
 #   linuxdeploy-07333c6-x86_64.AppImage     the same repository, tag linuxdeploy-07333c6
-#   linuxdeploy-plugin-appimage.AppImage    github.com/linuxdeploy/linuxdeploy-plugin-appimage, tag `continuous`: a
-#                                           MOVING tag, optional (the bundler falls back to a built-in copy)
-# The bundler checks none of them against a hash, and the third moves. So they are fetched here and checked against
-# the SHA-256 below before the bundler runs, and put in the cache under the names it looks for; a changed file
-# fails the step instead of being bundled. The GTK and GStreamer plugin scripts are inside the bundler. It runs
+#   linuxdeploy-plugin-appimage.AppImage    github.com/linuxdeploy/linuxdeploy-plugin-appimage (the bundler takes the
+#                                           MOVING tag `continuous`; this script takes the release 1-alpha-20250213-1)
+# The bundler checks none of them against a hash. So they are fetched here and checked against the SHA-256 below
+# before the bundler runs, and put in the cache under the names it looks for; a changed file fails the step instead
+# of being bundled. The plugin comes from a fixed release, not `continuous`: upstream rebuilt `continuous` at 14:37
+# UTC on 1 December 2026, twelve minutes before the v2.6.0 release started, and its pinned hash failed that build. The GTK and GStreamer plugin scripts are inside the bundler. It runs
 # linuxdeploy with APPIMAGE_EXTRACT_AND_RUN=1, so no FUSE is needed. When @tauri-apps/cli is upgraded, read the
 # bundler's src/bundle/linux/appimage/linuxdeploy.rs again: its tool names and commit hash are what these lines copy.
 # x86_64 only (the runner's architecture). NO_STRIP: linuxdeploy's own strip chokes on newer binaries' sections.
@@ -210,8 +211,8 @@ step_appimage() {
     f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f AppRun-x86_64
   appimage_tool "$gh/tauri-apps/binary-releases/releases/download/linuxdeploy-07333c6/linuxdeploy-x86_64.AppImage" \
     36a2d7e274d12e1050d0e9ecfe11d339ed54720b2bec464c286d53f8b07f5c62 linuxdeploy-07333c6-x86_64.AppImage
-  appimage_tool "$gh/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage" \
-    49d6a17160675a6bd1781699aae6bdf7692d98552e02a3671d2183d10547842e linuxdeploy-plugin-appimage.AppImage
+  appimage_tool "$gh/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage" \
+    992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3 linuxdeploy-plugin-appimage.AppImage
   NO_STRIP=true tauri_build --bundles appimage
   ls -l "$dir"
   appimage_examine "$dir"
