@@ -87,12 +87,14 @@ func shellKey(token string) string {
 	return hexHMAC([]byte(token), desktopidp.ShellKeyLabel)
 }
 
+// shell is a request of the shell's: over the socket, with the shell key when one is given.
 func (win *window) shell(method, path string, key string) page {
-	return win.hop(method, path, nil, func(r *http.Request) {
-		if key != "" {
-			r.Header.Set(desktopidp.ShellHeader, key)
-		}
-	})
+	hdr := map[string]string{}
+	if key != "" {
+		hdr[desktopidp.ShellHeader] = key
+	}
+	status, body, h := win.w.onSocket(method, path, "", hdr)
+	return page{status: status, body: body, header: h}
 }
 
 // liveStream is an open /api/v1/events stream read in the background.

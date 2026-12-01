@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Builds the macOS app of the Go and Wails shell: Scriobh.app, its .dmg and its .app.tar.gz, in dist/ with the names
-# desktop/scripts/build-macos.sh (the Tauri build) gives them, and checks what it made.
+# the Tauri build gave them (its script is at the tag desktop-tauri-last), and checks what it made.
 #
 #   desktop/shell/scripts/build-macos.sh              # for this Mac's own architecture
 #   desktop/shell/scripts/build-macos.sh arm64        # Apple silicon   (also: aarch64)
 #   desktop/shell/scripts/build-macos.sh x86_64       # Intel           (also: x64, intel, amd64)
 #   desktop/shell/scripts/build-macos.sh universal    # one app with both
 #
-# Output, for version 2.5.0 (read from desktop/src-tauri/tauri.conf.json, where the Tauri build reads it):
+# Output, for version 2.5.0 (desktop/VERSION, or the release tag in VERSION):
 #   dist/Scriobh_2.5.0_aarch64.dmg   dist/Scriobh_2.5.0_aarch64.app.tar.gz   (and build/macos/<label>/Scriobh.app)
 # With VERSION set to a release tag (v2.5.1) the files are named for it instead, as the Tauri build does.
 #
 # What is in the app:
 #   Contents/MacOS/scriobh-desktop          the shell: cgo, -tags production, for macOS 13.0 and later
 #   Contents/MacOS/scriobh-desktop-server   the production server: -tags prod, no cgo (the same binary a server runs)
-#   Contents/Resources/icon.icns            from desktop/src-tauri/icons
+#   Contents/Resources/icon.icns            from desktop/icons
 #   Contents/Info.plist                     from desktop/shell/build/darwin/Info.plist
 # The shell is stamped by the linker with the version and the bundle kind "app". It is stamped with NO update source
 # unless UPDATE_ENDPOINT is set (an https address; the public key is then desktop/updater.pub, or UPDATE_PUBKEY): a
@@ -52,22 +52,22 @@ for tool in go lipo codesign hdiutil plutil otool tar shasum; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is not on PATH"
 done
 
-conf="$desktop/src-tauri/tauri.conf.json"
-version="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$conf" | head -1)"
-[ -n "$version" ] || die "could not read the version from $conf"
+# The version: a release's tag (VERSION=v2.7.0 stamps 2.7.0 into the app, its Info.plist and its update check),
+# otherwise desktop/VERSION, the one place the app's own version is written.
+version="$(tr -d ' \r\n' < "$desktop/VERSION")"
+[ -n "$version" ] || die "desktop/VERSION is empty"
+if [ -n "${VERSION:-}" ]; then
+  case "$VERSION" in *[!A-Za-z0-9._+-]*) die "VERSION may hold only letters, digits and . _ + -: $VERSION" ;; esac
+  case "$VERSION" in v[0-9]*) version="${VERSION#v}" ;; *) die "VERSION must be a release tag (v followed by a digit): $VERSION" ;; esac
+fi
+case "$version" in [0-9]*) ;; *) die "the version $version does not start with a digit" ;; esac
 case "$version" in *[!0-9A-Za-z.+-]*) die "the version $version has characters a bundle version cannot" ;; esac
-copyright="$(sed -n 's/^ *"copyright": *"\([^"]*\)".*/\1/p' "$conf" | head -1)"
+copyright="Copyright (c) 2026 Christopher Rueber"
 product="Scriobh"
 identifier="app.scriobh"
 main_bin="scriobh-desktop"
 server_bin="scriobh-desktop-server"
-
 name_version="$version"
-if [ -n "${VERSION:-}" ]; then
-  case "$VERSION" in *[!A-Za-z0-9._+-]*) die "VERSION may hold only letters, digits and . _ + -: $VERSION" ;; esac
-  case "$VERSION" in v[0-9]*) name_version="${VERSION#v}" ;; *) name_version="$VERSION" ;; esac
-  [ "$name_version" = "$version" ] || say "WARNING: the release is $VERSION but the app inside says $version (desktop/src-tauri/tauri.conf.json). The files are named for the release."
-fi
 server_version="${VERSION:-$(git -C "$root" describe --tags --always --dirty --match 'v[0-9]*' 2>/dev/null || echo dev)}"
 
 case "${1:-$(uname -m)}" in
@@ -129,7 +129,7 @@ for b in "$main_bin" "$server_bin"; do
   fi
   chmod 755 "$app/Contents/MacOS/$b"
 done
-cp "$desktop/src-tauri/icons/icon.icns" "$app/Contents/Resources/icon.icns"
+cp "$desktop/icons/icon.icns" "$app/Contents/Resources/icon.icns"
 esc() { printf '%s' "$1" | sed -e 's/[&/\]/\\&/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 sed -e "s/@VERSION@/$(esc "$version")/g" -e "s/@COPYRIGHT@/$(esc "$copyright")/g" "$shell/build/darwin/Info.plist" | sed '/^<!--/,/^-->/d' >"$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" >/dev/null || die "the Info.plist made is not valid"

@@ -149,7 +149,16 @@ func New(cfg Config, host Host, debug Debug) *Updater {
 		sleep:      time.Sleep,
 		executable: os.Executable,
 		appImage:   policy.AppImagePath,
-		args:       func() []string { return append([]string(nil), os.Args[1:]...) },
+		// What the app is started with again after an install (on Windows the installer starts it with these). A release
+		// build passes none, as on macOS and Linux: its arguments are only what opened the first instance (a deep link,
+		// a file), and NSIS reads quotes in them its own way, so they could reach its own switches. A development build
+		// keeps its switches across the restart.
+		args: func() []string {
+			if !devFolders {
+				return nil
+			}
+			return append([]string(nil), os.Args[1:]...)
+		},
 	}
 	if cfg.MarkersDir != "" {
 		m := policy.NewMarkers(cfg.MarkersDir)

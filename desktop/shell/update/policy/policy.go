@@ -628,6 +628,26 @@ func PackageSourceOK(endpoint, rawURL, version string) bool {
 		seg[4] == "v"+version && plainName(seg[5])
 }
 
+// PackageName is the one file name the release publishes for a platform key and version (desktop/scripts/
+// updater-manifest.py, legs): a manifest entry naming any other file is not this platform's package. The manifest is not
+// signed and every package of a release is signed with the same key and version, so without this check a manifest could
+// hand one platform another's package (the Intel app to an Apple-silicon Mac). Empty for a key with no package.
+func PackageName(key, version string) string {
+	switch key {
+	case "darwin-aarch64-app":
+		return "Scriobh_" + version + "_aarch64.app.tar.gz"
+	case "darwin-x86_64-app":
+		return "Scriobh_" + version + "_x86_64.app.tar.gz"
+	case "windows-x86_64-nsis":
+		return "scriobh-desktop-v" + version + "-windows-amd64-setup.exe"
+	case "linux-x86_64-appimage":
+		return "Scriobh_" + version + "_amd64.AppImage"
+	case "linux-x86_64-deb":
+		return "Scriobh_" + version + "_amd64.deb"
+	}
+	return ""
+}
+
 // ---- where the app is (macOS) -------------------------------------------------------------------------------
 
 // AppBundleOf is the .app that holds the running program, from its path

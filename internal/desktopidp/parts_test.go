@@ -187,7 +187,7 @@ func TestTheKeyIsPrivateStableAndRotatedOnANewVersion(t *testing.T) {
 }
 
 // The shell checks this answer in Rust; both sides hold the same vector so that they cannot drift apart. Changing
-// the construction means changing desktop/src-tauri/src/launch.rs, its test, and this one.
+// the construction means changing desktop/shell/launch, its test, and this one.
 func TestTheHealthzProofMatchesTheShellsVector(t *testing.T) {
 	const (
 		token = "5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e"

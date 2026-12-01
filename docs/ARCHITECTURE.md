@@ -70,12 +70,18 @@ internal/
   testutil/                 temp DB, principal fixture, golden files
   skillgen/                 hand-written skill sources and the generator
 skills/                     generated agent skill (embedded in the CLI)
-desktop/                    Phase 8: the desktop app's shell (see docs/DESKTOP.md); not part of the Go module's build
-  src-tauri/                the Tauri 2 shell in Rust: launch protocol, navigation rules, menus, keychain, updater;
-                            tauri.conf.json, one empty capability, icons; binaries/ holds the server for the bundle (not committed)
-  ui/                       the shell's one page, the error window
-  testdata/standin/         a stand-in server for the shell's tests
-  scripts/                  sidecar.sh (build the server for the bundle), smoke.sh (drive a development build)
+desktop/                    Phase 8: the desktop app (see docs/DESKTOP.md)
+  shell/                    the Go and Wails shell, its own Go module (not built by the root module): launch protocol,
+                            navigation rules, menus, keychain, updater (update/), the update signer (cmd/scriobh-sign)
+    wails/                  patches to Wails v3.1.0 and fork.sh, which writes the patched copy into .wails/ (not committed)
+    build/                  Info.plist (macOS), installer.nsi and winres (Windows)
+    scripts/                build-macos.sh, build-linux.sh, build-windows.sh, smoke.sh, bridge-test.sh and the install checks
+  VERSION                   the app's version (a release stamps its tag instead)
+  updater.pub               the update key's public half, stamped into release builds
+  icons/                    the app's icons
+  arch/                     the Arch Linux recipe over the release's .deb, and the staged AUR copy
+  testdata/standin/         a stand-in server for the shell's tests (part of the root module)
+  scripts/                  updater-manifest.py (latest.json), launch-check.sh (start an installed app), arch-pkg.sh
 web/                        a Go package (embed.go) that embeds everything below
   editor/                   ProseMirror source and the built bundle (esbuild, committed)
   templates/                layout.html, partials, one file per page
@@ -581,7 +587,7 @@ Every phase must keep the app wrappable. These are tested from Phase 1, not disc
 | Bind address | Web: a configurable address and port, never assuming 8080. Desktop: `127.0.0.1` with an ephemeral port that answers only the launch cookie's holder (the window), plus an owner-only Unix socket for the shell, REST, MCP and the CLI. See *Desktop mode* below |
 | URLs | Derived from `SCRIOBH_BASE_URL` or the request host. No hardcoded absolute URLs in templates or redirects |
 | Cookies | `HttpOnly`, `SameSite=Lax`, `Secure` only when the base URL is https, so `http://127.0.0.1:<port>` works |
-| CSP | `self` only; no inline scripts. The wrapper injects nothing into the page |
+| CSP | `self` only; no inline scripts. The shell adds no script of its own; Wails, which the shell is built on, puts its small runtime into every page outside the page's CSP, and refuses everything a page could ask of it but a window drag and resize (DESKTOP.md, "What the window will and will not do") |
 | Reverse proxy | Not assumed. `SCRIOBH_TRUST_PROXY=false` by default |
 | Service worker | Optional. The app works without one; it keeps only `/static` and an offline page, never a page |
 | Filesystem | Only through the server API. The web layer never gets a filesystem bridge |
@@ -599,8 +605,8 @@ The wrapper (Phase 8) may add native menus, dialogs, deep links, and file associ
 
 - **The embedded issuer** (`internal/desktopidp`), mounted on the same listener at `/desktop-idp/`. The application is its one client and signs in through it with the code path it uses for any provider; `internal/server` knows desktop mode only in `desktop.go`, and the session middleware not at all.
 - **The launch gate.** The wrapper's per-launch token is exchanged once, at `/desktop/start`, for a cookie; the issuer's authorization endpoint answers only that cookie, only as a navigation of the instance's own pages. This is what stands in for a password.
-- **The port check.** The window's port answers only a request that carries the launch cookie. It lets three things through without it: `/desktop/start` with the token, `/healthz` with the shell's challenge, and, until the Tauri shell is deleted, that shell's save routes with the shell key. Everything else gets the same 404, before routing, sessions, REST, MCP or static files. An API key, a browser tab, or another program on this computer can't use the port. The sign-in client reaches the embedded issuer in process, not through the port.
-- **The socket.** It is an owner-only Unix socket, `<data>/desktop/scriobh.sock` (or a per-user folder when that path is too long), recorded in `<data>/desktop/socket` and announced as `SOCKET <path>`. It serves the shell's routes, REST and MCP, with the same handlers as the web version. It refuses pages and sign-in. `scriobh-cli` and its MCP bridge use it. Proven at runtime on macOS; on Windows (Go's `unix` network, an owner-only access list) and on Linux it is compiled and unit-tested only.
+- **The port check.** The window's port answers only a request that carries the launch cookie. It lets two things through without it: `/desktop/start` with the token and `/healthz` with the shell's challenge. The shell's save routes are the socket's only. Everything else gets the same 404, before routing, sessions, REST, MCP or static files. An API key, a browser tab, or another program on this computer can't use the port. The sign-in client reaches the embedded issuer in process, not through the port.
+- **The socket.** It is an owner-only Unix socket, `<data>/desktop/scriobh.sock` (or a per-user folder when that path is too long), recorded in `<data>/desktop/socket` and announced as `SOCKET <path>`. It serves the shell's routes, REST and MCP, with the same handlers as the web version. It refuses pages and sign-in. `scriobh-cli` and its MCP bridge use it. Proven at runtime on macOS, and on Linux headless in containers (the window smoke and the install checks reach the server over it); on Windows (Go's `unix` network, an owner-only access list, the fallback folder `%LocalAppData%\app.scriobh`) it is compiled and unit-tested only.
 - **An external provider's browser sign-in** returns to a second loopback listener, opened only while a sign-in is under way and closed after it or after five minutes, which hands the session to the window (stage 2 of [plans/DESKTOP-IPC.md](plans/DESKTOP-IPC.md)).
 - **A Host check on every route**, against DNS rebinding.
 - **One local profile**, made at the first run, kept in the `settings` table.

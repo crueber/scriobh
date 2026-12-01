@@ -541,34 +541,6 @@ func TestNoHandTypedHintsRemain(t *testing.T) {
 	}
 }
 
-// menu.rs APP_CHORDS, the list of chords the web app listens for so that a native menu accelerator never shadows one, equals the
-// registry's Mod and Alt+Shift chords (Mod as CmdOrCtrl). It is Rust, so the Go test reads the source.
-func TestDesktopAppChordsEqualTheRegistry(t *testing.T) {
-	src := read(t, "desktop/src-tauri/src/menu.rs")
-	m := regexp.MustCompile(`(?s)pub const APP_CHORDS: &\[&str\] = &\[(.*?)\];`).FindStringSubmatch(src)
-	if m == nil {
-		t.Fatal("menu.rs has no APP_CHORDS")
-	}
-	rust := map[string]bool{}
-	for _, s := range regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(m[1], -1) {
-		rust[strings.ReplaceAll(s[1], `\\`, `\`)] = true
-	}
-	reg := map[string]bool{}
-	for _, c := range DesktopChords() {
-		reg[c] = true
-	}
-	for c := range reg {
-		if !rust[c] {
-			t.Errorf("the registry has %s and desktop/src-tauri/src/menu.rs APP_CHORDS does not: a native accelerator could shadow it", c)
-		}
-	}
-	for c := range rust {
-		if !reg[c] {
-			t.Errorf("menu.rs APP_CHORDS has %s, which no registry entry has: a stale chord, or a key the registry lacks", c)
-		}
-	}
-}
-
 // aria-keyshortcuts is read by assistive technology in ARIA's own words: Control and Meta, never the registry's Mod, and the key a
 // ? is made with is Shift+/. A template that puts a registry id with a Mod chord there says Mod to a screen reader.
 func TestAriaKeyshortcutsNeverSayMod(t *testing.T) {

@@ -1,5 +1,7 @@
 # The Rust shell's tests and their Go replacements (W1, W2, W4)
 
+> The Tauri shell's Rust sources named below are gone from the tree (W6); they are at the tag `desktop-tauri-last`.
+
 Every `#[test]` in `desktop/src-tauri/src/*.rs` and `desktop/src-tauri/tests/*.rs`, one row each, with the Go test that replaces it. The list was made with a grep of the Rust sources and checked against `go test -list` of each package. No row is left for a later step.
 
 | | `src/` | `tests/` | All |

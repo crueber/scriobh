@@ -141,6 +141,10 @@ func noSymlinkBetween(dest string, rel []string) error {
 	return nil
 }
 
+// maxExtracted bounds what an app archive may unpack to (the bundle is about 50 MB; a package is at most 300 MB
+// compressed).
+const maxExtracted = 2 << 30
+
 // extractApp extracts a Tauri `.app.tar.gz` into dest, dropping the first component of every path
 // (`entry.path()?.iter().skip(1)` in the plugin): the archive's one top-level folder is the bundle, and dest becomes it.
 func extractApp(pkg []byte, dest string) error {
@@ -157,6 +161,7 @@ func extractApp(pkg []byte, dest string) error {
 		mode fs.FileMode
 	}
 	var dirs []dirMode
+	var total int64
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -182,9 +187,17 @@ func extractApp(pkg []byte, dest string) error {
 				return err
 			}
 		}
+		if total += h.Size; h.Size < 0 || total > maxExtracted {
+			return fmt.Errorf("install: the archive unpacks to more than %d bytes", int64(maxExtracted))
+		}
 		mode := fs.FileMode(h.Mode).Perm()
 		switch h.Typeflag {
 		case tar.TypeDir:
+			// MkdirAll follows a link an earlier entry made, and the folder modes set at the end would then change a
+			// folder outside dest: a folder entry may not be a link.
+			if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+				return fmt.Errorf("install: a folder entry where a link is: %q", h.Name)
+			}
 			if err := os.MkdirAll(path, 0o755); err != nil {
 				return err
 			}
@@ -202,6 +215,10 @@ func extractApp(pkg []byte, dest string) error {
 		case tar.TypeSymlink:
 			if len(rel) == 0 {
 				return fmt.Errorf("install: a link where the bundle should be: %q", h.Name)
+			}
+			// A link never replaces a folder an earlier entry made (whose mode is still to be set, through the link).
+			if fi, err := os.Lstat(path); err == nil && fi.IsDir() {
+				return fmt.Errorf("install: a link where a folder is: %q", h.Name)
 			}
 			_ = os.Remove(path)
 			if err := os.Symlink(h.Linkname, path); err != nil {
@@ -227,6 +244,10 @@ func extractApp(pkg []byte, dest string) error {
 	}
 	// Folder modes last, so that a folder without write permission does not stop its own entries.
 	for i := len(dirs) - 1; i >= 0; i-- {
+		fi, err := os.Lstat(dirs[i].path)
+		if err != nil || !fi.IsDir() {
+			return fmt.Errorf("install: %q is no longer a folder", dirs[i].path)
+		}
 		if err := os.Chmod(dirs[i].path, dirs[i].mode); err != nil {
 			return err
 		}

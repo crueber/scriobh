@@ -467,15 +467,8 @@ func TestARefusedAddressIsExplainedByWhatHappened(t *testing.T) {
 	if k, txt := RefusalText(ErrNoAnswer, ""); k != "start" || !strings.Contains(txt, "did not answer") {
 		t.Error(k, txt)
 	}
-	// Every kind the shell can ask for has its words in the error page. The Wails shell puts them in a native
-	// question (W2); until then the page's words are the ones to keep.
-	page := readFile(t, "../../ui/error.js")
-	for _, refused := range []error{ErrGone, ErrNoAnswer, ErrNotTheServer} {
-		k, _ := RefusalText(refused, "")
-		if !strings.Contains(page, "    "+k+": [") {
-			t.Errorf("error.js has no text for %s", k)
-		}
-	}
+	// That every kind has its words in the error question is the dialogs package's test (it reads the kinds out of
+	// launch.go: TestEveryErrorKindTheShellAsksForHasItsWords).
 }
 
 // app.rs the_tail_is_cut_from_the_front_on_a_character_boundary.

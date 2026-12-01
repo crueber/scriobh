@@ -8,106 +8,77 @@ import (
 	"compress/gzip"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"syscall"
 )
 
-// installAppImageAt is the plugin's install_appimage: the payload is checked before the current AppImage is touched (an
-// ELF file, or a gzip tar holding a `.AppImage`); the current file is moved into a temporary folder on the same device
-// (the first of locations that is), the new one is written in its place with the old one's permissions, and the old
-// one is put back if that fails. The temporary folder, with the old file, is removed afterwards.
-func installAppImageAt(path string, pkg []byte, locations []func() (string, bool)) error {
+// installAppImageAt replaces the AppImage at path with the one in pkg (an ELF file, or a gzip tar holding a
+// `.AppImage`), checked before anything is touched. The new file is written beside the old one, in the same folder (so
+// on the same disk), synced, given the old file's permissions, and renamed over it; the folder is synced after. A crash
+// or a power cut at any moment leaves either the old AppImage or the new one, never a truncated file, and a failure
+// leaves the old one as it was. (The Tauri plugin moved the old file away first and wrote the new one in place, unsynced:
+// a crash in between left no app.) The AppImage's folder must be writable; the updater checks that before it stops the
+// server.
+func installAppImageAt(path string, pkg []byte) error {
 	fi, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
-	appDev, _ := devOf(fi)
+	perm := fi.Mode().Perm()
 	gz := isGzip(pkg)
 	if !gz && !isELF(pkg) {
 		return ErrInvalidFormat
 	}
-	for _, location := range locations {
-		dir, ok := location()
-		if !ok {
-			continue
-		}
-		// a location that cannot be used moves on to the next one
-		tmp, err := os.MkdirTemp(dir, "tauri_current_app")
-		if err != nil {
-			continue
-		}
-		tfi, err := os.Stat(tmp)
-		if d, ok := devOf(tfi); err != nil || !ok || d != appDev {
-			_ = os.RemoveAll(tmp)
-			continue
-		}
-		done, err := replaceAppImage(path, pkg, gz, tmp)
-		_ = os.RemoveAll(tmp)
-		if !done {
-			continue
-		}
-		return err
-	}
-	return ErrTempDirNotOnSameMountPoint
-}
-
-// replaceAppImage does the replacement through tmp. done is false only when the first move crossed devices, so the next
-// location is tried.
-func replaceAppImage(path string, pkg []byte, gz bool, tmp string) (done bool, err error) {
-	if err := os.Chmod(tmp, 0o700); err != nil {
-		return true, err
-	}
-	backup := filepath.Join(tmp, "current_app.AppImage")
-	fi, err := os.Stat(path)
-	if err != nil {
-		return true, err
-	}
-	perm := fi.Mode().Perm()
-	if err := os.Rename(path, backup); err != nil {
-		if errors.Is(err, syscall.EXDEV) {
-			return false, nil
-		}
-		return true, err
-	}
-	restore := func(cause error) (bool, error) {
-		if rerr := os.Rename(backup, path); rerr != nil {
-			return true, rerr
-		}
-		return true, cause
-	}
+	var payload io.Reader = bytes.NewReader(pkg)
 	if gz {
 		zr, err := gzip.NewReader(bytes.NewReader(pkg))
 		if err != nil {
-			return restore(err)
+			return err
 		}
 		tr := tar.NewReader(zr)
-		for {
+		for payload = nil; payload == nil; {
 			h, err := tr.Next()
 			if errors.Is(err, io.EOF) {
-				return restore(ErrBinaryNotFoundInArchive)
+				return ErrBinaryNotFoundInArchive
 			}
 			if err != nil {
-				return restore(err)
+				return err
 			}
-			if h.Typeflag != tar.TypeReg && h.Typeflag != tar.TypeRegA || filepath.Ext(h.Name) != ".AppImage" {
-				continue
+			if (h.Typeflag == tar.TypeReg || h.Typeflag == tar.TypeRegA) && filepath.Ext(h.Name) == ".AppImage" {
+				payload = io.LimitReader(tr, maxExtracted)
 			}
-			if err := writeFile(path, tr, fs.FileMode(h.Mode).Perm()); err != nil {
-				_ = os.Remove(path)
-				return restore(err)
-			}
-			return true, nil
 		}
 	}
-	if err := os.WriteFile(path, pkg, 0o600); err != nil {
-		_ = os.Remove(path)
-		return restore(err)
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".scriobh-update-*.AppImage")
+	if err != nil {
+		return err
 	}
-	if err := os.Chmod(path, perm); err != nil {
-		_ = os.Remove(path)
-		return restore(err)
+	name := tmp.Name()
+	fail := func(cause error) error {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+		return cause
 	}
-	return true, nil
+	if _, err := io.Copy(tmp, payload); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fail(err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+	return nil
 }

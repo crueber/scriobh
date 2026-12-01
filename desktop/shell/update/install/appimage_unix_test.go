@@ -17,17 +17,30 @@ func newAppImage() []byte {
 	return append([]byte("\x7fELF new AppImage"), bytes.Repeat([]byte{1}, 64)...)
 }
 
-func appImageSetup(t *testing.T) (string, []func() (string, bool), string) {
-	dir, tmp := t.TempDir(), t.TempDir()
-	img := filepath.Join(dir, "Scriobh.AppImage")
+func appImageSetup(t *testing.T) string {
+	img := filepath.Join(t.TempDir(), "Scriobh.AppImage")
 	must(t, os.WriteFile(img, installedAppImage, 0o750))
 	must(t, os.Chmod(img, 0o750))
-	return img, []func() (string, bool){func() (string, bool) { return tmp, true }}, tmp
+	return img
+}
+
+// onlyTheAppImage: nothing but the AppImage is left in its folder (no temporary file from the update).
+func onlyTheAppImage(t *testing.T, img string) {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(img))
+	must(t, err)
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(img) {
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("the AppImage's folder holds %v", names)
+	}
 }
 
 func TestTheAppImageInstallRejectsAPayloadThatIsNotAnAppImage(t *testing.T) {
-	img, locs, _ := appImageSetup(t)
-	if err := installAppImageAt(img, []byte("MZ windows program, not an AppImage, long enough to be an ELF header here..."), locs); !errors.Is(err, ErrInvalidFormat) {
+	img := appImageSetup(t)
+	if err := installAppImageAt(img, []byte("MZ windows program, not an AppImage, long enough to be an ELF header here...")); !errors.Is(err, ErrInvalidFormat) {
 		t.Fatal(err)
 	}
 	if read(t, img) != string(installedAppImage) {
@@ -36,8 +49,8 @@ func TestTheAppImageInstallRejectsAPayloadThatIsNotAnAppImage(t *testing.T) {
 }
 
 func TestTheAppImageInstallWritesTheNewFileWithTheOldPermissions(t *testing.T) {
-	img, locs, tmp := appImageSetup(t)
-	must(t, installAppImageAt(img, newAppImage(), locs))
+	img := appImageSetup(t)
+	must(t, installAppImageAt(img, newAppImage()))
 	if read(t, img) != string(newAppImage()) {
 		t.Fatal("not written")
 	}
@@ -46,24 +59,22 @@ func TestTheAppImageInstallWritesTheNewFileWithTheOldPermissions(t *testing.T) {
 	if fi.Mode().Perm() != 0o750 {
 		t.Fatal(fi.Mode())
 	}
-	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
-		t.Fatalf("the backup is left: %v", entries)
-	}
+	onlyTheAppImage(t, img)
 }
 
 func TestTheAppImageInstallExtractsACompressedAppImage(t *testing.T) {
-	img, locs, _ := appImageSetup(t)
+	img := appImageSetup(t)
 	pkg := targz(t, []entry{{name: "Scriobh_9.9.9_amd64.AppImage", typ: tar.TypeReg, mode: 0o755, body: string(newAppImage())}})
-	must(t, installAppImageAt(img, pkg, locs))
+	must(t, installAppImageAt(img, pkg))
 	if read(t, img) != string(newAppImage()) {
 		t.Fatal("not extracted")
 	}
 }
 
 func TestTheAppImageInstallRestoresTheAppWhenTheArchiveHasNoAppImage(t *testing.T) {
-	img, locs, _ := appImageSetup(t)
+	img := appImageSetup(t)
 	pkg := targz(t, []entry{{name: "README", typ: tar.TypeReg, mode: 0o644, body: "no AppImage here"}})
-	if err := installAppImageAt(img, pkg, locs); !errors.Is(err, ErrBinaryNotFoundInArchive) {
+	if err := installAppImageAt(img, pkg); !errors.Is(err, ErrBinaryNotFoundInArchive) {
 		t.Fatal(err)
 	}
 	if read(t, img) != string(installedAppImage) {
@@ -71,20 +82,29 @@ func TestTheAppImageInstallRestoresTheAppWhenTheArchiveHasNoAppImage(t *testing.
 	}
 }
 
-func TestTheAppImageInstallNeedsATempFolderOnItsDisk(t *testing.T) {
-	img, _, _ := appImageSetup(t)
-	locs := []func() (string, bool){
-		func() (string, bool) { return "", false },
-		func() (string, bool) { return "/definitely/not/a/folder", true },
-		func() (string, bool) { return "/dev", true }, // another file system
+func TestTheAppImageInstallLeavesTheOldFileWhenItCannotWriteBesideIt(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only folder, so the folder cannot refuse the write here")
 	}
-	if err := installAppImageAt(img, newAppImage(), locs); !errors.Is(err, ErrTempDirNotOnSameMountPoint) {
-		t.Fatal(err)
+	img := appImageSetup(t)
+	dir := filepath.Dir(img)
+	must(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if err := installAppImageAt(img, newAppImage()); err == nil {
+		t.Fatal("an install into a folder that cannot be written succeeded")
 	}
 	if read(t, img) != string(installedAppImage) {
 		t.Fatal("the installed AppImage was touched")
 	}
-	// the AppImage's own folder is the last place tried, and it is on its disk
-	locs = append(locs, func() (string, bool) { return filepath.Dir(img), true })
-	must(t, installAppImageAt(img, newAppImage(), locs))
+	_ = os.Chmod(dir, 0o700)
+	onlyTheAppImage(t, img)
+}
+
+func TestTheAppImageInstallLeavesNoTemporaryFile(t *testing.T) {
+	img := appImageSetup(t)
+	must(t, installAppImageAt(img, newAppImage()))
+	if read(t, img) != string(newAppImage()) {
+		t.Fatal("not replaced")
+	}
+	onlyTheAppImage(t, img)
 }

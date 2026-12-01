@@ -43,7 +43,7 @@ var ToolingEnv = map[string]bool{
 	"SCRIOBH_SEED_DIR": true, "SCRIOBH_SEED_USER": true, "SCRIOBH_SEED_PROJECT": true, "SCRIOBH_SEED_DOC": true, "SCRIOBH_SEED_ROWS": true,
 	"SCRIOBH_SITE_SAMPLE_DIR": true, "SCRIOBH_SITE_SAMPLE_LANG": true, "SCRIOBH_REHEARSAL_BIN": true,
 	"SCRIOBH_UPGRADE_FIXTURE": true, "SCRIOBH_UPGRADE_OLD_BIN": true, "SCRIOBH_UPGRADE_TAG": true, "SCRIOBH_CHROMIUM": true,
-	// The desktop shell's tests against the real server (desktop/scripts/test.sh sets it; the Rust tests read it).
+	// The desktop shell's tests against the real server (desktop/shell/launch: a server built already, instead of building one).
 	"SCRIOBH_REAL_SERVER": true,
 	// The Go shell's opt-in keychain tests (desktop/shell/keychain; desktop/shell/TESTS.md): a real round trip and the S7 steps.
 	"SCRIOBH_REAL_KEYCHAIN": true, "SCRIOBH_S7_SERVICE": true, "SCRIOBH_S7_ACTION": true, "SCRIOBH_S7_VALUE": true, "SCRIOBH_S7_ASK": true,

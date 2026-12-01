@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/crueber/scriobh/desktop/shell/update/policy"
@@ -112,6 +113,11 @@ func choose(r release, raw json.RawMessage, current semver, cfg Config) (outcome
 	key := policy.PlatformKey(cfg.OS, cfg.Arch, cfg.Bundle)
 	p, ok := r.platforms[key]
 	if key == "" || !ok {
+		return noPackage, f
+	}
+	// Only this platform's own file (policy.PackageName): another platform's package, signed and at the right tag,
+	// would pass every other check.
+	if want := policy.PackageName(key, f.Version); want == "" || !strings.HasSuffix(p.URL, "/"+want) {
 		return noPackage, f
 	}
 	f.URL, f.Signature = p.URL, p.Signature

@@ -15,7 +15,7 @@ Phase 5  v0.5 Revision      comments, suggestions, sharing, real exports
 Phase 6  v1.0 Publish       compile presets, print, static site, MCP, hardening
 Phase 7  v1.1 Second Wave   EPUB import, external manuscripts, long tail
 Phase 7.5 v1.2 Writing Studio  goals, streaks, analytics, momentum
-Phase 8  v2.0 Desktop       Tauri shell, embedded OIDC (built, unsigned; the updater ships in v2.3.0 and has not run)
+Phase 8  v2.0 Desktop       desktop shell, embedded OIDC (built, unsigned; Tauri first, now Go and Wails; the updater ships in v2.3.0 and has not run)
 Phase 9  v2.2.0 Covers      your own cover on screens and in ebooks; the print cover ships in v2.3.0
 Phase 10 v2.3.0 Updates     desktop auto-update from GitHub, after you say yes
 ```
@@ -221,7 +221,7 @@ Phase 10 v2.3.0 Updates     desktop auto-update from GitHub, after you say yes
 
 **Goal:** the same application, double-clickable, with no server and no browser tab.
 
-- A Tauri 2 shell around the unchanged Go binary (Electron fallback if a target webview cannot carry the editor).
+- A Tauri 2 shell around the unchanged Go binary (Electron fallback if a target webview cannot carry the editor). *Since replaced by a shell in Go on Wails, which does the same with no Rust in the build ([DESKTOP.md](DESKTOP.md), [plans/DESKTOP-WAILS-BUILD.md](plans/DESKTOP-WAILS-BUILD.md)); no release has shipped it yet.*
 - An embedded OIDC issuer on loopback with a single local profile, so desktop still signs in through the same OIDC code path.
 - Ephemeral port, single instance, graceful shutdown, data directory in the OS location, secrets in the OS keychain.
 - Native menus, open/save dialogs, reveal in folder, drag-and-drop, deep links, and file associations.
@@ -229,7 +229,7 @@ Phase 10 v2.3.0 Updates     desktop auto-update from GitHub, after you say yes
 - Fully offline operation, including a local model; native print and export dialogs.
 - A switch back to an external IdP for a shared or team install.
 
-**Status:** built and run unsigned on one Mac; the exit criteria below are **not met** (nothing is signed or notarised, no installer has been used on a clean machine, Windows has never run, and nothing has ever updated in place: the updater ships in v2.3.0 and has run against no real release). See [DESKTOP.md](DESKTOP.md) and the Phase 8 release notes in [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md).
+**Status:** built and run unsigned on one Mac, and the Go shell's Linux packages installed and started in containers; the exit criteria below are **not met** (nothing is signed or notarised, no installer has been used on a clean machine by a person, Windows has never run, and nothing has ever updated in place from a real release: the updater ships in v2.3.0, and the Tauri-to-Go update was rehearsed only locally on a Mac). See [DESKTOP.md](DESKTOP.md) and the Phase 8 release notes in [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md).
 
 **Exit criteria:** a non-technical user installs a `.dmg`, `.msi`, or AppImage on a clean machine, creates a local profile without a server or a password, writes and exports offline, and updates in place; the browser deployment passes its full test suite unchanged; the wrapper introduces no second authentication path and no privileged filesystem access from the web layer. Linux and macOS ship first; Windows is required before v2.0 is called done.
 

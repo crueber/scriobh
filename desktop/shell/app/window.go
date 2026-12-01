@@ -52,6 +52,8 @@ func (sh *shell) showWindow(start string) bool {
 		Permissions:        deny,
 		DevToolsEnabled:    false,
 		Mac:                application.MacWindow{WebviewPreferences: mac},
+		// The same on Linux: WebKitGTK's pop-up blocker would otherwise drop the request before the policy hears of it.
+		Linux:              application.LinuxWindow{JavaScriptCanOpenWindowsAutomatically: true},
 		OnBeforeNavigate:   sh.onBeforeNavigate,
 		OnDownloadStarting: sh.onDownloadStarting,
 		OnDownloadFinished: sh.onDownloadFinished,
@@ -60,6 +62,7 @@ func (sh *shell) showWindow(start string) bool {
 	if w == nil {
 		return false
 	}
+	sh.answerPageDialogs(w)
 	w.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { note("wails runtime ready") })
 	// Closing the one window quits the app, as it did in the Tauri shell; the quit stops the server.
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {

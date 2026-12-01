@@ -14,8 +14,7 @@ import (
 //
 //   - the window's port, a loopback TCP listener, answers only the holder of this launch's token. Everything on it is
 //     answered as an unknown address unless it is the start address, carries the launch cookie, is /healthz with the
-//     shell's challenge, or (until the Tauri shell is removed) is the Tauri shell's save-now or save-status with the
-//     shell key. This is the port check. It runs before anything else: the Host check, the session, REST, MCP and
+//     shell's challenge. This is the port check. It runs before anything else: the Host check, the session, REST, MCP and
 //     the static files all come after it, so an API key, a browser tab or another program cannot use the port.
 //   - the socket, <data>/desktop/scriobh.sock (internal/desktopsock), owner-only, answers the shell's control routes
 //     and REST and MCP with an API key, exactly as on the web. It refuses the pages, the start address and sign-in.
@@ -28,10 +27,15 @@ const keySocket ctxKey = 100
 
 // Routes the port lets through without the launch cookie, each with what it must carry. They are the only ones.
 const (
-	portStart      = "/desktop/start"       // GET, the launch token in the query: unchanged
-	portHealthz    = "/healthz"             // GET, with the shell's challenge (contract change 30)
-	portSaveNow    = "/desktop/save-now"    // POST, with the shell key: the Tauri shell only, until W6 removes it
-	portSaveStatus = "/desktop/save-status" // GET, likewise
+	portStart   = "/desktop/start" // GET, the launch token in the query: unchanged
+	portHealthz = "/healthz"       // GET, with the shell's challenge (contract change 30)
+)
+
+// The shell's save routes, served on the socket only (with the shell key, checked by their handler). The Tauri shell
+// asked them on the port; the Go shell, the only one now, asks them on the socket.
+const (
+	saveNowPath    = "/desktop/save-now"    // POST
+	saveStatusPath = "/desktop/save-status" // GET
 )
 
 // spelled is the request's path as the request spelled it. Every exception is compared with it, never with the decoded
@@ -55,8 +59,6 @@ func (s *Server) portAllowed(r *http.Request) bool {
 		}
 		_, ok := l.Proof(c[0])
 		return ok
-	case (r.Method == http.MethodPost && path == portSaveNow) || (r.Method == http.MethodGet && path == portSaveStatus):
-		return l.ShellOK(r)
 	}
 	return false
 }
@@ -68,7 +70,7 @@ func socketAllowed(r *http.Request) bool {
 	switch {
 	case r.Method == http.MethodGet && p == portHealthz:
 		return true
-	case (r.Method == http.MethodPost && p == portSaveNow) || (r.Method == http.MethodGet && p == portSaveStatus):
+	case (r.Method == http.MethodPost && p == saveNowPath) || (r.Method == http.MethodGet && p == saveStatusPath):
 		return true
 	case r.Method == http.MethodGet && p == signinPortPath: // the shell's key, checked by the handler
 		return true

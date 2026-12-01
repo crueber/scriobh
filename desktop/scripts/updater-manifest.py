@@ -1,21 +1,10 @@
 #!/usr/bin/env python3
 """The files the desktop app's updater reads, made from what a release holds. Standard library only.
 
-  updater-manifest.py config   --tag v2.3.0 --out FILE [--updater [--no-packages] --repo OWNER/REPO --pubkey FILE]
   updater-manifest.py pubkey   --file desktop/updater.pub --repo OWNER/REPO --production OWNER/REPO [--var KEY] --out FILE
   updater-manifest.py manifest --tag v2.3.0 --repo OWNER/REPO --assets LIST --sigs DIR --out latest.json
                                [--verify-dir DIR --pubkey FILE] [--now TIME]
   updater-manifest.py check    --tag v2.3.0 --repo OWNER/REPO --assets LIST latest.json
-
-`config` writes the JSON that `tauri build --config` merges over desktop/src-tauri/tauri.conf.json for a release: the
-version of the tag (so the version inside the package, the one the update signature records and the one in the
-manifest are the same) and, with --updater, the update packages and the one place the app may look for them: the
-`latest.json` of the repository's own latest release, with the key in desktop/updater.pub. Nothing that names a
-repository or a key is committed; the workflow gives both here. docs/UPDATES.md, "Release pipeline".
-
-With `--updater --no-packages` the configuration bakes the update source (the address and the public key) into the app and
-asks for no update package: the universal macOS app is built that way, so it asks the question and updates to the package of
-its own architecture. Baking the source in and making a package are two different things.
 
 `pubkey` chooses the public key a build is made with and the release job verifies against: `desktop/updater.pub`, or the key in
 the repository variable (a staging repository's own test key), which is REFUSED in the production repository unless it is
@@ -313,39 +302,6 @@ def verify(doc, tag, repo, assets):
         decode_signature(entry["signature"], tag[1:], name + ".sig")
 
 
-def write_config(args):
-    need_tag(args.tag, False)
-    conf = {"version": args.tag[1:]}
-    if args.no_packages and not args.updater:
-        raise Refused("--no-packages goes with --updater")
-    if args.updater:
-        need_repo(args.repo)
-        if not args.pubkey:
-            raise Refused("--updater needs --pubkey")
-        with open(args.pubkey, encoding="ascii") as f:
-            key = f.read().strip()
-        try:
-            text = base64.b64decode(key, validate=True).decode("ascii")
-        except (binascii.Error, UnicodeDecodeError, ValueError):
-            raise Refused("the public key file is not base64 text")
-        if not text.startswith("untrusted comment: minisign public key"):
-            raise Refused("the public key file is not a minisign PUBLIC key (is it the private one?)")
-        if not args.no_packages:
-            conf["bundle"] = {"createUpdaterArtifacts": True}
-        conf["plugins"] = {"updater": {
-            "endpoints": [f"https://github.com/{args.repo}/releases/latest/download/latest.json"],
-            "pubkey": key,
-            "requireSignedVersion": True,
-        }}
-    with open(args.out, "w", encoding="utf-8") as f:
-        json.dump(conf, f, indent=2)
-        f.write("\n")
-    what = " (version only)"
-    if args.updater:
-        what = " with the update source" + (" and no update package" if args.no_packages else "")
-    print(f"updater-manifest: wrote {args.out} for {args.tag}{what}")
-
-
 def choose_pubkey(args):
     with open(args.file, encoding="ascii") as f:
         committed = f.read().strip()
@@ -384,13 +340,6 @@ def read_sigs(directory, assets):
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("config")
-    c.add_argument("--tag", required=True)
-    c.add_argument("--out", required=True)
-    c.add_argument("--updater", action="store_true")
-    c.add_argument("--no-packages", action="store_true", help="with --updater: bake the update source in, ask for no update package")
-    c.add_argument("--repo")
-    c.add_argument("--pubkey")
     pk = sub.add_parser("pubkey")
     pk.add_argument("--file", required=True)
     pk.add_argument("--repo", required=True)
@@ -413,9 +362,7 @@ def main(argv):
     k.add_argument("file")
     a = p.parse_args(argv)
     try:
-        if a.cmd == "config":
-            write_config(a)
-        elif a.cmd == "pubkey":
+        if a.cmd == "pubkey":
             choose_pubkey(a)
         elif a.cmd == "manifest":
             assets = read_assets(a.assets)

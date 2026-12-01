@@ -448,55 +448,5 @@ class Pubkey(unittest.TestCase):
         self.assertEqual(self.run_pubkey("someone/staging", "not a key")[0], 1)
 
 
-class Config(unittest.TestCase):
-    PUB = b64(b"untrusted comment: minisign public key: 1D64395039D2808E\nRWSOgNI5UDlkHTtqlG2waqDrrftFNfakE0uVXsmbxXBWuwYztsTAxgIV\n")
-
-    def write(self, *extra, pub=None):
-        with tempfile.TemporaryDirectory() as d:
-            key = f"{d}/k.pub"
-            with open(key, "w") as f:
-                f.write(pub or self.PUB)
-            out = f"{d}/c.json"
-            rc = um.main(["config", "--out", out, "--pubkey", key, *extra])
-            if rc == 0 and os.path.exists(out):
-                with open(out) as f:
-                    return rc, json.load(f)
-            return rc, None
-
-    def test_a_version_only_configuration(self):
-        rc, conf = self.write("--tag", "v2.3.0-rc.1")
-        self.assertEqual((rc, conf), (0, {"version": "2.3.0-rc.1"}))
-
-    def test_an_updater_configuration_names_one_https_source_and_requires_a_signed_version(self):
-        rc, conf = self.write("--tag", TAG, "--updater", "--repo", REPO)
-        self.assertEqual(rc, 0)
-        self.assertEqual(conf["version"], "2.3.0")
-        self.assertEqual(conf["bundle"], {"createUpdaterArtifacts": True})
-        up = conf["plugins"]["updater"]
-        self.assertEqual(up["endpoints"], [f"https://github.com/{REPO}/releases/latest/download/latest.json"])
-        self.assertEqual(up["pubkey"], self.PUB)
-        self.assertIs(up["requireSignedVersion"], True)
-        self.assertEqual(set(up), {"endpoints", "pubkey", "requireSignedVersion"})
-
-    def test_the_universal_leg_bakes_the_source_in_and_asks_for_no_package(self):
-        rc, conf = self.write("--tag", TAG, "--updater", "--no-packages", "--repo", REPO)
-        self.assertEqual(rc, 0)
-        self.assertEqual(set(conf), {"version", "plugins"}, "no bundle.createUpdaterArtifacts")
-        up = conf["plugins"]["updater"]
-        self.assertEqual(up["endpoints"], [f"https://github.com/{REPO}/releases/latest/download/latest.json"])
-        self.assertEqual(up["pubkey"], self.PUB)
-        self.assertIs(up["requireSignedVersion"], True)
-        self.assertEqual(self.write("--tag", TAG, "--no-packages")[0], 1, "--no-packages goes with --updater")
-
-    def test_a_private_key_or_a_bad_tag_or_repository_is_refused(self):
-        private = b64(b"untrusted comment: rsign encrypted secret key\nRWRTY0Iy...\n")
-        self.assertEqual(self.write("--tag", TAG, "--updater", "--repo", REPO, pub=private)[0], 1)
-        self.assertEqual(self.write("--tag", TAG, "--updater", "--repo", REPO, pub="not base64!")[0], 1)
-        self.assertEqual(self.write("--tag", "v2.3.0+x", "--updater", "--repo", REPO)[0], 1)
-        self.assertEqual(self.write("--tag", "v2", "--repo", REPO)[0], 1)
-        self.assertEqual(self.write("--tag", TAG, "--updater", "--repo", "nonsense")[0], 1)
-        self.assertEqual(self.write("--tag", TAG, "--updater")[0], 1)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=1)

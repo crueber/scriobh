@@ -2,7 +2,7 @@
 # Starts an INSTALLED desktop app (Linux: headless; macOS: a window opens on the logged-in desktop, nobody needs
 # to touch it) and proves the shell started its bundled server and that the server
 # came up, then quits the app and proves nothing is left behind. Linux (the Linux job runs it after
-# desktop/scripts/deb-install.sh); the logic is portable so that it can be tested against a stand-in shell.
+# desktop/shell/scripts/linux-install-check.sh); the logic is portable so that it can be tested against a stand-in shell.
 #
 #   desktop/scripts/launch-check.sh <launcher> [server]
 #   desktop/scripts/launch-check.sh /usr/bin/scriobh-desktop
@@ -113,7 +113,13 @@ limited() {
 }
 
 exe_of() { # the executable of a process
-  if [ -e "/proc/$1/exe" ]; then readlink "/proc/$1/exe" 2>/dev/null | sed 's/ (deleted)$//'
+  local e
+  if [ -e "/proc/$1/exe" ]; then
+    e="$(readlink "/proc/$1/exe" 2>/dev/null | sed 's/ (deleted)$//')"
+    # Under an x86_64 emulator on another architecture (Rosetta, QEMU's binfmt) /proc/<pid>/exe names the emulator;
+    # the program is then the first word of its command line.
+    case "$(basename "$e")" in rosetta | qemu-*) e="$(tr '\0' '\n' < "/proc/$1/cmdline" 2>/dev/null | head -1)" ;; esac
+    echo "$e"
   else ps -o comm= -p "$1" 2>/dev/null | sed 's/^ *//'; fi
 }
 
@@ -191,11 +197,13 @@ cpu_ticks() { sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '{ print $12 + $
 # The windows the X display holds, as the shell's own environment names it: did the webview's window ever appear?
 # xwininfo is optional (x11-utils, xorg-xwininfo); without it this says nothing.
 x_windows() {
-  local disp
+  local disp auth
   command -v xwininfo >/dev/null 2>&1 || { echo "(xwininfo is not installed: not looked at)"; return 0; }
   disp="$(tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | sed -n 's/^DISPLAY=//p' | head -1 || true)"
+  auth="$(tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | sed -n 's/^XAUTHORITY=//p' | head -1 || true)"
   [ -n "$disp" ] || { echo "(the shell has no DISPLAY in its environment)"; return 0; }
-  DISPLAY="$disp" limited 10 xwininfo -root -tree 2>&1 | grep -E 'Scriobh|scriobh|has [0-9]+ child|[0-9]+x[0-9]+\+' | head -20 || true
+  # xvfb-run gives the app an authority file; without it the display refuses the question.
+  LC_ALL=C.UTF-8 DISPLAY="$disp" XAUTHORITY="${auth:-${XAUTHORITY:-}}" limited 10 xwininfo -root -tree 2>&1 | grep -E 'Scriobh|Scríobh|scriobh|has [0-9]+ child' | head -20 || true
 }
 
 # Where a process that does not quit is: one line per thread (state, CPU time, the kernel function it sleeps in, the
@@ -319,7 +327,7 @@ trap 'exit 130' INT TERM
 
 if [ "$os" = Darwin ]; then
   # CFFIXED_USER_HOME is what Cocoa (NSHomeDirectory, which WebKit uses for the web view's storage under
-  # ~/Library/WebKit/<bundle identifier>) reads instead of the account's real home; HOME alone moves the Rust side
+  # ~/Library/WebKit/<bundle identifier>) reads instead of the account's real home; HOME alone moves the shell's side
   # only, and a launch then leaves a WebKit folder in the real ~/Library.
   app_env=("HOME=$home" "CFFIXED_USER_HOME=$home" "TMPDIR=$work/")
 else
@@ -439,6 +447,11 @@ fi
 term_cpu="$(cpu_ticks "$shell_pid")"
 say "the display's windows before the quit (informational):"
 x_windows "$shell_pid" | sed 's/^/launch-check:   /'
+if [ "$os" = Linux ]; then
+  say "WebKit's processes before the quit (informational):"
+  # shellcheck disable=SC2009
+  ps -eo pid,ppid,args 2>/dev/null | grep -E 'WebKit(Web|Network|GPU)Process' | grep -v grep | cut -c1-200 | sed 's/^/launch-check:   /' || true
+fi
 say "sending SIGTERM to the shell (pid $shell_pid)"
 kill -TERM "$shell_pid"
 deadline=$(( $(now) + QUIT_WAIT ))

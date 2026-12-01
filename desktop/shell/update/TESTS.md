@@ -1,5 +1,7 @@
 # The updater's tests: Rust to Go
 
+> The Tauri shell's Rust sources named below are gone from the tree (W6); they are at the tag `desktop-tauri-last`.
+
 Every `#[test]` in `desktop/src-tauri/src/update_policy.rs` (26), `update_cache.rs` (6) and `update_net.rs` (7), with
 the Go test that replaces it. `updater.rs` had no tests; what the Go port adds is listed after. Run with
 `cd desktop/shell && go test -race ./update/...`.

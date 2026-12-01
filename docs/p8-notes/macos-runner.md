@@ -1,8 +1,8 @@
 # macOS builds: a Mac as a Forgejo runner
 
-For the owner. How to make a Mac take the `macos` jobs of `.forgejo/workflows/desktop.yml`, what those jobs do to it, and why the other two routes to a macOS package were not taken. The script the job runs is `desktop/scripts/build-macos.sh`, which also runs by hand on any Mac.
+For the owner. How to make a Mac take the `macos` jobs of `.forgejo/workflows/desktop.yml`, what those jobs do to it, and why the other two routes to a macOS package were not taken. The script the job runs is `desktop/shell/scripts/build-macos.sh` (the Go and Wails shell), which also runs by hand on any Mac. The jobs need Go, git, Apple's command line tools, and Node for the checkout and upload actions; nothing from Rust, Cargo or npm.
 
-**What was run and what was not.** On the Mac this was written on (Apple silicon), `build-macos.sh` built, signed ad hoc, checked and packaged the app for `aarch64-apple-darwin`, `x86_64-apple-darwin` and `universal-apple-darwin` (see [DESKTOP.md](../DESKTOP.md#macos-building-and-gatekeeper)). The runner itself was built from the `v13.2.1` tag with `make build` on that Mac (it compiles, reports `forgejo-runner version v13.2.1`), and a configuration with the label `macos:host` and a connection block was accepted by `forgejo-runner daemon` (it got as far as connecting to an address that was not listening). **No runner was registered, no launchd service was loaded and no workflow job has run on a Mac runner.** Everything under "Steps" is from the documentation and those two checks; correct this file the first time it is used.
+**What was run and what was not.** On the Mac this was written on (Apple silicon), `build-macos.sh` built, signed ad hoc, checked and packaged the app for Apple silicon, Intel and universal (see [DESKTOP.md](../DESKTOP.md#macos-building-and-gatekeeper); first the Tauri shell's script, now the Go shell's). The runner itself was built from the `v13.2.1` tag with `make build` on that Mac (it compiles, reports `forgejo-runner version v13.2.1`), and a configuration with the label `macos:host` and a connection block was accepted by `forgejo-runner daemon` (it got as far as connecting to an address that was not listening). **No runner was registered, no launchd service was loaded and no workflow job has run on a Mac runner.** Everything under "Steps" is from the documentation and those two checks; correct this file the first time it is used.
 
 ## What forgejo-runner needs on macOS
 
@@ -34,7 +34,7 @@ xcode-select --install
 brew install go node git make
 ```
 
-Then as the runner account (`sudo -u forgejo-runner -i`): `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal` (the install the Linux job uses; this puts the Rust toolchains in that account's `~/.rustup` and `~/.cargo`; the job adds the two Apple targets itself). The jobs call `go`, `node`, `npm`, `git` and `rustup` from the `PATH` set in the plist below, and do not use `actions/setup-go` or `actions/setup-node`: those install into a tool-cache directory whose location in host mode was not checked. Node 22 and the Go version of `go.mod` or newer are what the jobs were written for.
+The jobs call `go`, `git` and `make` from the `PATH` set in the plist below (and the actions use `node` from it), and do not use `actions/setup-go` or `actions/setup-node`: those install into a tool-cache directory whose location in host mode was not checked. The Go version of `go.mod` or newer is what the jobs were written for. No Rust, Cargo or npm is needed.
 
 ### 2. The runner binary
 
@@ -99,7 +99,7 @@ cd ~/runner && forgejo-runner register --no-interactive -c config.yml \
 
 This writes `~/runner/.runner` (the runner's credential; keep it `600` and out of any job's reach; deleting it makes the runner register again as a new one). The daemon then needs no `server:` block.
 
-One `macos` label serves both architectures: the Intel app is cross-built on an Apple-silicon Mac (Go and Rust both cross-compile; the script installs the Rust target). If you later add an Intel Mac, give its runner a second label such as `macos-x86_64:host` and split the job.
+One `macos` label serves both architectures: the Intel app is cross-built on an Apple-silicon Mac (Go cross-compiles, cgo included, with Apple's toolchain). If you later add an Intel Mac, give its runner a second label such as `macos-x86_64:host` and split the job.
 
 Try it in the foreground first: `cd ~/runner && forgejo-runner daemon -c config.yml`. The repository's runners page should show it as idle. Stop it with Ctrl-C.
 
@@ -126,8 +126,8 @@ A system daemon with `UserName` starts at boot as the runner account, with no on
   <key>EnvironmentVariables</key>
   <dict>
     <key>HOME</key>             <string>/Users/forgejo-runner</string>
-    <!-- launchd's own PATH is /usr/bin:/bin:/usr/sbin:/sbin; the jobs need go, node, git, rustup and cargo -->
-    <key>PATH</key>             <string>/Users/forgejo-runner/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <!-- launchd's own PATH is /usr/bin:/bin:/usr/sbin:/sbin; the jobs need go, node, git and make -->
+    <key>PATH</key>             <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key>          <true/>
   <key>KeepAlive</key>          <true/>
@@ -147,36 +147,36 @@ tail -f /Users/forgejo-runner/runner/runner.log
 sudo launchctl bootout system/local.forgejo-runner
 ```
 
-A daemon has no window-server session, so the workflow's step that opens the built app (`launch-check.sh`) finds no logged-in desktop for that account and says so and skips; the build, signing, architecture, `.dmg` mount and signature checks in `build-macos.sh` do not need one. To have the launch check run in CI as well, run the runner as a LaunchAgent in `~/Library/LaunchAgents` instead (same keys without `UserName`, loaded with `launchctl bootstrap gui/$(id -u forgejo-runner) ...`), keep that account logged in at the console, and accept that a window opens on its screen during the check.
+A daemon has no window-server session, so the workflow's window smoke (`make desktop-shell-smoke`) finds no logged-in desktop for that account and says so and skips; the build, signing, architecture, `.dmg` mount and signature checks in `build-macos.sh` do not need one. To have the window smoke run in CI as well, run the runner as a LaunchAgent in `~/Library/LaunchAgents` instead (same keys without `UserName`, loaded with `launchctl bootstrap gui/$(id -u forgejo-runner) ...`), keep that account logged in at the console, and accept that a window opens on its screen during the check.
 
-Keep the Mac awake while it works: `sudo pmset -a sleep 0` (or `caffeinate -s` in the plist's command), and keep the disk free: a release build of one architecture is about 1 GB of Cargo output beyond the Go and npm caches.
+Keep the Mac awake while it works: `sudo pmset -a sleep 0` (or `caffeinate -s` in the plist's command), and keep the disk free for Go's module and build caches and the packages.
 
 ### 6. Check it
 
-Dispatch the **desktop** workflow from the repository's Actions page with `target` set to `macos`. Until a runner with the label `macos` is connected the job sits queued; it does not fail, and **it will wait for a label nobody serves**. `concurrency.group: desktop` in that workflow also makes a second dispatch cancel the first.
+Dispatch the **desktop** workflow from the repository's Actions page with `target` set to `macos`. Until a runner with the label `macos` is connected the job sits queued; it does not fail, and **it will wait for a label nobody serves**. The workflow's concurrency group (`desktop-<branch>-<target>`) makes a second dispatch of the same target on the same branch cancel the first.
 
 ## What a job may touch on the Mac
 
 Everything below is inside the runner account; nothing needs `sudo`.
 
 - Its working copy under `host.workdir_parent`, and a `dist/` folder inside it, which the job uploads as the run's artifact.
-- `~/.rustup` and `~/.cargo` (the pinned toolchain and the two Apple targets; the job runs `rustup toolchain install` and `rustup target add`, which only add files), `~/go` and `~/Library/Caches/go-build` (Go modules and build cache), `~/.npm` (the npm cache for `npm ci`).
+- `~/go` and `~/Library/Caches/go-build` (Go modules and build cache), and `desktop/shell/.wails` in the working copy (the patched Wails that `fork.sh` writes).
 - Temporary files under `$TMPDIR`; the `.dmg` check mounts the image on a temporary mount point (not under `/Volumes`) with `-nobrowse` and detaches it.
-- The network: the forge, `static.rust-lang.org`, `crates.io`, the Go module proxy and the npm registry (the Tauri command line is an npm package). (The app has no telemetry; the build machine does fetch its dependencies.)
-- The login keychain only when signing with a Developer ID certificate: the Tauri bundler then imports the certificate into a temporary keychain. The unsigned and ad-hoc paths never touch a keychain.
-- It does not need Finder or Accessibility permission: `build-macos.sh` sets `CI=true` so the `.dmg` tool skips the AppleScript that lays out the Finder window (without it the build waited for a permission prompt and timed out after minutes).
+- The network: the forge and the Go module proxy. (The app has no telemetry; the build machine does fetch its dependencies.)
+- No keychain: the build signs ad hoc only. The window smoke's development build keeps to a throwaway keychain service.
+- It does not need Finder or Accessibility permission: `build-macos.sh` makes the `.dmg` with `hdiutil` and no Finder layout script.
 
 ## Route B, not built: cross-compiling on Linux with the Apple SDK (osxcross)
 
 A Linux runner would be a better fit for this forge (it has one), so it was considered and left out, for facts rather than taste:
 
 1. **The licence.** The Xcode and Apple SDKs Agreement lets the Apple SDKs be installed and used on Apple-branded hardware. osxcross needs the macOS SDK taken out of Xcode and put on a Linux machine, which is a use the agreement does not give. (Read from the agreement's text as quoted in forum and mailing-list discussions of osxcross; this is not legal advice, and no Apple SDK was downloaded or installed here.)
-2. **The packager.** The Tauri bundler's macOS path is not documented as something that runs off a Mac: its signing guide says signing "requires an Apple device", its CI example builds on macOS runners, and what `tauri build` shells out to for macOS bundles (`hdiutil` for the `.dmg`, `codesign`, `lipo`, `plutil`, and AppleScript for the window) exists only on macOS. [Tauri: macOS code signing](https://v2.tauri.app/distribute/sign/macos/), [Tauri: GitHub pipelines](https://v2.tauri.app/distribute/pipelines/github/).
-3. **Replacements would be ours to build and prove.** A Linux build would need a `.dmg` writer, a signer and a notariser that are not Apple's (for example `rcodesign` from the `apple-codesign` project for signing and notarising, and a hand-made disk image), a way to produce the `.app` layout and `Info.plist` the bundler makes, and a macOS machine in any case to launch the result once. That is a second packaging pipeline for one platform whose output nobody on this forge could test.
+2. **The packager.** *(Written for the Tauri bundler; the Go shell's `build-macos.sh` uses the same macOS tools, `hdiutil`, `codesign`, `lipo` and `plutil`, so the conclusion holds.)* The Tauri bundler's macOS path is not documented as something that runs off a Mac: its signing guide says signing "requires an Apple device", its CI example builds on macOS runners, and what `tauri build` shells out to for macOS bundles (`hdiutil` for the `.dmg`, `codesign`, `lipo`, `plutil`, and AppleScript for the window) exists only on macOS. [Tauri: macOS code signing](https://v2.tauri.app/distribute/sign/macos/), [Tauri: GitHub pipelines](https://v2.tauri.app/distribute/pipelines/github/).
+3. **Replacements would be ours to build and prove.** A Linux build would need a `.dmg` writer, a signer and a notariser that are not Apple's (for example `rcodesign` from the `apple-codesign` project for signing and notarising, and a hand-made disk image), the cgo toolchain for the shell's Objective-C, and a macOS machine in any case to launch the result once. That is a second packaging pipeline for one platform whose output nobody on this forge could test.
 
 So the macOS build stays on macOS: this Mac as a runner (route A), or GitHub's macOS runners for the published copy (route C: the macOS legs of the template `scripts/publish/release.yml`, which call the same `build-macos.sh`).
 
-**Switching the release on.** The forge's `release.yml` has a `desktop-macos` job that builds the `.dmg` files for a tag on this runner and publishes them, but it is off: it runs only when the repository variable `MACOS_RUNNER` is `true` (Settings, Actions, Variables; the comparison ignores case, so `True` works too, and anything else is off), because a job that asks for the label `macos` while no runner has it waits for ever and leaves the release run unfinished. Register the runner (above), check that it is online with the label `macos` (Settings, Actions, Runners: Idle), then add the variable. Delete it to switch the job off again; a run with the variable unset skips the job at once (its `runs-on` falls back to `docker` so even a forge that hands the `if` to a runner does not wait for `macos`). The job runs `build-macos.sh all` and `universal` on the tag's tree (`SRC_DIR`) and ends with `.forgejo/release-publish.sh`; see OPERATIONS, "On the development forge".
+**Switching the release on.** The forge's `release.yml` has a `desktop-macos` job that builds the `.dmg` files for a tag on this runner and publishes them, but it is off: it runs only when the repository variable `MACOS_RUNNER` is `true` (Settings, Actions, Variables; the comparison ignores case, so `True` works too, and anything else is off), because a job that asks for the label `macos` while no runner has it waits for ever and leaves the release run unfinished. Register the runner (above), check that it is online with the label `macos` (Settings, Actions, Runners: Idle), then add the variable. Delete it to switch the job off again; a run with the variable unset skips the job at once (its `runs-on` falls back to `docker` so even a forge that hands the `if` to a runner does not wait for `macos`). The job runs `desktop/shell/scripts/build-macos.sh` for `arm64`, `x86_64` and `universal` on the tag's tree (`SRC_DIR`) and ends with `.forgejo/release-publish.sh`; see OPERATIONS, "On the development forge".
 
 **Do not leave the variable `true` while this Mac is offline.** The gate only keeps a missing runner out of the run; it cannot tell that a registered one is switched off. `runs-on` is worked out when the run is created, so with the variable `true` and no online runner labelled `macos` the job waits for ever: the run never finishes, and since the `release-<tag>` concurrency group does not cancel in progress, every later run for the same tag queues behind it. Deleting the variable afterwards does not help that run. Cancel it: Actions, open the run, Cancel; or `tea api -X POST /repos/{owner}/{repo}/actions/runs/<run id>/cancel` (in Forgejo 16.0.7's swagger, answers 204; `tea api /repos/{owner}/{repo}/actions/runs` lists the runs). Then fix the variable (delete it, or bring the Mac back online) and start the release again with a dispatch.
 

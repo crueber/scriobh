@@ -84,14 +84,14 @@ The rules it keeps (the full list is in [AGENTS.md](AGENTS.md) and [docs/VISION.
 - **Going in and out.** Import from a folder, a Git repository, Obsidian, Word (tracked changes become suggestions), Scrivener, WordPress, Ghost, an EPUB or a PDF with a text layer. A continuous Markdown mirror, push-only Git sync with deploy keys and several remotes, and backup and restore.
 - **AI, optional.** A local Ollama or any OpenAI-compatible server, OpenRouter or OpenCode; a per-project policy; a preview of the exact request; budgets. Nothing is written into a chapter without an explicit accept.
 - **Agents and integrations.** One op registry behind the pages, a REST API, a scoped CLI (`scriobh-cli`) with a generated skill, an MCP endpoint and signed webhooks.
-- **A desktop app.** The same server binary in a [Tauri](https://tauri.app) window, with no server to run and no identity provider to set up.
+- **A desktop app.** The same server binary in a window, through a small Go shell on [Wails](https://wails.io), with no server to run and no identity provider to set up.
 
 Every feature, with its priority and phase, is in [docs/FEATURES.md](docs/FEATURES.md). The things deliberately not built are in [§ V](docs/FEATURES.md#v-deliberate-non-features). Scríobh isn't a notes app, a real-time collaborative document, a publishing platform, an AI book generator or multi-tenant SaaS. It isn't encrypted at rest either, so protecting the volume is your job. See [docs/OVERVIEW.md](docs/OVERVIEW.md#what-scríobh-is-not).
 
 ## How it works
 
 ```
-Browser (HTMX shell + ProseMirror)        Desktop window (Tauri shell)
+Browser (HTMX shell + ProseMirror)        Desktop window (Wails shell)
         │                                          │  127.0.0.1, one origin
         └────────────────────┬─────────────────────┘
                              ▼
@@ -174,29 +174,31 @@ The data directory must be one the service user owns. No service unit ships, so 
 
 ### The desktop app
 
-You open it like any application. There's no server to run and no identity provider to set up. A Tauri 2 shell (`desktop/`) starts the same server binary on a loopback port and shows it in a window. On first run you make a local profile (a name, no password). It signs in through an embedded OpenID Connect issuer; there's no bypass. The loopback port answers only that window. Other programs on the computer, such as `scriobh-cli` and MCP clients through `scriobh-cli mcp`, use a socket that only your account can open. Your writing is in the system's place for application data, and the instance key is in the system keychain.
+You open it like any application. There's no server to run and no identity provider to set up. A small shell written in Go on [Wails](https://wails.io) (`desktop/shell`) starts the same server binary on a loopback port and shows it in a window. On first run you make a local profile (a name, no password). It signs in through an embedded OpenID Connect issuer; there's no bypass. The loopback port answers only that window. Other programs on the computer, such as `scriobh-cli` and MCP clients through `scriobh-cli mcp`, use a socket that only your account can open. Your writing is in the system's place for application data, and the instance key is in the system keychain.
 
-The desktop app isn't signed or notarised yet. It can check GitHub for a newer version, but only if you say yes the first time it opens (there's a switch in the Help menu): about once a day (the check is the same request for everyone; a download names the file for your system, as any download does), and it installs a new version only when you choose Restart to Update. Only builds the release workflow makes for a tag can do that; a build from source never looks. No release with the update key exists yet, so none has ever updated anything: the first one has to be installed by hand. Unsigned packages, when a release has them, are on the [releases page](https://github.com/crueber/scriobh/releases). None has been installed on a clean machine. The app has been run only as an unsigned development build on one Mac (Apple silicon). On Linux the CI runner builds a `.deb`, installs it and sees its server answer under a virtual display, but nobody has seen a Linux window. On Windows it hasn't been built or run. Read [docs/DESKTOP.md](docs/DESKTOP.md) (what is verified, and twelve known problems) before you rely on it.
+The Go shell replaced an earlier one built with Tauri and Rust. No release ships it yet: the apps released so far, up to 2.6.1, are the Tauri one. Their own updater is meant to install the Go one when it is released; that was rehearsed only on a Mac, a Linux `.deb` is only told about it, and nothing has run on Windows. On a Mac the first start of the new build asks once for your login password so it can open its key; choose Always Allow.
 
-**Arch Linux and Omarchy.** The app has a `-bin` pacman recipe over the release's `.deb` (`desktop/arch/`). The AppImage needs `fuse2` or `--appimage-extract-and-run`. [docs/DESKTOP.md](docs/DESKTOP.md#arch-linux-and-omarchy) covers how to install it, what Omarchy already has, what to set if the window is blank on Hyprland, and what's unproven. Nothing there has run on Arch.
+The desktop app isn't signed or notarised yet. It can check GitHub for a newer version, but only if you say yes the first time it opens (there's a switch in the Help menu): about once a day (the check is the same request for everyone; a download names the file for your system, as any download does), and it installs a new version only when you choose Restart to Update. Only builds the release workflow makes for a tag can do that; a build from source never looks. No update has been fetched from a real release yet. Unsigned packages are on the [releases page](https://github.com/crueber/scriobh/releases). None has been installed on a clean machine by a person. Where it stands:
 
-To build it for this machine you need Go (the version in `go.mod`), Rust 1.100 with `clippy` and `rustfmt`, and Node 20 or later for packaging. npm is only a build tool here. On Linux the extra packages are in [the release runbook](docs/p8-notes/release-runbook.md).
+- **macOS:** built and used on one Mac (Apple silicon, macOS 26.6), signed ad hoc. macOS 13 or later.
+- **Linux:** run only in containers. The window test passes 151 of its 152 checks under a virtual display, the `.deb` installs on a bare Ubuntu 22.04 and upgrades the 2.6.1 one, and the AppImage starts. Nobody has seen a Linux window.
+- **Windows:** the installer is built on Linux and checked under Wine against the 2.6.1 installer. The app has never run on Windows.
+
+Read [docs/DESKTOP.md](docs/DESKTOP.md) (what is verified, and eleven known problems) before you rely on it.
+
+**Arch Linux and Omarchy.** The app has a `-bin` pacman recipe over the release's `.deb` (`desktop/arch/`). The AppImage needs `fuse2` or `--appimage-extract-and-run`. [docs/DESKTOP.md](docs/DESKTOP.md#arch-linux-and-omarchy) covers how to install it, what Omarchy already has, what to set if the window is blank on Hyprland, and what's unproven. The package has run on Arch only headless, and only for the Tauri build.
+
+To build it you need Go (the version in `go.mod`) and nothing from Rust or npm. On macOS you also need Xcode's command line tools. On Linux you need a C toolchain and the GTK 3 and WebKitGTK 4.1 development packages: `desktop/shell/scripts/build-linux.sh deps` installs them on Ubuntu 22.04. The Windows installer needs `makensis` and is built on Linux or macOS.
 
 ```sh
-make desktop-dev      # run a development build; its data is in the temporary folder, not your real data
-make desktop-build    # the unsigned app and installers for this machine
-make desktop-test     # format check, lints and tests; opens no window
+make desktop-test-core      # the shell's tests that need no cgo; runs anywhere
+make desktop-test           # vet, tests with the race detector, the lockdown test and the Windows build
+make desktop-shell-smoke    # drives a development build's window against a stand-in server; needs an unlocked screen
+make desktop-build          # this machine's packages in ./dist: the .app, .dmg and .app.tar.gz on a Mac (ARCH=arm64, x86_64 or universal), the .deb and AppImage on Linux
+make desktop-build-windows  # the Windows installer in ./dist, cross-built
 ```
 
-A new shell written in Go with [Wails](https://wails.io) is in `desktop/shell/`. It takes over from the Tauri one when the release builds switch to it. It needs only Go, plus Xcode's command line tools on macOS. It has been built and used only on one Mac so far:
-
-```sh
-make desktop-go-build   # Scriobh.app, its .app.tar.gz and a .dmg in ./dist (macOS)
-make desktop-go-test    # vet, tests with the race detector, the lockdown test and the Windows build
-make desktop-go-smoke   # drives a development build's window; needs an unlocked screen
-```
-
-A debug build of the Tauri shell is about 2.5 GB of build output. Set `CARGO_TARGET_DIR` to put it somewhere with room. Your writing lives in `~/Library/Application Support/Scriobh` (macOS), `${XDG_DATA_HOME:-~/.local/share}/scriobh` (Linux) or `%AppData%\Scriobh` (Windows), and Help, Show the Data Folder opens it. The app never checks for updates by itself, and with AI off nothing leaves the computer.
+A development build keeps its data in the temporary folder, not your real data. Your writing lives in `~/Library/Application Support/Scriobh` (macOS), `${XDG_DATA_HOME:-~/.local/share}/scriobh` (Linux) or `%AppData%\Scriobh` (Windows), and Help, Show the Data Folder opens it. The app checks for updates only after you say yes, and with AI off nothing else leaves the computer.
 
 ## Configuration
 
@@ -286,7 +288,7 @@ Not built: a signed or notarised desktop app, anything for Windows that has been
 
 What hasn't been checked, since the docs lean on it:
 
-- The desktop app has been run unsigned on one Mac and nowhere else by a person. No installer was used on a clean machine, no update has been fetched from a real release (v2.3.0 is the first that can be), nothing was seen on Windows, and nobody has looked at the window, menus and dialogs.
+- The desktop app has been run unsigned on one Mac and nowhere else by a person. The Go shell's Linux packages ran only in containers, and it has never run on Windows. No installer was used on a clean machine, no update has been fetched from a real release, and the Tauri-to-Go update was rehearsed only on that Mac, with test names. Beyond use on that Mac, nobody has reviewed the window, menus and dialogs.
 - The container image has never been run to serve, and the compose files only parse.
 - No real identity provider (Passage, Authentik, Keycloak and the rest) has been registered against this build. Only the built-in development issuer has been used. No real AI provider, MCP client, printer, copy of Word, SMTP relay, Pandoc, embedding model or Git host (GitHub, Forgejo) has been used. Stand-ins on loopback were.
 - No screen reader, physical phone or browser other than Chromium has been used on the Studio's screens.

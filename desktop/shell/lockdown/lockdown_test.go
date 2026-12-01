@@ -204,15 +204,23 @@ func TestTheShellRunsNoScriptInAPageAndShowsDialogsOnlyThroughTheQueue(t *testin
 			}
 		}
 	}
-	// The development build's --press (the smoke's click, macOS) is the one script run in a page, in a file a release
-	// build does not take (TestAReleaseBuildHasNoDevelopmentSwitch checks the file lists).
+	// The development build's --press (the smoke's click, macOS and Linux) is the one script run in a page, in a file a
+	// release build does not take (TestAReleaseBuildHasNoDevelopmentSwitch checks the file lists): WKWebView's
+	// evaluateJavaScript on macOS, WebKitGTK's webkit_web_view_evaluate_javascript (or run_javascript) on Linux.
+	pressFiles := map[string]struct{ header, call string }{
+		filepath.Join("app", "press_darwin.go"): {"//go:build darwin && dev\n", "evaluateJavaScript"},
+		filepath.Join("app", "press_linux.go"):  {"//go:build linux && dev && gtk3\n", "webkit_web_view_evaluate_javascript"},
+	}
 	for _, p := range shellSources(t) {
 		raw := read(t, p)
-		if !strings.Contains(raw, "evaluateJavaScript") {
+		calls := strings.Count(raw, "evaluateJavaScript") + strings.Count(raw, "webkit_web_view_evaluate_javascript") +
+			strings.Count(raw, "webkit_web_view_run_javascript") + strings.Count(raw, "evaluate_javascript")
+		if calls == 0 {
 			continue
 		}
-		if p != filepath.Join("app", "press_darwin.go") || !strings.HasPrefix(raw, "//go:build darwin && dev\n") ||
-			strings.Count(raw, "evaluateJavaScript") != 1 || !strings.Contains(codeOf(t, p), "pressable.MatchString(id)") {
+		want, ok := pressFiles[p]
+		if !ok || !strings.HasPrefix(raw, want.header) || strings.Count(raw, want.call) != 1 ||
+			strings.Count(raw, "webkit_web_view_run_javascript") != 0 || !strings.Contains(codeOf(t, p), "pressable.MatchString(id)") {
 			t.Errorf("%s runs a script in a page", p)
 		}
 	}
@@ -227,6 +235,9 @@ func TestTheShellRunsNoScriptInAPageAndShowsDialogsOnlyThroughTheQueue(t *testin
 		// release build.)
 		for _, f := range []string{"application.InvokeSync", "application.InvokeAsync"} {
 			if p == filepath.Join("app", "windows_darwin.go") && strings.HasPrefix(read(t, p), "//go:build darwin && dev\n") {
+				continue
+			}
+			if p == filepath.Join("app", "windows_linux.go") && strings.HasPrefix(read(t, p), "//go:build linux && dev && gtk3\n") {
 				continue
 			}
 			// The development build's automatic dialog answers are noted on the main thread; the dialogs call it from
@@ -312,18 +323,18 @@ func TestTheShellDependsOnNothingNewAndWailsCarriesOnlyTheReviewedPatches(t *tes
 		t.Error("fork.sh no longer pins v3.1.0 by its tree hash")
 	}
 	// The build scripts build no Wails feature that talks to pages: no devtools tag, no server mode.
-	for _, s := range []string{"scripts/build-macos.sh", "scripts/smoke.sh"} {
+	for _, s := range []string{"scripts/build-macos.sh", "scripts/build-linux.sh", "scripts/smoke.sh"} {
 		code := read(t, s)
-		if regexp.MustCompile(`-tags "?[a-z ]*\b(server|devtools)\b`).MatchString(code) {
+		if regexp.MustCompile(`-tags "?[a-z0-9 ]*\b(server|devtools)\b`).MatchString(code) {
 			t.Errorf("%s builds with a page-facing Wails feature", s)
 		}
 	}
 }
 
-// lockdown.rs the_server_binary_and_keys_are_not_in_the_repository.
+// No server binary, built package or key is tracked, and the key files are ignored.
 func TestTheServerBinaryAndKeysAreNotInTheRepository(t *testing.T) {
 	ignore := read(t, "../.gitignore")
-	for _, needed := range []string{"src-tauri/binaries/", "node_modules/", "target/", "*.key", "*.key.pub"} {
+	for _, needed := range []string{"*.key", "*.key.pub", "*.pem", "*.p12"} {
 		if !hasLine(ignore, needed) {
 			t.Errorf("desktop/.gitignore must list %s", needed)
 		}
@@ -470,13 +481,15 @@ func TestTheUpdaterIsGivenOnlyTheBuildsConfiguration(t *testing.T) {
 			t.Errorf("%s assigns the update source", p)
 		}
 	}
-	// The local build stamps no endpoint: the macOS build script passes one only when it is given one, over https.
-	script := read(t, "scripts/build-macos.sh")
-	if !strings.Contains(script, "UPDATE_ENDPOINT") || !strings.Contains(script, `https://*)`) {
-		t.Error("build-macos.sh does not keep the endpoint to an explicit https value")
-	}
-	if regexp.MustCompile(`update\.endpoint=https?://`).MatchString(script) {
-		t.Error("build-macos.sh stamps a fixed endpoint")
+	// The local build stamps no endpoint: the build scripts pass one only when they are given one, over https.
+	for _, s := range []string{"scripts/build-macos.sh", "scripts/build-linux.sh"} {
+		script := read(t, s)
+		if !strings.Contains(script, "UPDATE_ENDPOINT") || !strings.Contains(script, `https://*)`) {
+			t.Errorf("%s does not keep the endpoint to an explicit https value", s)
+		}
+		if regexp.MustCompile(`update\.endpoint=https?://`).MatchString(script) {
+			t.Errorf("%s stamps a fixed endpoint", s)
+		}
 	}
 }
 
@@ -484,21 +497,40 @@ func TestTheUpdaterIsGivenOnlyTheBuildsConfiguration(t *testing.T) {
 // with -tags production, without dev) hold none of the development switches, and the development build's do.
 func TestAReleaseBuildHasNoDevelopmentSwitch(t *testing.T) {
 	switches := []string{"--sidecar", "--data-dir", "--keychain-service", "--auto-dialogs", "--press-restart", "--press-quit", "--close-window", "--update-now", "--update-restart", "--restart-now", "--note-url", "--note-windows", "--go", "--no-netlock", "--record-browser", "--answer-signin", "--press"}
-	files := func(tags string) []string {
-		cmd := exec.Command("go", "list", "-tags", tags, "-f", `{{join .GoFiles " "}}`, "./app", "./update", "./cmd/scriobh-desktop")
+	files := func(goos, tags string) []string {
+		// The cgo files too (press, the window count, the page dialogs and the network lock are cgo): .GoFiles alone
+		// leaves them out.
+		cmd := exec.Command("go", "list", "-tags", tags, "-f", `{{join .GoFiles " "}} {{join .CgoFiles " "}}`, "./app", "./update", "./cmd/scriobh-desktop")
 		cmd.Dir = shell
+		// Asked for each system the shell is packaged for, whatever this one is: go list compiles nothing.
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "CGO_ENABLED=1")
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("go list -tags %s: %v", tags, err)
+			t.Fatalf("GOOS=%s go list -tags %s: %v", goos, tags, err)
 		}
 		return strings.Fields(string(out))
 	}
-	release, dev := files("production"), files("production dev")
-	if contains(release, "options_dev.go") || contains(release, "build_dev.go") || contains(release, "press_darwin.go") || !contains(release, "options_release.go") {
-		t.Fatalf("a release build takes %v", release)
-	}
-	if !contains(dev, "options_dev.go") || contains(dev, "options_release.go") || !contains(dev, "build_dev.go") {
-		t.Fatalf("a development build takes %v", dev)
+	// The development build's files that click in a page, count windows and answer a page's own dialogs.
+	devOnly := []string{"options_dev.go", "build_dev.go", "press_darwin.go", "press_linux.go", "windows_darwin.go", "windows_linux.go", "pagedialogs_linux.go"}
+	var release, dev []string
+	for _, b := range []struct{ goos, tags string }{{"darwin", ""}, {"linux", " gtk3"}, {"windows", ""}} {
+		r, d := files(b.goos, "production"+b.tags), files(b.goos, "production dev"+b.tags)
+		for _, f := range devOnly {
+			if contains(r, f) {
+				t.Fatalf("a %s release build takes %s: %v", b.goos, f, r)
+			}
+		}
+		if !contains(r, "options_release.go") {
+			t.Fatalf("a %s release build takes %v", b.goos, r)
+		}
+		if !contains(d, "options_dev.go") || contains(d, "options_release.go") || !contains(d, "build_dev.go") {
+			t.Fatalf("a %s development build takes %v", b.goos, d)
+		}
+		if b.goos == "linux" && (!contains(d, "press_linux.go") || !contains(d, "windows_linux.go") || !contains(d, "pagedialogs_linux.go") || !contains(r, "netlock_linux.go")) {
+			t.Fatalf("the Linux builds do not take their own files: release %v, development %v", r, d)
+		}
+		release = append(release, r...)
+		dev = append(dev, d...)
 	}
 	var all []string
 	for _, p := range []string{"app", "update", filepath.Join("cmd", "scriobh-desktop")} {
@@ -530,13 +562,15 @@ func TestAReleaseBuildHasNoDevelopmentSwitch(t *testing.T) {
 	if !strings.Contains(rel, "return Options{KeychainService: keychain.Service}, args") {
 		t.Errorf("the release options changed:\n%s", rel)
 	}
-	// The packaging script builds a release without the dev tag.
-	script := read(t, "scripts/build-macos.sh")
-	if !strings.Contains(script, `tags="production${APP_TAGS:+ $APP_TAGS}"`) || !strings.Contains(script, `-tags "$tags"`) || strings.Contains(script, "production dev") {
-		t.Error("build-macos.sh does not build a release with -tags production alone")
-	}
-	if !strings.Contains(script, `*" dev "*) [ -z "$endpoint" ] || die`) {
-		t.Error("build-macos.sh may stamp an update source into a development build")
+	// The packaging scripts build a release without the dev tag (Linux adds gtk3, the toolkit the shell is built for).
+	for s, tags := range map[string]string{"scripts/build-macos.sh": `tags="production${APP_TAGS:+ $APP_TAGS}"`, "scripts/build-linux.sh": `tags="production gtk3${APP_TAGS:+ $APP_TAGS}"`} {
+		script := read(t, s)
+		if !strings.Contains(script, tags) || !strings.Contains(script, `-tags "$tags"`) || strings.Contains(script, "production dev") || strings.Contains(script, "gtk3 dev") {
+			t.Errorf("%s does not build a release with -tags production alone", s)
+		}
+		if !strings.Contains(script, `*" dev "*) [ -z "$endpoint" ] || die`) {
+			t.Errorf("%s may stamp an update source into a development build", s)
+		}
 	}
 }
 

@@ -3,10 +3,7 @@ package install
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"syscall"
-
-	"github.com/crueber/scriobh/desktop/shell/update/policy"
 )
 
 func devOf(fi os.FileInfo) (uint64, bool) {
@@ -18,11 +15,7 @@ func devOf(fi os.FileInfo) (uint64, bool) {
 }
 
 func installAppImage(r Request) error {
-	return installAppImageAt(r.Target, r.Package, []func() (string, bool){
-		func() (string, bool) { return os.TempDir(), true },
-		func() (string, bool) { d, err := policy.LinuxCacheBase(); return d, err == nil },
-		func() (string, bool) { return filepath.Dir(r.Target), true },
-	})
+	return installAppImageAt(r.Target, r.Package)
 }
 
 func installApp(Request) error  { return ErrUnsupported }

@@ -92,8 +92,8 @@ func standin(t *testing.T) string {
 	return standinBin.path
 }
 
-// realServer is the production server, built from this tree the way desktop/scripts/sidecar.sh builds it (no cgo,
-// -trimpath, -tags prod, -s -w), once. SCRIOBH_REAL_SERVER may name one built already, as desktop/scripts/test.sh
+// realServer is the production server, built from this tree the way the release builds it (no cgo,
+// -trimpath, -tags prod, -s -w), once. SCRIOBH_REAL_SERVER may name one built already, as a CI job
 // does for the Rust tests; it must then be there. A missing or unbuildable server fails the test: these tests never
 // skip.
 func realServer(t *testing.T) string {

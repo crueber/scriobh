@@ -1,5 +1,7 @@
 # Phase 8 notes: the desktop shell
 
+**History. The Tauri shell described here is deleted (the tag `desktop-tauri-last` keeps it); the desktop app is now the Go and Wails shell in `desktop/shell`, described in [DESKTOP.md](../DESKTOP.md).**
+
 What the shell is, why each piece is the way it is, what was run and seen, and what was only written. The contract it was built to is [desktop-contract.md](desktop-contract.md) (what the shell relies on from the Go side's later changes, and its own deviations, are at its top). How to build and use it: [../DESKTOP.md](../DESKTOP.md). How to release it: [release-runbook.md](release-runbook.md).
 
 Everything here was built and run on one Mac (macOS, Apple silicon, the command-line tools only, no signing identity). **Nothing was compiled or run on Linux or Windows.**

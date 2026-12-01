@@ -463,7 +463,9 @@ func TestDesktopSignInRoutesAreTheWindowsOnly(t *testing.T) {
 	if code, _, _ := w.onSocket("GET", "/desktop/signin-port", "", map[string]string{desktopidp.ShellHeader: shellKey(deskToken)}); code != 404 {
 		t.Errorf("the sign-in port with the last launch's key: %d", code)
 	}
-	if p := win.shell("GET", "/desktop/signin-port", shellKey(w.env["SCRIOBH_LAUNCH_TOKEN"])); !p.refused() {
+	if p := win.hop("GET", "/desktop/signin-port", nil, func(r *http.Request) {
+		r.Header.Set(desktopidp.ShellHeader, shellKey(w.env["SCRIOBH_LAUNCH_TOKEN"]))
+	}); !p.refused() {
 		t.Errorf("the sign-in port on the window's port: %d", p.status)
 	}
 	// A proof's status is an administrator's, in a window that is signed in, on an embedded instance.

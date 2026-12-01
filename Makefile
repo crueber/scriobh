@@ -50,7 +50,7 @@ EDITOR_FILES := web/static/js/editor.js
 .PHONY: release-dist actionlint test-plain test-race test-race-core test-race-core-if-available scripts-deps e2e-extra workflows-check editor-deps help build build-dev cli run test vet fmt-check contrast csp-smoke desktop-smoke \
         skill skill-check editor editor-check editor-test ui-check e2e e2e-fast a11y image bench bench-smoke soak \
         restore-rehearsal upgrade-rehearsal clean-cache ci \
-        desktop-deps desktop-sidecar desktop-test desktop-dev desktop-shell-smoke desktop-build
+        desktop-test desktop-build
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -208,56 +208,41 @@ upgrade-rehearsal: ## Write data with every release's own binary, then upgrade i
 clean-cache: ## Trim the Go build cache: delete cache files older than two hours (not while others build)
 	find "$$($(GO) env GOCACHE)" -type f -mmin +120 -delete
 
-# ---- The desktop app (desktop/): a Tauri shell around ./scriobh. Needs Rust and, for desktop-build, Node. ----
-# These are not part of `make ci`: the server does not depend on the shell. Cargo writes to
-# desktop/src-tauri/target (not committed) unless CARGO_TARGET_DIR says otherwise; a debug build is about 2.5 GB.
-CARGO ?= cargo
-TAURI := $(NODE) node_modules/@tauri-apps/cli/tauri.js
-DESKTOP_TARGET := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),desktop/src-tauri/target)
-
-desktop-deps: ## Install the pinned Tauri command line (build-time only; nothing from npm ships in the app)
-	cd desktop && $(NPM) ci --no-audit --no-fund
-
-desktop-sidecar: ## Build the production server into desktop/src-tauri/binaries for this machine
-	GO="$(GO)" VERSION="$(VERSION)" ./desktop/scripts/sidecar.sh
-
-desktop-test: desktop-sidecar ## The shell's format check, lints and tests, the real-server tests among them against the binary just built (no window is opened)
-	cd desktop/src-tauri && $(CARGO) fmt --check && $(CARGO) clippy --locked --all-targets -- -D warnings
-	CARGO="$(CARGO)" ./desktop/scripts/test.sh
-
-desktop-dev: desktop-sidecar ## Run a development build of the app (data in the temporary folder, not the real data folder)
-	cd desktop/src-tauri && $(CARGO) run --locked
-
-desktop-shell-smoke: desktop-sidecar ## Drive a development build against the stand-in server and check what the shell does (opens a window)
-	cd desktop/src-tauri && $(CARGO) build --locked
-	./desktop/scripts/smoke.sh "$(DESKTOP_TARGET)/debug/scriobh-desktop"
-
-desktop-build: desktop-deps desktop-sidecar ## Build the unsigned app and its installers for this machine (on a Mac this is desktop-build-macos for its own architecture)
-	@if [ "$$(uname -s)" = Darwin ]; then ./desktop/scripts/build-macos.sh; else cd desktop && $(TAURI) build; fi
-
-.PHONY: desktop-build-macos
-desktop-build-macos: ## The macOS packages in ./dist (ARCH=arm64, x86_64, universal or all; default this Mac's own); signed ad hoc unless Apple certificate variables are set
-	./desktop/scripts/build-macos.sh $(ARCH)
-
-# ---- The Go and Wails desktop shell (desktop/shell/, W2 and W3 of docs/plans/DESKTOP-WAILS-BUILD.md), beside the Tauri one
-# until the switch. Its own Go module, built with cgo on macOS against the patched Wails that desktop/shell/wails/fork.sh
-# writes into desktop/shell/.wails (not committed).
+# ---- The desktop app (desktop/shell/, Go and Wails; docs/DESKTOP.md). Its own Go module, built with cgo against the
+# patched Wails that desktop/shell/wails/fork.sh writes into desktop/shell/.wails (not committed). No Rust, Cargo or npm.
 DESKTOP_GO_ENV := GOMAXPROCS=2 MACOSX_DEPLOYMENT_TARGET=13.0 CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
+ifneq ($(shell uname -s),Darwin)
+DESKTOP_GO_ENV := GOMAXPROCS=2
+endif
 
-.PHONY: desktop-go-wails desktop-go-test desktop-go-smoke desktop-go-build
-desktop-go-wails: ## Write the patched Wails the Go shell builds against (desktop/shell/.wails), when it is not there
-	@[ -d desktop/shell/.wails/v3 ] || ./desktop/shell/wails/fork.sh
+.PHONY: desktop-wails desktop-test desktop-test-core desktop-shell-smoke desktop-build desktop-build-windows
+desktop-wails: ## Write the patched Wails the desktop shell builds against (desktop/shell/.wails), when it is not there
+	@[ -f desktop/shell/.wails/v3/go.mod ] || ./desktop/shell/wails/fork.sh
 
-desktop-go-test: desktop-go-wails ## The Go shell's vet, its tests with the race detector (release and development builds), the lockdown test and the Windows build
+desktop-test: desktop-wails ## The shell's vet, its tests with the race detector (release and development builds), the lockdown test and the Windows build
 	cd desktop/shell && $(DESKTOP_GO_ENV) $(GO) vet ./... && $(DESKTOP_GO_ENV) $(GO) vet -tags dev ./app ./update
 	cd desktop/shell && $(DESKTOP_GO_ENV) $(GO) test -race ./... && $(DESKTOP_GO_ENV) $(GO) test -race -tags dev ./app ./update
 	cd desktop/shell && GOOS=windows CGO_ENABLED=0 $(GO) build ./...
 
-desktop-go-smoke: desktop-go-wails ## Drive a development build of the Go shell against the stand-in server and check what it does (opens a window)
+desktop-test-core: desktop-wails ## The shell's packages that need no cgo (the updater, the signer, launch, keychain, navigation, dialogs, ...), on any machine: the push gate runs these
+	cd desktop/shell && pkgs="$$($(GO) list ./... | grep -v -e '/app$$' -e '/cmd/scriobh-desktop$$' -e '/cmd/ipcprobe$$' -e '/cmd/spike$$')" && \
+		GOMAXPROCS=2 CGO_ENABLED=0 $(GO) vet $$pkgs && GOMAXPROCS=2 CGO_ENABLED=0 $(GO) test -count=1 $$pkgs
+
+desktop-shell-smoke: desktop-wails ## Drive a development build of the shell against the stand-in server and check what it does (opens a window)
 	$(DESKTOP_GO_ENV) ./desktop/shell/scripts/smoke.sh
 
-desktop-go-build: desktop-go-wails ## The Go shell's macOS packages in ./dist (ARCH=arm64, x86_64 or universal; default this Mac's own), ad hoc, with no update source
-	$(DESKTOP_GO_ENV) ./desktop/shell/scripts/build-macos.sh $(ARCH)
+desktop-build: desktop-wails ## The desktop packages for this machine in ./dist, with no update source: on a Mac the app (ARCH=arm64, x86_64 or universal), on Linux the .deb and AppImage
+	@if [ "$$(uname -s)" = Darwin ]; then $(DESKTOP_GO_ENV) ./desktop/shell/scripts/build-macos.sh $(ARCH); else $(DESKTOP_GO_ENV) ./desktop/shell/scripts/build-linux.sh; fi
+
+desktop-build-windows: desktop-wails ## The Windows installer in ./dist, cross-built (no Windows machine involved)
+	$(DESKTOP_GO_ENV) ./desktop/shell/scripts/build-windows.sh
+
+# The names these had while the Go shell was built beside the Tauri one.
+.PHONY: desktop-go-wails desktop-go-test desktop-go-smoke desktop-go-build
+desktop-go-wails: desktop-wails
+desktop-go-test: desktop-test
+desktop-go-smoke: desktop-shell-smoke
+desktop-go-build: desktop-build
 
 ci: ## Run the CI steps locally, in CI order
 	$(MAKE) --no-print-directory workflows-check
@@ -266,6 +251,7 @@ ci: ## Run the CI steps locally, in CI order
 	$(MAKE) --no-print-directory vet
 	$(MAKE) --no-print-directory editor-deps
 	$(MAKE) --no-print-directory test
+	$(MAKE) --no-print-directory desktop-test-core
 	$(MAKE) --no-print-directory contrast
 	$(MAKE) --no-print-directory build
 	$(MAKE) --no-print-directory skill-check

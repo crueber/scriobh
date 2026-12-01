@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -157,5 +159,28 @@ func TestTheFilesAndTheFolderArePrivate(t *testing.T) {
 	}
 	if mode(dir) != 0o700 || mode(filepath.Join(dir, packageFile)) != 0o600 || mode(filepath.Join(dir, answerFile)) != 0o600 {
 		t.Fatal(mode(dir), mode(filepath.Join(dir, packageFile)), mode(filepath.Join(dir, answerFile)))
+	}
+}
+
+// A record that claims more than any package may be is not read, whatever is on disk.
+func TestTheCacheRefusesARecordLargerThanAPackageMayBe(t *testing.T) {
+	c := New(filepath.Join(t.TempDir(), "update"))
+	if err := c.Store("2.4.0", json.RawMessage(`{}`), []byte("package")); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(c.dir, answerFile)
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := strings.Replace(string(raw), `"length":7`, `"length":`+strconv.Itoa(maxPackage+1), 1)
+	if big == string(raw) {
+		t.Fatalf("the record has no length field to change: %s", raw)
+	}
+	if err := os.WriteFile(p, []byte(big), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Load(); ok {
+		t.Fatal("a record claiming more than the package limit was loaded")
 	}
 }

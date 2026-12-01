@@ -186,3 +186,48 @@ func TestTheInstallerIsStagedOnlyIfItIsAProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A signed archive still may not reach outside the folder it is unpacked into through a link: a folder entry over a
+// link an earlier entry made would have its mode set through the link at the end, and so would a folder a later link
+// replaced.
+func TestTheAppArchiveCannotChangeAFolderOutsideThroughALink(t *testing.T) {
+	outside := t.TempDir()
+	must(t, os.Chmod(outside, 0o700))
+	for name, entries := range map[string][]entry{
+		"a folder entry over a link": {
+			{name: "Scriobh.app/", typ: tar.TypeDir, mode: 0o755},
+			{name: "Scriobh.app/Contents", typ: tar.TypeSymlink, link: outside},
+			{name: "Scriobh.app/Contents/", typ: tar.TypeDir, mode: 0o777},
+		},
+		"a link over a folder entry": {
+			{name: "Scriobh.app/", typ: tar.TypeDir, mode: 0o755},
+			{name: "Scriobh.app/Contents/", typ: tar.TypeDir, mode: 0o777},
+			{name: "Scriobh.app/Contents", typ: tar.TypeSymlink, link: outside},
+		},
+	} {
+		if err := extractApp(targz(t, entries), filepath.Join(t.TempDir(), "Scriobh.app")); err == nil {
+			t.Errorf("%s: unpacked", name)
+		}
+		fi, err := os.Stat(outside)
+		must(t, err)
+		if fi.Mode().Perm() != 0o700 {
+			t.Fatalf("%s: the folder outside was changed to %v", name, fi.Mode().Perm())
+		}
+	}
+}
+
+func TestTheAppArchiveHasASizeLimit(t *testing.T) {
+	entries := []entry{{name: "Scriobh.app/", typ: tar.TypeDir, mode: 0o755}}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(zw)
+	for _, e := range entries {
+		must(t, tw.WriteHeader(&tar.Header{Name: e.name, Typeflag: e.typ, Mode: e.mode}))
+	}
+	// A header that claims more than the limit; the body is never written, the claim alone is refused.
+	must(t, tw.WriteHeader(&tar.Header{Name: "Scriobh.app/big", Typeflag: tar.TypeReg, Mode: 0o644, Size: maxExtracted + 1}))
+	_ = zw.Close()
+	if err := extractApp(buf.Bytes(), filepath.Join(t.TempDir(), "Scriobh.app")); err == nil || !strings.Contains(err.Error(), "more than") {
+		t.Fatalf("an archive claiming more than the limit: %v", err)
+	}
+}

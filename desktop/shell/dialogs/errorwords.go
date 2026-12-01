@@ -8,7 +8,7 @@ import (
 	"github.com/crueber/scriobh/desktop/shell/launch"
 )
 
-// The words of the question the shell asks when its server is not running, by kind: what desktop/ui/error.js says on
+// The words of the question the shell asks when its server is not running, by kind: what the Tauri shell's error page (desktop/ui/error.js, removed) said on
 // the Tauri shell's error page. The Wails shell has no page (decision 6): the same words are a native question with
 // Restart and Quit, and the server's last lines below them.
 var errorWords = map[string][3]string{

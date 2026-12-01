@@ -4,3 +4,9 @@
 /bin/
 # The macOS app scripts/build-macos.sh assembles.
 /build/macos/
+# The Windows build of scripts/build-windows.sh: the staged programs and installer.
+/build/windows/out/
+# The shell's Windows resources, which build-windows.sh writes beside its main package for one build.
+/cmd/scriobh-desktop/rsrc_windows_*.syso
+# What scripts/build-linux.sh stages (the .deb's tree, the AppDir, its tools).
+/build/linux/

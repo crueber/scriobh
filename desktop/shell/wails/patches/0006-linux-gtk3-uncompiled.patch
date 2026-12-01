@@ -1,8 +1,40 @@
 diff --git a/v3/pkg/application/linux_cgo.go b/v3/pkg/application/linux_cgo.go
-index c97517a..9a45b53 100644
+index c97517a..bfa24d6 100644
 --- a/v3/pkg/application/linux_cgo.go
 +++ b/v3/pkg/application/linux_cgo.go
-@@ -1521,9 +1521,17 @@ func handlePermissionRequest(wv *C.WebKitWebView, request *C.WebKitPermissionReq
+@@ -1420,6 +1420,11 @@ func (w *linuxWebviewWindow) setupSignalHandlers(emit func(e events.WindowEventT
+ 	C.signal_connect(wv, c.String("permission-request"), C.handlePermissionRequest, winID)
+ 	if w.parent.interceptsNavigation() {
+ 		C.signal_connect(wv, c.String("decide-policy"), C.handleDecidePolicy, winID)
++		C.signal_connect(wv, c.String("create"), C.handleCreateWebView, winID)
++	}
++	if w.parent.options.Linux.JavaScriptCanOpenWindowsAutomatically {
++		settings := C.webkit_web_view_get_settings(w.webKitWebView())
++		C.webkit_settings_set_javascript_can_open_windows_automatically(settings, C.gboolean(1))
+ 	}
+ 
+ 	contentManager := C.webkit_web_view_get_user_content_manager(w.webKitWebView())
+@@ -1518,12 +1523,37 @@ func handlePermissionRequest(wv *C.WebKitWebView, request *C.WebKitPermissionReq
+ 	return C.gboolean(1)
+ }
+ 
++//export handleCreateWebView
++func handleCreateWebView(webview *C.WebKitWebView, action *C.WebKitNavigationAction, data C.uintptr_t) *C.GtkWidget {
++	// window.open does not reach the new-window policy decision: WebKit asks
++	// for the new view directly. No view is given (window.open returns null);
++	// the request is reported to OnBeforeNavigate like any other new window.
++	url := ""
++	if action != nil {
++		if request := C.webkit_navigation_action_get_request(action); request != nil {
++			if uri := C.webkit_uri_request_get_uri(request); uri != nil {
++				url = C.GoString(uri)
++			}
++		}
++	}
++	reportNewWindow(uint(data), url)
++	return nil
++}
++
  //export handleDecidePolicy
  func handleDecidePolicy(wv *C.WebKitWebView, decision *C.WebKitPolicyDecision, decisionType C.WebKitPolicyDecisionType, data C.uintptr_t) C.gboolean {
  	// Only connected for windows with an OnBeforeNavigate. Response decisions
@@ -23,14 +55,27 @@ index c97517a..9a45b53 100644
  		return C.gboolean(0)
  	}
  	request := NavigationRequest{
-diff --git a/v3/pkg/application/linux_cgo_gtk3.go b/v3/pkg/application/linux_cgo_gtk3.go
-index 2f6082f..5abaa05 100644
---- a/v3/pkg/application/linux_cgo_gtk3.go
-+++ b/v3/pkg/application/linux_cgo_gtk3.go
-@@ -84,6 +84,11 @@ extern gboolean handleFocusEvent(GtkWidget*, GdkEvent*, uintptr_t);
+diff --git a/v3/pkg/application/linux_cgo.h b/v3/pkg/application/linux_cgo.h
+index b977e53..82d337f 100644
+--- a/v3/pkg/application/linux_cgo.h
++++ b/v3/pkg/application/linux_cgo.h
+@@ -64,6 +64,7 @@ extern gboolean handleFocusLeave(GtkEventController*, uintptr_t);
  extern void handleLoadChanged(WebKitWebView*, WebKitLoadEvent, uintptr_t);
  extern gboolean handlePermissionRequest(WebKitWebView*, WebKitPermissionRequest*, uintptr_t);
  extern gboolean handleDecidePolicy(WebKitWebView*, WebKitPolicyDecision*, WebKitPolicyDecisionType, uintptr_t);
++extern GtkWidget* handleCreateWebView(WebKitWebView*, WebKitNavigationAction*, uintptr_t);
+ extern void handleButtonPressed(GtkGestureClick*, gint, gdouble, gdouble, uintptr_t);
+ extern void handleButtonReleased(GtkGestureClick*, gint, gdouble, gdouble, uintptr_t);
+ extern gboolean handleKeyPressed(GtkEventControllerKey*, guint, guint, GdkModifierType, uintptr_t);
+diff --git a/v3/pkg/application/linux_cgo_gtk3.go b/v3/pkg/application/linux_cgo_gtk3.go
+index 2f6082f..41fa6bc 100644
+--- a/v3/pkg/application/linux_cgo_gtk3.go
++++ b/v3/pkg/application/linux_cgo_gtk3.go
+@@ -84,6 +84,12 @@ extern gboolean handleFocusEvent(GtkWidget*, GdkEvent*, uintptr_t);
+ extern void handleLoadChanged(WebKitWebView*, WebKitLoadEvent, uintptr_t);
+ extern gboolean handlePermissionRequest(WebKitWebView*, WebKitPermissionRequest*, uintptr_t);
+ extern gboolean handleDecidePolicy(WebKitWebView*, WebKitPolicyDecision*, WebKitPolicyDecisionType, uintptr_t);
++extern GtkWidget* handleCreateWebView(WebKitWebView*, WebKitNavigationAction*, uintptr_t);
 +extern void handleTitleChanged(WebKitWebView*, GParamSpec*, uintptr_t);
 +extern void handleDownloadStarted(WebKitWebContext*, WebKitDownload*, uintptr_t);
 +extern gboolean handleDownloadDecideDestination(WebKitDownload*, gchar*, uintptr_t);
@@ -39,7 +84,7 @@ index 2f6082f..5abaa05 100644
  void handleClick(void*);
  extern gboolean onButtonEvent(GtkWidget *widget, GdkEventButton *event, uintptr_t user_data);
  extern gboolean onMenuButtonEvent(GtkWidget *widget, GdkEventButton *event, uintptr_t user_data);
-@@ -125,6 +130,62 @@ static int is_user_media_for_video(WebKitPermissionRequest *request) {
+@@ -125,6 +131,62 @@ static int is_user_media_for_video(WebKitPermissionRequest *request) {
  }
  
  // The URL a navigation or new-window policy decision is asking to load.
@@ -102,8 +147,27 @@ index 2f6082f..5abaa05 100644
  static const char* navigation_policy_decision_uri(WebKitPolicyDecision *decision) {
  	WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
  	WebKitURIRequest *request = action != NULL ? webkit_navigation_action_get_request(action) : NULL;
-@@ -1910,14 +1971,44 @@ func handlePermissionRequest(webview *C.WebKitWebView, request *C.WebKitPermissi
+@@ -1908,16 +1970,63 @@ func handlePermissionRequest(webview *C.WebKitWebView, request *C.WebKitPermissi
+ 	return C.gboolean(1)
+ }
  
++//export handleCreateWebView
++func handleCreateWebView(webview *C.WebKitWebView, action *C.WebKitNavigationAction, data C.uintptr_t) *C.GtkWidget {
++	// window.open does not reach the new-window policy decision: WebKit asks
++	// for the new view directly. No view is given (window.open returns null);
++	// the request is reported to OnBeforeNavigate like any other new window.
++	url := ""
++	if action != nil {
++		if request := C.webkit_navigation_action_get_request(action); request != nil {
++			if uri := C.webkit_uri_request_get_uri(request); uri != nil {
++				url = C.GoString(uri)
++			}
++		}
++	}
++	reportNewWindow(uint(data), url)
++	return nil
++}
++
  //export handleDecidePolicy
  func handleDecidePolicy(webview *C.WebKitWebView, decision *C.WebKitPolicyDecision, decisionType C.WebKitPolicyDecisionType, data C.uintptr_t) C.gboolean {
 -	// Only connected for windows with an OnBeforeNavigate. Response decisions
@@ -152,7 +216,7 @@ index 2f6082f..5abaa05 100644
  		// WebKitGTK does not say which frame a navigation targets, so every
  		// one is treated as the main frame: a policy that keeps the main
  		// frame on the app's origin then refuses off-origin iframes too,
-@@ -1932,6 +2023,82 @@ func handleDecidePolicy(webview *C.WebKitWebView, decision *C.WebKitPolicyDecisi
+@@ -1932,6 +2041,82 @@ func handleDecidePolicy(webview *C.WebKitWebView, decision *C.WebKitPolicyDecisi
  	return C.gboolean(1)
  }
  
@@ -171,7 +235,7 @@ index 2f6082f..5abaa05 100644
 +}
 +
 +//export handleDownloadStarted
-+func handleDownloadStarted(_ *C.WebKitWebContext, download *C.WebKitDownload, _ C.uintptr_t) {
++func handleDownloadStarted(context *C.WebKitWebContext, download *C.WebKitDownload, userData C.uintptr_t) {
 +	windowID := uint(C.download_window_id(download))
 +	if windowID == 0 || !windowInterceptsDownloadsByID(windowID) {
 +		// Not a window that handles its downloads: WebKit's default.
@@ -235,7 +299,7 @@ index 2f6082f..5abaa05 100644
  //export handleLoadChanged
  func handleLoadChanged(webview *C.WebKitWebView, event C.WebKitLoadEvent, data C.uintptr_t) {
  	switch event {
-@@ -1962,9 +2129,14 @@ func (w *linuxWebviewWindow) setupSignalHandlers(emit func(e events.WindowEventT
+@@ -1962,9 +2147,21 @@ func (w *linuxWebviewWindow) setupSignalHandlers(emit func(e events.WindowEventT
  	C.signal_connect(unsafe.Pointer(w.window), c.String("focus-out-event"), C.handleFocusEvent, winID)
  	C.signal_connect(wv, c.String("load-changed"), C.handleLoadChanged, winID)
  	C.signal_connect(wv, c.String("permission-request"), C.handlePermissionRequest, winID)
@@ -243,6 +307,13 @@ index 2f6082f..5abaa05 100644
 +	if w.parent.interceptsNavigation() || w.parent.interceptsDownloads() {
  		C.signal_connect(wv, c.String("decide-policy"), C.handleDecidePolicy, winID)
  	}
++	if w.parent.interceptsNavigation() {
++		C.signal_connect(wv, c.String("create"), C.handleCreateWebView, winID)
++	}
++	if w.parent.options.Linux.JavaScriptCanOpenWindowsAutomatically {
++		settings := C.webkit_web_view_get_settings(w.webKitWebView())
++		C.webkit_settings_set_javascript_can_open_windows_automatically(settings, C.gboolean(1))
++	}
 +	C.signal_connect(wv, c.String("notify::title"), C.handleTitleChanged, winID)
 +	connectDownloadStarted.Do(func() {
 +		context := C.webkit_web_view_get_context(w.webKitWebView())
@@ -251,3 +322,19 @@ index 2f6082f..5abaa05 100644
  	C.signal_connect(unsafe.Pointer(w.window), c.String("configure-event"), C.handleConfigureEvent, winID)
  
  	contentManager := C.webkit_web_view_get_user_content_manager(w.webKitWebView())
+diff --git a/v3/pkg/application/webview_window_options.go b/v3/pkg/application/webview_window_options.go
+index 6c6b30b..1b69070 100644
+--- a/v3/pkg/application/webview_window_options.go
++++ b/v3/pkg/application/webview_window_options.go
+@@ -982,4 +982,11 @@ type LinuxWindow struct {
+ 
+ 	// MenuStyle controls how the menu is displayed (GTK4 only, ignored on GTK3)
+ 	MenuStyle LinuxMenuStyle
++
++	// JavaScriptCanOpenWindowsAutomatically lets window.open and a target=_blank
++	// link without a user gesture reach the new-window policy decision instead
++	// of being dropped by WebKit's pop-up blocker, as MacWebviewPreferences'
++	// field of the same name does on macOS. A window with OnBeforeNavigate
++	// refuses every new window and reports it.
++	JavaScriptCanOpenWindowsAutomatically bool
+ }

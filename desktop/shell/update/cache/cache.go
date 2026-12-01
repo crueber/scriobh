@@ -124,6 +124,9 @@ func (c Cache) Store(version string, answer json.RawMessage, bytes []byte) error
 	return nil
 }
 
+// maxPackage is net.MaxPackage (the largest package a download may be); kept here so the cache imports nothing.
+const maxPackage = 300 * 1024 * 1024
+
 // Load is what was kept, if it is whole: both files, and a package of the length the record says. If a store was
 // interrupted between its two renames the folder is missing and the package that was waiting is beside it, in `old`:
 // that one is read.
@@ -138,6 +141,14 @@ func (c Cache) Load() (Cached, bool) {
 	}
 	var rec record
 	if err := json.Unmarshal(raw, &rec); err != nil || rec.Length == nil || rec.Version == nil || rec.Answer == nil {
+		return Cached{}, false
+	}
+	// The record's length is checked against the file and against the most a package may be before the file is read
+	// whole: a corrupt or planted cache is not read into memory without bound.
+	if *rec.Length < 0 || *rec.Length > maxPackage {
+		return Cached{}, false
+	}
+	if fi, err := os.Stat(filepath.Join(dir, packageFile)); err != nil || fi.Size() != *rec.Length {
 		return Cached{}, false
 	}
 	bytes, err := os.ReadFile(filepath.Join(dir, packageFile))

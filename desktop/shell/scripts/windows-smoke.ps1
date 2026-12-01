@@ -1,0 +1,230 @@
+<#
+.SYNOPSIS
+  Installs the Windows installer silently, starts the app, sees its server answer, quits it, uninstalls it, and checks
+  that nothing of the install is left. Exits non-zero on any failure.
+
+.DESCRIPTION
+  UNVERIFIED: this script has never run. It was written for a GitHub Actions windows-latest runner (PowerShell 7,
+  WebView2 present, an interactive desktop session) from the sources, without a Windows machine to try it on. Treat
+  its first runs as the test of the script as much as of the installer.
+
+    pwsh -NoProfile -File desktop/shell/scripts/windows-smoke.ps1 -Installer C:\path\to\scriobh-desktop-v2.7.0-windows-amd64-setup.exe
+
+  Run it on a throwaway machine: it installs into this account (%LOCALAPPDATA%\Scriobh), and the app's server makes
+  its data folder (%APPDATA%\Scriobh) and may put its key in Credential Manager (service Scriobh). It refuses to run
+  where Scriobh is already installed or a data folder exists, so that it never touches someone's real install.
+
+  What it checks, in order (every wait is bounded):
+    1. installer /S exits 0; the install folder holds exactly scriobh-desktop.exe, scriobh-desktop-server.exe and
+       uninstall.exe; the uninstall key (HKCU\...\Uninstall\Scriobh) has the values Tauri's installer wrote; the
+       install folder is remembered (HKCU\Software\scriobh\Scriobh); the scriobh: scheme and the .md, .markdown and
+       .epub associations open the app; the Start menu and desktop shortcuts exist.
+    2. the app starts (scriobh-desktop.exe, plain, as the shortcut starts it); within the time allowed its server,
+       scriobh-desktop-server.exe from the install folder and a child of the app, records its port and socket in the
+       data folder (desktop\port, desktop\socket); GET /healthz over the socket (AF_UNIX, the transport everything but
+       the window uses) answers 200; a plain GET /healthz on the window's port does not (404: the port answers only
+       the launch token's holder); the server listens on 127.0.0.1 only, on that one port. The app's window is
+       reported, not required.
+    3. the app is asked to quit the way Windows asks a program to (taskkill without /F: WM_CLOSE to its windows);
+       the app and then the server exit by themselves within the time allowed (the app gives the server 10 s).
+    4. uninstall.exe /S removes the install folder, the uninstall key, the scheme, the associations and the
+       shortcuts, and leaves the data folder (%APPDATA%\Scriobh) where it was.
+  The first-run notices and the question about updates are answered in advance (empty marker files in
+  %LOCALAPPDATA%\app.scriobh, where the shell keeps them), so that no dialog is open when the app is asked to quit.
+#>
+param(
+  [Parameter(Mandatory = $true)][string]$Installer,
+  [int]$StartTimeoutSeconds = 120,
+  [int]$QuitTimeoutSeconds = 40
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$script:failed = $false
+function Say([string]$m) { Write-Host "windows-smoke: $m" }
+function Ok([string]$m) { Write-Host "windows-smoke: ok: $m" }
+function Fail([string]$m) { Write-Host "windows-smoke: FAIL: $m"; throw "windows-smoke: $m" }
+
+$instDir   = Join-Path $env:LOCALAPPDATA 'Scriobh'
+$dataDir   = Join-Path $env:APPDATA 'Scriobh'
+$ownDir    = Join-Path $env:LOCALAPPDATA 'app.scriobh'
+$uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Scriobh'
+$startLnk  = Join-Path ([Environment]::GetFolderPath('Programs')) 'Scriobh.lnk'
+$deskLnk   = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Scriobh.lnk'
+$app       = Join-Path $instDir 'scriobh-desktop.exe'
+$server    = Join-Path $instDir 'scriobh-desktop-server.exe'
+
+function Get-Default([string]$key) {
+  # The key's default value, or $null.
+  if (-not (Test-Path -LiteralPath $key)) { return $null }
+  return (Get-Item -LiteralPath $key).GetValue('')
+}
+
+function Wait-Until([scriptblock]$cond, [int]$seconds) {
+  $deadline = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $deadline) {
+    if (& $cond) { return $true }
+    Start-Sleep -Milliseconds 500
+  }
+  return [bool](& $cond)
+}
+
+function Get-Procs([string]$name) {
+  @(Get-CimInstance Win32_Process -Filter "Name = '$name'" -ErrorAction SilentlyContinue)
+}
+
+function Invoke-SocketGet([string]$path, [string]$route) {
+  # GET <route> over the server's AF_UNIX socket, with the one Host the socket accepts; returns the status code.
+  $sock = [System.Net.Sockets.Socket]::new([System.Net.Sockets.AddressFamily]::Unix, [System.Net.Sockets.SocketType]::Stream, [System.Net.Sockets.ProtocolType]::Unspecified)
+  try {
+    $sock.ReceiveTimeout = 5000
+    $sock.SendTimeout = 5000
+    $sock.Connect([System.Net.Sockets.UnixDomainSocketEndPoint]::new($path))
+    $req = [System.Text.Encoding]::ASCII.GetBytes("GET $route HTTP/1.1`r`nHost: localhost`r`nConnection: close`r`n`r`n")
+    [void]$sock.Send($req)
+    $buf = New-Object byte[] 4096
+    $all = New-Object System.IO.MemoryStream
+    while (($n = $sock.Receive($buf)) -gt 0) { $all.Write($buf, 0, $n) }
+    $text = [System.Text.Encoding]::UTF8.GetString($all.ToArray())
+    if ($text -match '^HTTP/1\.[01] (\d{3})') { return [int]$Matches[1] }
+    return 0
+  } finally {
+    $sock.Dispose()
+  }
+}
+
+function Stop-Leftovers {
+  foreach ($n in 'scriobh-desktop.exe', 'scriobh-desktop-server.exe') {
+    foreach ($p in Get-Procs $n) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+  }
+}
+
+try {
+  # ---- 0. Preconditions: an installer, and a machine with no Scriobh on it.
+  if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) { Fail "no installer at $Installer" }
+  $Installer = (Resolve-Path -LiteralPath $Installer).Path
+  if (Test-Path -LiteralPath $uninstKey) { Fail "Scriobh is already installed for this account ($uninstKey); this script runs only on a clean machine" }
+  if (Test-Path -LiteralPath $dataDir) { Fail "a data folder already exists ($dataDir); this script runs only on a clean machine" }
+  if ((Get-Procs 'scriobh-desktop.exe').Count -or (Get-Procs 'scriobh-desktop-server.exe').Count) { Fail 'a Scriobh process is already running' }
+  Say "installer $Installer ($((Get-Item -LiteralPath $Installer).Length) bytes, sha256 $((Get-FileHash -Algorithm SHA256 -LiteralPath $Installer).Hash.ToLower()))"
+  Say "$([Environment]::OSVersion.VersionString); PowerShell $($PSVersionTable.PSVersion)"
+
+  New-Item -ItemType Directory -Force -Path $ownDir | Out-Null
+  foreach ($m in 'notice-keychain-unavailable', 'notice-key-missing', 'notice-key-file-over-keychain', 'updates-asked') {
+    New-Item -ItemType File -Force -Path (Join-Path $ownDir $m) | Out-Null
+  }
+  Ok "first-run notices and the update question answered in advance ($ownDir)"
+
+  # The extensions' classes before the install: the uninstall must put back exactly these (a runner may have some).
+  $extBefore = @{}
+  foreach ($ext in '.md', '.markdown', '.epub') { $extBefore[$ext] = Get-Default "HKCU:\Software\Classes\$ext" }
+
+  # ---- 1. Silent install.
+  $p = Start-Process -FilePath $Installer -ArgumentList '/S' -Wait -PassThru
+  if ($p.ExitCode -ne 0) { Fail "the silent install exited with $($p.ExitCode)" }
+  $files = @(Get-ChildItem -LiteralPath $instDir -Recurse -File | ForEach-Object { $_.Name } | Sort-Object)
+  if (($files -join ' ') -ne 'scriobh-desktop-server.exe scriobh-desktop.exe uninstall.exe') { Fail "the install folder holds [$($files -join ' ')]" }
+  $k = Get-ItemProperty -LiteralPath $uninstKey
+  $want = [ordered]@{
+    DisplayName     = 'Scriobh'
+    Publisher       = 'scriobh'
+    MainBinaryName  = 'scriobh-desktop.exe'
+    DisplayIcon     = "`"$app`""
+    InstallLocation = "`"$instDir`""
+    UninstallString = "`"$(Join-Path $instDir 'uninstall.exe')`""
+    NoModify        = 1
+    NoRepair        = 1
+  }
+  foreach ($name in $want.Keys) {
+    $got = $k.PSObject.Properties[$name]
+    if ($null -eq $got -or "$($got.Value)" -ne "$($want[$name])") { Fail "$uninstKey $name is [$($got.Value)], want [$($want[$name])]" }
+  }
+  if (-not $k.PSObject.Properties['DisplayVersion'] -or -not $k.DisplayVersion) { Fail "$uninstKey has no DisplayVersion" }
+  if (-not $k.PSObject.Properties['EstimatedSize']) { Fail "$uninstKey has no EstimatedSize" }
+  if ((Get-Default 'HKCU:\Software\scriobh\Scriobh') -ne $instDir) { Fail 'HKCU\Software\scriobh\Scriobh does not name the install folder' }
+  $open = "`"$app`" `"%1`""
+  if ((Get-Default 'HKCU:\Software\Classes\scriobh\shell\open\command') -ne $open) { Fail 'the scriobh: scheme does not open the app' }
+  if ($null -eq (Get-Item -LiteralPath 'HKCU:\Software\Classes\scriobh').GetValue('URL Protocol')) { Fail 'scriobh: is not marked as a URL protocol' }
+  foreach ($pair in @(@('.md', 'Markdown document'), @('.markdown', 'Markdown document'), @('.epub', 'EPUB book'))) {
+    if ((Get-Default "HKCU:\Software\Classes\$($pair[0])") -ne $pair[1]) { Fail "$($pair[0]) is not associated with [$($pair[1])]" }
+    if ((Get-Default "HKCU:\Software\Classes\$($pair[1])\shell\open\command") -ne $open) { Fail "$($pair[1]) does not open with the app" }
+  }
+  if (-not (Test-Path -LiteralPath $startLnk)) { Fail "no Start menu shortcut at $startLnk" }
+  if (-not (Test-Path -LiteralPath $deskLnk)) { Fail "no desktop shortcut at $deskLnk" }
+  Ok "installed $($k.DisplayVersion) per user into $instDir, with the uninstall key, the scheme, the associations and both shortcuts"
+
+  # ---- 2. Start the app and see its server answer.
+  $shell = Start-Process -FilePath $app -WorkingDirectory $instDir -PassThru
+  Say "started scriobh-desktop.exe, pid $($shell.Id)"
+  $portFile = Join-Path $dataDir 'desktop\port'
+  $sockFile = Join-Path $dataDir 'desktop\socket'
+  $script:sockPath = $null
+  $script:code = 0
+  $ready = Wait-Until {
+    if ($shell.HasExited) { return $true }
+    if (-not (Test-Path -LiteralPath $sockFile) -or -not (Test-Path -LiteralPath $portFile)) { return $false }
+    $script:sockPath = (Get-Content -LiteralPath $sockFile -TotalCount 1).Trim()
+    try { $script:code = Invoke-SocketGet $script:sockPath '/healthz' } catch { $script:code = 0 }
+    return ($script:code -eq 200)
+  } $StartTimeoutSeconds
+  if ($shell.HasExited) { Fail "the app exited by itself with $($shell.ExitCode) before its server answered" }
+  if (-not $ready) { Fail "after $StartTimeoutSeconds s GET /healthz over the socket [$script:sockPath] answered [$script:code], not 200" }
+  $port = [int]((Get-Content -LiteralPath $portFile -TotalCount 1).Trim())
+  Ok "GET /healthz over the server's socket $script:sockPath answered 200"
+
+  $servers = @(Get-Procs 'scriobh-desktop-server.exe')
+  if ($servers.Count -ne 1) { Fail "$($servers.Count) server processes are running, want 1" }
+  $srv = $servers[0]
+  if ($srv.ExecutablePath -ne $server) { Fail "the server running is $($srv.ExecutablePath), not $server" }
+  if ($srv.ParentProcessId -ne $shell.Id) { Fail "the server's parent is pid $($srv.ParentProcessId), not the app ($($shell.Id))" }
+  Ok "the server (pid $($srv.ProcessId)) is the installed one, started by the app"
+
+  $listen = @(Get-NetTCPConnection -State Listen -OwningProcess $srv.ProcessId -ErrorAction SilentlyContinue)
+  $where = @($listen | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" } | Sort-Object -Unique)
+  if (($where -join ' ') -ne "127.0.0.1:$port") { Fail "the server listens on [$($where -join ' ')], want only 127.0.0.1:$port" }
+  $plain = Invoke-WebRequest -Uri "http://127.0.0.1:$port/healthz" -NoProxy -SkipHttpErrorCheck -TimeoutSec 5 -UseBasicParsing
+  if ($plain.StatusCode -ne 404) { Fail "a plain GET /healthz on the window's port answered $($plain.StatusCode), want 404 (only the launch token's holder is served there)" }
+  Ok "the server listens on 127.0.0.1:$port only, and the port refuses a request without the launch cookie (404)"
+
+  $shell.Refresh()
+  if ($shell.MainWindowHandle -ne [IntPtr]::Zero) { Say "note: the app's window is open (`"$($shell.MainWindowTitle)`")" }
+  else { Say 'note: no main window was seen for the app (not required here; the server answered)' }
+
+  # ---- 3. Quit the way Windows asks a program to, and see both exit by themselves.
+  $srvId = $srv.ProcessId
+  & taskkill.exe /PID $shell.Id | Out-Host
+  $quit = Wait-Until { $shell.HasExited -and -not (Get-Process -Id $srvId -ErrorAction SilentlyContinue) } $QuitTimeoutSeconds
+  if (-not $shell.HasExited) { Fail "the app did not exit within $QuitTimeoutSeconds s of being asked to close" }
+  if (-not $quit) { Fail "the server (pid $srvId) was still running $QuitTimeoutSeconds s after the app was asked to close" }
+  Ok "the app (exit code $($shell.ExitCode)) and its server exited by themselves after the app was asked to close"
+
+  # ---- 4. Uninstall, and nothing of the install is left.
+  $p = Start-Process -FilePath (Join-Path $instDir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+  if ($p.ExitCode -ne 0) { Fail "the uninstaller exited with $($p.ExitCode)" }
+  # The uninstaller copies itself to the temporary folder and runs from there, so the one started returns at once.
+  $gone = Wait-Until { -not (Test-Path -LiteralPath $instDir) -and -not (Test-Path -LiteralPath $uninstKey) } 60
+  if (-not $gone) { Fail "after 60 s the install folder or the uninstall key is still there" }
+  foreach ($key in 'HKCU:\Software\Classes\scriobh', 'HKCU:\Software\Classes\Markdown document', 'HKCU:\Software\Classes\EPUB book') {
+    if (Test-Path -LiteralPath $key) { Fail "$key is still there" }
+  }
+  foreach ($ext in '.md', '.markdown', '.epub') {
+    $v = Get-Default "HKCU:\Software\Classes\$ext"
+    if ("$v" -ne "$($extBefore[$ext])") { Fail "$ext points at [$v] after the uninstall, and at [$($extBefore[$ext])] before the install" }
+  }
+  foreach ($l in $startLnk, $deskLnk) { if (Test-Path -LiteralPath $l) { Fail "$l is still there" } }
+  if (-not (Test-Path -LiteralPath $dataDir)) { Fail "the data folder $dataDir is gone: an uninstall must never touch it" }
+  if ((Get-Procs 'scriobh-desktop.exe').Count -or (Get-Procs 'scriobh-desktop-server.exe').Count) { Fail 'a Scriobh process is still running' }
+  Ok "the uninstaller removed the install folder, the key, the scheme, the associations and the shortcuts, and left the data folder"
+  Say 'all checks passed'
+  exit 0
+} catch {
+  if ("$_" -notlike 'windows-smoke:*') { Write-Host "windows-smoke: FAIL: $_" }
+  Write-Host '--- for the record:'
+  foreach ($d in $instDir, (Join-Path $dataDir 'desktop'), $ownDir) {
+    if (Test-Path -LiteralPath $d) { Write-Host "${d}:"; Get-ChildItem -LiteralPath $d -Force | Format-Table -AutoSize | Out-Host }
+  }
+  (@(Get-Procs 'scriobh-desktop.exe') + @(Get-Procs 'scriobh-desktop-server.exe')) | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath | Out-Host
+  Stop-Leftovers
+  exit 1
+}

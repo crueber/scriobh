@@ -3,7 +3,6 @@ package repocheck
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -64,15 +63,10 @@ func packageBody(t *testing.T, text string) string {
 	return text[i : i+j+3]
 }
 
-func tauriVersion(t *testing.T) string {
+// appVersion is the app's own version, desktop/VERSION (a release stamps its tag's instead).
+func appVersion(t *testing.T) string {
 	t.Helper()
-	var conf struct {
-		Version string `json:"version"`
-	}
-	if err := json.Unmarshal([]byte(archFile(t, "desktop/src-tauri/tauri.conf.json")), &conf); err != nil {
-		t.Fatal(err)
-	}
-	return conf.Version
+	return strings.TrimSpace(archFile(t, "desktop/VERSION"))
 }
 
 func sha(s string) string {
@@ -81,13 +75,13 @@ func sha(s string) string {
 }
 
 func TestArchRecipesTrackTheAppVersion(t *testing.T) {
-	ver := tauriVersion(t)
+	ver := appVersion(t)
 	// pkgver may not hold a hyphen, so a prerelease 2.3.0-rc.1 is the pkgver 2.3.0_rc.1; the .deb's file name keeps it.
 	wantPkgver := strings.ReplaceAll(ver, "-", "_")
 	for _, rel := range []string{"desktop/arch/PKGBUILD", "desktop/arch/aur/PKGBUILD"} {
 		text := archFile(t, rel)
 		if got := pkgVar(t, text, "pkgver"); got != wantPkgver {
-			t.Errorf("%s: pkgver is %q, but desktop/src-tauri/tauri.conf.json says %q (pkgver %q; the version is in four places that must agree)", rel, got, ver, wantPkgver)
+			t.Errorf("%s: pkgver is %q, but desktop/VERSION says %q (pkgver %q; the version is in three places that must agree)", rel, got, ver, wantPkgver)
 		}
 	}
 	// The AUR recipe builds the .deb's file name from _debver, the original, never from pkgver: for a prerelease the two
@@ -102,7 +96,7 @@ func TestArchRecipesTrackTheAppVersion(t *testing.T) {
 	if got, want := pkgVar(t, aur, "_tag"), "v"+ver; got != want {
 		t.Errorf("desktop/arch/aur/PKGBUILD: _tag is %q, want %q", got, want)
 	}
-	// The name the Tauri bundler gives the .deb: <product name>_<version>_<arch>.deb.
+	// The name build-linux.sh gives the .deb: Scriobh_<version>_amd64.deb.
 	if got, want := pkgVar(t, archFile(t, "desktop/arch/PKGBUILD"), "_deb"), "Scriobh_"+ver+"_amd64.deb"; got != want {
 		t.Errorf("desktop/arch/PKGBUILD: _deb is %q, want %q", got, want)
 	}
@@ -125,13 +119,29 @@ func TestArchRecipesInstallTheSameWay(t *testing.T) {
 }
 
 // A tray icon makes the shell load libayatana-appindicator (or libappindicator) at run time; the recipe says it is not
-// needed because the shell has none. Adding the tray feature must change the recipe in the same commit.
+// needed because the shell has none. Adding a system tray to the shell must change the recipe in the same commit.
 func TestArchDependsFollowTheTrayFeature(t *testing.T) {
-	cargo := archFile(t, "desktop/src-tauri/Cargo.toml")
+	root := repoRoot(t)
+	entries, err := os.ReadDir(filepath.Join(root, "desktop", "shell", "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tray := false
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(root, "desktop", "shell", "app", e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "SystemTray") {
+			tray = true
+		}
+	}
 	deps := strings.Join(pkgArray(t, archFile(t, "desktop/arch/PKGBUILD"), "depends"), " ")
-	hasIndicator := strings.Contains(deps, "appindicator")
-	if strings.Contains(cargo, "tray-icon") && !hasIndicator {
-		t.Error("the shell enables a tray icon, so the Arch recipes must depend on libayatana-appindicator")
+	if tray && !strings.Contains(deps, "appindicator") {
+		t.Error("the shell has a system tray, so the Arch recipes must depend on libayatana-appindicator")
 	}
 	for _, need := range []string{"webkit2gtk-4.1", "gtk3"} {
 		if !strings.Contains(" "+deps+" ", " "+need+" ") {

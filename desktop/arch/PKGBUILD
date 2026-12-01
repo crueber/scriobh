@@ -2,7 +2,7 @@
 #
 # The Scriobh desktop app as an Arch package, made from the .deb the release already builds.
 #
-# This is a -bin package: nothing is compiled. The Tauri bundler's .deb holds the whole install tree under /usr (the
+# This is a -bin package: nothing is compiled. The release's .deb (desktop/shell/scripts/build-linux.sh) holds the whole install tree under /usr (the
 # shell, the bundled server beside it, the .desktop entry with its MimeType= line for scriobh:// and for .md and
 # .epub, and the icons); this takes that tree as it is, so the entry and the registrations are the .deb's by
 # construction and cannot drift from it. The .deb carries no licence, so LICENSE and NOTICE come from the source tree.
@@ -10,18 +10,18 @@
 # Do not run makepkg on this file by hand: desktop/scripts/arch-pkg.sh stages the .deb, LICENSE and NOTICE beside a
 # copy of it, sets pkgver and _deb from the .deb's own control file and pins the three checksums below, and runs
 # makepkg as an unprivileged user (it refuses root). The release workflow and the on-demand desktop workflow call it.
-# The version here is what a hand-run would use; internal/repocheck keeps it equal to tauri.conf.json's.
+# The version here is what a hand-run would use; internal/repocheck keeps it equal to desktop/VERSION.
 #
 # depends: what the shell links, read from the source and checked in CI, not guessed.
 #   webkit2gtk-4.1, gtk3          the webview and the toolkit (the .deb says libwebkit2gtk-4.1-0, libgtk-3-0)
-#   glib2 cairo gdk-pixbuf2       linked directly through the gtk-rs crates; listed because they are linked, although
-#                                 gtk3 brings them (pango is not: namcap on a real build said it is not needed)
-#   libsoup3                      linked directly by the webkit2gtk crate
-#   dbus                          libdbus-1, linked by the window library's dbus feature (default in Tauri 2)
-#   xdg-utils                     the app opens a web or mail link in the person's browser through xdg-open
-#   NOT libayatana-appindicator / libappindicator-gtk3: the shell has no tray icon (cargo tree for Linux builds no
-#   tray-icon, and libxdo is not in Cargo.lock either), so neither is needed. The Linux job's apt list names them
-#   because Tauri's own prerequisites do.
+#   glib2 cairo gdk-pixbuf2       linked through GTK and WebKitGTK (the shell's cgo links what pkg-config names for
+#                                 gtk+-3.0 and webkit2gtk-4.1); listed because they are linked, although gtk3 brings them
+#   libsoup3                      linked by WebKitGTK 4.1
+#   dbus                          the session bus the shell talks to (the Secret Service for the keychain, the desktop
+#                                 portal for opening links); the shell speaks D-Bus itself and links no libdbus
+#   xdg-utils                     the app opens a web or mail link through xdg-open when the portal is not there
+#   NOT libayatana-appindicator / libappindicator-gtk3: the shell has no tray icon (desktop/shell/app uses no system
+#   tray), so neither is needed.
 # `namcap` runs in CI after the package is installed and lists any library that no dependency covers. Its first run
 # (forge run 169, v2.0) found none missing; it called pango and desktop-file-utils unneeded (the latter is a package
 # whose hook runs by itself when installed) and xdg-utils unlinked, which is right: the app runs xdg-open.

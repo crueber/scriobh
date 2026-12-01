@@ -71,7 +71,7 @@ Static export: HTML and RSS into a folder the writer serves. Not a hosted CMS an
 
 ## 10. Mobile and desktop — decided
 
-A PWA only. No separate mobile apps. The single exception is the future Tauri desktop shell around the same binary.
+A PWA only. No separate mobile apps. The single exception is the future Tauri desktop shell around the same binary. *(Built in Phase 8; the Tauri shell has since been replaced by one in Go on Wails, docs/DESKTOP.md.)*
 
 ---
 
@@ -153,7 +153,7 @@ Reflowable EPUB 2 and 3, spine order, metadata, cover, images, footnotes, and li
 
 ## 23. Desktop wrapper — decided
 
-Tauri 2 first, Electron only as a documented fallback. Linux and macOS ship first; Windows is required before v2.0 is done. Embedded OIDC issuer on loopback with a single local profile.
+Tauri 2 first, Electron only as a documented fallback. Linux and macOS ship first; Windows is required before v2.0 is done. Embedded OIDC issuer on loopback with a single local profile. *(Later: the Tauri shell was replaced by a shell in Go on a patched Wails, so that the whole build is Go; docs/plans/DESKTOP-WAILS.md has the reasons and docs/DESKTOP.md the result.)*
 
 ---
 
@@ -2655,6 +2655,8 @@ Writers who learned the old keys: **Cmd+K now opens the command palette everywhe
 
 **The keyboard shortcuts window has tabs.** Everywhere, Writing, Revising, Manuscript, Story bible and Reading. It opens on the tab for the page you are on, and the search finds a key on any tab and says which tab it is on.
 
+**The desktop app is built differently now, and updates itself to the new build.** If you said yes to automatic updates, the app moves to the new build on its own, the way it takes any update; otherwise choose Help, Check for Updates…. (A Linux `.deb` or the Arch package is told about it and is updated the way you installed it.) Your writing, your settings and the key that protects your saved AI and Git credentials stay where they are, and nothing about your writing changes. On a Mac, the first time the new build starts, macOS asks once for your login password so the app can open its key in the keychain: choose **Always Allow**. (On a Mac this question comes once after every update, until the app is signed by Apple.)
+
 ## Batch A (keys and dialogs): decisions
 
 **Card 1, one meaning for Cmd/Ctrl+K (F-1328).** `Mod+K` is the palette on every page. The link command moved to **Alt+Shift+K**.
@@ -2722,3 +2724,14 @@ A patch for v2.6.0, whose release went out without the Linux AppImage.
 - Nothing else changes for writers. The rest of this release is the development forge's nightly checks: a speed check that tells a slow test machine from slow code, and the timing checks pinned to one machine.
 
 Not verified: the AppImage on a Linux desktop (it is built, unpacked and its server run in CI, as before).
+
+## Release notes for v2.7.0
+
+The desktop app is rebuilt. It is now written in Go (with Wails) instead of Rust (with Tauri), on every system. For writers nothing changes: the same window, the same data folder, the same key in the keychain.
+
+- **It updates itself to the new build.** An app that checks for updates gets this version the usual way and restarts into it. On a Mac, macOS asks once for your login password so the new program can read Scríobh's key: choose Always Allow (it asks after every update until the app is signed). A `.deb` or Arch install is told the version exists; update it the way you installed it.
+- **Linux:** the `.deb` and the AppImage are built by the new scripts, the `.deb` in the same shape as before (it upgrades an older install in place). The window's traffic is locked to this computer, as on macOS.
+- **Windows:** the installer installs over the old one in the same folder and keeps everything. It is built without a Windows machine and then installed and started on one before it is published; if that fails, this release has no Windows file.
+- **Nothing in the build needs Rust or npm any more.** Update packages are signed by the project's own tool.
+
+Not verified: the new app on Windows outside that one check, and the Linux window on a real desktop (it is tested headless). docs/DESKTOP.md lists what is.

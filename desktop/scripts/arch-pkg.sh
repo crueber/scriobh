@@ -78,9 +78,9 @@ step_build() {
   work="$(mktemp -d "${TMPDIR:-/tmp}/scriobh-arch.XXXXXX")"
   mkdir -p "$work/build" "$work/out" "$work/ctl"
 
-  # Two versions can be in play. The .deb's control file says the app's own (what the Tauri bundler stamped from
-  # tauri.conf.json); the file's name says the release's (release.yml names the published .deb for the tag, as the
-  # Windows and macOS files are: Scriobh_<tag without v>_amd64.deb, see linux-deb.sh). The package is made for the
+  # Two versions can be in play. The .deb's control file says the app's own (what build-linux.sh stamped:
+  # the release's tag, or desktop/VERSION); the file's name says the release's (Scriobh_<tag without v>_amd64.deb, as the
+  # Windows and macOS files are). The package is made for the
   # release, so pkgver is the file name's version (with - as _; the .deb's own name keeps the hyphen, here as _deb, and
   # the AUR recipe keeps it apart as _debver for its source name); the
   # control file's is the fallback for a .deb with some other name (a branch build is named by the bundler, and then
@@ -311,7 +311,7 @@ step_appimage() {
   ( cd "$work" && "$img" --appimage-extract >/dev/null ) || fail "the AppImage does not unpack with --appimage-extract"
   server="$(find "$work/squashfs-root" -type f -name scriobh-desktop-server | head -1 || true)"
   [ -n "$server" ] && [ -x "$server" ] || fail "the AppImage holds no executable scriobh-desktop-server"
-  # The over-bundling that breaks newer Mesa on Arch (tauri-apps/tauri#15665): a bundled Wayland client library,
+  # The over-bundling that breaks newer Mesa on Arch (seen with the Tauri AppImage, tauri-apps/tauri#15665): a bundled Wayland client library,
   # GStreamer or GLib is taken over the system's. A warning: this Xvfb run cannot show the failure, only a window
   # on Wayland with a current Mesa can.
   local libs

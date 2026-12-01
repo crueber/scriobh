@@ -16,33 +16,32 @@
 # files only) the packages are built without update artefacts and the app has no update source. docs/UPDATES.md is
 # the design; the secrets and the other signing steps are in docs/p8-notes/release-runbook.md.
 #
-# THE UPDATE FILES. For a tag, every desktop leg builds with a generated configuration (`updater-manifest.py config`):
-# the tag's version, stamped into the app, and, when the key is there, the update packages and the one address the app
-# may look at, this repository's latest release's latest.json. The `release` job makes the Release a DRAFT, uploads
-# every file, writes latest.json from what the Release holds (`updater-manifest.py manifest`, refusing anything
-# it cannot vouch for), uploads it LAST, and only then publishes. A full release is the repository's latest release;
-# a prerelease (a hyphen in the tag) gets no latest.json and is never offered.
+# THE UPDATE FILES. For a tag, every desktop leg stamps the tag's version into the app (the linker, -X, through the build
+# scripts' VERSION) and, when the key is there, the one address the app may look at: this repository's latest release's
+# latest.json, with the public key. The update packages are signed by scriobh-sign (desktop/shell/cmd/scriobh-sign), and
+# checked against the public key in the same step. The `release` job makes the Release a DRAFT, uploads every file,
+# writes latest.json from what the Release holds (`updater-manifest.py manifest`, which also verifies every signature,
+# refusing anything it cannot vouch for), uploads it LAST, and only then publishes. A full release is the repository's
+# latest release; a prerelease (a hyphen in the tag) gets no latest.json and is never offered.
 #
-# Written from the development repository's release and desktop workflows (whose Linux job has built and packaged on
-# the forge, and whose Windows installer has been cross-built there; nothing here has run on GitHub's own macOS or
-# Windows runners) and NOT run on GitHub when it was made; checked with actionlint and a YAML parser. Expect to fix
-# the first run. The `dist` job runs the very script a person can run
-# (`make release-dist VERSION=v1.2.3`), so what is published can be checked against a local build.
+# The desktop app is the Go and Wails shell (desktop/shell); nothing here needs Rust, Cargo or npm. Written from the
+# development repository's workflows and NOT run on GitHub when it was made; checked with actionlint and a YAML parser.
+# Expect to fix the first run. The `dist` job runs the very script a person can run (`make release-dist VERSION=v1.2.3`),
+# so what is published can be checked against a local build.
 #
-# THE DESKTOP LEGS, and what each one does on GitHub's own runners:
-#   linux-x86_64     the Linux .deb through `tauri build`, and an AppImage that may fail; both are named for the tag
-#                    (Scriobh_<version>_amd64.deb, linux-deb.sh `name` and `appimage`), as the other platforms' are
-#   macos-*          desktop/scripts/build-macos.sh, the script the development forge's macOS job runs too: server, Tauri
-#                    command line, build, ad-hoc signature, checks, and a .dmg named Scriobh_<version>_<aarch64|x86_64|universal>.dmg
-#                    (the universal one is its own leg: one app with both architectures, built from the two servers joined with lipo;
-#                    the landing page offers it first, because a browser cannot tell Apple silicon from Intel. It has run by hand on an
-#                    Apple-silicon Mac, never as a job here)
-#   windows-x86_64   a NATIVE `tauri build --bundles nsis` on windows-latest (the forge cross-compiles with
-#                    desktop/scripts/build-windows-cross.sh instead, because it has no Windows runner; GitHub has one,
-#                    and a native build needs no cross toolchain and no download of Microsoft's SDK). The installer
-#                    is renamed to the forge's name, scriobh-desktop-<version>-windows-amd64-setup.exe. The app's
-#                    `webviewInstallMode` is `skip` (desktop/src-tauri/tauri.conf.json: the installer makes no network
-#                    request, so it does not install WebView2); this workflow passes no configuration that changes it.
+# THE DESKTOP LEGS:
+#   linux-x86_64     desktop/shell/scripts/build-linux.sh on ubuntu-22.04: the .deb and the AppImage, named for the tag
+#                    (Scriobh_<version>_amd64.deb and .AppImage), each installed or unpacked and started headless
+#                    (linux-install-check.sh) before it is staged
+#   macos-*          desktop/shell/scripts/build-macos.sh: the app, ad hoc signed, its .dmg named
+#                    Scriobh_<version>_<aarch64|x86_64|universal>.dmg and, for the two architectures, the update package
+#                    Scriobh_<version>_<arch>.app.tar.gz (the universal app has the update source and no package of its own:
+#                    the updater gives it the package of the architecture it runs as)
+#   windows-x86_64   desktop/shell/scripts/build-windows.sh, cross-built on Linux (the shell needs no cgo for Windows;
+#                    makensis): scriobh-desktop-<version>-windows-amd64-setup.exe, per user, installing over a Tauri-built
+#                    install in place; it makes no network request (it does not install WebView2). Then the windows-check job
+#                    installs it silently on windows-latest, starts it, sees its server answer, and uninstalls it; if that
+#                    fails, the release leaves the Windows files out.
 #
 # SCRIPTS AND SOURCE. The tag's tree is checked out into `src/` and built; the commit the run is on (the tag itself
 # for a push, the branch the run was started on for a dispatch) is checked out into `tools/`, and its scripts do the
@@ -75,12 +74,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RUST_TOOLCHAIN: "1.100.0"
   # The first release whose app can update itself. Earlier ones cannot, so the notes of this one tell people to install
   # it by hand, once (docs/UPDATES.md, decision 11). Set it to the tag of that release; it changes nothing else.
   BRIDGE_TAG: "v2.3.0"
-  CARGO_TERM_COLOR: never
-  CARGO_INCREMENTAL: "0"
 
 jobs:
   # What is being released: the tag (empty for a files-only run), the version stamped into the programs, and the
@@ -153,47 +149,45 @@ jobs:
     needs: [plan]
     name: desktop (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: linux-x86_64
+            # 22.04 for the oldest glibc and WebKitGTK the packages then need (the GTK3 stack, -tags gtk3).
             os: ubuntu-22.04
-            triple: x86_64-unknown-linux-gnu
-            bundles: deb
-            target_flag: ""
+            build: linux
+            arch: ""
             packages: true
           - name: macos-aarch64
             os: macos-15
-            triple: aarch64-apple-darwin
-            bundles: app,dmg
-            target_flag: --target aarch64-apple-darwin
+            build: macos
+            arch: arm64
             packages: true
           - name: macos-x86_64
             os: macos-15
-            triple: x86_64-apple-darwin
-            bundles: app,dmg
-            target_flag: --target x86_64-apple-darwin
+            build: macos
+            arch: x86_64
             packages: true
           - name: macos-universal
             os: macos-15
-            triple: universal-apple-darwin
-            bundles: app,dmg
-            target_flag: --target universal-apple-darwin
-            # No update package of its own, but the update SOURCE is baked in (the key is only for packages): the universal app
-            # asks the question and updates to the package of its own architecture (docs/UPDATES.md). It is the landing
-            # page's default macOS download, so it must be able to update.
+            build: macos
+            arch: universal
+            # The update SOURCE is stamped in (this is the landing page's macOS download, so it must be able to update), but
+            # its own .app.tar.gz is not published: the updater gives it the package of the architecture it runs as.
             packages: false
           - name: windows-x86_64
-            os: windows-latest
-            triple: x86_64-pc-windows-msvc
-            bundles: nsis
-            target_flag: ""
+            # Cross-built: the shell needs no cgo for Windows and makensis runs on Linux. The installer is installed and
+            # started on a Windows runner (windows-check, below) before the release takes it.
+            os: ubuntu-24.04
+            build: windows
+            arch: ""
             packages: true
     env:
-      # The tree desktop/scripts/linux-deb.sh builds (its own scripts come from `tools/`).
+      # The tree the build scripts build (their own copies come from `tools/`), and where they put the packages.
       SRC_DIR: ${{ github.workspace }}/src
+      DIST_DIR: ${{ github.workspace }}/built
     defaults:
       run:
         shell: bash
@@ -212,185 +206,96 @@ jobs:
         with:
           go-version-file: src/go.mod
 
-      - uses: actions/setup-node@v4.4.0
-        with:
-          node-version: "22"
-
-      - name: Build dependencies of the shell (Linux)
-        if: runner.os == 'Linux'
-        run: bash ../tools/desktop/scripts/linux-deb.sh deps
-
-      - name: Rust toolchain, pinned
-        run: |
-          # the universal leg is no Rust target of its own: it needs both Apple ones
-          targets="${{ matrix.triple }}"
-          if [ "$targets" = universal-apple-darwin ]; then targets="aarch64-apple-darwin x86_64-apple-darwin"; fi
-          args=()
-          for t in $targets; do args+=(--target "$t"); done
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal "${args[@]}"
-          rustup default "$RUST_TOOLCHAIN"
-          rustc -vV
-
-      # The build configuration of a release: the tag's version, stamped into the app so that the package, the update
-      # signature and the manifest agree (docs/UPDATES.md), and, on a leg that has an update package and when the update
-      # key is there, the update source. A secret cannot be tested in an `if`, so it is tested here, in the shell. Nothing
-      # of the key is written to the configuration; only its public half (desktop/updater.pub) is.
-      - name: Build configuration (the tag's version; the update source when the key is there)
+      # The update source a release build is stamped with (the linker, -X): this repository's latest release's latest.json,
+      # with the public key from desktop/updater.pub (or, in a staging repository, the repository variable UPDATER_PUBKEY,
+      # which is REFUSED in the production repository unless it is the committed key). Only for a tag, and only when the
+      # update key is there: a secret cannot be tested in an `if`, so it is tested here. Nothing of the key is written.
+      - name: The update source (when the update key is there)
         if: needs.plan.outputs.tag != ''
         env:
-          TAG: ${{ needs.plan.outputs.tag }}
           REPO: ${{ github.repository }}
           LEG_PACKAGES: ${{ matrix.packages }}
-          # Only whether the key exists, never the key: this step does not need it.
           UPDATE_KEY_PRESENT: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && 'yes' || 'no' }}
-          # Empty in the project's own repository, where the public key is desktop/updater.pub. A staging repository
-          # (docs/UPDATES.md) sets this repository variable to its own test key's public half, so the tree is never edited
-          # and the production key is never in it. In the production repository the variable is REFUSED unless it is the
-          # committed key (a variable left set there would make releases that no installed app trusts).
           STAGING_PUBKEY: ${{ vars.UPDATER_PUBKEY }}
         run: |
+          if [ "$UPDATE_KEY_PRESENT" != yes ]; then echo "no update key: no update source and no update package"; exit 0; fi
           py=python3; command -v python3 >/dev/null 2>&1 || py=python
-          conf="$RUNNER_TEMP/scriobh-build.json"
-          pub="$RUNNER_TEMP/updater.pub"
-          "$py" ../tools/desktop/scripts/updater-manifest.py pubkey --file ../tools/desktop/updater.pub --repo "$REPO" --production "crueber/scriobh" --var "$STAGING_PUBKEY" --out "$pub"
-          flags=()
-          if [ "$UPDATE_KEY_PRESENT" = yes ]; then
-            flags=(--updater --repo "$REPO" --pubkey "$pub")
-            if [ "$LEG_PACKAGES" = true ]; then
-              echo "the update key is present: this leg makes signed update packages"
-            else
-              flags+=(--no-packages)
-              echo "the update key is present: this leg has the update source and makes no update package of its own"
-            fi
-          else
-            echo "no update key: no update source and no update package"
-          fi
-          "$py" ../tools/desktop/scripts/updater-manifest.py config --tag "$TAG" --out "$conf" ${flags[@]+"${flags[@]}"}
-          echo "TAURI_BUILD_CONFIG=$conf" >>"$GITHUB_ENV"
+          "$py" ../tools/desktop/scripts/updater-manifest.py pubkey --file ../tools/desktop/updater.pub --repo "$REPO" --production "crueber/scriobh" --var "$STAGING_PUBKEY" --out "$RUNNER_TEMP/updater.pub"
+          {
+            echo "UPDATE_ENDPOINT=https://github.com/$REPO/releases/latest/download/latest.json"
+            echo "UPDATE_PUBKEY=$(tr -d ' \r\n' <"$RUNNER_TEMP/updater.pub")"
+            echo "SIGN_PACKAGES=$LEG_PACKAGES"
+          } >>"$GITHUB_ENV"
+          echo "this leg is stamped with the update source; it signs update packages: $LEG_PACKAGES"
 
-      # The production server, built for the platform the app is built for, goes inside the bundle.
-      - name: Server binary for the bundle
-        if: runner.os != 'macOS'
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: desktop/scripts/sidecar.sh "${{ matrix.triple }}"
-
-      - name: Tauri command line, pinned
-        if: runner.os != 'macOS'
-        run: cd desktop && npm ci --no-audit --no-fund
-
-      # The configuration is the generated one only (the version, and the update source); it carries nothing that changes
-      # `webviewInstallMode`. The code is not signed (no certificate); the update packages are, when the key is there.
-      - name: Build the package
-        if: runner.os != 'macOS'
-        env:
-          # Under other names than the Tauri command line reads, so that the compile below does not see them: the key is
-          # given to the bundling command alone, and only on a tag run.
-          UPDATE_KEY: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          UPDATE_KEY_PASSWORD: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      - name: Build tools (Linux, Windows)
+        if: matrix.build != 'macos'
         run: |
-          cfg=(); key=()
-          if [ -n "${TAURI_BUILD_CONFIG:-}" ]; then
-            cfg=(--config "$TAURI_BUILD_CONFIG")
-            if grep -q '"createUpdaterArtifacts": *true' "$TAURI_BUILD_CONFIG"; then
-              [ -n "$UPDATE_KEY" ] || { echo "update packages are asked for and the key is not there" >&2; exit 1; }
-              key=("TAURI_SIGNING_PRIVATE_KEY=$UPDATE_KEY" "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$UPDATE_KEY_PASSWORD")
-            fi
-          fi
-          cd desktop
-          env -u UPDATE_KEY -u UPDATE_KEY_PASSWORD node node_modules/@tauri-apps/cli/tauri.js build --no-bundle ${{ matrix.target_flag }} ${cfg[@]+"${cfg[@]}"}
-          env -u UPDATE_KEY -u UPDATE_KEY_PASSWORD ${key[@]+"${key[@]}"} node node_modules/@tauri-apps/cli/tauri.js bundle --bundles ${{ matrix.bundles }} ${{ matrix.target_flag }} ${cfg[@]+"${cfg[@]}"}
+          case "${{ matrix.build }}" in
+            linux)
+              sudo bash ../tools/desktop/shell/scripts/build-linux.sh deps
+              # what the headless install check runs: a virtual display, a session bus, lsof
+              sudo apt-get install -y -q --no-install-recommends xvfb xauth dbus-x11 lsof procps ;;
+            windows) sudo apt-get update -q && sudo apt-get install -y -q nsis p7zip-full ;;
+          esac
 
-      # macOS: one script does the server binary (stamped with the version), the Tauri command line, the build, the
-      # ad-hoc signature (no certificate is used here), the checks (identifier, version, architectures, signature,
-      # that the .dmg mounts) and writes DIST_DIR/Scriobh_<version>_<aarch64|x86_64|universal>.dmg, named for VERSION (the tag
-      # without its v, so v2.0.1 gives Scriobh_2.0.1_*; the script prints a WARNING when that is not the app's own
-      # version). SRC_DIR (the job's) is the tag's tree, so the script of the commit the run is on builds it. With
-      # TAURI_BUILD_CONFIG (the step above) it also stamps the tag's version into the app and makes the signed update package.
-      - name: Build, sign ad hoc and check the macOS package
-        if: runner.os == 'macOS'
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          DIST_DIR: ${{ github.workspace }}/macos-dist
-          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-        run: bash ../tools/desktop/scripts/build-macos.sh "${{ matrix.triple }}"
+      # The tag's own Wails patches, applied to Wails v3.1.0 (checked against its tree hash) into desktop/shell/.wails.
+      - name: The patched Wails
+        run: bash desktop/shell/wails/fork.sh
 
-      # The AppImage, required: the landing page links it and the Linux updater installs it, so a release without one
-      # is a broken release (v2.6.0 was published without it while this step was allowed to fail, and the page then
-      # refused to deploy). The bundler's build-time downloads are pinned to fixed releases and checked against a
-      # SHA-256 first, and the result is opened (`--appimage-extract`) and must hold the app and its server
-      # (../tools/desktop/scripts/linux-deb.sh, `appimage`). The forge's desktop.yml builds it the same way first.
-      - name: Build an AppImage (Linux)
-        id: appimage
-        if: runner.os == 'Linux'
-        timeout-minutes: 30
+      # The tag's version is stamped into the shell, its bundle and the installer; the shell carries the bundle kind (app,
+      # deb, appimage, nsis) and, from the step above, the update source. Each script checks what it made.
+      - name: Build the packages
         env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-        run: bash ../tools/desktop/scripts/linux-deb.sh appimage
+          VERSION: ${{ needs.plan.outputs.tag }}
+        run: |
+          case "${{ matrix.build }}" in
+            macos) bash ../tools/desktop/shell/scripts/build-macos.sh "${{ matrix.arch }}" ;;
+            linux) bash ../tools/desktop/shell/scripts/build-linux.sh ;;
+            windows) bash ../tools/desktop/shell/scripts/build-windows.sh ;;
+          esac
 
-      # The Tauri bundler names the .deb for the app's own version (Scriobh_2.2.0_amd64.deb). The release names it for
-      # the tag, as the macOS and Windows files are (linux-deb.sh name; a WARNING when the tag is not the app's
-      # version). The AppImage step above has done the same for the AppImage, if it built.
-      - name: Name the Linux packages for the release
-        if: runner.os == 'Linux'
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: bash ../tools/desktop/scripts/linux-deb.sh name
-
-      # The Tauri bundler makes update artefacts for the AppImage only. The .deb is signed here, with the same key and for
-      # the same version, so that the manifest can list it: the app tells a .deb install that a newer version exists and
-      # never installs one (docs/UPDATES.md). Does nothing when the configuration asks for no update artefacts. If it fails the .deb
-      # is still released, without a manifest entry (the stage step warns).
-      - name: Sign the .deb for the manifest (Linux)
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-        run: bash ../tools/desktop/scripts/linux-deb.sh sign
-
-      # upload-artifact roots an artifact at the common parent of everything it uploads, so packages uploaded from
-      # their bundle folders would arrive in the release job nested (deb/x.deb, dmg/y.dmg) and `merge-multiple`
-      # would keep that nesting. They are copied flat into out/ and that is what is uploaded.
-      - name: Stage the packages in one flat folder
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          DIST_DIR: ${{ github.workspace }}/macos-dist
+      # Installed with apt and started under a virtual display, and the AppImage unpacked and started: each must bring its
+      # server up and quit cleanly.
+      - name: Install and start the Linux packages (headless)
+        if: matrix.build == 'linux'
         run: |
           shopt -s nullglob
-          b=desktop/src-tauri/target/release/bundle
+          for p in "$DIST_DIR"/Scriobh_*_amd64.deb "$DIST_DIR"/Scriobh_*_amd64.AppImage; do
+            bash ../tools/desktop/shell/scripts/linux-install-check.sh "$p"
+          done
+
+      # The update packages, signed with the update key by scriobh-sign (the tag's own: the prehashed minisign form with
+      # the version bound into the trusted comment, which both the Go updater and the Tauri plugin of older installs read),
+      # and checked at once against the public key the apps were stamped with. The key reaches this step alone, on a tag.
+      - name: Sign the update packages
+        if: env.SIGN_PACKAGES == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          APP_VERSION: ${{ needs.plan.outputs.app_version }}
+        run: |
+          shopt -s nullglob
+          files=("$DIST_DIR"/Scriobh_*_aarch64.app.tar.gz "$DIST_DIR"/Scriobh_*_x86_64.app.tar.gz "$DIST_DIR"/Scriobh_*_amd64.deb \
+            "$DIST_DIR"/Scriobh_*_amd64.AppImage "$DIST_DIR"/scriobh-desktop-*-windows-amd64-setup.exe)
+          [ ${#files[@]} -gt 0 ] || { echo "no update package to sign" >&2; exit 1; }
+          cd desktop/shell
+          go run ./cmd/scriobh-sign sign --version "$APP_VERSION" "${files[@]}"
+          env -u TAURI_SIGNING_PRIVATE_KEY -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+            go run ./cmd/scriobh-sign verify --version "$APP_VERSION" --pubkey "$RUNNER_TEMP/updater.pub" "${files[@]}"
+
+      # upload-artifact roots an artifact at the common parent of what it uploads; the packages are copied flat into out/.
+      - name: Stage the packages in one flat folder
+        run: |
+          shopt -s nullglob
           mkdir -p out
-          # Whether this leg was asked for signed update packages (the generated configuration says so). A package whose
-          # .sig is missing is still staged (the package matters more than its update), and a warning says that its
-          # platform will have no update: updater-manifest.py names only a package that has its signature.
-          wants_sig=false
-          if [ -n "${TAURI_BUILD_CONFIG:-}" ] && grep -q '"createUpdaterArtifacts": *true' "$TAURI_BUILD_CONFIG"; then wants_sig=true; fi
-          stage_sig() { # stage_sig SOURCE_PACKAGE STAGED_PACKAGE
-            if [ -f "$1.sig" ]; then cp -- "$1.sig" "$2.sig"
-            elif [ "$wants_sig" = true ]; then echo "::warning::update packages were asked for and $1.sig does not exist: this platform gets no update from this release"; fi
-          }
-          case "$RUNNER_OS" in
-            Linux)
-              cp -- "$b"/deb/*.deb out/
-              for f in "$b"/deb/*.deb; do stage_sig "$f" "out/$(basename "$f")"; done
-              cp -- "$b"/appimage/*.AppImage out/
-              for f in "$b"/appimage/*.AppImage; do stage_sig "$f" "out/$(basename "$f")"; done ;;
-            macOS)
-              cp -- "$DIST_DIR"/Scriobh_*.dmg out/
-              # the update package (.app.tar.gz) and its signature, named by build-macos.sh for the architecture
-              if [ "$wants_sig" = true ]; then
-                for f in "$DIST_DIR"/Scriobh_*.app.tar.gz; do cp -- "$f" out/; stage_sig "$f" "out/$(basename "$f")"; done
-                [ -n "$(ls out/*.app.tar.gz 2>/dev/null)" ] || echo "::warning::update packages were asked for and there is no .app.tar.gz: this platform gets no update from this release"
-              fi ;;
-            Windows)
-              # the forge's name for the same file (build-windows-cross.sh): the tag, not the bundler's Scriobh_<n>_x64-setup.exe
-              exes=("$b"/nsis/*-setup.exe)
-              [ ${#exes[@]} -eq 1 ] || { echo "expected one NSIS installer, found ${#exes[@]}" >&2; exit 1; }
-              cp -- "${exes[0]}" "out/scriobh-desktop-$VERSION-windows-amd64-setup.exe"
-              stage_sig "${exes[0]}" "out/scriobh-desktop-$VERSION-windows-amd64-setup.exe" ;;
+          stage() { cp -- "$1" out/; if [ -f "$1.sig" ]; then cp -- "$1.sig" out/; fi; }
+          case "${{ matrix.build }}" in
+            macos)
+              for f in "$DIST_DIR"/Scriobh_*.dmg; do cp -- "$f" out/; done
+              if [ "${SIGN_PACKAGES:-}" = true ]; then for f in "$DIST_DIR"/Scriobh_*.app.tar.gz; do stage "$f"; done; fi ;;
+            linux) for f in "$DIST_DIR"/Scriobh_*_amd64.deb "$DIST_DIR"/Scriobh_*_amd64.AppImage; do stage "$f"; done ;;
+            windows) for f in "$DIST_DIR"/scriobh-desktop-*-windows-amd64-setup.exe; do stage "$f"; done ;;
           esac
           ls -l out
           [ -n "$(ls -A out)" ] || { echo "no package was built" >&2; exit 1; }
@@ -402,13 +307,40 @@ jobs:
           path: src/out/*
           if-no-files-found: error
 
+  # The Windows installer is cross-built, so before the release takes it, it is installed silently on a Windows runner,
+  # started, its server must answer, and it is quit and uninstalled (desktop/shell/scripts/windows-smoke.ps1). If that
+  # fails, the release leaves the Windows files out (a Windows install then hears that the version exists, with no download).
+  windows-check:
+    needs: [plan, desktop]
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          path: src
+
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: scriobh-desktop-windows-x86_64
+          path: pkg
+
+      - name: Install, start, quit and uninstall the Windows app
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -Path pkg -Filter 'scriobh-desktop-*-windows-amd64-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw "no installer in the artifact" }
+          pwsh -NoProfile -File src/desktop/shell/scripts/windows-smoke.ps1 -Installer $setup.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   # The only job that makes the Release. It runs when the archives were built, even if a desktop leg failed (the
   # macOS and Windows legs never ran before), and attaches what there is; a re-run replaces files of the same name.
   # A new Release is made as a DRAFT and published last, after latest.json (which names only packages that are on it),
   # so nothing half-made is ever reachable by the address the apps read. A Release that is already published stays so.
   release:
     if: ${{ !cancelled() && needs.plan.outputs.tag != '' && needs.dist.result == 'success' }}
-    needs: [plan, dist, desktop]
+    needs: [plan, dist, desktop, windows-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -437,6 +369,15 @@ jobs:
           path: desktop
           merge-multiple: true
 
+      # A Windows installer that did not install, start and quit on the Windows runner is not published.
+      - name: Leave out a Windows installer that did not pass on Windows
+        if: needs.windows-check.result != 'success'
+        run: |
+          mkdir -p desktop
+          for f in desktop/scriobh-desktop-*-windows-amd64-setup.exe desktop/scriobh-desktop-*-windows-amd64-setup.exe.sig; do
+            if [ -e "$f" ]; then echo "::warning::$(basename "$f") is left out: the Windows check did not pass"; rm -f -- "$f"; fi
+          done
+
       - name: Create the Release if there is none, and attach the files
         run: |
           mkdir -p desktop
@@ -449,7 +390,7 @@ jobs:
 
           - `scriobh-@TAG@-<os>-<arch>.tar.gz` (`.zip` on Windows): the production server `scriobh` and the agent CLI `scriobh-cli`, with LICENSE, NOTICE and README.md. Linux on amd64, arm64, arm (ARMv7), 386, riscv64 and ppc64le, macOS on Intel and Apple silicon, Windows on amd64, arm64 and 386, FreeBSD on amd64 and arm64, OpenBSD on amd64 and NetBSD on amd64. Only the macOS one for Apple silicon has been run; the rest are cross-compiled. Static programs (no CGO); the server is the `prod` build, which has no development sign-in.
           - `SHA256SUMS.txt`: the SHA-256 of every archive above. Check with `sha256sum -c SHA256SUMS.txt` (`shasum -a 256 -c` on macOS).
-          - The desktop app, for the platforms whose build succeeded, with `SHA256SUMS-desktop.txt`. Read docs/DESKTOP.md before relying on it. Linux: `Scriobh_<version>_amd64.deb` (and `Scriobh_<version>_amd64.AppImage` when that build worked), where `<version>` is this release's tag without its `v`. Windows: `scriobh-desktop-@TAG@-windows-amd64-setup.exe`, an installer for 64-bit Windows 10 and 11, built on a Windows runner. macOS: `Scriobh_<version>_universal.dmg` (one app for Apple silicon and Intel, the one to pick), `Scriobh_<version>_aarch64.dmg` (Apple silicon only) and `Scriobh_<version>_x86_64.dmg` (Intel only), where `<version>` is this release's tag without its `v`.
+          - The desktop app, for the platforms whose build succeeded, with `SHA256SUMS-desktop.txt`. Read docs/DESKTOP.md before relying on it. Linux: `Scriobh_<version>_amd64.deb` and `Scriobh_<version>_amd64.AppImage`, where `<version>` is this release's tag without its `v`. Windows: `scriobh-desktop-@TAG@-windows-amd64-setup.exe`, an installer for 64-bit Windows 10 and 11, cross-built and then installed and started on a Windows runner before it was published. macOS: `Scriobh_<version>_universal.dmg` (one app for Apple silicon and Intel, the one to pick), `Scriobh_<version>_aarch64.dmg` (Apple silicon only) and `Scriobh_<version>_x86_64.dmg` (Intel only), where `<version>` is this release's tag without its `v`.
           - `latest.json`, the `.sig` files and `Scriobh_<version>_<arch>.app.tar.gz`: what the desktop app's updater reads. You do not need them to install.
           - The container image, built by the image workflow from the same tag push, so check the repository's Packages before relying on it: `ghcr.io/crueber/scriobh:@TAG@`.
 

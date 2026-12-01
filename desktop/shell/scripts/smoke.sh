@@ -22,6 +22,27 @@ if [ "$(uname)" = Darwin ] && ioreg -n Root -d1 | grep '"IOConsoleLocked" = Yes'
   echo "$(basename "$0"): the screen is locked; this test drives a real window and needs an unlocked screen" >&2
   exit 2
 fi
+# What differs between macOS and Linux (the window smoke runs on both; on Linux under Xvfb and a session bus):
+#   - WebKit's helper processes: com.apple.WebKit.* on macOS, WebKitWebProcess and WebKitNetworkProcess on Linux;
+#   - the window count (--note-windows): AppKit and the window server on macOS, GTK and the X server on Linux
+#     (app/windows_darwin.go, app/windows_linux.go);
+#   - the webview's network lock: a SOCKS proxy on the default data store (macOS 14+) or on WebKitGTK's network
+#     session (app/netlock_darwin.go, app/netlock_linux.go).
+# A check that has no form on this system says "skip" and why; it is counted, and is never a pass.
+os_name="$(uname)"
+if [ "$os_name" = Darwin ]; then
+  webkit_pattern='com\.apple\.WebKit\.'
+  netproc_pattern='com.apple.WebKit.Networking'
+  wins_label="AppKit and the window server"
+  netlock_label="macOS 14+ proxy"
+  shown_prefix="appkit"
+else
+  webkit_pattern='WebKit(Network|Web|GPU)Process'
+  netproc_pattern='WebKitNetworkProcess'
+  wins_label="GTK and the X server"
+  netlock_label="WebKitGTK proxy"
+  shown_prefix="gtk"
+fi
 # Under pipefail, `cmd | grep -q` fails when grep stops at its first match and cmd then dies of SIGPIPE; has() reads
 # all of its input.
 has() { grep "$@" >/dev/null; }
@@ -32,11 +53,12 @@ mkdir -p "$work"
 work="$(cd "$work" && pwd -P)"
 export GOMAXPROCS="${GOMAXPROCS:-2}"
 # The deployment target given to every cgo object (the package's minimum, 13.0).
-export CGO_CFLAGS="-mmacosx-version-min=13.0" CGO_LDFLAGS="-mmacosx-version-min=13.0" MACOSX_DEPLOYMENT_TARGET=13.0
+if [ "$(uname)" = Darwin ]; then export CGO_CFLAGS="-mmacosx-version-min=13.0" CGO_LDFLAGS="-mmacosx-version-min=13.0" MACOSX_DEPLOYMENT_TARGET=13.0; fi
 
-pass=0; failn=0
+pass=0; failn=0; skipn=0
 ok()   { pass=$((pass+1)); echo "  ok    $1"; }
 bad()  { failn=$((failn+1)); echo "  FAIL  $1"; }
+skip() { skipn=$((skipn+1)); echo "  skip  $1"; }
 note() { echo "  note  $1"; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 # wait_for waits up to 10 seconds for a condition, and passes or fails the case on it.
@@ -63,6 +85,9 @@ start() { # name, [STANDIN_MODE], [keep: do not clear the data folder first]
   data="$work/data-$name"
   rm -rf "$work/saved"; mkdir -p "$work/saved"
   err="$work/$name.err"
+  # Made here, not by the redirection below: that happens in the background child, and the loop could read the file
+  # before the child has opened it (sed then fails, and set -e ends the smoke; seen on a slow runner).
+  : >"$err"
   STANDIN_MODE="$mode" "$app" --sidecar "$standin" --data-dir "$work/data-$name" --auto-dialogs "$work/saved" >"$work/$name.out" 2>"$err" &
   app_pid=$!
   port=""
@@ -74,7 +99,11 @@ start() { # name, [STANDIN_MODE], [keep: do not clear the data folder first]
     sleep 0.25
   done
 }
-second() { "$app" --sidecar "$standin" --data-dir "$work/data-unused" "$@" >/dev/null 2>&1; }
+# A second launch hands its arguments over and exits at once; it is given 20 seconds, so that a first launch that died
+# (the second then becomes the app and stays) fails the checks instead of stopping the smoke. (No limit where there is
+# no timeout command, as on macOS.)
+limited() { if command -v timeout >/dev/null 2>&1; then timeout "$@"; else shift; "$@"; fi; }
+second() { limited 20 "$app" --sidecar "$standin" --data-dir "$work/data-unused" "$@" >/dev/null 2>&1; }
 # The server's socket, as it recorded it (docs/plans/DESKTOP-IPC.md): the smoke's own questions go there, never to the
 # window's port, which answers only the window (the launch cookie).
 sock()   { head -1 "$data/desktop/socket"; }
@@ -101,24 +130,35 @@ seen_since() { seen | grep -o '"GET [^"]*"' | tail -n +"$((seen_at+1))"; }
 act() { mark; second "scriobh://open/p/do-$1"; }
 go_to() { mark; second --go "$1"; }
 nwin() { grep -c "^shell: windows:" "$err" || true; }
-# One window: one for Wails, one visible AppKit window, one on screen for the window server, and exactly one
+# One window. macOS: one for Wails, one visible AppKit window, one on screen for the window server, and exactly one
 # WebviewWindow among AppKit's windows (AppKit also keeps a hidden text-input window, TUINSWindow, which is not a page).
-one_window() { has -E 'wails=1 appkit-visible=1 server-on-screen=1 ' <<<"$1" && [ "$(grep -o 'WebviewWindow' <<<"$1" | wc -l | tr -d ' ')" = 1 ] \
-  && ! sed 's/.*\[//; s/\]$//' <<<"$1" | tr ',' '\n' | grep -v '^WebviewWindow$' | grep -v '(hidden)$' | has .; }
+# Linux: one for Wails, one visible GTK toplevel, one mapped X window of this process, and exactly one toplevel that
+# holds a webview (":webview"); every other toplevel GTK keeps (a menu's popup) is hidden.
+one_window() {
+  if [ "$os_name" = Darwin ]; then
+    has -E 'wails=1 appkit-visible=1 server-on-screen=1 ' <<<"$1" && [ "$(grep -o 'WebviewWindow' <<<"$1" | wc -l | tr -d ' ')" = 1 ] \
+      && ! sed 's/.*\[//; s/\]$//' <<<"$1" | tr ',' '\n' | grep -v '^WebviewWindow$' | grep -v '(hidden)$' | has .
+  else
+    has -E 'wails=1 gtk-visible=1 server-on-screen=1 ' <<<"$1" && [ "$(grep -o ':webview' <<<"$1" | wc -l | tr -d ' ')" = 1 ] \
+      && ! sed 's/.*\[//; s/\]$//' <<<"$1" | tr ',' '\n' | grep -v ':webview$' | grep -v '(hidden)$' | has .
+  fi
+}
+# The window is there for Wails and hidden for the system (behind the error question).
+hidden_window() { has -E "wails=1 ${shown_prefix}-visible=0 server-on-screen=0 " <<<"$1"; }
 windows_now() { local n; n="$(nwin)"; second --note-windows; until_true "[ \"\$(nwin)\" -gt $n ]" && grep '^shell: windows:' "$err" | tail -1; }
 windows_ok() { local line; line="$(windows_now)" && one_window "$line"; }
 all_windows_ok() { local line; while read -r line; do one_window "$line" || return 1; done < <(grep '^shell: windows:' "$err"); }
 url_now() { local n; n="$(grep -c '^shell: url: ' "$err" || true)"; second --note-url; until_true "[ \"\$(grep -c '^shell: url: ' \"\$err\" || true)\" -gt $n ]" && grep '^shell: url: ' "$err" | tail -1 | sed 's/^shell: url: //'; }
 
 echo "1. launch, handshake, lockdown"
-pgrep -f 'com\.apple\.WebKit\.' 2>/dev/null | sort -n >"$work/webkit-before" || true
+pgrep -f "$webkit_pattern" 2>/dev/null | sort -n >"$work/webkit-before" || true
 touch "$work/start-marker"
 start one
 check "the server came up and the shell read its port" '[ -n "$port" ]'
 origin="http://127.0.0.1:$port"
 # What the shell and its WebKit processes are connected to, sampled every half second until the page probes are done:
 # any address that is not this computer is written to lsof.raw.
-webkit_pids() { pgrep -f 'com\.apple\.WebKit\.' 2>/dev/null | sort -n | comm -13 "$work/webkit-before" - || true; }
+webkit_pids() { pgrep -f "$webkit_pattern" 2>/dev/null | sort -n | comm -13 "$work/webkit-before" - || true; }
 (
   while kill -0 "$app_pid" 2>/dev/null; do
     pids="$(printf '%s\n' "$app_pid" $(webkit_pids) | paste -sd, -)"
@@ -138,8 +178,8 @@ check "the page found no Tauri bridge to call" '[ "$(seen | grep -o "no invoke f
 check "window.confirm is the one the webview came with, not replaced" 'seen | has "\"confirmSource\":\"native\""'
 wait_for "the title follows the page (the title-changed event)" 'has "^shell: page title: Stand-in library · Scríobh$" "$err"'
 check "the window's address can be read (the URL getter)" '[ "$(url_now)" = "$origin/" ]'
-check "one window, as Wails, AppKit and the window server see it" 'windows_ok'
-check "the webview's network is locked to this computer (macOS 14+ proxy)" 'has "^shell: webview network locked to loopback: true$" "$err"'
+check "one window, as Wails, $wins_label see it" 'windows_ok'
+check "the webview's network is locked to this computer ($netlock_label)" 'has "^shell: webview network locked to loopback: true$" "$err"'
 check "the launch token is in no note" '! grep -qE "[0-9a-f]{64}" "$err"'
 # The update feature (docs/UPDATES.md): a development build has no update source, so it asks nothing and makes no
 # request of its own, and no consent marker appears.
@@ -201,8 +241,16 @@ else
   ok "a frame to another site is refused (by the page's own policy, before the shell is asked)"
 fi
 go_to "/probe/open?do=frame"
-wait_for "a frame to another site, on a page whose policy allows frames, is refused by the shell and not offered" \
-  'since | has "^shell: navigation refused: frame, scheme https$" && ! since | has "offered outside"'
+if [ "$(uname)" = Linux ]; then
+  # WebKitGTK's policy decision does not say which frame a navigation is for, so the shell cannot tell a frame from the
+  # page leaving: it refuses the frame and also offers it outside (docs/DESKTOP.md, known problems). The refusal is
+  # checked; the offer is the known gap, said here and not counted as a pass.
+  wait_for "a frame to another site, on a page whose policy allows frames, is refused by the shell" 'since | has "navigation refused"'
+  if since | has "offered outside"; then note "KNOWN ON LINUX: the refused frame was also offered outside (WebKitGTK does not say a navigation is a frame's)"; fi
+else
+  wait_for "a frame to another site, on a page whose policy allows frames, is refused by the shell and not offered" \
+    'since | has "^shell: navigation refused: frame, scheme https$" && ! since | has "offered outside"'
+fi
 act localhost
 wait_for "a link to localhost is not the app and not offered outside: nothing on this computer but the sign-in start address goes to the browser" 'since | has "^shell: navigation refused: scheme http$" && ! since | has "offered outside: http localhost"'
 act file
@@ -252,7 +300,14 @@ check "the window stayed on the page through every download" 'url_now | has "^$o
 second "scriobh://open/"
 act confirm
 sleep 2
-note "window.confirm() in this webview returned: $(seen | sed -n 's/.*"confirmResult":"\([a-z]*\)".*/\1/p') (false with no dialog shown means the webview has no confirm panel)"
+if [ "$os_name" = Darwin ]; then
+  note "window.confirm() in this webview returned: $(seen | sed -n 's/.*"confirmResult":"\([a-z]*\)".*/\1/p') (false with no dialog shown means the webview has no confirm panel)"
+else
+  # WebKitGTK shows a page's own dialogs itself, and the page waits for the answer; the development build's
+  # --auto-dialogs gives them their safe answer (app/pagedialogs_linux.go).
+  check "window.confirm() is WebKitGTK's own dialog, answered Cancel without being shown, and the page went on" \
+    'has "^shell: page dialog (not shown, answered Cancel, which is the safe answer): confirm$" "$err" && seen | has "\"confirmResult\":\"false\""'
+fi
 
 echo "4b. what a page can reach of Wails"
 probe() { # label, path
@@ -293,7 +348,7 @@ sleep 1
 kill "$sampler_pid" 2>/dev/null || true; wait "$sampler_pid" 2>/dev/null || true; sampler_pid=""
 note "processes watched with lsof: $(tr ',' '\n' <"$work/pids.log" | sort -u | while read -r p; do ps -o comm= -p "$p" 2>/dev/null | sed 's|.*/||'; done | sort | uniq -c | tr -s ' ' | paste -sd';' -)"
 check "the networking process that served the window was among those watched" \
-  "grep -h '^p' '$work/lsof.raw' | sort -u | sed 's/^p//' | while read -r p; do ps -o comm= -p \"\$p\" 2>/dev/null; done | has 'com.apple.WebKit.Networking'"
+  "grep -h '^p' '$work/lsof.raw' | sort -u | sed 's/^p//' | while read -r p; do ps -o args= -p \"\$p\" 2>/dev/null; done | has '$netproc_pattern'"
 check "no socket of the shell or its WebKit processes went off this computer, the whole run" '[ -z "$(offbox)" ]'
 [ -z "$(offbox)" ] || note "off-loopback addresses seen: $(offbox | paste -sd' ' -)"
 # The smoke's own two requests in step 4, without the cookie, are the only refusals since the launch: everything the
@@ -381,11 +436,11 @@ echo "7. a server that dies while the app is open"
 start three die-after
 wait_for "the death is noticed" 'has "the server stopped by itself" "$err"'
 wait_for "the error question says the server stopped" 'has "error question: Scríobh has stopped" "$err"'
-check "the shell is still running, its window hidden behind the question" 'kill -0 "$app_pid" 2>/dev/null && windows_now | has -E "wails=1 appkit-visible=0 server-on-screen=0 "'
+check "the shell is still running, its window hidden behind the question" 'kill -0 "$app_pid" 2>/dev/null && hidden_window "$(windows_now)"'
 second --press-restart
 # The stand-in in this mode dies 1.5 s after it starts, every time: the window comes back, then the question again.
 wait_for "Restart brings the window back on a new server" '[ "$(grep -c "server ready on port" "$err")" = 2 ] && [ "$(grep -c "^shell: page title: Stand-in library" "$err")" = 2 ]'
-wait_for "  and when that one dies too, the window is hidden and the question is asked again" '[ "$(grep -c "^shell: error question: Scríobh has stopped" "$err")" = 2 ] && windows_now | has -E "wails=1 appkit-visible=0 server-on-screen=0 "'
+wait_for "  and when that one dies too, the window is hidden and the question is asked again" '[ "$(grep -c "^shell: error question: Scríobh has stopped" "$err")" = 2 ] && hidden_window "$(windows_now)"'
 stop
 check "no server is left" '[ "$(servers)" = 0 ]'
 
@@ -419,7 +474,7 @@ fi
 
 echo "10. without the network lock: what WebKit does with a clicked link (an observation; it passes or fails nothing)"
 rm -rf "$work/data-nolock"; mkdir -p "$work/data-nolock"
-pgrep -f 'com\.apple\.WebKit\.' 2>/dev/null | sort -n >"$work/webkit-before"
+pgrep -f "$webkit_pattern" 2>/dev/null | sort -n >"$work/webkit-before" || true
 "$app" --sidecar "$standin" --data-dir "$work/data-nolock" --auto-dialogs "$work/saved" --no-netlock >/dev/null 2>"$work/nolock.err" &
 app_pid=$!
 until_true 'has "page title: Stand-in library" "$work/nolock.err"' || true
@@ -446,6 +501,7 @@ real="$work/scriobh-dev-server"
 if [ -n "$real" ]; then
   data="$work/data-real"; rm -rf "$data"; mkdir -p "$data"
   tok="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  : >"$work/real0.out"; : >"$work/real0.err" # made before the background child opens them (see start)
   SCRIOBH_DESKTOP=1 SCRIOBH_LISTEN=127.0.0.1:0 SCRIOBH_LAUNCH_TOKEN="$tok" SCRIOBH_DATA_DIR="$data" "$real" >"$work/real0.out" 2>"$work/real0.err" </dev/null &
   rpid=$!
   until_true 'grep -q "^SOCKET " "$work/real0.out"' || true
@@ -506,6 +562,7 @@ if [ -n "$real" ]; then
 fi
 if [ -n "$real" ] && [ -n "$idp" ]; then
   csec="smoke-corp-client-secret-0123456789"
+  : >"$work/idp.out"; : >"$work/idp.err" # made before the background child opens them (see start)
   "$idp" -listen 127.0.0.1:0 -client-id scriobh-at-corp -client-secret "$csec" >"$work/idp.out" 2>"$work/idp.err" &
   idp_pid=$!
   until_true 'grep -q "^ISSUER " "$work/idp.out"' || true
@@ -521,6 +578,7 @@ if [ -n "$real" ] && [ -n "$idp" ]; then
   }
   data="$work/data-ext"; rm -rf "$data"; mkdir -p "$data"
   tok="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  : >"$work/ext0.out"; : >"$work/ext0.err" # made before the background child opens them (see start)
   SCRIOBH_DESKTOP=1 SCRIOBH_LISTEN=127.0.0.1:0 SCRIOBH_LAUNCH_TOKEN="$tok" SCRIOBH_DATA_DIR="$data" "$real" >"$work/ext0.out" 2>"$work/ext0.err" </dev/null &
   rpid=$!
   until_true 'grep -q "^SOCKET " "$work/ext0.out"' || true
@@ -591,5 +649,5 @@ if [ -n "$real" ] && [ -n "$idp" ]; then
 fi
 
 echo
-echo "smoke: $pass passed, $failn failed (records in $work)"
+echo "smoke: $pass passed, $failn failed, $skipn skipped (records in $work)"
 [ "$failn" -eq 0 ]

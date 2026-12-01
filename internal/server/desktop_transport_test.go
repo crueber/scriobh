@@ -230,17 +230,17 @@ func TestThePortCheckExceptions(t *testing.T) {
 			t.Errorf("%s with the challenge: %d", path, p.status)
 		}
 	}
-	// The Tauri shell's save routes with the shell key, until W6 removes them from the port.
+	// The shell's save routes are the socket's (the Go shell asks them there): on the port even the shell key is refused.
 	shellKey := func() string {
 		m := hmac.New(sha256.New, []byte(deskToken))
 		m.Write([]byte(desktopidp.ShellKeyLabel))
 		return hex.EncodeToString(m.Sum(nil))
 	}()
 	shell := func(r *http.Request) { r.Header.Set(desktopidp.ShellHeader, shellKey) }
-	if p := stranger.hop("POST", "/desktop/save-now", nil, shell); p.status != 200 {
+	if p := stranger.hop("POST", "/desktop/save-now", nil, shell); !p.refused() {
 		t.Errorf("save-now with the shell key on the port: %d", p.status)
 	}
-	if p := stranger.hop("GET", "/desktop/save-status?n=1", nil, shell); p.status != 200 {
+	if p := stranger.hop("GET", "/desktop/save-status?n=1", nil, shell); !p.refused() {
 		t.Errorf("save-status with the shell key on the port: %d", p.status)
 	}
 	for _, path := range []string{"/", "/api/v1/projects", "/desktop/saved"} {

@@ -305,10 +305,8 @@ func TestTheErrorQuestionCarriesPlainTextOnly(t *testing.T) {
 	}
 }
 
-// app.rs only_the_shells_own_origin_counts_as_its_page, and lockdown.rs
-// every_error_kind_the_shell_asks_for_is_in_the_error_page. The Tauri shell had a page of its own, which a link could
-// only reach on its own origin; the Go shell has none, so what is left of both is this: every kind the app asks the
-// question for has its own words, the words are the ones desktop/ui/error.js has, and no kind is left without them.
+// Every kind the app asks the error question for has its own words, and no kind has words the app never asks for.
+// (The Tauri shell had an error page of its own; the Go shell asks a native question, errorwords.go.)
 func TestEveryErrorKindTheShellAsksForHasItsWords(t *testing.T) {
 	src, err := os.ReadDir("../app")
 	if err != nil {
@@ -344,18 +342,9 @@ func TestEveryErrorKindTheShellAsksForHasItsWords(t *testing.T) {
 	if !kinds["notserver"] || !kinds["timeout"] || !kinds["keychain"] || !kinds["datafolder"] || len(kinds) < 7 {
 		t.Fatalf("the kinds found in the app are %v", list)
 	}
-	js, err := os.ReadFile("../../ui/error.js")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, k := range list {
 		if !HasErrorWords(k) {
 			t.Errorf("the error question has no words for the kind %q", k)
-			continue
-		}
-		w := errorWords[k]
-		if !strings.Contains(string(js), "    "+k+": [\""+w[0]+"\", \""+w[1]+"\"") {
-			t.Errorf("the words for %q are not error.js's", k)
 		}
 	}
 	for _, k := range ErrorKinds() {
