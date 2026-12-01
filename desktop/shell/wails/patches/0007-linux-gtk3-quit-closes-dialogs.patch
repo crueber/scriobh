@@ -1,0 +1,60 @@
+diff --git a/v3/pkg/application/linux_cgo_gtk3.go b/v3/pkg/application/linux_cgo_gtk3.go
+index 5abaa05..9870e55 100644
+--- a/v3/pkg/application/linux_cgo_gtk3.go
++++ b/v3/pkg/application/linux_cgo_gtk3.go
+@@ -699,6 +699,37 @@ func appRun(app pointer) error {
+ func appDestroy(application pointer) {
+ 	webview.CloseActiveRequests()
+ 	C.g_application_quit((*C.GApplication)(application))
++	closeRunningDialogs()
++}
++
++// runningDialogs are the dialogs gtk_dialog_run is spinning a nested main loop
++// for, innermost last. Only the main thread touches it.
++var runningDialogs []*C.GtkDialog
++
++// runDialog is gtk_dialog_run, with the dialog known to closeRunningDialogs
++// while it runs.
++func runDialog(dialog *C.GtkDialog) C.gint {
++	runningDialogs = append(runningDialogs, dialog)
++	defer func() {
++		for i := len(runningDialogs) - 1; i >= 0; i-- {
++			if runningDialogs[i] == dialog {
++				runningDialogs = append(runningDialogs[:i], runningDialogs[i+1:]...)
++				break
++			}
++		}
++	}()
++	return C.gtk_dialog_run(dialog)
++}
++
++// closeRunningDialogs answers every running dialog as if its window had been
++// closed. g_application_quit only stops the application's own loop, and that
++// loop does not get control back until each nested gtk_dialog_run returns: an
++// open dialog would otherwise keep the app alive until someone pressed a
++// button. A dialog closed this way reports no button.
++func closeRunningDialogs() {
++	for i := len(runningDialogs) - 1; i >= 0; i-- {
++		C.gtk_dialog_response(runningDialogs[i], C.GTK_RESPONSE_DELETE_EVENT)
++	}
+ }
+ 
+ func (w *linuxWebviewWindow) contextMenuSignals(menu pointer) {
+@@ -2611,7 +2642,7 @@ func runChooserDialog(window pointer, allowMultiple, createFolders, showHidden b
+ 	selections := make(chan string)
+ 	// run this on the gtk thread
+ 	InvokeAsync(func() {
+-		response := C.gtk_dialog_run((*C.GtkDialog)(fc))
++		response := runDialog((*C.GtkDialog)(fc))
+ 		// Extract results on GTK thread BEFORE destroying widget
+ 		var results []string
+ 		if response == C.GTK_RESPONSE_ACCEPT {
+@@ -2734,7 +2765,7 @@ func runQuestionDialog(parent pointer, options *MessageDialog) int {
+ 	}
+ 
+ 	defer C.gtk_widget_destroy((*C.GtkWidget)(dialog))
+-	response := int(C.gtk_dialog_run((*C.GtkDialog)(unsafe.Pointer(dialog))))
++	response := int(runDialog((*C.GtkDialog)(unsafe.Pointer(dialog))))
+ 	return dialogResponseIndex(response, options.Buttons)
+ }
+ 

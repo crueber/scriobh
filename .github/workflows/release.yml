@@ -316,10 +316,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
+      # The script comes from the commit the run is on (tools/), like every other script here, so that a run started
+      # from a newer branch for an existing tag checks that tag's installer with the newer script.
       - uses: actions/checkout@v4.2.2
         with:
-          ref: ${{ needs.plan.outputs.ref }}
-          path: src
+          path: tools
 
       - uses: actions/download-artifact@v4.3.0
         with:
@@ -331,7 +332,7 @@ jobs:
         run: |
           $setup = Get-ChildItem -Path pkg -Filter 'scriobh-desktop-*-windows-amd64-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw "no installer in the artifact" }
-          pwsh -NoProfile -File src/desktop/shell/scripts/windows-smoke.ps1 -Installer $setup.FullName
+          pwsh -NoProfile -File tools/desktop/shell/scripts/windows-smoke.ps1 -Installer $setup.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # The only job that makes the Release. It runs when the archives were built, even if a desktop leg failed (the

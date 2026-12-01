@@ -87,7 +87,8 @@ else
 fi
 # The said-once marker (Linux: <XDG_CONFIG_HOME>/<bundle identifier>; macOS: see above). Made first, so that the
 # first-run notice is not shown. LAUNCH_CHECK_NO_NOTICE_MARKER=1 leaves it out: the notice is then a real dialog, open
-# while the app is asked to quit, which is the path the Arch jobs exercise (docs/DESKTOP.md, known problem 10).
+# while the app is asked to quit, which is the path the Arch jobs and the .deb's install check exercise (Wails patch
+# 0007 in desktop/shell/wails/patches; docs/DESKTOP.md, the Arch section).
 mkdir -p "$confdir"
 if [ "${LAUNCH_CHECK_NO_NOTICE_MARKER:-}" != 1 ]; then
   : > "$confdir/notice-keychain-unavailable"

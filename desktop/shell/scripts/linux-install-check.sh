@@ -13,7 +13,8 @@
 #   2. then a display and a session bus (xvfb, dbus) and desktop/scripts/launch-check.sh /usr/bin/scriobh-desktop: the
 #      installed app starts with a throwaway HOME, its server answers GET /healthz on its socket
 #      (<XDG_DATA_HOME>/scriobh/desktop/scriobh.sock), the window's port answers a plain request nothing, and SIGTERM
-#      quits it with no server and no lock left.
+#      quits it with no server and no lock left, while the first-run "keychain could not be used" dialog is open
+#      (LAUNCH_CHECK_NO_NOTICE_MARKER=1: an open GTK dialog used to keep the app alive after SIGTERM, Wails patch 0007).
 # The AppImage (a bare container is first given the libraries every desktop has and AppImages leave out):
 #   1. it unpacks (--appimage-extract) and holds the shell, the server, the desktop entry, WebKit's helper processes and
 #      injected bundle and the WebKit library rewritten to find them under the AppDir; the server reports the version
@@ -93,7 +94,7 @@ $missing"
   [ -z "${VERSION:-}" ] || [ "$ver" = "$VERSION" ] || die "the installed server reports '$ver', not '$VERSION'"
   say "ok: the installed server reports '$ver'"
   launch_tools
-  "$launch_check" "/usr/bin/$main_bin"
+  LAUNCH_CHECK_NO_NOTICE_MARKER=1 "$launch_check" "/usr/bin/$main_bin"
   say "PASS: the .deb installed with apt, and the installed app started, answered /healthz on its socket and quit cleanly"
 }
 

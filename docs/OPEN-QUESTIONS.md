@@ -2735,3 +2735,10 @@ The desktop app is rebuilt. It is now written in Go (with Wails) instead of Rust
 - **Nothing in the build needs Rust or npm any more.** Update packages are signed by the project's own tool.
 
 Not verified: the new app on Windows outside that one check, and the Linux window on a real desktop (it is tested headless). docs/DESKTOP.md lists what is.
+
+## Release notes for v2.7.1
+
+Two fixes to the new desktop app.
+
+- **Windows:** this release has the Windows installer. 2.7.0 shipped without one, because the check that installs and starts it on Windows before it is published had a bug of its own and stopped. The installer was never the problem.
+- **Linux:** the app quits when it is asked to (logging out, shutting down, `kill`) while one of its dialogs is open. In 2.7.0 an open dialog, such as the first-run notice about the keychain, kept it running until someone pressed OK.

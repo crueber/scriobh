@@ -214,7 +214,9 @@ test("12,000 changed short blocks: a bounded number of steps, fast, and little m
   const tr = sourceExitStep(start, next)
   const ms = performance.now() - t0, grown = (process.memoryUsage().heapUsed - heap) / 1e6
   assert.ok(tr.steps.length <= 200, `${tr.steps.length} steps`)
-  assert.ok(ms < 200, `${ms.toFixed(0)} ms`)
+  // A wall-clock budget measures the machine on a shared runner: the push gate sets SCRIOBH_TIMING=off, as it does for the
+  // Go timing tests (docs/OPERATIONS.md, "Timing tests"), and the step and memory bounds above and below still hold there.
+  if (process.env.SCRIOBH_TIMING !== "off") assert.ok(ms < 200, `${ms.toFixed(0)} ms`)
   assert.ok(grown < 200, `${grown.toFixed(0)} MB of heap`)
   const s = start.apply(tr)
   assert.ok(s.doc.eq(next))

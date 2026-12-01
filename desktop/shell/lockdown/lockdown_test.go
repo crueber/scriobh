@@ -314,6 +314,7 @@ func TestTheShellDependsOnNothingNewAndWailsCarriesOnlyTheReviewedPatches(t *tes
 	wantPatches := []string{
 		"0001-navigation-policy-pr6300.patch", "0002-new-windows-never-opened.patch", "0003-downloads-macos.patch",
 		"0004-title-and-url-macos.patch", "0005-windows-new-windows-downloads-title-url.patch", "0006-linux-gtk3-uncompiled.patch",
+		"0007-linux-gtk3-quit-closes-dialogs.patch",
 	}
 	if strings.Join(patches, " ") != strings.Join(wantPatches, " ") {
 		t.Errorf("the Wails patches are %v", patches)

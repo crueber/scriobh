@@ -4,7 +4,8 @@
   that nothing of the install is left. Exits non-zero on any failure.
 
 .DESCRIPTION
-  UNVERIFIED: this script has never run. It was written for a GitHub Actions windows-latest runner (PowerShell 7,
+  UNVERIFIED: this script has not yet passed on a Windows machine (its first run, the v2.7.0 release, stopped at
+  $null.Count under strict mode; fixed). It was written for a GitHub Actions windows-latest runner (PowerShell 7,
   WebView2 present, an interactive desktop session) from the sources, without a Windows machine to try it on. Treat
   its first runs as the test of the script as much as of the installer.
 
@@ -70,6 +71,8 @@ function Wait-Until([scriptblock]$cond, [int]$seconds) {
   return [bool](& $cond)
 }
 
+# The processes of that name. PowerShell unrolls what a function returns: none is $null and one is the object itself, so
+# a caller that counts wraps the call in @() (with Set-StrictMode, $null.Count throws; the first run on a runner did).
 function Get-Procs([string]$name) {
   @(Get-CimInstance Win32_Process -Filter "Name = '$name'" -ErrorAction SilentlyContinue)
 }
@@ -106,7 +109,7 @@ try {
   $Installer = (Resolve-Path -LiteralPath $Installer).Path
   if (Test-Path -LiteralPath $uninstKey) { Fail "Scriobh is already installed for this account ($uninstKey); this script runs only on a clean machine" }
   if (Test-Path -LiteralPath $dataDir) { Fail "a data folder already exists ($dataDir); this script runs only on a clean machine" }
-  if ((Get-Procs 'scriobh-desktop.exe').Count -or (Get-Procs 'scriobh-desktop-server.exe').Count) { Fail 'a Scriobh process is already running' }
+  if (@(Get-Procs 'scriobh-desktop.exe').Count -or @(Get-Procs 'scriobh-desktop-server.exe').Count) { Fail 'a Scriobh process is already running' }
   Say "installer $Installer ($((Get-Item -LiteralPath $Installer).Length) bytes, sha256 $((Get-FileHash -Algorithm SHA256 -LiteralPath $Installer).Hash.ToLower()))"
   Say "$([Environment]::OSVersion.VersionString); PowerShell $($PSVersionTable.PSVersion)"
 
@@ -138,7 +141,8 @@ try {
   }
   foreach ($name in $want.Keys) {
     $got = $k.PSObject.Properties[$name]
-    if ($null -eq $got -or "$($got.Value)" -ne "$($want[$name])") { Fail "$uninstKey $name is [$($got.Value)], want [$($want[$name])]" }
+    $gotValue = if ($null -eq $got) { '(none)' } else { "$($got.Value)" }
+    if ($null -eq $got -or $gotValue -ne "$($want[$name])") { Fail "$uninstKey $name is [$gotValue], want [$($want[$name])]" }
   }
   if (-not $k.PSObject.Properties['DisplayVersion'] -or -not $k.DisplayVersion) { Fail "$uninstKey has no DisplayVersion" }
   if (-not $k.PSObject.Properties['EstimatedSize']) { Fail "$uninstKey has no EstimatedSize" }
@@ -214,7 +218,7 @@ try {
   }
   foreach ($l in $startLnk, $deskLnk) { if (Test-Path -LiteralPath $l) { Fail "$l is still there" } }
   if (-not (Test-Path -LiteralPath $dataDir)) { Fail "the data folder $dataDir is gone: an uninstall must never touch it" }
-  if ((Get-Procs 'scriobh-desktop.exe').Count -or (Get-Procs 'scriobh-desktop-server.exe').Count) { Fail 'a Scriobh process is still running' }
+  if (@(Get-Procs 'scriobh-desktop.exe').Count -or @(Get-Procs 'scriobh-desktop-server.exe').Count) { Fail 'a Scriobh process is still running' }
   Ok "the uninstaller removed the install folder, the key, the scheme, the associations and the shortcuts, and left the data folder"
   Say 'all checks passed'
   exit 0
