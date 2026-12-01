@@ -2742,3 +2742,10 @@ Two fixes to the new desktop app.
 
 - **Windows:** this release has the Windows installer. 2.7.0 shipped without one, because the check that installs and starts it on Windows before it is published had a bug of its own and stopped. The installer was never the problem.
 - **Linux:** the app quits when it is asked to (logging out, shutting down, `kill`) while one of its dialogs is open. In 2.7.0 an open dialog, such as the first-run notice about the keychain, kept it running until someone pressed OK.
+
+## Release notes for v2.7.2
+
+- **Windows:** v2.7.1 did not ship a Windows installer after all. The first check on a real Windows machine found that the app's background server stopped as soon as it started when Windows runs it as an administrator with full rights. That case is fixed, and the installer is published only if it installs, starts and quits on Windows.
+- **macOS:** the universal image (one app for Apple silicon and Intel) is back. v2.7.1 on GitHub has only the two single-architecture images, because GitHub never gave the build a Mac to run on.
+
+Not verified: the app on Windows beyond that check, and on any Windows machine run by a person.

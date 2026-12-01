@@ -230,5 +230,25 @@ try {
   }
   (@(Get-Procs 'scriobh-desktop.exe') + @(Get-Procs 'scriobh-desktop-server.exe')) | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath | Out-Host
   Stop-Leftovers
+  # Who this is (an elevated administrator's files are owned by the Administrators group), who owns the data folder, and
+  # what the installed server says when it is started on its own (8 s, a data folder of its own): the shell does not show
+  # the server's output, so this is what tells "the server stopped, and why" apart from "the shell did not start it".
+  try {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $elevated = ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    Write-Host "user $($id.Name), elevated administrator: $elevated"
+    foreach ($d in $dataDir, (Join-Path $dataDir 'desktop')) { if (Test-Path -LiteralPath $d) { Write-Host "owner of ${d}: $((Get-Acl -LiteralPath $d).Owner)" } }
+    if (Test-Path -LiteralPath $server) {
+      Write-Host '--- the installed server on its own (8 s, a data folder of its own):'
+      $alone = Join-Path ([IO.Path]::GetTempPath()) "scriobh-alone-$PID"
+      New-Item -ItemType Directory -Force -Path $alone | Out-Null
+      $env:SCRIOBH_DESKTOP = '1'; $env:SCRIOBH_LISTEN = '127.0.0.1:0'; $env:SCRIOBH_DATA_DIR = $alone; $env:SCRIOBH_LAUNCH_TOKEN = 'b' * 64
+      $out = Join-Path $alone 'out.txt'; $err = Join-Path $alone 'err.txt'
+      $p = Start-Process -FilePath $server -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+      if (-not $p.WaitForExit(8000)) { Write-Host '(still running after 8 s: it started)'; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1 }
+      else { Write-Host "(it exited by itself with $($p.ExitCode))" }
+      foreach ($f in $out, $err) { if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -TotalCount 30 | ForEach-Object { Write-Host "  $_" } } }
+    }
+  } catch { Write-Host "(the record above is incomplete: $_)" }
   exit 1
 }

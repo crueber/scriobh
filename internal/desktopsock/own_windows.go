@@ -43,6 +43,30 @@ func currentUser() (*windows.SID, error) {
 	return tu.User.Sid.Copy()
 }
 
+// tokenOwner is TOKEN_OWNER.
+type tokenOwner struct{ Owner *windows.SID }
+
+// defaultOwner is the owner this process gives what it creates (TOKEN_OWNER). It is the person, except for a member of
+// the Administrators running elevated: by Windows' default policy what such a process creates is owned by the
+// Administrators group, so the server's own folder and socket are. (A GitHub Actions Windows runner runs elevated; the
+// first run there refused the server's own folder as "owned by another user".)
+func defaultOwner() (*windows.SID, error) {
+	t := windows.GetCurrentProcessToken()
+	n := uint32(64)
+	for {
+		b := make([]byte, n)
+		err := windows.GetTokenInformation(t, windows.TokenOwner, &b[0], uint32(len(b)), &n)
+		if err == nil {
+			return (*tokenOwner)(unsafe.Pointer(&b[0])).Owner.Copy()
+		}
+		if err != windows.ERROR_INSUFFICIENT_BUFFER || n <= uint32(len(b)) {
+			return nil, err
+		}
+	}
+}
+
+// ownedByMe: path is owned by the person, or by the owner this process gives what it creates (defaultOwner). The second
+// is wider only for an elevated administrator's process, which may do anything on this computer anyway.
 func ownedByMe(path string, _ fs.FileInfo) error {
 	me, err := currentUser()
 	if err != nil {
@@ -56,10 +80,13 @@ func ownedByMe(path string, _ fs.FileInfo) error {
 	if err != nil {
 		return err
 	}
-	if !windows.EqualSid(owner, me) {
-		return errors.New("it is owned by another user")
+	if windows.EqualSid(owner, me) {
+		return nil
 	}
-	return nil
+	if def, err := defaultOwner(); err == nil && windows.EqualSid(owner, def) {
+		return nil
+	}
+	return errors.New("it is owned by another user")
 }
 
 // fileDeleteChild is FILE_DELETE_CHILD, which x/sys/windows does not name.

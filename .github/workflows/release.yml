@@ -33,7 +33,7 @@
 #   linux-x86_64     desktop/shell/scripts/build-linux.sh on ubuntu-22.04: the .deb and the AppImage, named for the tag
 #                    (Scriobh_<version>_amd64.deb and .AppImage), each installed or unpacked and started headless
 #                    (linux-install-check.sh) before it is staged
-#   macos-*          desktop/shell/scripts/build-macos.sh: the app, ad hoc signed, its .dmg named
+#   macos-*          desktop/shell/scripts/build-macos.sh (the aarch64 leg builds the universal app too): the app, ad hoc signed, its .dmg named
 #                    Scriobh_<version>_<aarch64|x86_64|universal>.dmg and, for the two architectures, the update package
 #                    Scriobh_<version>_<arch>.app.tar.gz (the universal app has the update source and no package of its own:
 #                    the updater gives it the package of the architecture it runs as)
@@ -160,23 +160,20 @@ jobs:
             build: linux
             arch: ""
             packages: true
+          # The Apple-silicon leg also builds the universal app (the landing page's macOS download: it has the update
+          # source, and its own .app.tar.gz is not published, since the updater gives it the package of the architecture it
+          # runs as). Not a leg of its own: GitHub's macOS arm64 runners are scarce, and v2.7.1's third macOS job was never
+          # given one ("not acquired by Runner of type hosted even after multiple attempts").
           - name: macos-aarch64
             os: macos-15
             build: macos
-            arch: arm64
+            arch: arm64 universal
             packages: true
           - name: macos-x86_64
             os: macos-15
             build: macos
             arch: x86_64
             packages: true
-          - name: macos-universal
-            os: macos-15
-            build: macos
-            arch: universal
-            # The update SOURCE is stamped in (this is the landing page's macOS download, so it must be able to update), but
-            # its own .app.tar.gz is not published: the updater gives it the package of the architecture it runs as.
-            packages: false
           - name: windows-x86_64
             # Cross-built: the shell needs no cgo for Windows and makensis runs on Linux. The installer is installed and
             # started on a Windows runner (windows-check, below) before the release takes it.
@@ -250,7 +247,7 @@ jobs:
           VERSION: ${{ needs.plan.outputs.tag }}
         run: |
           case "${{ matrix.build }}" in
-            macos) bash ../tools/desktop/shell/scripts/build-macos.sh "${{ matrix.arch }}" ;;
+            macos) for a in ${{ matrix.arch }}; do bash ../tools/desktop/shell/scripts/build-macos.sh "$a"; done ;;
             linux) bash ../tools/desktop/shell/scripts/build-linux.sh ;;
             windows) bash ../tools/desktop/shell/scripts/build-windows.sh ;;
           esac
@@ -293,7 +290,8 @@ jobs:
           case "${{ matrix.build }}" in
             macos)
               for f in "$DIST_DIR"/Scriobh_*.dmg; do cp -- "$f" out/; done
-              if [ "${SIGN_PACKAGES:-}" = true ]; then for f in "$DIST_DIR"/Scriobh_*.app.tar.gz; do stage "$f"; done; fi ;;
+              # the update packages of the two architectures only: the universal app's own is not published
+              if [ "${SIGN_PACKAGES:-}" = true ]; then for f in "$DIST_DIR"/Scriobh_*_aarch64.app.tar.gz "$DIST_DIR"/Scriobh_*_x86_64.app.tar.gz; do stage "$f"; done; fi ;;
             linux) for f in "$DIST_DIR"/Scriobh_*_amd64.deb "$DIST_DIR"/Scriobh_*_amd64.AppImage; do stage "$f"; done ;;
             windows) for f in "$DIST_DIR"/scriobh-desktop-*-windows-amd64-setup.exe; do stage "$f"; done ;;
           esac

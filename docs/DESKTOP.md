@@ -8,7 +8,7 @@ This page says what the app is made of, how to build and run it, what the window
 
 - **macOS.** Built, packaged (`.app`, `.dmg`, `.app.tar.gz`, ad hoc signed, not notarised) and used on one Mac (Apple silicon, macOS 26.6). Minimum macOS 13.0.
 - **Linux.** Built and run in containers only: the window smoke under Xvfb passes 151 of its 152 checks (the one failure is [known problem 9](#known-problems)); the `.deb` installs on a bare Ubuntu 22.04 and was seen to upgrade a 2.6.1 install in place; the AppImage unpacks and starts. Nobody has seen it in a real Linux window, on a real x86_64 desktop or on Wayland.
-- **Windows.** The installer is cross-built on Linux or macOS and passes a round trip under Wine against the released 2.6.1 installer. **The Go shell itself has never run on Windows.** The GitHub release is to install and start it on a Windows runner before it publishes it; that job has never run.
+- **Windows.** The installer is cross-built on Linux or macOS and passes a round trip under Wine against the released 2.6.1 installer. The GitHub release installs and starts it on a Windows runner (`windows-check`) before it publishes it. That job first ran for v2.7.1: the installer installed everything it should, the shell started, and its server stopped before its socket was up, because the socket code refused a folder owned by the Administrators group (what an elevated administrator's programs create; the runner runs elevated). v2.7.2 accepts that owner for such a process. **A Windows install has not yet been seen to run.**
 - **Updates.** The Go updater is built and tested as code, and the whole path from an installed Tauri app to the Go shell, and from that Go shell to a newer one, was rehearsed on a Mac with test names and a throwaway key. No update has been fetched from a real release ([Updates](#updates) below; [UPDATES.md](UPDATES.md)).
 - **Arch Linux and Omarchy.** A pacman recipe over the release's `.deb`, and CI jobs that make and try it. They ran against the Tauri `.deb` and have not run against the Go one ([Arch Linux and Omarchy](#arch-linux-and-omarchy)).
 
@@ -241,7 +241,7 @@ On one Mac (Apple silicon, macOS 26.6), with the patched Wails:
 
 Not verified:
 
-- **Windows, as to running anything.** The Go shell has never started on Windows, by a program or a person. The GitHub release's `windows-check` job would be the first time.
+- **Windows, as to running anything.** The Go shell has started on a GitHub Windows runner (v2.7.1's `windows-check`), and its server stopped there (above). No person has run it.
 - **Linux on a real desktop.** No real x86_64 desktop, no Wayland, no window seen by a person, no click on a dialog, no real keychain, an update installed from a release, and that the AppImage's own bundled WebKit loads the window through the network lock (the window smoke ran against the system's WebKitGTK). The GTK 4 half of patch 0006 has never been compiled.
 - **The Arch package made from the Go `.deb`.**
 - **Developer ID signing, notarising, installers that are signed, and any update from a real release** (the check, the download, the verification, the install and the restart in a release build, on any system). The macOS packages are signed ad hoc only; the Gatekeeper prompt a downloader sees was not looked at; a clean Mac that has never had the build tools installed was not tried; the forge's macOS job and the GitHub template's macOS legs have never run on a runner.
