@@ -166,6 +166,31 @@ func OwnDir(f Folders, cache bool) (string, bool) {
 	return join(h, ok, fallback, Identifier)
 }
 
+// WebviewDir is where the Tauri shell's webview kept its website data on Linux (wry made WebKitGTK's data manager with
+// the app's data folder as both its data and its cache folder, and its cookies in a text file named cookies there):
+// ${XDG_DATA_HOME:-~/.local/share}/app.scriobh. Seen in the released 2.6.1 AppImage on Ubuntu 22.04. The Go shell keeps
+// its webview's data there too, so what the pages kept (local drafts, the sign-in cookie) carries over the switch. False
+// on other systems, where the webview's storage is set another way (macOS by the bundle identifier, Windows by
+// WebviewUserDataPath).
+func WebviewDir(f Folders) (string, bool) {
+	if f.GOOS != "linux" {
+		return "", false
+	}
+	if v, ok := f.Lookup("XDG_DATA_HOME"); ok && isAbs(f.GOOS, v) {
+		return filepath.Join(v, Identifier), true
+	}
+	h, ok := f.Home()
+	if !ok {
+		return "", false
+	}
+	return filepath.Join(h, ".local", "share", Identifier), true
+}
+
+// DevWebviewDir is a development build's webview folder, beside its own folder in the temporary folder.
+func DevWebviewDir() string {
+	return filepath.Join(os.TempDir(), "scriobh-desktop-dev-shell", "webview")
+}
+
 // DevOwnDir is a development build's own folder: in the temporary folder, so that it leaves nothing in the places
 // the installed app uses.
 func DevOwnDir(cache bool) string {

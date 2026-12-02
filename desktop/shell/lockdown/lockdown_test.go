@@ -315,6 +315,7 @@ func TestTheShellDependsOnNothingNewAndWailsCarriesOnlyTheReviewedPatches(t *tes
 		"0001-navigation-policy-pr6300.patch", "0002-new-windows-never-opened.patch", "0003-downloads-macos.patch",
 		"0004-title-and-url-macos.patch", "0005-windows-new-windows-downloads-title-url.patch", "0006-linux-gtk3-uncompiled.patch",
 		"0007-linux-gtk3-quit-closes-dialogs.patch",
+		"0008-linux-gtk3-website-data-directory.patch",
 	}
 	if strings.Join(patches, " ") != strings.Join(wantPatches, " ") {
 		t.Errorf("the Wails patches are %v", patches)
@@ -688,6 +689,31 @@ func TestTheWebviewNetworkIsLockedBeforeAnyWindow(t *testing.T) {
 		if !strings.Contains(nl, want) {
 			t.Errorf("the network lock lost %s", want)
 		}
+	}
+}
+
+// The Linux webview keeps its storage and its cookies where the Tauri shell's did, in a context made before the network
+// lock (which is set on that context) and before the application: otherwise WebKitGTK's default context keeps the
+// storage in folders named after the program and the cookies in memory, and the drafts and the sign-in are lost.
+func TestTheLinuxWebviewKeepsItsDataWhereTheTauriShellDid(t *testing.T) {
+	code := codeOf(t, "app/shell.go")
+	data, lock, newApp := strings.Index(code, "useWebviewData()"), strings.Index(code, `lockWebViewNetwork("9")`), strings.Index(code, "application.New(")
+	if data < 0 || lock < 0 || newApp < 0 || data > lock || data > newApp {
+		t.Error("the webview's data folder is not set before the network lock and the application")
+	}
+	body := funcBody(t, "app/webviewdata_linux.go", "useWebviewData")
+	for _, want := range []string{"datadir.WebviewDir(datadir.System())", "application.UseWebsiteDataDirectory(dir)", `filepath.Join(dir, "cookies")`, "C.keepCookies("} {
+		if !strings.Contains(body, want) {
+			t.Errorf("useWebviewData lost %s", want)
+		}
+	}
+	pre := read(t, "app/webviewdata_linux.go")
+	if !strings.Contains(pre, "WEBKIT_COOKIE_PERSISTENT_STORAGE_TEXT") {
+		t.Error("the cookies are not kept in the text form the Tauri shell wrote")
+	}
+	nl := read(t, "app/netlock_linux.go")
+	if !strings.Contains(nl, "lockWebViewNetworkToLoopback((*C.WebKitWebContext)(webContext), p)") {
+		t.Error("the Linux network lock is not set on the context the webview is made in")
 	}
 }
 

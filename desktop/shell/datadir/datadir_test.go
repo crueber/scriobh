@@ -174,6 +174,35 @@ func TestTheShellsOwnFolderIsWhereTheTauriShellKeptIt(t *testing.T) {
 	}
 }
 
+// The webview's folder on Linux, where the released Tauri 2.6.1 AppImage kept its website data and cookies (seen on
+// Ubuntu 22.04: ~/.local/share/app.scriobh), and none elsewhere.
+func TestTheWebviewsFolderOnLinuxIsWhereTheTauriShellKeptIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the expected paths are written with /")
+	}
+	homeA := func() (string, bool) { return "/home/a", true }
+	noHome := func() (string, bool) { return "", false }
+	noLocal := func() (string, bool) { return "", false }
+	for _, c := range []struct {
+		f    Folders
+		want string
+	}{
+		{Folders{"linux", env(), homeA, noLocal}, "/home/a/.local/share/app.scriobh"},
+		{Folders{"linux", env("XDG_DATA_HOME", "/d"), homeA, noLocal}, "/d/app.scriobh"},
+		{Folders{"linux", env("XDG_DATA_HOME", "rel"), homeA, noLocal}, "/home/a/.local/share/app.scriobh"},
+		{Folders{"linux", env("XDG_DATA_HOME", "/d"), noHome, noLocal}, "/d/app.scriobh"},
+	} {
+		if got, ok := WebviewDir(c.f); !ok || got != c.want {
+			t.Errorf("%v: %q, want %q", c.f.Lookup, got, c.want)
+		}
+	}
+	for _, f := range []Folders{{"linux", env(), noHome, noLocal}, {"darwin", env(), homeA, noLocal}, {"windows", env(), homeA, noLocal}} {
+		if d, ok := WebviewDir(f); ok {
+			t.Errorf("%s: %q, want none", f.GOOS, d)
+		}
+	}
+}
+
 // tell_once in app.rs: an empty marker file remembers that a notice was said.
 func TestANoticeIsSaidOnce(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "config")

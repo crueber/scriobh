@@ -142,6 +142,6 @@ The plugin's install behaviour, ported with its own tests where it has them:
 | `appimage_install_writes_an_appimage_payload` | `TestTheAppImageInstallWritesTheNewFileWithTheOldPermissions` |
 | `appimage_install_extracts_a_compressed_appimage` | `TestTheAppImageInstallExtractsACompressedAppImage` |
 | `appimage_install_restores_the_app_when_the_archive_has_no_appimage` | `TestTheAppImageInstallRestoresTheAppWhenTheArchiveHasNoAppImage` |
-| the temporary folder on the AppImage's device | `TestTheAppImageInstallNeedsATempFolderOnItsDisk` |
+| the new file written beside the AppImage, on its own disk (the review's atomic replacement, ad55477c) | `TestTheAppImageInstallLeavesTheOldFileWhenItCannotWriteBesideIt`, `TestTheAppImageInstallLeavesNoTemporaryFile` |
 
 The AppImage tests run on any Unix (here, macOS); the Windows install itself (`ShellExecute`) is compiled, not run.

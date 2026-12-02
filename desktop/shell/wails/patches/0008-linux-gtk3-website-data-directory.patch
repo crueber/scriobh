@@ -1,0 +1,59 @@
+diff --git a/v3/pkg/application/linux_cgo_gtk3.go b/v3/pkg/application/linux_cgo_gtk3.go
+index f83ac17..b8256ae 100644
+--- a/v3/pkg/application/linux_cgo_gtk3.go
++++ b/v3/pkg/application/linux_cgo_gtk3.go
+@@ -560,6 +560,19 @@ static void set_object_uint(GObject *obj, const gchar *key, guint val) {
+ static guint get_object_uint(GObject *obj, const gchar *key) {
+     return GPOINTER_TO_UINT(g_object_get_data(obj, key));
+ }
++
++// A web context whose website data (storage, caches, service workers) is kept in dir, for both of the data manager's
++// base folders, and a webview made in it. See UseWebsiteDataDirectory.
++static WebKitWebContext* website_data_context_new(const char *dir) {
++	WebKitWebsiteDataManager *manager = webkit_website_data_manager_new("base-data-directory", dir, "base-cache-directory", dir, NULL);
++	WebKitWebContext *context = webkit_web_context_new_with_website_data_manager(manager);
++	g_object_unref(manager);
++	return context;
++}
++
++static GtkWidget* webview_new_in_context(WebKitWebContext *context, WebKitUserContentManager *manager) {
++	return GTK_WIDGET(g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager", manager, NULL));
++}
+ */
+ import "C"
+ 
+@@ -1670,7 +1683,12 @@ func windowNewWebview(parentId uint, gpuPolicy WebviewGpuPolicy) pointer {
+ 	C.webkit_user_script_unref(childFrameGuard)
+ 	C.free(unsafe.Pointer(childFrameGuardSource))
+ 	C.webkit_user_content_manager_register_script_message_handler(manager, c.String("external"))
+-	webView := C.webkit_web_view_new_with_user_content_manager(manager)
++	var webView *C.GtkWidget
++	if websiteDataContext != nil {
++		webView = C.webview_new_in_context(websiteDataContext, manager)
++	} else {
++		webView = C.webkit_web_view_new_with_user_content_manager(manager)
++	}
+ 
+ 	fixSignalHandlers.Do(func() {
+ 		C.install_signal_handlers()
+@@ -2822,3 +2840,20 @@ func (w *linuxWebviewWindow) executeEditingCommand(command string) {
+ 	defer C.free(unsafe.Pointer(value))
+ 	C.webkit_web_view_execute_editing_command(w.webKitWebView(), value)
+ }
++
++// websiteDataContext, once UseWebsiteDataDirectory has made it, is the web context every webview is made in.
++var websiteDataContext *C.WebKitWebContext
++
++// UseWebsiteDataDirectory makes every webview created after it keep its website data (local storage, IndexedDB,
++// caches, service workers) in dir: a web context of its own, whose data manager has dir as both its data and its cache
++// folder, instead of WebKitGTK's default context, whose folders are named after the program. It returns the context
++// (a *WebKitWebContext) for the settings a caller makes on it, such as a proxy or persistent cookies. Call it once,
++// before the first window is created.
++func UseWebsiteDataDirectory(dir string) unsafe.Pointer {
++	if websiteDataContext == nil {
++		d := C.CString(dir)
++		defer C.free(unsafe.Pointer(d))
++		websiteDataContext = C.website_data_context_new(d)
++	}
++	return unsafe.Pointer(websiteDataContext)
++}

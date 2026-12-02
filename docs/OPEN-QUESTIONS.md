@@ -2749,3 +2749,10 @@ Two fixes to the new desktop app.
 - **macOS:** the universal image (one app for Apple silicon and Intel) is back. v2.7.1 on GitHub has only the two single-architecture images, because GitHub never gave the build a Mac to run on.
 
 Not verified: the app on Windows beyond that check, and on any Windows machine run by a person.
+
+## Release notes for v2.7.3
+
+- **Linux:** the app keeps what its pages save in the browser, and your sign-in, where the earlier app kept them (`~/.local/share/app.scriobh`). From 2.7.0 to 2.7.2 it used a new folder and kept no cookies, so it asked you to sign in at every launch, and an update from 2.6.1 lost unsaved local drafts. With this version, a 2.6.1 install's sign-in and drafts are found again. Anything the 2.7.0 to 2.7.2 app saved only in its own folder is not carried over.
+- **Windows:** the installer is published only if the app's window opens with its web view, and the app exits cleanly when that window is closed.
+
+Not verified: the app on Windows run by a person; the Linux app on a real desktop or under Wayland.

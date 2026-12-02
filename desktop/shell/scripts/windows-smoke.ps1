@@ -4,10 +4,10 @@
   that nothing of the install is left. Exits non-zero on any failure.
 
 .DESCRIPTION
-  UNVERIFIED: this script has not yet passed on a Windows machine (its first run, the v2.7.0 release, stopped at
-  $null.Count under strict mode; fixed). It was written for a GitHub Actions windows-latest runner (PowerShell 7,
-  WebView2 present, an interactive desktop session) from the sources, without a Windows machine to try it on. Treat
-  its first runs as the test of the script as much as of the installer.
+  Written for a GitHub Actions windows-latest runner (PowerShell 7, WebView2 present, an interactive desktop session),
+  without a Windows machine to try it on. It first passed in v2.7.2's release (install, the server over its socket,
+  the port's refusal, quit, uninstall); that run saw no main window and an exit code of 1 after taskkill, which the
+  checks of the window, the webview and the exit code, and the app's standard error, now settle.
 
     pwsh -NoProfile -File desktop/shell/scripts/windows-smoke.ps1 -Installer C:\path\to\scriobh-desktop-v2.7.0-windows-amd64-setup.exe
 
@@ -20,14 +20,19 @@
        uninstall.exe; the uninstall key (HKCU\...\Uninstall\Scriobh) has the values Tauri's installer wrote; the
        install folder is remembered (HKCU\Software\scriobh\Scriobh); the scriobh: scheme and the .md, .markdown and
        .epub associations open the app; the Start menu and desktop shortcuts exist.
-    2. the app starts (scriobh-desktop.exe, plain, as the shortcut starts it); within the time allowed its server,
+    2. the app starts (scriobh-desktop.exe with no arguments, as the shortcut starts it, its standard output and error
+       redirected to files); within the time allowed its server,
        scriobh-desktop-server.exe from the install folder and a child of the app, records its port and socket in the
        data folder (desktop\port, desktop\socket); GET /healthz over the socket (AF_UNIX, the transport everything but
        the window uses) answers 200; a plain GET /healthz on the window's port does not (404: the port answers only
-       the launch token's holder); the server listens on 127.0.0.1 only, on that one port. The app's window is
-       reported, not required.
-    3. the app is asked to quit the way Windows asks a program to (taskkill without /F: WM_CLOSE to its windows);
-       the app and then the server exit by themselves within the time allowed (the app gives the server 10 s).
+       the launch token's holder); the server listens on 127.0.0.1 only, on that one port. The app shows a visible
+       window of Wails' class (WailsWebviewWindow), and WebView2 runs under it (msedgewebview2.exe, a child of the app):
+       the window and its webview exist, not only the server.
+    3. the window is closed as its close button closes it (WM_CLOSE to that window alone; taskkill would also send it
+       to Wails' hidden message window); the app exits by itself with code 0, and its server after it, within the time
+       allowed (the app gives the server 10 s).
+  What the app writes to standard error (the errors Wails reports through the shell's ErrorHandler) is printed at the
+  end, passed or failed.
     4. uninstall.exe /S removes the install folder, the uninstall key, the scheme, the associations and the
        shortcuts, and leaves the data folder (%APPDATA%\Scriobh) where it was.
   The first-run notices and the question about updates are answered in advance (empty marker files in
@@ -97,6 +102,44 @@ function Invoke-SocketGet([string]$path, [string]$route) {
   }
 }
 
+# The top-level windows of a process: handle, class, title and whether it is visible (EnumWindows).
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SmokeWindows {
+  delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+  public class Win { public IntPtr Handle; public string Class; public string Title; public bool Visible; }
+  public static List<Win> Of(int pid) {
+    var all = new List<Win>();
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p == (uint)pid) {
+        var c = new StringBuilder(256); GetClassName(h, c, 256);
+        var t = new StringBuilder(512); GetWindowText(h, t, 512);
+        all.Add(new Win { Handle = h, Class = c.ToString(), Title = t.ToString(), Visible = IsWindowVisible(h) });
+      }
+      return true;
+    }, IntPtr.Zero);
+    return all;
+  }
+}
+'@
+
+function Show-ShellErrors {
+  if ($script:shellErr -and (Test-Path -LiteralPath $script:shellErr)) {
+    $text = Get-Content -LiteralPath $script:shellErr -Raw -ErrorAction SilentlyContinue
+    if ($text) { Write-Host "windows-smoke: the app's standard error:"; Write-Host $text } else { Say "the app wrote nothing to standard error" }
+  }
+}
+
 function Stop-Leftovers {
   foreach ($n in 'scriobh-desktop.exe', 'scriobh-desktop-server.exe') {
     foreach ($p in Get-Procs $n) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -159,7 +202,9 @@ try {
   Ok "installed $($k.DisplayVersion) per user into $instDir, with the uninstall key, the scheme, the associations and both shortcuts"
 
   # ---- 2. Start the app and see its server answer.
-  $shell = Start-Process -FilePath $app -WorkingDirectory $instDir -PassThru
+  $script:shellErr = Join-Path ([IO.Path]::GetTempPath()) 'scriobh-smoke-shell.err'
+  $shellOut = Join-Path ([IO.Path]::GetTempPath()) 'scriobh-smoke-shell.out'
+  $shell = Start-Process -FilePath $app -WorkingDirectory $instDir -PassThru -RedirectStandardError $script:shellErr -RedirectStandardOutput $shellOut
   Say "started scriobh-desktop.exe, pid $($shell.Id)"
   $portFile = Join-Path $dataDir 'desktop\port'
   $sockFile = Join-Path $dataDir 'desktop\socket'
@@ -191,17 +236,28 @@ try {
   if ($plain.StatusCode -ne 404) { Fail "a plain GET /healthz on the window's port answered $($plain.StatusCode), want 404 (only the launch token's holder is served there)" }
   Ok "the server listens on 127.0.0.1:$port only, and the port refuses a request without the launch cookie (404)"
 
-  $shell.Refresh()
-  if ($shell.MainWindowHandle -ne [IntPtr]::Zero) { Say "note: the app's window is open (`"$($shell.MainWindowTitle)`")" }
-  else { Say 'note: no main window was seen for the app (not required here; the server answered)' }
+  # The window, and the webview in it: a visible window of Wails' class, and WebView2's browser process under the app.
+  $script:main = $null
+  $seen = Wait-Until {
+    if ($shell.HasExited) { return $true }
+    $script:main = @([SmokeWindows]::Of($shell.Id) | Where-Object { $_.Visible -and $_.Class -eq 'WailsWebviewWindow' }) | Select-Object -First 1
+    return ($null -ne $script:main)
+  } 60
+  foreach ($w in [SmokeWindows]::Of($shell.Id)) { Say "window 0x$('{0:x}' -f $w.Handle.ToInt64()) class [$($w.Class)] title [$($w.Title)] visible $($w.Visible)" }
+  if ($shell.HasExited) { Fail "the app exited by itself with $($shell.ExitCode) while its window was awaited" }
+  if (-not $seen -or $null -eq $script:main) { Fail 'after 60 s the app shows no visible window of class WailsWebviewWindow' }
+  $wv = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' AND ParentProcessId = $($shell.Id)" -ErrorAction SilentlyContinue)
+  if ($wv.Count -lt 1) { Fail 'no WebView2 process (msedgewebview2.exe) runs under the app' }
+  Ok "the app's window is open (`"$($script:main.Title)`"), with WebView2 running under the app (pid $($wv[0].ProcessId))"
 
-  # ---- 3. Quit the way Windows asks a program to, and see both exit by themselves.
+  # ---- 3. Close the window as its close button does, and see both exit by themselves.
   $srvId = $srv.ProcessId
-  & taskkill.exe /PID $shell.Id | Out-Host
+  [void][SmokeWindows]::PostMessage($script:main.Handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) # WM_CLOSE
   $quit = Wait-Until { $shell.HasExited -and -not (Get-Process -Id $srvId -ErrorAction SilentlyContinue) } $QuitTimeoutSeconds
-  if (-not $shell.HasExited) { Fail "the app did not exit within $QuitTimeoutSeconds s of being asked to close" }
-  if (-not $quit) { Fail "the server (pid $srvId) was still running $QuitTimeoutSeconds s after the app was asked to close" }
-  Ok "the app (exit code $($shell.ExitCode)) and its server exited by themselves after the app was asked to close"
+  if (-not $shell.HasExited) { Fail "the app did not exit within $QuitTimeoutSeconds s of its window being closed" }
+  if (-not $quit) { Fail "the server (pid $srvId) was still running $QuitTimeoutSeconds s after the window was closed" }
+  if ($shell.ExitCode -ne 0) { Fail "the app exited with code $($shell.ExitCode) after its window was closed, want 0 (its standard error, below, says why)" }
+  Ok 'the app (exit code 0) and its server exited by themselves after the window was closed' 
 
   # ---- 4. Uninstall, and nothing of the install is left.
   $p = Start-Process -FilePath (Join-Path $instDir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
@@ -220,6 +276,7 @@ try {
   if (-not (Test-Path -LiteralPath $dataDir)) { Fail "the data folder $dataDir is gone: an uninstall must never touch it" }
   if (@(Get-Procs 'scriobh-desktop.exe').Count -or @(Get-Procs 'scriobh-desktop-server.exe').Count) { Fail 'a Scriobh process is still running' }
   Ok "the uninstaller removed the install folder, the key, the scheme, the associations and the shortcuts, and left the data folder"
+  Show-ShellErrors
   Say 'all checks passed'
   exit 0
 } catch {
@@ -230,6 +287,7 @@ try {
   }
   (@(Get-Procs 'scriobh-desktop.exe') + @(Get-Procs 'scriobh-desktop-server.exe')) | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath | Out-Host
   Stop-Leftovers
+  Show-ShellErrors
   # Who this is (an elevated administrator's files are owned by the Administrators group), who owns the data folder, and
   # what the installed server says when it is started on its own (8 s, a data folder of its own): the shell does not show
   # the server's output, so this is what tells "the server stopped, and why" apart from "the shell did not start it".

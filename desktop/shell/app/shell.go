@@ -7,6 +7,7 @@
 package app
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -89,6 +90,12 @@ func Run() int {
 		sh.dialogs.AnswerAutomatically(opts.AutoDialogs)
 	}
 
+	// Linux: the webview keeps its storage and cookies where the Tauri shell's did (webviewdata_linux.go), in a context
+	// made before any webview exists and before the network lock below, which is set on that context.
+	if d := useWebviewData(); d != "" {
+		note("webview data: %s", d)
+	}
+
 	// The webview's network, locked to this computer before any webview exists (macOS 14 and later): on the main
 	// thread, where Wails keeps the main goroutine on macOS. Port 9 (discard): nothing listens there, so a connection
 	// through the proxy fails at once, on loopback.
@@ -110,8 +117,12 @@ func Run() int {
 				})
 			},
 		},
-		Logger:   slog.New(slog.NewTextHandler(logSink(), &slog.HandlerOptions{Level: slog.LevelWarn})),
-		LogLevel: slog.LevelWarn,
+		// What Wails reports as an error, the fatal ones it ends the process for with code 1 among them, goes to standard
+		// error in every build: a test, or a person who starts the app from a terminal, can then read why it stopped.
+		// Nothing else is written there in a release build.
+		ErrorHandler: func(err error) { fmt.Fprintf(os.Stderr, "shell: wails: %v\n", err) },
+		Logger:       slog.New(slog.NewTextHandler(logSink(), &slog.HandlerOptions{Level: slog.LevelWarn})),
+		LogLevel:     slog.LevelWarn,
 		// SIGTERM, SIGINT and SIGHUP are the shell's own (below): an ordinary quit, which stops the server.
 		DisableDefaultSignalHandler: true,
 		SingleInstance: &application.SingleInstanceOptions{
