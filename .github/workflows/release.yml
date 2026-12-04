@@ -262,6 +262,15 @@ jobs:
             bash ../tools/desktop/shell/scripts/linux-install-check.sh "$p"
           done
 
+      # The AppImage keeps the webview's storage and cookies where the Tauri shell kept them: the released Tauri 2.6.1
+      # AppImage, then this one twice, in one home; the released 2.7.2 AppImage (which did not) must fail the same checks.
+      # The released AppImages come from the GitHub releases, pinned by SHA-256.
+      - name: The webview's storage and cookies carry over from the Tauri app
+        if: matrix.build == 'linux'
+        run: |
+          imgs=("$DIST_DIR"/Scriobh_*_amd64.AppImage)
+          bash ../tools/desktop/shell/scripts/linux-storage-check.sh "${imgs[0]}"
+
       # The update packages, signed with the update key by scriobh-sign (the tag's own: the prehashed minisign form with
       # the version bound into the trusted comment, which both the Go updater and the Tauri plugin of older installs read),
       # and checked at once against the public key the apps were stamped with. The key reaches this step alone, on a tag.
@@ -331,6 +340,34 @@ jobs:
           $setup = Get-ChildItem -Path pkg -Filter 'scriobh-desktop-*-windows-amd64-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw "no installer in the artifact" }
           pwsh -NoProfile -File tools/desktop/shell/scripts/windows-smoke.ps1 -Installer $setup.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  # The bridge from the Tauri app on Windows: the released Tauri 2.6.1 app installed and run once, then this run's
+  # installer run over it as the Tauri updater runs an update (/P /UPDATE /R); the Go app must take over the install,
+  # the data folder, the Credential Manager key and the WebView2 storage. It informs and never gates: the release does
+  # not wait for it, and a failure here does not fail the run.
+  windows-bridge:
+    needs: [plan, desktop]
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          path: tools
+
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: scriobh-desktop-windows-x86_64
+          path: pkg
+
+      - name: The Tauri 2.6.1 app updated to this run's Go installer
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -Path pkg -Filter 'scriobh-desktop-*-windows-amd64-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw "no installer in the artifact" }
+          pwsh -NoProfile -File tools/desktop/shell/scripts/windows-bridge.ps1 -Installer $setup.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # The only job that makes the Release. It runs when the archives were built, even if a desktop leg failed (the

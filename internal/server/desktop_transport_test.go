@@ -24,10 +24,8 @@ import (
 // portExceptions are the routes the port lets through without the launch cookie, and what each must carry. This is
 // the whole list: every other route of the application needs the cookie (portClass).
 var portExceptions = map[string]string{
-	"GET /desktop/start":       "the launch token, once (unchanged)",
-	"GET /healthz":             "the shell's challenge (contract change 30)",
-	"POST /desktop/save-now":   "the shell key: the Tauri shell only, until W6 removes it (the Go shell uses the socket)",
-	"GET /desktop/save-status": "the shell key: likewise",
+	"GET /desktop/start": "the launch token, once (unchanged)",
+	"GET /healthz":       "the shell's challenge (contract change 30)",
 }
 
 // socketRoutes are the routes the socket serves besides REST (/api/...) and MCP: the shell's control routes.

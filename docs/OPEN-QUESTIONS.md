@@ -2756,3 +2756,10 @@ Not verified: the app on Windows beyond that check, and on any Windows machine r
 - **Windows:** the installer is published only if the app's window opens with its web view, and the app exits cleanly when that window is closed.
 
 Not verified: the app on Windows run by a person; the Linux app on a real desktop or under Wayland.
+
+## Release notes for v2.7.4
+
+- **A new icon.** The app, the web pages and the installable web app use the Ogham letter S, a stem line with four strokes to one side: Ireland's oldest writing, and the first letter of Scríobh. Nothing else in the app changed from 2.7.3. On macOS the Dock may keep the old picture until the app is opened once after the update.
+- **A new landing page.** The first screen shows a book being made, from the outline to a finished page, and a section of its own says what stays on your computer: AI is off by default, you bring your own subscription and turn it on one book at a time, and nothing you write goes anywhere until you do.
+- **A shorter README**, with the install steps and what you need to know to open the app, and the rest in `docs/`.
+- **Release checks:** the Linux app's storage and sign-in are checked against the 2.6.1 app on every desktop build, the Linux shell is compiled on every push, and the release runs a Windows update from 2.6.1 (it does not hold the release back).

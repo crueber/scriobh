@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#FBFAF7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131311" media="(prefers-color-scheme: dark)">
-<title>Scríobh: a writing app for long projects</title>
+<title>Scríobh: from the first chapter to the finished book</title>
 <meta name="description" content="Scríobh is a writing app for long projects: novels, reports, essays. Your words are kept as plain text files you can open anywhere, nothing leaves your computer unless you send it, and AI is off until you turn it on.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
@@ -22,7 +22,8 @@
   <div class="wrap">
     <a class="mark" href="./" aria-label="Scríobh, home">Scríobh</a>
     <nav class="nav" aria-label="Page">
-      <a href="#features">Features</a>
+      <a href="#private">Privacy</a>
+      <a href="#more">Features</a>
       <a href="#get">Get the app</a>
       <a href="#running">Running it</a>
       <a href="https://github.com/crueber/scriobh">GitHub</a>
@@ -34,47 +35,106 @@
 
 <section class="hero" aria-labelledby="top-title">
   <div class="wrap">
-    <p class="eyebrow">Self-hosted writing app</p>
-    <h1 id="top-title">A writing app for long projects.</h1>
-    <p class="lede">Scríobh is for the things that outgrow one file: a novel, a report, a run of essays. Your words are kept as plain text files you can open anywhere, and nothing leaves your computer unless you send it.</p>
-    <div class="actions">
-      <a class="btn" href="#get">Download</a>
-      <a class="textlink" href="https://github.com/crueber/scriobh">Source on GitHub</a>
+    <div class="intro">
+      <h1 id="top-title">From the first chapter to the finished book.</h1>
+      <div class="intro-side">
+        <a class="btn" href="#get">Download</a>
+        <p class="free">Free and open source, on your own computer.</p>
+      </div>
     </div>
-    <p class="promise strong"><strong>AI is off.</strong> It stays off unless you add your own key and switch it on, project by project, feature by feature.</p>
-    <p class="promise">There&rsquo;s no analytics and no telemetry, and no account on anyone else&rsquo;s server.</p>
 
-    <figure class="shot">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/hero-dark.png">
-        <img src="media/hero-light.png" width="1440" height="900" fetchpriority="high" decoding="async"
-             alt="The writing view. A manuscript tree on the left lists a dedication, two parts and their chapters with word counts; a formatting toolbar sits above a single paper page where the chapter The Gauge is set in a serif face.">
-      </picture>
-      <figcaption>The writing view: your chapters on the left, one page of paper on the right.</figcaption>
-    </figure>
-
-    <dl class="facts">
-      <div><dt>Where it lives</dt><dd>On your computer, or a server you run</dd></div>
-      <div><dt>How it&rsquo;s kept</dt><dd>As plain text files you can open anywhere</dd></div>
-      <div><dt>What leaves</dt><dd>Nothing, unless you send it</dd></div>
-      <div><dt>AI</dt><dd>Off until you turn it on</dd></div>
-    </dl>
+    <ol class="path">
+      <li>
+        <figure class="shot">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="media/path-plan-dark.png">
+            <img src="media/path-plan-light.png" width="840" height="1050" fetchpriority="high" decoding="async"
+                 alt="The outline: Part One and its chapters, each with a one-line synopsis and a progress bar toward its word target.">
+          </picture>
+        </figure>
+        <h2><span>1</span> Plan it</h2>
+        <p>Chapters with synopses, statuses and word targets.</p>
+      </li>
+      <li>
+        <figure class="shot">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="media/path-write-dark.png">
+            <img src="media/path-write-light.png" width="840" height="1050" fetchpriority="high" decoding="async"
+                 alt="Chapter one, The Gauge, set in a serif face on a page of paper in the writing view.">
+          </picture>
+        </figure>
+        <h2><span>2</span> Write it</h2>
+        <p>One page of paper. Your characters and notes beside it when you want them.</p>
+      </li>
+      <li>
+        <figure class="shot">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="media/path-revise-dark.png">
+            <img src="media/path-revise-light.png" width="840" height="1050" decoding="async"
+                 alt="A small bar over the word spent reads 2 of 3, with arrows to try the other wordings in place and an Original button.">
+          </picture>
+        </figure>
+        <h2><span>3</span> Revise it</h2>
+        <p>Other wordings in place, comments, and every version kept.</p>
+      </li>
+      <li>
+        <figure class="shot">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="media/path-book-dark.png">
+            <img src="media/path-book-light.png" width="840" height="1050" decoding="async"
+                 alt="The compile preview: chapter one, The Gauge, set as a page of the finished book.">
+          </picture>
+        </figure>
+        <h2><span>4</span> Make the book</h2>
+        <p>Word, EPUB or print-ready PDF, previewed first.</p>
+      </li>
+    </ol>
   </div>
 </section>
 
-<section class="block band" id="ai" aria-labelledby="ai-title">
+<section class="block band" id="private" aria-labelledby="private-title">
   <div class="wrap">
-    <h2 id="ai-title">AI is off until you turn it on.</h2>
-    <div class="two">
-      <div>
-        <p>A fresh install sends nothing anywhere. There&rsquo;s no built-in AI service. To use any, you add your own key or point Scríobh at a model running on your own computer. Even then it stays off for every project until you turn it on for that one.</p>
-        <p>Each feature is its own switch, per project: suggestions on a selection, alternative wordings, chat, critique, summaries, continuity checks, pulling characters and places out of a chapter, and the Lab. None of them starts on.</p>
-      </div>
-      <div>
-        <p>When it&rsquo;s on, you see exactly what will be sent before it goes. You can keep it to a model on your own computer. Nothing it writes goes into your text unless you accept it.</p>
-        <p>The book works without it. Outline, characters, timeline, research, revisions and compile never need AI.</p>
-      </div>
+    <h2 id="private-title">Your book stays on your computer.</h2>
+    <p class="lede">AI is off by default. If you want it, you bring your own subscription and turn it on one book at a time. Until you do, nothing you write goes anywhere.</p>
+    <ul class="facts-list">
+      <li><h3>Nothing is sent unless you send it</h3><p>There&rsquo;s no analytics, no telemetry and no account on anyone else&rsquo;s server. The desktop app asks before it ever checks for a new version. This page loads nothing from other sites either.</p></li>
+      <li><h3>AI only where you allow it</h3><p>Each book has its own switch, and each feature in it has its own. You can keep it to a model on your own computer, and you see exactly what will be sent before it goes. Text it writes never goes into your book unless you accept it.</p></li>
+      <li><h3>The book doesn&rsquo;t need it</h3><p>Outline, characters, timeline, research, revisions and compile all work with AI off.</p></li>
+      <li><h3>Your files are yours</h3><p>Your words are kept as plain text files you can open anywhere, and you can export the whole book to Word, EPUB, PDF or Markdown at any time. They aren&rsquo;t encrypted on disk, so protect the disk they&rsquo;re on.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="block" id="writing" aria-labelledby="writing-title">
+  <div class="wrap">
+    <h2 id="writing-title">Where you&rsquo;ll spend your time</h2>
+    <figure class="shot">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="media/writing-dark.png">
+        <img src="media/writing-light.png" width="2880" height="1800" loading="lazy" decoding="async"
+             alt="The writing view: the manuscript's parts and chapters with word counts on the left, chapter one on a page of paper in the middle, and the Compendium entry for the character Wenna Harrow on the right, with her other name, a one-line summary and a description.">
+      </picture>
+    </figure>
+    <div class="two even">
+      <p>Your chapters on the left, the page in the middle, and the Compendium on the right: the book&rsquo;s characters, places and notes, opened from the word you&rsquo;re on. Close it and it&rsquo;s just the page.</p>
+      <p>While you type, nothing moves or interrupts you. Live updates never overwrite something you haven&rsquo;t saved.</p>
     </div>
+  </div>
+</section>
+
+<section class="block" id="more" aria-labelledby="more-title">
+  <div class="wrap">
+    <h2 id="more-title">Also in the box</h2>
+    <ul class="grid">
+      <li><h3>Compendium</h3><p>Characters, places, items and concepts, with other names, a timeline and continuity checks. Share one across books.</p></li>
+      <li><h3>Comments and suggestions</h3><p>Notes tied to the text, and suggested changes you accept or reject.</p></li>
+      <li><h3>Versions</h3><p>Every version of every chapter is kept. Compare any two and restore one.</p></li>
+      <li><h3>Writing Studio</h3><p>Words by day, week and year, streaks and goals. Cutting text never counts against you.</p></li>
+      <li><h3>Import</h3><p>From Word (tracked changes become suggestions), Scrivener, Obsidian, an EPUB, a PDF or a folder of files.</p></li>
+      <li><h3>Readers</h3><p>Read-only and comment-only links for the people you choose.</p></li>
+      <li><h3>Links and search</h3><p>Links between pages and backlinks, search, and a Source view that shows the plain text.</p></li>
+      <li><h3>On a phone</h3><p>The same pages at phone width. Install it as an app; the formatting bar sits above the keyboard.</p></li>
+    </ul>
   </div>
 </section>
 
@@ -92,158 +152,13 @@
   </div>
 </section>
 
-<section class="block" id="what" aria-labelledby="what-title">
-  <div class="wrap">
-    <h2 id="what-title">What it is</h2>
-    <div class="two">
-      <div>
-        <p>Most writing tools are note apps with a publish button, or word processors with a sync problem. Neither holds a manuscript well.</p>
-        <p>Scríobh is built around the project: a manuscript tree, a plan next to it, a cast of characters under it, and a history of every word you change. The name is Irish for &ldquo;write&rdquo;.</p>
-      </div>
-      <div>
-        <p class="prose-ui">It isn&rsquo;t a notes app, a live collaborative editor, a publishing platform or an AI book generator. Your work isn&rsquo;t encrypted on disk either, so protect the disk it&rsquo;s on.</p>
-      </div>
-    </div>
-    <figure class="shot sub">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="media/shelf-dark.png">
-        <img src="media/shelf-light.png" width="1440" height="900" loading="lazy" decoding="async"
-             alt="The library: a shelf of five flat typographic covers, one per project, in moss, green, ochre, plum and blue, with a card to continue where you left off and a progress bar under each title.">
-      </picture>
-      <figcaption>The library: one cover per project, and a card to pick up where you left off.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section class="block" id="count" aria-labelledby="count-title">
-  <div class="wrap">
-    <h2 id="count-title">What you can count on</h2>
-    <ol class="commit">
-      <li>
-        <h3>Your words stay yours</h3>
-        <p>There&rsquo;s no analytics, no telemetry and no outside fonts, and the app doesn&rsquo;t make requests you didn&rsquo;t ask for. This page loads nothing from other sites either.</p>
-      </li>
-      <li>
-        <h3>Nothing gets in your way</h3>
-        <p>While you type, nothing animates, shifts around or interrupts you. Text you didn&rsquo;t write never goes into your chapter unless you accept it, and live updates never overwrite something you haven&rsquo;t saved.</p>
-      </li>
-      <li>
-        <h3>You can leave any time</h3>
-        <p>Export to Word, EPUB, print-ready PDF or Markdown, and import from Word, Scrivener, Obsidian and more. Every version of your text is kept, and you can compare any two and restore one.</p>
-      </li>
-    </ol>
-  </div>
-</section>
-
-<section class="block" id="features" aria-labelledby="features-title">
-  <div class="wrap">
-    <h2 id="features-title">Features</h2>
-
-    <div class="row">
-      <div class="copy">
-        <h3>Alternative wordings</h3>
-        <p>Keep other phrasings next to the one in the text. The page always holds the wording you picked, so an export reads as plain text. Ghosting a wording hides it. It never deletes it.</p>
-      </div>
-      <figure class="shot">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="media/alts-dark.png">
-          <img src="media/alts-light.png" width="1440" height="900" loading="lazy" decoding="async"
-               alt="The writing view with a small bar above a word in the first paragraph that reads 2 of 3, with arrows to cycle its wording in place and an Original button to go back.">
-        </picture>
-        <figcaption>Cycling through three wordings of one word. The text holds the one you chose.</figcaption>
-      </figure>
-    </div>
-
-    <div class="row">
-      <div class="copy">
-        <h3>Outline</h3>
-        <p>Synopses, targets and statuses, with progress for every part and chapter. Look at it in manuscript order, story-timeline order or by point of view.</p>
-      </div>
-      <figure class="shot">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="media/outline-dark.png">
-          <img src="media/outline-light.png" width="1440" height="900" loading="lazy" decoding="async"
-               alt="The outline of a novel: a dedication, then parts and chapters, each with a one-line synopsis, a status such as Draft or Revise, and a progress bar toward its word target.">
-        </picture>
-        <figcaption>Every part and chapter has a synopsis, a status and a word target.</figcaption>
-      </figure>
-    </div>
-
-    <div class="row">
-      <div class="copy">
-        <h3>Compendium</h3>
-        <p>Characters, places, items, organisations and concepts, with aliases and relations. It also has a timeline with continuity checks, research notes and attachments, and one Compendium can be shared across projects.</p>
-      </div>
-      <figure class="shot">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="media/compendium-dark.png">
-          <img src="media/compendium-light.png" width="1440" height="900" loading="lazy" decoding="async"
-               alt="The Compendium: a list of seven entities for a novel, each with a type, a one-line description and its aliases, under tabs for Overview, Entities, Timeline, Research, Attachments and Scratchpad.">
-        </picture>
-        <figcaption>The cast and the places of the book.</figcaption>
-      </figure>
-    </div>
-
-    <div class="row">
-      <div class="copy">
-        <h3>Writing Studio</h3>
-        <p>Words by day, week and year, a streak, sprints and goals. It counts words added, and cutting text never counts against you. Everything is worked out where your writing lives, and only you see it.</p>
-      </div>
-      <figure class="shot">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="media/studio-dark.png">
-          <img src="media/studio-light.png" width="1440" height="900" loading="lazy" decoding="async"
-               alt="The Writing Studio: tiles for words written today and over 7, 30 and 365 days, a habit streak of eight days, and a calendar of writing activity in flat squares of five sizes.">
-        </picture>
-        <figcaption>The Writing Studio dashboard.</figcaption>
-      </figure>
-    </div>
-
-    <div class="row">
-      <div class="copy">
-        <h3>Compile</h3>
-        <p>Make a US or UK manuscript DOCX, a styled DOCX, an EPUB, Markdown or a print-ready PDF with covers. You preview the pages first, and nothing is made until you press Download. Each export records a list of what it included.</p>
-      </div>
-      <figure class="shot">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="media/compile-dark.png">
-          <img src="media/compile-light.png" width="1440" height="900" loading="lazy" decoding="async"
-               alt="The compile page with the EPUB 3 preset chosen, its options on the left, and a paged preview of the title page on the right, before anything is downloaded.">
-        </picture>
-        <figcaption>Compile, with a preview of the pages before anything is made.</figcaption>
-      </figure>
-    </div>
-
-    <div class="row phone">
-      <div class="copy">
-        <h3>On a phone</h3>
-        <p>The same pages work at phone width. It can be installed as an app, it has an offline page, and the formatting bar sits above the keyboard.</p>
-      </div>
-      <figure class="shot shot-phone">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="media/phone-dark.png">
-          <img src="media/phone-light.png" width="600" height="1298" loading="lazy" decoding="async"
-               alt="The writing view on a phone: the chapter title and prose fill the screen, with a formatting bar above a bottom bar of Library, Write, Outline, Research, Compendium and More.">
-        </picture>
-      </figure>
-    </div>
-
-    <h3 class="grid-title" id="more">And</h3>
-    <ul class="grid" aria-labelledby="more">
-      <li><h3>Writing and structure</h3><p>Links between pages and backlinks, a Source view that shows the plain text, search, light and dark themes, and versions you can compare and restore.</p></li>
-      <li><h3>Review and sharing</h3><p>Comments tied to the text, suggestions an editor accepts or rejects, and read-only or comment-only links for guests.</p></li>
-      <li><h3>Import, export and publishing</h3><p>Import from Word (tracked changes become suggestions), Scrivener, Obsidian, WordPress, Ghost, an EPUB, a PDF with a text layer or a folder of files. Export a submission bundle or HTML, or publish a static site.</p></li>
-    </ul>
-  </div>
-</section>
-
 <section class="block" id="get" aria-labelledby="get-title">
   <div class="wrap">
     <h2 id="get-title">Get the app</h2>
     <div class="two">
       <div>
         <p>The desktop app runs on your computer and needs nothing set up. Open it, make a local profile (a name, no password) and start writing. Your writing lives in your system&rsquo;s app data folder, and Help, Show the Data Folder opens it. The first time it opens it asks whether it may check GitHub for a newer version. Say yes and it looks about once a day and installs a new one only when you choose Restart. Say no and it never checks, so come back here for new versions.</p>
-        <p>It isn&rsquo;t signed yet. macOS will make you allow it the first time (System Settings, Privacy &amp; Security, Open Anyway), and after an update it asks once for your password so the app can open its key (choose Always Allow). Windows SmartScreen will warn you (More info, Run anyway), and Smart App Control, if it&rsquo;s on, may block it altogether. The Status section below says how little it has been tested.</p>
+        <p>The app isn&rsquo;t signed, so macOS will make you allow it the first time (System Settings, Privacy &amp; Security, Open Anyway), and after an update it asks once for your password so the app can open its key (choose Always Allow). Windows SmartScreen will warn you (More info, Run anyway), and Smart App Control, if it&rsquo;s on, may block it altogether.</p>
       </div>
       <div class="download">
         <div id="dl-primary" hidden>
@@ -318,7 +233,7 @@
       <p class="prose-ui">There&rsquo;s no built-in AI service. An administrator adds a provider in the app: a local Ollama, any OpenAI-compatible server, OpenRouter or OpenCode. A project&rsquo;s owner then picks, per project, a mode, which features are allowed, which providers and models, a budget and whether names are redacted. A project with no policy has mode off, and nothing is sent.</p>
 
       <h3>Server binaries</h3>
-      <p class="prose-ui">Server and CLI archives for <span data-fill="version">the latest release</span>, with <a href="https://github.com/crueber/scriobh/releases/latest" data-dl="sums">SHA256SUMS.txt</a>. They&rsquo;re static, the server is the production build with no development sign-in, and only the macOS Apple silicon one has been run. The rest are cross-compiled.</p>
+      <p class="prose-ui">Server and CLI archives for <span data-fill="version">the latest release</span>, with <a href="https://github.com/crueber/scriobh/releases/latest" data-dl="sums">SHA256SUMS.txt</a>. They&rsquo;re static, and the server is the production build with no development sign-in.</p>
       <ul class="servers" data-fill="servers"><li><a href="https://github.com/crueber/scriobh/releases/latest">All server downloads</a></li></ul>
 
       <h3>Documentation</h3>
@@ -326,8 +241,8 @@
         <li><a href="https://github.com/crueber/scriobh/blob/main/docs/OPERATIONS.md">Operations</a>Install, sign-in, proxy, backup and restore, AI providers, Git sync, webhooks.</li>
         <li><a href="https://github.com/crueber/scriobh/blob/main/docs/ARCHITECTURE.md">Architecture</a>Go, HTMX, SQLite, the operation registry, security and performance budgets.</li>
         <li><a href="https://github.com/crueber/scriobh/blob/main/docs/AGENT-GUIDE.md">Working with an agent</a>A scoped key, the command-line tool and the generated skill.</li>
-        <li><a href="https://github.com/crueber/scriobh/blob/main/docs/DESKTOP.md">Desktop</a>What the app is made of, where it keeps things, and what is verified.</li>
-        <li><a href="https://github.com/crueber/scriobh/blob/main/docs/OVERVIEW.md">Overview</a>What exists, what isn&rsquo;t built and what isn&rsquo;t verified.</li>
+        <li><a href="https://github.com/crueber/scriobh/blob/main/docs/DESKTOP.md">Desktop</a>What the app is made of and where it keeps things.</li>
+        <li><a href="https://github.com/crueber/scriobh/blob/main/docs/OVERVIEW.md">Overview</a>What it does, on one page.</li>
         <li><a href="https://github.com/crueber/scriobh/blob/main/docs/FEATURES.md">Features</a>Every feature, and the things deliberately left out.</li>
         <li><a href="https://github.com/crueber/scriobh/blob/main/docs/VISION.md">Vision</a>Who it&rsquo;s for and the rules that decide arguments.</li>
         <li><a href="https://github.com/crueber/scriobh/blob/main/docs/DESIGN.md">Design</a>Type, colour and motion. This page borrows from it.</li>

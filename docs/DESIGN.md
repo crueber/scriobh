@@ -113,6 +113,10 @@ Selection, comment highlight, suggestion insertion, and search match each get a 
 
 No gradients anywhere, including the logo, covers, empty-state art, and skeleton loaders.
 
+### The icon
+
+The icon is the Ogham letter S, *sail*: a stem line with four strokes to one side, white on a moss tile. Ogham is the oldest Irish writing, cut along the edges of standing stones, and S is the first letter of Scríobh; to someone who doesn't know Ogham it reads as lines of writing coming off a margin. On the favicon's 32-unit grid (`web/static/icons/favicon.svg`, and `landing/favicon.svg`, the same file) the stem is two units wide from 6 to 26, and the strokes are eight units long and two high at 9, 13, 17 and 21, all on whole units so 16 and 32 px stay sharp. The install icons are drawn from the same numbers in `internal/pwa`; the desktop app's are drawn from `desktop/icon-source.svg` (the same mark at 28 px a unit on the macOS tile) by `node scripts/desktop-icons.mjs`. Flat, no gradient and no shadow, like everything else. Left out on purpose: the harp (the state's emblem), the shamrock and Celtic knotwork.
+
 ---
 
 ## Layout

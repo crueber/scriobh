@@ -4,10 +4,10 @@
 #
 #   scripts/landing-media.sh          copy, crop and scale every slot from the sources below
 #
-# THE SLOTS. Swapping an image is a change to this table (or just replacing the file in landing/media/); the HTML
-# does not change. Each row: slot, light source, dark source, width, height (the frame the page expects; a source
-# is scaled to that width and cropped from the top to that height). A dark source of - means one picture for both themes (<slot>.png). Sources are paths in this repository.
-# When docs/media/ has the README's stable file names, point the rows at those.
+# THE SLOTS. The pictures of the app in use (path-plan, path-write, path-revise, path-book, writing) are made by
+# `node scripts/landing-shots.mjs`, straight into landing/media/ at twice the resolution; this script fills the rest.
+# Each row: slot, light source, dark source, width, height (the frame the page expects; a source is scaled to that width
+# and cropped from the top to that height). A dark source of - means one picture for both themes (<slot>.png).
 #
 # Needs python3 with Pillow (best), or macOS `sips`. Nothing else, and no network. LANDING_MEDIA_PYTHON=/path/to/python
 # names a Python that has Pillow when the default one has not.
@@ -17,14 +17,6 @@ out=landing/media
 mkdir -p "$out"
 
 SLOTS='
-hero       docs/media/write-light.png         docs/media/write-dark.png         1440 900
-shelf      docs/media/library-light.png       docs/media/library-dark.png       1440 900
-alts       docs/media/alternatives-light.png  docs/media/alternatives-dark.png  1440 900
-outline    docs/media/outline-light.png       docs/media/outline-dark.png       1440 900
-compendium docs/media/compendium-light.png    docs/media/compendium-dark.png    1440 900
-studio     docs/media/studio-light.png        docs/media/studio-dark.png        1440 900
-compile    docs/media/compile-light.png       docs/media/compile-dark.png       1440 900
-phone      docs/media/phone-write-light.png   docs/media/phone-write-dark.png   600 1298
 demo-poster docs/media/demo-poster.png        -                                 1280 720
 '
 

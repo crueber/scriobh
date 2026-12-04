@@ -215,7 +215,7 @@ ifneq ($(shell uname -s),Darwin)
 DESKTOP_GO_ENV := GOMAXPROCS=2
 endif
 
-.PHONY: desktop-wails desktop-test desktop-test-core desktop-shell-smoke desktop-build desktop-build-windows
+.PHONY: desktop-wails desktop-test desktop-test-core desktop-linux-compile desktop-shell-smoke desktop-build desktop-build-windows
 desktop-wails: ## Write the patched Wails the desktop shell builds against (desktop/shell/.wails), when it is not there
 	@[ -f desktop/shell/.wails/v3/go.mod ] || ./desktop/shell/wails/fork.sh
 
@@ -227,6 +227,10 @@ desktop-test: desktop-wails ## The shell's vet, its tests with the race detector
 desktop-test-core: desktop-wails ## The shell's packages that need no cgo (the updater, the signer, launch, keychain, navigation, dialogs, ...), on any machine: the push gate runs these
 	cd desktop/shell && pkgs="$$($(GO) list ./... | grep -v -e '/app$$' -e '/cmd/scriobh-desktop$$' -e '/cmd/ipcprobe$$' -e '/cmd/spike$$')" && \
 		GOMAXPROCS=2 CGO_ENABLED=0 $(GO) vet $$pkgs && GOMAXPROCS=2 CGO_ENABLED=0 $(GO) test -count=1 $$pkgs
+
+desktop-linux-compile: desktop-wails ## The Linux (GTK 3) shell's cgo packages, vetted and built as the release builds them; needs the GTK 3 and WebKitGTK 4.1 development packages (the push gate installs them)
+	cd desktop/shell && GOMAXPROCS=2 CGO_ENABLED=1 $(GO) vet -tags "production gtk3" ./app ./cmd/scriobh-desktop && \
+		GOMAXPROCS=2 CGO_ENABLED=1 $(GO) build -tags "production gtk3" -o /dev/null ./cmd/scriobh-desktop
 
 desktop-shell-smoke: desktop-wails ## Drive a development build of the shell against the stand-in server and check what it does (opens a window)
 	$(DESKTOP_GO_ENV) ./desktop/shell/scripts/smoke.sh

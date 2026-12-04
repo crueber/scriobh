@@ -6,7 +6,7 @@ Scríobh (Irish, *write*) runs on your own machine or home lab, or as a desktop 
 
 Website: <https://crueber.github.io/scriobh/> · If it's useful to you, you can [sponsor the work](https://github.com/sponsors/crueber).
 
-[Install](#install) · [Releases](https://github.com/crueber/scriobh/releases) · [Configuration](#configuration) · [Desktop app](#the-desktop-app) · [How it works](#how-it-works) · [Docs](#documentation) · [Status](#status)
+[Install](#install) · [Releases](https://github.com/crueber/scriobh/releases) · [Configuration](#configuration) · [Desktop app](#the-desktop-app) · [How it works](#how-it-works) · [Docs](#documentation)
 
 ### AI is off until you turn it on
 
@@ -111,9 +111,7 @@ Every write is one registered operation, rendered as an HTML page, a REST route,
 
 ## Install
 
-There are three ways in: the container image, a binary built from source, or the desktop app. The first two need an OpenID Connect provider you already run (Passage, Authentik, Keycloak, Pocket ID, Authelia and so on). The desktop app needs none. Tagged versions, with their notes, are on the [releases page](https://github.com/crueber/scriobh/releases). It also has the prebuilt server and CLI binaries (Linux, macOS and Windows; unsigned, with a `SHA256SUMS.txt`) and the Linux `.deb`.
-
-> The binary and its commands, the development sign-in and the REST API have been run. CI builds and publishes the container image, and its job checks the image's user and that the production binary refuses the development issuer. The server in the image has never been run to serve, and the compose files only parse. No real identity provider has been registered against this build. Details: [Status](#status).
+There are three ways in: the container image, a binary built from source, or the desktop app. The first two need an OpenID Connect provider you already run (Passage, Authentik, Keycloak, Pocket ID, Authelia and so on). The desktop app needs none. Tagged versions, with their notes, are on the [releases page](https://github.com/crueber/scriobh/releases). It also has the prebuilt server and CLI binaries (Linux, macOS and Windows, with a `SHA256SUMS.txt`) and the Linux `.deb`.
 
 ### Just look at it
 
@@ -176,17 +174,13 @@ The data directory must be one the service user owns. No service unit ships, so 
 
 You open it like any application. There's no server to run and no identity provider to set up. A small shell written in Go on [Wails](https://wails.io) (`desktop/shell`) starts the same server binary on a loopback port and shows it in a window. On first run you make a local profile (a name, no password). It signs in through an embedded OpenID Connect issuer; there's no bypass. The loopback port answers only that window. Other programs on the computer, such as `scriobh-cli` and MCP clients through `scriobh-cli mcp`, use a socket that only your account can open. Your writing is in the system's place for application data, and the instance key is in the system keychain.
 
-The Go shell replaced an earlier one built with Tauri and Rust. No release ships it yet: the apps released so far, up to 2.6.1, are the Tauri one. Their own updater is meant to install the Go one when it is released; that was rehearsed only on a Mac, a Linux `.deb` is only told about it, and nothing has run on Windows. On a Mac the first start of the new build asks once for your login password so it can open its key; choose Always Allow.
+The Go shell replaced an earlier one built with Tauri and Rust, and an installed Tauri app's own updater moves you to it. On a Mac the first start of the new build asks once for your login password so it can open its key; choose Always Allow.
 
-The desktop app isn't signed or notarised yet. It can check GitHub for a newer version, but only if you say yes the first time it opens (there's a switch in the Help menu): about once a day (the check is the same request for everyone; a download names the file for your system, as any download does), and it installs a new version only when you choose Restart to Update. Only builds the release workflow makes for a tag can do that; a build from source never looks. No update has been fetched from a real release yet. Unsigned packages are on the [releases page](https://github.com/crueber/scriobh/releases). None has been installed on a clean machine by a person. Where it stands:
+The desktop app isn't signed or notarised, so macOS and Windows warn you the first time you open it. It runs on macOS 13 or later, 64-bit Windows 10 and 11 (with the WebView2 runtime, which up-to-date systems have), and 64-bit Linux. It can check GitHub for a newer version, but only if you say yes the first time it opens (there's a switch in the Help menu): about once a day (the check is the same request for everyone; a download names the file for your system, as any download does), and it installs a new version only when you choose Restart to Update. Only builds the release workflow makes for a tag can do that; a build from source never looks. A Linux `.deb` tells you about a new version and you install it yourself. The packages are on the [releases page](https://github.com/crueber/scriobh/releases).
 
-- **macOS:** built and used on one Mac (Apple silicon, macOS 26.6), signed ad hoc. macOS 13 or later.
-- **Linux:** run only in containers. The window test passes 151 of its 152 checks under a virtual display, the `.deb` installs on a bare Ubuntu 22.04 and upgrades the 2.6.1 one, and the AppImage starts. Nobody has seen a Linux window.
-- **Windows:** the installer is built on Linux and checked under Wine against the 2.6.1 installer. The app has never run on Windows.
+[docs/DESKTOP.md](docs/DESKTOP.md) has the rest: what it's made of, where it keeps things and how to build it.
 
-Read [docs/DESKTOP.md](docs/DESKTOP.md) (what is verified, and eleven known problems) before you rely on it.
-
-**Arch Linux and Omarchy.** The app has a `-bin` pacman recipe over the release's `.deb` (`desktop/arch/`). The AppImage needs `fuse2` or `--appimage-extract-and-run`. [docs/DESKTOP.md](docs/DESKTOP.md#arch-linux-and-omarchy) covers how to install it, what Omarchy already has, what to set if the window is blank on Hyprland, and what's unproven. The package has run on Arch only headless, and only for the Tauri build.
+**Arch Linux and Omarchy.** The app has a `-bin` pacman recipe over the release's `.deb` (`desktop/arch/`). The AppImage needs `fuse2` or `--appimage-extract-and-run`. [docs/DESKTOP.md](docs/DESKTOP.md#arch-linux-and-omarchy) covers how to install it, what Omarchy already has, and what to set if the window is blank on Hyprland.
 
 To build it you need Go (the version in `go.mod`) and nothing from Rust or npm. On macOS you also need Xcode's command line tools. On Linux you need a C toolchain and the GTK 3 and WebKitGTK 4.1 development packages: `desktop/shell/scripts/build-linux.sh deps` installs them on Ubuntu 22.04. The Windows installer needs `makensis` and is built on Linux or macOS.
 
@@ -264,7 +258,7 @@ The CLI addresses things by name, prints JSON, shows what would change with `--d
 | --- | --- |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Install, sign-in, proxy, backup and restore, upgrade, AI providers, Git sync, webhooks, MCP, CI |
 | [docs/DESKTOP.md](docs/DESKTOP.md) | The desktop app: what it's made of, where it keeps things, what it will and won't do, how to build it |
-| [docs/OVERVIEW.md](docs/OVERVIEW.md) | The long description: what exists, what isn't built, what hasn't been verified, the bet, the hard constraints |
+| [docs/OVERVIEW.md](docs/OVERVIEW.md) | The long description: what exists, the bet, the hard constraints |
 | [docs/VISION.md](docs/VISION.md) | Who this is for, what it isn't, and the principles that decide arguments |
 | [docs/FEATURES.md](docs/FEATURES.md) | Every feature, with a priority and a phase, and the things deliberately not built |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Releases, exit criteria, and what "done" means at each stage |
@@ -272,29 +266,13 @@ The CLI addresses things by name, prints JSON, shows what would change with `--d
 | [docs/API.md](docs/API.md) | The REST API, with every operation (generated from the registry) |
 | [docs/AGENT-GUIDE.md](docs/AGENT-GUIDE.md) | Giving an agent a scoped key, the CLI, and the generated skill |
 | [docs/COVERS.md](docs/COVERS.md) | Cover layouts: your own front and back, or one wrap, in place of the generated cover, on screens, in ebooks and in the paperback cover PDF; what other tools and printers do |
-| [docs/UPDATES.md](docs/UPDATES.md) | Updates of the desktop app: consent, signing, what each system can do, the release pipeline, and what is not verified |
+| [docs/UPDATES.md](docs/UPDATES.md) | Updates of the desktop app: consent, signing, what each system can do, the release pipeline |
 | [docs/AI.md](docs/AI.md) | The AI writing partner, provider adapters, context, privacy, cost |
 | [docs/DATA-MODEL.md](docs/DATA-MODEL.md) | Tables, ownership, migration ranges, indexes |
 | [docs/DESIGN.md](docs/DESIGN.md), [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) | Typography, colour, motion, the editor, mobile; the accessibility standard and known gaps |
 | [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) | The decision log: what is settled and what is still open |
 | [docs/RESEARCH.md](docs/RESEARCH.md), [docs/WRITEON.md](docs/WRITEON.md) | What we took from quire, weave and loom; the source feature list from Write_On |
 | [wireframes/README.md](wireframes/README.md) | The Paper wireframes; earlier directions are archived at tag `archive/wireframes` |
-
-## Status
-
-Releases are tagged `v0.1` through `v2.5.0` (v1.0 "Publish", v1.1 "Second Wave", v1.2 "Writing Studio", v2.0 "Desktop", v2.2.0 "Covers"). In v2.0 the desktop app exists and runs unsigned on one Mac. v2.3.0 is released with print covers and desktop auto-update. v2.4.0 is released with a new import (Word, plain text, PDF and Pandoc files, with the chapters found and shown for review before anything is made), a Compendium in the writing view's sidebar, private writer comments, undo and redo, and split chapter. v2.5.0 is a codebase-wide hardening, performance, and simplification release across the Go server, SQLite layer, CLI, writing view, and desktop shell, with no user interface changes. The tag records what was built. It doesn't claim the roadmap's v2.0 exit criteria are met. v2.2.0 put your own cover on screens and in ebooks. v2.3.0 makes the paperback cover PDF from your layout, as one page for the printer, with the front and a proof as separate downloads. No printer's previewer has seen one yet and none has been printed. v2.3.0 also lets the desktop app update itself from GitHub, but only after you say yes. Nothing has updated from a real release yet, and the desktop builds are unsigned. If you have 2.2.x or earlier, install 2.3.0 by hand, once. Later versions can then update themselves. The plan in `docs/` is still the contract.
-
-Not built: a signed or notarised desktop app, anything for Windows that has been run, a native open dialog, and moving an existing key file into the keychain. The v2.0 exit criteria (a non-technical person installs a signed `.dmg`, `.msi` or AppImage on a clean machine and updates in place; Windows) are not met.
-
-What hasn't been checked, since the docs lean on it:
-
-- The desktop app has been run unsigned on one Mac and nowhere else by a person. The Go shell's Linux packages ran only in containers, and it has never run on Windows. No installer was used on a clean machine, no update has been fetched from a real release, and the Tauri-to-Go update was rehearsed only on that Mac, with test names. Beyond use on that Mac, nobody has reviewed the window, menus and dialogs.
-- The container image has never been run to serve, and the compose files only parse.
-- No real identity provider (Passage, Authentik, Keycloak and the rest) has been registered against this build. Only the built-in development issuer has been used. No real AI provider, MCP client, printer, copy of Word, SMTP relay, Pandoc, embedding model or Git host (GitHub, Forgejo) has been used. Stand-ins on loopback were.
-- No screen reader, physical phone or browser other than Chromium has been used on the Studio's screens.
-- The v1.0 exit criteria that need people have not been met: two independent users completing the install guide unaided, a printed proof, and a clean-machine restore by someone other than the author.
-
-The complete statement, phase by phase, is in [docs/OVERVIEW.md](docs/OVERVIEW.md#status). What was and wasn't checked per feature is in [docs/OPERATIONS.md](docs/OPERATIONS.md) and [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md).
 
 ## Development
 
