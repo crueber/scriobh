@@ -2763,3 +2763,12 @@ Not verified: the app on Windows run by a person; the Linux app on a real deskto
 - **A new landing page.** The first screen shows a book being made, from the outline to a finished page, and a section of its own says what stays on your computer: AI is off by default, you bring your own subscription and turn it on one book at a time, and nothing you write goes anywhere until you do.
 - **A shorter README**, with the install steps and what you need to know to open the app, and the rest in `docs/`.
 - **Release checks:** the Linux app's storage and sign-in are checked against the 2.6.1 app on every desktop build, the Linux shell is compiled on every push, and the release runs a Windows update from 2.6.1 (it does not hold the release back).
+
+## Release notes for v2.7.5
+
+- **The landing page shows the app before it talks about it.** The writing view now comes right after the four close-ups, ahead of the section on what stays on your computer. Nothing else changed: the app is the same as 2.7.4.
+
+## Release notes for v2.7.6
+
+- **Two longer videos on the landing page.** *A book from scratch* (4 minutes) and *Revising a draft* (2½ minutes) follow one invented novel, *A Tithe of Light*, from an empty library to an EPUB and a paperback, and then through a round of revision. They are on YouTube. The page shows each as its own poster and loads YouTube's no-cookie player only when someone presses it, so nothing is fetched from YouTube before that. The README links to both. The app is the same as 2.7.5.
+- **The videos can be made again.** `node scripts/videos.mjs` records both at 1920x1080 from a throwaway instance, so they can be redone when the app changes.

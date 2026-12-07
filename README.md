@@ -19,7 +19,8 @@ Website: <https://crueber.github.io/scriobh/> · If it's useful to you, you can 
 
 <p align="center">
   <a href="docs/media/demo.webm"><img src="docs/media/demo.webp" alt="Scríobh demo (50 seconds): the library, opening a project, typing in the writing view, cycling an alternative wording in place, the outline, the Writing Studio, then compiling an EPUB" width="860"></a><br>
-  <a href="docs/media/demo.webm"><b>&#9654; Watch the 50-second demo</b></a> &middot; the library, writing, alternatives, outline, studio and an EPUB compile, with captions, no sound (<a href="docs/media/demo.mp4">MP4</a>)
+  <a href="docs/media/demo.webm"><b>&#9654; Watch the 50-second demo</b></a> &middot; the library, writing, alternatives, outline, studio and an EPUB compile, with captions, no sound (<a href="docs/media/demo.mp4">MP4</a>)<br>
+  Longer, on YouTube: <a href="https://www.youtube.com/watch?v=a1POO7Q4MuI">A book from scratch</a> (4 minutes) &middot; <a href="https://www.youtube.com/watch?v=807b1-jLrug">Revising a draft</a> (2&frac12; minutes)
 </p>
 
 <p align="center">

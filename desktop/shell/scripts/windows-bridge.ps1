@@ -150,7 +150,11 @@ try {
   Start-Sleep -Seconds 2
 
   # ---- 2. The Go installer, as the Tauri updater runs it.
-  $p = Start-Process -FilePath $Installer -ArgumentList '/P', '/UPDATE', '/R' -Wait -PassThru
+  # Not -Wait: Start-Process -Wait waits for the process and everything it starts, and /R starts the app, which runs
+  # until it is closed. Wait for the installer's own process only (the handle is read first so ExitCode is kept).
+  $p = Start-Process -FilePath $Installer -ArgumentList '/P', '/UPDATE', '/R' -PassThru
+  $null = $p.Handle
+  if (-not $p.WaitForExit(300000)) { Fail 'the Go installer, run as an update (/P /UPDATE /R), did not exit within 5 minutes' }
   if ($p.ExitCode -ne 0) { Fail "the Go installer, run as an update (/P /UPDATE /R), exited with $($p.ExitCode)" }
   $script:g = $null
   if (-not (Wait-Until { $script:g = Get-AppProc; $null -ne $script:g } 60)) { Fail 'the installer did not start the app again (/R)' }

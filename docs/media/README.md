@@ -42,3 +42,22 @@ node scripts/readme-media.mjs --video   # video only
 ```
 
 It builds the development server, starts it on an ephemeral loopback port with the stub issuer, seeds it through the REST ops (the writing history through the Go helper `TestSeedStudioHistory`, which is why a Go toolchain is needed), and drives a real Chromium. Needs `ffmpeg` (with libx264 and libvpx) and `img2webp` (`brew install ffmpeg webp`); `oxipng` (`brew install oxipng`) is used for the PNGs when it is there. It makes no request outside the machine. `--out DIR` writes somewhere else, `--only NAME` takes one still.
+
+## The long-form videos
+
+There are two longer videos alongside the short demo, recorded at 1920x1080 and published on YouTube: [A book from scratch](https://www.youtube.com/watch?v=a1POO7Q4MuI) and [Revising a draft](https://www.youtube.com/watch?v=807b1-jLrug). They are not kept in the repository. The script that makes them is, so they can be remade whenever the app changes.
+
+| Name | What it shows |
+| --- | --- |
+| `book-from-scratch` | About four minutes. It starts with an empty library and a new project. Then it makes the outline: a part, the first chapter moved into it with the keyboard, a synopsis and a target. It shows the index cards, a new Compendium and its first entry, and the daily goal. In the writing view it types the first sentence, and later a line further on, while today's count goes up. A name from the Compendium is shown on hover. It ends by compiling Part One to an EPUB and previewing a 6x9 paperback. |
+| `revising-a-draft` | About two and a half minutes. The same book with Part One drafted. It keeps a named version, comments on a phrase, cuts a sentence and ghosts a paragraph. It adds two alternative wordings and cycles through them, rewrites a line and opens an entry from the text. Then it compares the chapter with the kept version, shows the reading view with the note in the margin, searches the book, and makes a standard manuscript (DOCX). |
+
+The book in both is *A Tithe of Light* by Corwen Hale. The book, the author and every name in it are invented for these videos, and every word of it was written for them. Its outline, Compendium and the four drafted chapters of Part One are in `scripts/videos/tithe/`.
+
+```sh
+node scripts/videos.mjs              # both, into build/videos (ignored by git)
+node scripts/videos.mjs --book       # the first only
+node scripts/videos.mjs --edit       # the second only
+```
+
+Each video is written as `NAME.mp4` (H.264 at a high quality, since the video site encodes it again) and `NAME-poster.png`. The recording is the page's own frames, taken through the browser's screencast at full size. Playwright's own recorder would scale them and blur small text. Some work is too slow to film, such as the other eleven chapters, the other Compendium entries or the rest of a chapter. That work is done through the REST ops between shots, and the video cuts there with a card that says so. Nothing is shown being typed that was not typed. Every step waits for what it expects to see and stops the run if it doesn't appear, so a change to the app stops the recording rather than filming the wrong screen. When a step fails, the script saves a picture of the screen at that moment as `NAME-failed.png`. It needs `ffmpeg` with libx264 and makes no request outside the machine.

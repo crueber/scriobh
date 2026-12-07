@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#FBFAF7" media="(prefers-color-scheme: light)">
@@ -14,6 +14,7 @@
 <link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script src="os.js" defer></script>
+<script src="films.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -149,6 +150,24 @@
       </video>
       <figcaption id="demo-desc">A short demo with no sound. It won&rsquo;t start until you press play. It goes through the library, opening a project, typing a sentence, cycling alternative wordings, the outline, the Writing Studio and compiling an EPUB. The book is made up.</figcaption>
     </figure>
+    <h3 class="films-title">The longer versions</h3>
+    <p class="films-lede">Two longer videos, one book. Both are on YouTube, and they play here, but nothing loads from YouTube until you press play. The book, <i>A Tithe of Light</i>, is made up and was written for these videos.</p>
+    <div class="films">
+      <figure class="shot film">
+        <a class="film-link" href="https://www.youtube.com/watch?v=a1POO7Q4MuI" data-yt="a1POO7Q4MuI" data-title="A book from scratch" aria-describedby="film-book-desc">
+          <img src="media/film-book.png" width="1280" height="720" loading="lazy" alt="The writing view of A Tithe of Light: chapter one, Thaw, with the manuscript tree of three parts and twelve chapters beside it">
+          <span class="film-play"><span class="sr-only">Play </span>A book from scratch, 4 minutes</span>
+        </a>
+        <figcaption id="film-book-desc"><b>A book from scratch.</b> It starts with an empty library. You see the outline and the Compendium made, a daily goal set and the first chapter written. It ends with an EPUB and a paperback.</figcaption>
+      </figure>
+      <figure class="shot film">
+        <a class="film-link" href="https://www.youtube.com/watch?v=807b1-jLrug" data-yt="807b1-jLrug" data-title="Revising a draft" aria-describedby="film-edit-desc">
+          <img src="media/film-edit.png" width="1280" height="720" loading="lazy" alt="Chapter two of A Tithe of Light with three wordings of one sentence, the third in the text and the other two in the sidebar">
+          <span class="film-play"><span class="sr-only">Play </span>Revising a draft, 2&frac12; minutes</span>
+        </a>
+        <figcaption id="film-edit-desc"><b>Revising a draft.</b> The same book with Part One written. A version is kept, a note left, a sentence cut and a passage ghosted. Other wordings are tried, and the changes are compared with the kept version. It ends with a manuscript for an editor.</figcaption>
+      </figure>
+    </div>
   </div>
 </section>
 
