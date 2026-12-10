@@ -2772,3 +2772,7 @@ Not verified: the app on Windows run by a person; the Linux app on a real deskto
 
 - **Two longer videos on the landing page.** *A book from scratch* (4 minutes) and *Revising a draft* (2½ minutes) follow one invented novel, *A Tithe of Light*, from an empty library to an EPUB and a paperback, and then through a round of revision. They are on YouTube. The page shows each as its own poster and loads YouTube's no-cookie player only when someone presses it, so nothing is fetched from YouTube before that. The README links to both. The app is the same as 2.7.5.
 - **The videos can be made again.** `node scripts/videos.mjs` records both at 1920x1080 from a throwaway instance, so they can be redone when the app changes.
+
+## Release notes for v2.7.7
+
+- **A new README and a social card.** The README opens with a card that shows the name cut in Ogham along the edge between the ink and paper themes (the light or dark one, to match the reader's theme). Writers come first: what the app does, with a screenshot for each step, privacy and AI, the videos and the desktop downloads. Running it on a server, configuration, the desktop app's details and development follow, reordered. `node scripts/social-card.mjs` remakes the card. The app is the same as 2.7.6.

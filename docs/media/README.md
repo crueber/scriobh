@@ -61,3 +61,11 @@ node scripts/videos.mjs --edit       # the second only
 ```
 
 Each video is written as `NAME.mp4` (H.264 at a high quality, since the video site encodes it again) and `NAME-poster.png`. The recording is the page's own frames, taken through the browser's screencast at full size. Playwright's own recorder would scale them and blur small text. Some work is too slow to film, such as the other eleven chapters, the other Compendium entries or the rest of a chapter. That work is done through the REST ops between shots, and the video cuts there with a card that says so. Nothing is shown being typed that was not typed. Every step waits for what it expects to see and stops the run if it doesn't appear, so a change to the app stops the recording rather than filming the wrong screen. When a step fails, the script saves a picture of the screen at that moment as `NAME-failed.png`. It needs `ffmpeg` with libx264 and makes no request outside the machine.
+
+## The social card
+
+`social-dark.png` is the picture a link to the repository shows (GitHub: Settings, Social preview), 1200x630. `social-light.png` is the same card with the faces swapped. The README opens with the card, and shows the light one to a reader in the light theme and the dark one in the dark theme.
+
+The line down the middle is an Ogham stem line, the edge of a standing stone, with SCRÍOBH cut along it and read upward the way the stones are: S, C, R, I, O, B, H. The S and B strokes cut into one face, C and H into the other, and R's diagonals and the vowels cross the edge. One face is the ink theme with the name; the other is a page in the paper theme with the first sentence of *A Tithe of Light* (see the long-form videos above). Flat fills, the app's own fonts and palette.
+
+Made by `node scripts/social-card.mjs` from `scripts/social-card.html`; it needs Playwright's Chromium and ffmpeg, and makes no request outside the machine.

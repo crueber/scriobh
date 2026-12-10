@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Scríobh social card</title>
+<!--
+  The social card (1200x630), drawn by scripts/social-card.mjs. The line down the middle is an Ogham stem line, the
+  edge of a standing stone, and SCRÍOBH is cut along it, read upward the way the stones are: S C R I O B H. Strokes of
+  the B group cut into one face, the H group into the other, and the M group (diagonals) and the vowels cross the edge.
+  One face is the ink theme, the other the paper theme. Flat fills only, like the app.
+-->
+<style>
+  @font-face { font-family: "Newsreader"; src: url("../web/static/fonts/newsreader.woff2") format("woff2"); font-weight: 380 560; }
+  @font-face { font-family: "Instrument Sans"; src: url("../web/static/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 600; }
+  @font-face { font-family: "IBM Plex Mono"; src: url("../web/static/fonts/ibm-plex-mono-regular.woff2") format("woff2"); font-weight: 400; }
+
+  /* The two faces. dark: the brand on ink, the page on paper. light: the other way round. */
+  :root {
+    --ink: #131311; --ink-fg: #EDEAE3; --ink-fg2: #C4C0B6; --ink-muted: #969187; --ink-line: #3A3833; --ink-accent: #7FB09A;
+    --paper: #FBFAF7; --paper-fg: #1C1B18; --paper-fg2: #4A4740; --paper-muted: #6F6A60; --paper-line: #D6D1C6; --paper-accent: #2F5D50;
+    --tile: #2F5D50;
+  }
+  [data-theme="dark"] {
+    --a-bg: var(--ink); --a-fg: var(--ink-fg); --a-fg2: var(--ink-fg2); --a-muted: var(--ink-muted); --a-line: var(--ink-line); --a-accent: var(--ink-accent);
+    --b-bg: var(--paper); --b-fg: var(--paper-fg); --b-muted: var(--paper-muted); --b-accent: var(--paper-accent);
+  }
+  [data-theme="light"] {
+    --a-bg: var(--paper); --a-fg: var(--paper-fg); --a-fg2: var(--paper-fg2); --a-muted: var(--paper-muted); --a-line: var(--paper-line); --a-accent: var(--paper-accent);
+    --b-bg: var(--ink); --b-fg: var(--ink-fg); --b-muted: var(--ink-muted); --b-accent: var(--ink-accent);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; background: var(--a-bg); }
+  body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-optical-sizing: auto; }
+
+  .card { position: relative; width: 1200px; height: 630px; }
+  .page { position: absolute; left: var(--edge); top: 0; right: 0; bottom: 0; background: var(--b-bg); }
+  #ogham { position: absolute; inset: 0; }
+
+  .brand { position: absolute; left: 76px; top: 0; bottom: 0; width: 500px; display: flex; flex-direction: column; justify-content: center; color: var(--a-fg); }
+  .tile { width: 76px; height: 76px; display: block; }
+  h1 { margin-top: 30px; display: flex; align-items: baseline; gap: 20px; font: 500 108px/0.95 "Newsreader", serif; letter-spacing: -0.02em; }
+  h1 small { font: 400 24px/1 "Instrument Sans", sans-serif; letter-spacing: 0; color: var(--a-muted); }
+  .tagline { margin-top: 26px; font: 400 29px/1.38 "Instrument Sans", sans-serif; color: var(--a-fg2); }
+  .pill { margin-top: 36px; align-self: flex-start; display: inline-flex; align-items: center; gap: 13px; padding: 10px 20px; border: 1px solid var(--a-line); border-radius: 999px; font: 400 17px/1 "IBM Plex Mono", monospace; color: var(--a-fg2); }
+  .pill i { width: 5px; height: 5px; background: var(--a-accent); flex: none; }
+
+  .text { position: absolute; left: var(--text-left); right: 60px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; color: var(--b-fg); }
+  .text .kicker { margin: 0; font: 500 16px/1 "Instrument Sans", sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--b-muted); }
+  h2 { margin-top: 14px; font: 500 40px/1.1 "Newsreader", serif; }
+  .text p { margin-top: 22px; font: 400 29px/1.5 "Newsreader", serif; }
+  .caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 3px; vertical-align: -0.16em; background: var(--b-accent); }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="page"></div>
+  <svg id="ogham" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+
+  <div class="brand">
+    <!-- The app's icon, the Ogham S, from the favicon's 32-unit grid. -->
+    <svg class="tile" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="6" fill="#2F5D50"/><path d="M11 6h2v20h-2zM13 9h8v2h-8zM13 13h8v2h-8zM13 17h8v2h-8zM13 21h8v2h-8z" fill="#FFFFFF"/></svg>
+    <h1>Scríobh <small>shk-reev</small></h1>
+    <p class="tagline">From the first chapter<br>to the finished book.</p>
+    <p class="pill"><span>Go</span><i></i><span>SQLite</span><i></i><span>Markdown</span><i></i><span>OIDC</span></p>
+  </div>
+
+  <div class="text">
+    <div class="kicker">Chapter one</div>
+    <h2>Thaw</h2>
+    <p>On the morning of her ninth waking, Ilse Maravan was told that the sun had lost another two percent, and that this was considered good news.<span class="caret"></span></p>
+  </div>
+</div>
+
+<script>
+  // The theme comes from the address: social-card.html?theme=light.
+  const theme = new URLSearchParams(location.search).get("theme") === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+
+  // Geometry, in the favicon's proportions (a unit of 4 px): stem 2 units wide, strokes 8 long and 2 high, 4 apart.
+  const EDGE = 668, U = 4, STEM = 2 * U, LEN = 8 * U, HIGH = 2 * U, PITCH = 4 * U, GAP = 11 * U;
+  document.documentElement.style.setProperty("--edge", EDGE + "px");
+  document.documentElement.style.setProperty("--text-left", (EDGE + STEM / 2 + LEN + 44) + "px");
+
+  // SCRÍOBH in Ogham, from the bottom up. b: strokes into the right face (the B group), h: the left face (the H group),
+  // m: diagonals across the edge (the M group), v: vowels, short strokes straight across.
+  const WORD = [["S", "b", 4], ["C", "h", 4], ["R", "m", 5], ["I", "v", 5], ["O", "v", 2], ["B", "b", 1], ["H", "h", 1]];
+  const span = WORD.reduce((s, [, , n]) => s + (n - 1) * PITCH, 0) + (WORD.length - 1) * GAP;
+  let y = 315 + span / 2; // centre of the first stroke; the inscription is centred on the card
+
+  const css = getComputedStyle(document.documentElement);
+  const left = css.getPropertyValue("--a-accent").trim(), right = css.getPropertyValue("--b-accent").trim();
+  const svg = document.getElementById("ogham"), NS = "http://www.w3.org/2000/svg";
+  const el = (name, attrs, parent = svg) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+
+  // Each face clips its own strokes, so a stroke that crosses the edge takes the colour of the face it is cut into.
+  const defs = el("defs", {});
+  el("rect", { x: 0, y: 0, width: EDGE, height: 630 }, el("clipPath", { id: "face-a" }, defs));
+  el("rect", { x: EDGE, y: 0, width: 1200 - EDGE, height: 630 }, el("clipPath", { id: "face-b" }, defs));
+  const faceA = el("g", { "clip-path": "url(#face-a)", fill: left, stroke: left });
+  const faceB = el("g", { "clip-path": "url(#face-b)", fill: right, stroke: right });
+
+  const half = STEM / 2, strokes = [];
+  for (const [, kind, n] of WORD) {
+    for (let i = 0; i < n; i++) {
+      const yc = y - i * PITCH;
+      if (kind === "b") strokes.push({ rect: [EDGE + half, yc - HIGH / 2, LEN, HIGH] });
+      if (kind === "h") strokes.push({ rect: [EDGE - half - LEN, yc - HIGH / 2, LEN, HIGH] });
+      if (kind === "v") strokes.push({ rect: [EDGE - half - LEN * 0.55, yc - HIGH / 2, STEM + LEN * 1.1, HIGH] });
+      if (kind === "m") strokes.push({ line: [EDGE - half - LEN, yc + 3 * U, EDGE + half + LEN, yc - 3 * U] });
+    }
+    y -= (n - 1) * PITCH + GAP;
+  }
+  for (const g of [faceA, faceB]) {
+    el("rect", { x: EDGE - half, y: 0, width: STEM, height: 630, stroke: "none" }, g); // the stem line, edge to edge
+    for (const s of strokes) {
+      if (s.rect) el("rect", { x: s.rect[0], y: s.rect[1], width: s.rect[2], height: s.rect[3], stroke: "none" }, g);
+      else el("line", { x1: s.line[0], y1: s.line[1], x2: s.line[2], y2: s.line[3], "stroke-width": HIGH, fill: "none" }, g);
+    }
+  }
+  document.body.dataset.ready = "1";
+</script>
+</body>
+</html>
