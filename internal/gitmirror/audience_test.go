@@ -44,7 +44,7 @@ func (f *fakeSource) WriteRich(title string, docs []richDoc, atts map[string][]b
 		}
 		sum := sha256.Sum256([]byte(d.body))
 		m := map[string]any{"id": d.id, "path": d.path, "kind": d.kind, "title": d.title, "status": d.status, "synopsis_short": d.synopsis, "synopsis_long": d.synopsis,
-			"pov": d.pov, "location": "LOCATION-CANARY", "story_date": "1998-04-12", "story_date_end": "", "target_words": 2000, "include_in_compile": !d.exclude,
+			"pov": d.pov, "location": "LOCATION-CANARY", "label": "LABEL-CANARY", "story_date": "1998-04-12", "story_date_end": "", "target_words": 2000, "include_in_compile": !d.exclude,
 			"word_count": text.WordCount(d.body), "sha256": hex.EncodeToString(sum[:])}
 		if d.pov != "" {
 			m["pov_entity"] = map[string]any{"id": "ent_" + d.id, "name": d.pov}
@@ -95,7 +95,7 @@ func canaryDocs() []richDoc {
 
 var canaries = []string{"SYNOPSIS-CANARY", "ENTITY-NAME-CANARY", "FRONT-CANARY", "PRIVATE-NOTE-CANARY", "GHOST-CANARY", "HTMLCOMMENT-CANARY", "ALT-CANARY",
 	"NOCOMPILE-CANARY", "NOCOMPILE-TITLE-CANARY", "PART-CANARY", "PART-TITLE-CANARY", "CHILD-CANARY", "CHILD-TITLE-CANARY", "NOTE-DOC-CANARY", "NOTE-TITLE-CANARY",
-	"LOCATION-CANARY", "GENRE-CANARY", "STATUS-CANARY", "ALT-TEXT-CANARY", "PNGDROP"}
+	"LOCATION-CANARY", "LABEL-CANARY", "GENRE-CANARY", "STATUS-CANARY", "ALT-TEXT-CANARY", "PNGDROP"}
 
 // everythingIn returns every object of a bare repository, trees (with their file names) and commits (with their
 // messages) included, as one string: what anyone who clones it can read.

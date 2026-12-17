@@ -1,4 +1,4 @@
-/* Scríobh writing view: the project's stash, a tab of the inspector for editors only. Paragraphs, notes and outlines kept
+/* Scríobh writing view: the project's stash, Put aside in the Revising sheet (js/revising.js), for editors only. Paragraphs, notes and outlines kept
    out of the chapters: searched, made from a selection ("Send to the stash"), edited, put in order, trashed and brought
    back, and put into the open chapter only when the writer asks, at the cursor or at the end, as a paragraph of its own or
    inside one, as a copy or as a move. The stash is not part of any export. */
@@ -49,7 +49,7 @@
       if (view.state.doc !== cap.doc) { A.note("Sent to the stash, but the chapter changed meanwhile, so the text was left where it is."); return; }
       view.dispatch(view.state.tr.delete(cap.from, cap.to).scrollIntoView()); // an ordinary edit, saved like typing
       view.focus();
-      A.note("Sent to the stash" + (many ? " (more than one paragraph)" : "") + ". It is no longer in the chapter; find it in the Stash tab.");
+      A.note("Sent to the stash" + (many ? " (more than one paragraph)" : "") + ". It is no longer in the chapter; find it in Revising, under Put aside.");
     }).then(function (r) { if (r && r.ok !== false && root && !root.hidden) load(); return r; });
   }
 
@@ -122,7 +122,7 @@
   }
   function draw() {
     if (!root) return;
-    var kids = [el("h2", "ver-h", trash ? "Stash trash" : "Stash")];
+    var kids = [el("h2", "ver-h", trash ? "Put aside, trash" : "Put aside")];
     kids.push(el("p", "fine", "Paragraphs, notes and outlines you are not using yet. Only editors of this project see the stash. It is not part of any export, and nothing goes back into a chapter unless you put it there. Select text and choose Send to the stash (Alt+Shift+S) to keep it here."));
     var f = el("form", "ap-add"), s = el("input"), go = el("button", "btn small", "Search"); s.type = "search"; s.value = q; s.setAttribute("aria-label", "Search the stash"); s.placeholder = "Search the stash"; go.type = "submit";
     f.append(s, go); f.addEventListener("submit", function (e) { e.preventDefault(); q = s.value.trim(); load(); });

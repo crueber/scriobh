@@ -138,7 +138,7 @@ This is the gap Scríobh is built for:
 | Revision history that survives an edit, with diffs and named snapshots | Core data model |
 | Compile presets and real DOCX/EPUB/PDF output | Phase 5–6 |
 | Continuity: characters, places, timeline, mentions | Phase 3 |
-| Shared compendiums and entity libraries across books | Phase 3, the Compendium |
+| Shared canons and entity libraries across books | Phase 3, the Canon |
 | AI with a visible context payload and per-project privacy policy | Phase 4 |
 | A writing-specific home: project progress, next scene, daily goal | Phase 2 |
 | Reviewer workflow: anchored comments, suggestions, beta links | Phase 5 |

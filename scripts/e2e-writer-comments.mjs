@@ -200,7 +200,7 @@ await kit.test("a comment on the whole chapter, from the keyboard, with focus ba
   ok(l && !l.anchor && l.visibility === "private", "stored private, with no anchor");
   // the tab count is drawn by the server on the next load, and kept by the tab
   await open(pg);
-  eq((await pg.locator("#itab-comments").innerText()).replace(/\s+/g, " "), "Comments (2)", "the count on the tab");
+  eq((await pg.locator("#itab-comments").innerText()).replace(/\s+/g, " "), "Comments", "the word has no count, however many are open");
 });
 
 await kit.test("from the Source view: the textarea's own offsets name the words", async () => {
@@ -228,7 +228,7 @@ await kit.test("from the Source view: the textarea's own offsets name the words"
 
 await kit.test("Show in the text scrolls and flashes, and the caret does not move", async () => {
   await open(pg);
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await waitFor(() => pg.locator(".rv-card").count().then((n) => n >= 2), "the cards");
   await pg.evaluate(() => window.scrollTo(0, 0));
   const p0 = await at(pg, "Filler paragraph 3:");
@@ -250,7 +250,7 @@ await kit.test("Show in the text scrolls and flashes, and the caret does not mov
 
 await kit.test("the tab scrolled down its list: the composer is brought back to the top of the tab, and the page stays", async () => {
   await open(pg);
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await waitFor(() => pg.locator(".rv-card").count().then((n) => n >= 3), "cards");
   await pg.evaluate(() => { for (const id of ["ipanel-comments", "inspector"]) document.getElementById(id).scrollTop = 99999; });
   const p0 = await at(pg, "Filler paragraph 5:");
@@ -290,7 +290,7 @@ await kit.test("a shared comment from the same composer, and the people on the p
 
 await kit.test("the words are gone: kept on the chapter, or attached to other words, never moved by a guess", async () => {
   await open(pg);
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await pg.locator(".scriobh-prose").click();
   // take the commented words out of the text
   const from = await at(pg, "emphasised"), to = (await at(pg, "words are here")) + "words are".length;
@@ -298,7 +298,7 @@ await kit.test("the words are gone: kept on the chapter, or attached to other wo
   await pg.keyboard.press("Delete");
   await pg.evaluate(() => window.scriobh.write.flushAll());
   await waitFor(async () => (await comments(main)).items.some((t) => t.anchor && t.anchor.state === "orphaned"), "the thread to lose its words").catch(async (e) => { throw new Error(e.message + " " + JSON.stringify((await comments(main)).items.map((t) => [t.body.slice(0, 12), t.anchor && t.anchor.state, t.anchor && t.anchor.quote])) + " " + JSON.stringify((await stored()).content.slice(-170))); });
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await waitFor(() => pg.locator(".rv-card.is-lost").count().then((n) => n === 1), "the lost card");
   ok((await pg.locator(".rv-card.is-lost").innerText()).includes("gone from the text"), "it says so");
   // Attach needs words to be selected
@@ -317,19 +317,22 @@ await kit.test("the words are gone: kept on the chapter, or attached to other wo
   await select(pg, q0, q0 + "ran on".length);
   await pg.keyboard.press("Delete");
   await pg.evaluate(() => window.scriobh.write.flushAll());
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await waitFor(() => pg.locator(".rv-card.is-lost").count().then((n) => n === 1), "lost again");
   await pg.locator(".rv-card.is-lost").getByRole("button", { name: "Keep on the chapter" }).click();
   await waitFor(async () => (await comments(main)).items.some((t) => t.body.includes("CANARY-OWN") && !t.anchor), "kept on the chapter");
   await waitFor(() => pg.locator(".rv-card.is-lost").count().then((n) => n === 0), "the card to stop being lost");
 });
 
-await kit.test("no focus is taken by a reload with the tab open, and a live update leaves a half-typed comment alone", async () => {
+await kit.test("a reload with the tab last open takes no focus and opens no drawer, and a live update leaves a half-typed comment alone", async () => {
   await pg.evaluate(() => document.cookie = "scriobh_insp=comments; path=/");
   await open(pg);
   await sleep(600);
+  // Since Instrument I2 the drawer starts closed on every load; it used to come back open on the tab last used.
+  eq(await pg.locator("#inspector.is-open").count(), 0, "the drawer came back open after a reload");
   eq(await pg.evaluate(() => !!document.activeElement.closest("#inspector")), false, "focus is not in the inspector after a reload");
   eq(await pg.locator("#cw-chap, #cw-sel").evaluateAll((l) => l.some((x) => x === document.activeElement)), false, "nor in the composer");
+  await kit.tab(pg, "comments");
   await pg.locator("#cw-chap").fill("half-typed");
   await pg.locator("#cw-chap").focus();
   const note = await api(ada.ctx, "POST", cbase, { document_id: doc, body: "ADA-SHARED live" });
@@ -390,7 +393,7 @@ await kit.test("keyboard only at 390 px: select, chord, type, add; Escape keeps 
 await kit.test("a half-typed chapter comment is still there after a comment on selected words is posted", async () => {
   await main.addCookies([{ name: "scriobh_insp", value: "details", url: base() }]);
   await open(pg);
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await waitFor(() => pg.locator("#cw-chap").count().then((n) => n > 0), "the chapter box");
   await pg.locator("#cw-chap").fill("HALF-TYPED CHAPTER NOTE");
   const p0 = await at(pg, "Filler paragraph 3:");
@@ -662,14 +665,14 @@ await kit.test("drawing and toggling a mark moves nothing: the same geometry, an
 await kit.test("the off switch hides the marks, the choice survives a reload, and the switch is in the Comments tab", async () => {
   await pg.evaluate(() => document.cookie = "scriobh_insp=comments; path=/");
   await open(pg, P, MK);
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await waitFor(() => pg.locator("#cm-on").count().then((n) => n === 1), "the switch");
   eq(await pg.locator("#cm-on").isChecked(), true, "on by default");
   await pg.locator(".cm-off label, label:has(#cm-on)").first().click();
   await waitFor(() => pg.evaluate(() => document.querySelectorAll(".scriobh-prose .cm-mark").length === 0), "the marks to go");
   eq(await pg.locator("#cm-on").isChecked(), false, "the switch is off");
   await open(pg, P, MK);
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await sleep(600);
   eq(await pg.evaluate(() => document.querySelectorAll(".scriobh-prose .cm-mark").length), 0, "still no marks after a reload");
   eq(await pg.locator("#cm-on").isChecked(), false, "and the switch still says so");
@@ -711,7 +714,7 @@ await kit.test("a chapter with no comment loads no marks file; the first comment
   const FR = fresh.json.item.id;
   await pg.goto("about:blank");
   await open(pg, P, FR);
-  await pg.locator("#itab-comments").click();
+  await kit.tab(pg, "comments");
   await sleep(800);
   eq(await pg.evaluate(() => !!document.querySelector('script[src*="cmarks"]')), false, "no marks file for a chapter with no comment, even with the tab open");
   const at1 = await at(pg, "quiet", 0);

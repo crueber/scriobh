@@ -27,6 +27,7 @@ import (
 
 func (s *Server) registerCompileUI(m *http.ServeMux) {
 	m.HandleFunc("GET /p/{slug}/compile", s.compilePage)
+	m.HandleFunc("GET /p/{slug}/export", s.exportPage)
 	s.uiRoute("POST /ui/projects/{id}/compile/{action}", s.uiCompile)
 }
 
@@ -129,7 +130,6 @@ type compileData struct {
 	Presets         string // JSON: compile.preset.list
 	Options         string // JSON: the option descriptors
 	Contact         compile.ContactOut
-	Kindle          kindleCompile // the Send to Kindle section (mailui.go)
 	Flash, Error    string
 	Pandoc          bool // the bridge is on and usable: the Pandoc formats are offered
 	Profiles        []coverProfileView
@@ -191,7 +191,6 @@ func (s *Server) compilePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	d.Kindle = s.kindleCompileState(r)
 	if co, err := s.Reg.Call(ctx, p, "compile.contact.get", compile.ContactIn{ProjectID: proj.ID}); err == nil {
 		d.Contact = co.(compile.ContactOut)
 	}

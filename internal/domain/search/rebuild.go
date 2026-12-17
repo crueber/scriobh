@@ -180,9 +180,9 @@ func rebuildFTSTable(ctx context.Context, tx *sql.Tx, textTable, ftsTable string
 // put back before the commit.
 func rebuildEntities(ctx context.Context, tx *sql.Tx) error {
 	return rebuildFTSTable(ctx, tx, "entity_text", "entity_fts", func(tx *sql.Tx) error {
-		erows, err := tx.QueryContext(ctx, `SELECT e.id, e.compendium_id, e.name, e.summary, e.body,
+		erows, err := tx.QueryContext(ctx, `SELECT e.id, e.canon_id, e.name, e.summary, e.body,
 				COALESCE((SELECT group_concat(a.alias, char(10)) FROM entity_aliases a WHERE a.entity_id = e.id), '')
-			FROM entities e WHERE e.compendium_id IS NOT NULL ORDER BY e.id`)
+			FROM entities e WHERE e.canon_id IS NOT NULL ORDER BY e.id`)
 		if err != nil {
 			return err
 		}
@@ -203,7 +203,7 @@ func rebuildEntities(ctx context.Context, tx *sql.Tx) error {
 		if err := erows.Close(); err != nil {
 			return err
 		}
-		stmt, err := tx.PrepareContext(ctx, `INSERT INTO entity_text(entity_id, compendium_id, name, aliases, summary, body) VALUES (?,?,?,?,?,?)`)
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO entity_text(entity_id, canon_id, name, aliases, summary, body) VALUES (?,?,?,?,?,?)`)
 		if err != nil {
 			return err
 		}

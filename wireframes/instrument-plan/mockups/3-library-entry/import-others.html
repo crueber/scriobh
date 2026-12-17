@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import options by kind · Scríobh</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="word back" href="library.html">Scr<i>í</i>obh</a>
+  <nav><a href="#" aria-current="page">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a><a href="#">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid">
+<div class="head"><div><span class="caps">Library</span><h1>Import options by kind</h1><p class="sub">What step 2 holds for each of the other kinds. Drawn together on one page so they can be compared; on the real page only the chosen kind’s panel shows.</p></div></div>
+ <section class="panel"><span class="caps">An EPUB book</span>
+  <p class="note-line">The book becomes a new book. To add an EPUB to a book you already have, use Import into this book from its menu.</p>
+  <div class="drop sm"><span class="t" style="font-size:19px">Choose an EPUB (.epub)</span><span class="or">Version 2 or 3, up to 64 MB. Books with copy protection (DRM), fixed-layout books and files that are not books are refused, and the review says why. Nothing in it is run or fetched.</span></div>
+  <fieldset class="optset" style="margin-top:22px"><span class="caps">How to cut the book into chapters</span>
+   <div class="check"><span class="box radio on"></span><span><b>Let the program choose.</b> It uses the table of contents when the book has a usable one, then the book’s files, then its headings. The review says which it used.</span></div>
+   <div class="check"><span class="box radio"></span><span><b>By the table of contents.</b> Each entry starts a chapter, and the nesting of the contents becomes parts and chapters.</span></div>
+   <div class="check"><span class="box radio"></span><span><b>By files.</b> One chapter for each file in the book’s reading order.</span></div>
+   <div class="check"><span class="box radio"></span><span><b>By headings.</b> A new chapter at each chapter-level heading. Good for a book that is one long file.</span></div>
+  </fieldset>
+  <fieldset class="optset"><span class="caps">The cover page and the title page</span>
+   <div class="check"><span class="box radio on"></span><span><b>Leave them out.</b> The book’s own title and author replace them. The cover picture is kept as an attachment.</span></div>
+   <div class="check"><span class="box radio"></span><span><b>Keep a title page.</b> It is imported as front matter. A contents page is always left out, because a contents is made when the book is made into a manuscript.</span></div>
+  </fieldset></section>
+
+ <section class="panel"><span class="caps">A PDF with a text layer</span>
+  <div class="drop sm"><span class="t" style="font-size:19px">Choose a PDF (.pdf)</span><span class="or">Up to 64 MB, with a text layer. Chapters come from the PDF’s outline, or from headings set larger than the text.</span></div>
+  <p class="note-line" style="margin-top:14px">The PDF is read in a separate process on this server, with a time limit and a memory limit. Nothing in a PDF is run.</p>
+  <p class="note-line">Scanned PDFs, whose pages are pictures, are refused: Scríobh reads the text a PDF carries and does no character recognition. Password-protected PDFs are refused, and no password is tried.</p>
+  <p class="note-line">A PDF does not say where its paragraphs, tables and links are, so the reading is a best guess. The review lists what could not be recovered, and a confidence for the pages least likely to be right. The PDF itself is not kept.</p></section>
+
+ <section class="panel"><span class="caps">A plain text file</span>
+  <div class="drop sm"><span class="t" style="font-size:19px">Choose a text file (.txt)</span><span class="or">Up to 8 MB.</span></div>
+  <p class="note-line" style="margin-top:14px">A text file has no headings, so the review shows how it was cut and why. A chapter line in capitals is a chapter; a plain “Chapter 3” line is offered to you to take, one at a time or all together, and nothing is cut that you did not choose.</p></section>
+
+ <section class="panel"><span class="caps">A Scrivener project</span>
+  <p class="note-line">A Scrivener project is a folder whose name ends in .scriv. The easiest way to bring it is as a zip: right-click the .scriv folder and compress it, then choose the zip here. You can also choose the .scriv folder itself. Scrivener 2 and 3 projects are read.</p>
+  <div class="drop sm"><span class="t" style="font-size:19px">Drop the zipped project here</span><span class="or">or <a class="link" href="#">choose the zip</a> · <a class="link" href="#">choose the .scriv folder</a></span></div>
+  <div class="row2" style="margin-top:24px"><label class="f"><span class="caps">The Research folder</span><span class="select"><span class="in">Becomes research notes</span></span></label><label class="f"><span class="caps">Each document’s notes</span><span class="select"><span class="in">Come after its text as private notes</span></span></label></div>
+  <div class="row2"><label class="f"><span class="caps">Character and place sheets</span><span class="select"><span class="in">Become entries in the Canon</span></span><span class="help">As entries, they go into a Canon made for the new book. A sheet whose name is taken stays a research note.</span></label><label class="f"><span class="caps">Pictures</span><span class="select"><span class="in">Are brought in, cleaned</span></span></label></div>
+  <p class="note-line">The Draft becomes parts, chapters and scenes, with their titles, synopses, status and whether each goes in the manuscript. Annotations and comments written in the text become private notes. PDFs and web pages in Research, labels, keywords, snapshots, collections and the Trash are counted, not brought in; the review lists them.</p><p class="note-line">A picture is kept only if it is a PNG, JPEG, GIF or WebP, and is cleaned first: where and with what it was taken, and any thumbnail, are removed.</p></section>
+
+ <section class="panel"><span class="caps">A WordPress export</span>
+  <p class="note-line">In WordPress, open Tools, then Export, choose All content (or Posts) and download the file. It is an .xml file. To bring the pictures too, put the site’s wp-content/uploads folder in a zip beside the export.</p>
+  <div class="drop sm"><span class="t" style="font-size:19px">Choose the export (.xml or .zip)</span><span class="or"></span></div>
+  <div class="row3" style="margin-top:24px"><label class="f"><span class="caps">Which posts</span><span class="select"><span class="in">Published ones only</span></span></label><label class="f"><span class="caps">Posts or pages</span><span class="select"><span class="in">Posts</span></span></label><label class="f"><span class="caps">Pictures in the zip</span><span class="select"><span class="in">Are brought in, cleaned</span></span></label></div>
+  <p class="note-line">Posts become chapters of a blog, oldest first, with the date and the excerpt. Comments are never read. Nothing is fetched from your site: a picture that is not in the zip is marked in the text with its description, and the review lists the addresses.</p></section>
+
+ <section class="panel"><span class="caps">A Ghost export</span>
+  <p class="note-line">In Ghost Admin, open Settings, then Import/Export, and export your content. It downloads a .json file. To bring the pictures too, put the site’s content/images folder in a zip beside the export.</p>
+  <div class="drop sm"><span class="t" style="font-size:19px">Choose the export (.json or .zip)</span><span class="or"></span></div>
+  <div class="row3" style="margin-top:24px"><label class="f"><span class="caps">Which posts</span><span class="select"><span class="in">Published ones only</span></span></label><label class="f"><span class="caps">Posts or pages</span><span class="select"><span class="in">Posts</span></span></label><label class="f"><span class="caps">Pictures in the zip</span><span class="select"><span class="in">Are brought in, cleaned</span></span></label></div>
+  <p class="note-line">Members, newsletters and settings other than the site’s title are not read. Nothing is fetched from your site.</p></section>
+
+ <section class="panel"><span class="caps">Another format, through Pandoc</span>
+  <div class="drop sm"><span class="t" style="font-size:19px">Choose the file</span><span class="or">ODT, RTF, LaTeX, MediaWiki, Org, Textile, reStructuredText, FB2, Typst, DocBook</span></div>
+  <div class="row3" style="margin-top:24px"><label class="f"><span class="caps">File format</span><span class="select"><span class="in">OpenDocument text (.odt)</span></span></label><label class="f"><span class="caps">The top headings are</span><span class="select"><span class="in">Chapters</span></span></label><label class="f"><span class="caps">Pictures in the file</span><span class="select"><span class="in">Are left out, and marked in the text</span></span></label></div>
+  <p class="note-line">This file is converted by Pandoc to Markdown on the server. Check the result: Pandoc’s own reading of the format decides what became headings, lists and tables.</p></section>
+ <div class="go"><a class="btn primary" href="#">Review what would be created</a><span class="note">Nothing is created until you press the button at the end of the review.</span></div>
+<p class="mock-cap">A catalogue, not a page: the panels for EPUB, PDF, plain text, Scrivener, WordPress, Ghost and Pandoc, with today’s words and options. The Markdown and Word panels are on import and import-word.</p>
+</main>
+</body>
+</html>

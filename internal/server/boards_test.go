@@ -18,7 +18,7 @@ import (
 // ---- fixtures for web_test.go ----------------------------------------------------------------
 
 func cardsFixture(proj projects.Project, canEdit bool, filter string, empty bool) cardsView {
-	return buildCards(outlineFixture(proj, canEdit, empty), filter)
+	return buildCards(outlineFixture(proj, canEdit, empty), filter, "")
 }
 
 func boardFixture(proj projects.Project, canEdit bool, empty bool) boardView {
@@ -87,6 +87,7 @@ func TestBoardsAccess(t *testing.T) {
 	paths := []string{
 		"/p/" + e.slug + "/cards", "/p/" + e.slug + "/board", "/p/" + e.slug + "/read", "/p/" + e.slug + "/read/" + e.chap,
 		"/ui/projects/" + e.pid + "/cards", "/ui/projects/" + e.pid + "/board", "/ui/projects/" + e.pid + "/read/" + e.chap,
+		"/ui/projects/" + e.pid + "/cards/" + e.chap + "/first",
 	}
 	for _, p := range paths {
 		if rec := e.s.do(caller{name: "anon"}, "GET", p, ""); rec.Code != http.StatusSeeOther && rec.Code != http.StatusUnauthorized {
@@ -118,6 +119,25 @@ func TestBoardsAccess(t *testing.T) {
 	}
 	if rec := e.s.do(e.owner, "GET", "/ui/projects/"+e.pid+"/read/"+e.docOth, ""); rec.Code != 404 {
 		t.Errorf("a document of another project through this project's fragment: %d", rec.Code)
+	}
+	if rec := e.s.do(e.owner, "GET", "/ui/projects/"+e.pid+"/cards/"+e.docOth+"/first", ""); rec.Code != 404 {
+		t.Errorf("a document of another project through this project's flip: %d", rec.Code)
+	}
+}
+
+// A card turns over to the first line the reader would see: the chosen wording, not a repeat of the title, cut at a word.
+func TestFirstLine(t *testing.T) {
+	long := strings.Repeat("word ", 80)
+	for _, c := range []struct{ title, body, want string }{
+		{"Low Water", "# Low Water\n\nThe river had gone down in the night.\n\nMore.", "The river had gone down in the night."},
+		{"Low Water", "Low Water\n\nThe second line.", "The second line."},
+		{"Empty", "", ""},
+		{"Only", "Only", "Only"},
+		{"Cut", long, strings.TrimRight(strings.Repeat("word ", 47), " ") + "\u2026"},
+	} {
+		if got := firstLine(c.title, c.body); got != c.want && !(c.title == "Cut" && strings.HasSuffix(got, "\u2026") && len([]rune(got)) <= 241) {
+			t.Errorf("firstLine(%q, %.20q) = %q, want %q", c.title, c.body, got, c.want)
+		}
 	}
 }
 
@@ -166,7 +186,7 @@ func TestCorkboardNumberingMatchesTheTree(t *testing.T) {
 		t.Helper()
 		oo := e.call(t, "outline.get", docs.OutlineIn{ProjectID: e.pid}).(docs.OutlineOut)
 		pr := e.call(t, "project.get", projects.GetIn{ID: e.pid}).(projects.Item).Item
-		cv := buildCards(buildOutline(pr, oo, true, ""), "")
+		cv := buildCards(buildOutline(pr, oo, true, ""), "", "")
 		lo := e.call(t, "doc.list", docs.ListIn{ProjectID: e.pid}).(docs.ListOut)
 		tv := buildTree(lo.Items, lo.Order, pr, "", true, "")
 		want := map[string]string{}
@@ -192,7 +212,7 @@ func TestCorkboardNumberingMatchesTheTree(t *testing.T) {
 		oo := e.call(t, "outline.get", docs.OutlineIn{ProjectID: e.pid}).(docs.OutlineOut)
 		pr := e.call(t, "project.get", projects.GetIn{ID: e.pid}).(projects.Item).Item
 		m := map[string]cardRow{}
-		for _, l := range buildCards(buildOutline(pr, oo, true, ""), "").Lanes {
+		for _, l := range buildCards(buildOutline(pr, oo, true, ""), "", "").Lanes {
 			for _, c := range l.Cards {
 				m[c.ID] = c
 			}
@@ -231,10 +251,14 @@ func TestCorkboardPage(t *testing.T) {
 	e.status(t, c1, "draft")
 	e.status(t, c2, "done")
 	body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/cards", "").Body.String()
-	for _, want := range []string{`id="cards"`, "Part One", "Low Water", "High Water", "Status: </span>Draft", "Status: </span>Done", `data-targets=`, `id="b-live"`, "120 words", "40 words", `id="c-` + c1 + `"`} {
+	for _, want := range []string{`id="cards"`, "Part One", "Low Water", "High Water", "Status: </span>Draft", "Status: </span>Done", `data-targets=`, `id="b-live"`, `id="c-` + c1 + `"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("corkboard lacks %q", want)
 		}
+	}
+	// Cards carry no counts: the words of each chapter are in the outline (docs/DESIGN.md, Arrange).
+	if strings.Contains(body, "ccard-words") || strings.Contains(body, "ccard-bar") {
+		t.Error("a card carries a word count")
 	}
 	// The filter keeps every neighbour in the data but hides the cards of other statuses, and says so in words.
 	body = e.s.do(e.owner, "GET", "/p/"+e.slug+"/cards?status=done", "").Body.String()

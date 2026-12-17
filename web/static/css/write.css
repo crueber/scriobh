@@ -1,9 +1,8 @@
-/* The writing view: header state, manuscript tree, formatting bar, paper, status bar,
-   notices, sheets. Loaded on document routes with editor.css; tokens come from app.css.
+/* The writing view: the bar, the rail, the formatting bar, the paper, the notices, the phone's strip.
+   Loaded on document routes with editor.css; tokens come from app.css.
    No colour literals, no gradients, nothing here animates while the writer types. */
 
 body.write {
-  --status-h: 30px;
   --fmt-h: 45px;
 }
 
@@ -15,22 +14,21 @@ body.write {
   min-height: var(--target); padding: 0 var(--s-2); border: 0; border-radius: var(--r-1);
   background: transparent; color: var(--fg); font-weight: 500;
 }
-.crumb-write .crumb-here:hover { background: var(--surface-2); }
 .crumb-write .crumb-here span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb-write .icon { width: 16px; height: 16px; }
-.tree-toggle { color: var(--fg-2); }
-.tree-toggle .icon { width: 20px; height: 20px; }
 body.write .wordmark { display: none; }
 
-.savestate { display: inline-flex; align-items: center; gap: 6px; margin-right: var(--s-2); font-size: var(--text-sm); line-height: var(--lh-sm); color: var(--muted); white-space: nowrap; }
-.savestate-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
-.savestate[data-state="saving"] .savestate-dot { background: var(--muted); }
-.savestate[data-state="offline"] .savestate-dot,
-.savestate[data-state="signedout"] .savestate-dot,
-.savestate[data-state="error"] .savestate-dot,
-.savestate[data-state="locked"] .savestate-dot { background: var(--warn); }
-.savestate[data-state="conflict"] .savestate-dot,
-.savestate[data-state="toolarge"] .savestate-dot { background: var(--danger); }
+.savestate { display: inline-flex; align-items: center; gap: 6px; margin-right: var(--s-2); padding: 0; border: 0; background: none; font-size: var(--text-sm); line-height: var(--lh-sm); color: var(--muted); white-space: nowrap; }
+#save-time { font-variant-numeric: tabular-nums; }
+@media (max-width: 1439px) { #save-time { display: none; } } /* room for the tabs at 1280 px */
+.savestate-dot { box-sizing: border-box; width: 7px; height: 7px; border: 1.5px solid var(--accent); border-radius: 50%; background: var(--accent); }
+/* The dot's form says the state, never its colour alone (DESIGN.md, "The save states"); the word beside it says it in full. */
+[data-state="saving"] > .savestate-dot, [data-state="offline"] > .savestate-dot, [data-state="signedout"] > .savestate-dot, [data-state="paused"] > .savestate-dot { background: none; }
+[data-state="offline"] > .savestate-dot, [data-state="signedout"] > .savestate-dot { border-style: dashed; border-color: var(--fg-2); }
+[data-state="error"] > .savestate-dot, [data-state="toolarge"] > .savestate-dot, [data-state="conflict"] > .savestate-dot { border-color: var(--danger); background: var(--danger); }
+[data-state="signedout"] > .savestate-dot { border-color: var(--danger); }
+[data-state="paused"] > .savestate-dot { border-color: var(--warn); }
+[data-state="locked"] > .savestate-dot { border-color: var(--fg-2); background: var(--fg-2); }
 .savestate[data-state="offline"], .savestate[data-state="signedout"], .savestate[data-state="error"], .savestate[data-state="locked"] { color: var(--fg-2); }
 .savestate[data-state="conflict"], .savestate[data-state="toolarge"] { color: var(--danger); }
 
@@ -96,22 +94,22 @@ body.is-dragging-row { cursor: grabbing; user-select: none; -webkit-user-select:
 .fmt-gone { margin: 0; white-space: normal; }
 .fmt-group { display: flex; flex: none; align-items: center; gap: 2px; }
 .fmt-group + .fmt-group { margin-left: var(--s-2); padding-left: var(--s-2); border-left: 1px solid var(--line); }
-/* The phone's Aa button (U11.3): on a coarse pointer under 640 px the strip sits behind it, and only Undo and Redo show beside it while it is
-   closed (js/phone.js sets data-aa). Desktop and tablets have no Aa and the whole strip. */
-.fmtbar .tb-aa { display: none; }
-@media (max-width: 639px) and (pointer: coarse) {
-  .fmtbar .tb-aa { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--target); height: var(--target); padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--bg); color: var(--fg); font: 500 var(--text-sm)/1 var(--font-ui); }
-  .fmtbar .tb-aa[aria-expanded="true"] { background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--accent); }
-  .fmtbar[data-aa="closed"] .fmt-track > .fmt-group:not(:first-child) { display: none; }
-}
 .fmt-end { margin-left: auto; }
 /* The selection bar (js/selbar.js): fixed over the text and placed by one adopted sheet; drawn at once, never animated. */
 #selbar { position: fixed; top: 0; left: 0; z-index: 20; display: flex; gap: var(--s-1); padding: var(--s-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-2); max-width: calc(100vw - 16px); }
 #selbar[hidden] { display: none; }
+/* docked on a coarse pointer (js/selbar.js): the formatting bar's place and height, so nothing moves */
+#selbar.dock { top: auto; left: 0; right: 0; bottom: var(--safe-b); height: var(--fmt-h); max-width: none; border-width: 1px 0 0; border-radius: 0; overflow-x: auto; scrollbar-width: none; }
+html.kb #selbar.dock { bottom: var(--kb, 0px); }
+#selbar.dock button { flex: none; min-width: var(--target); }
+body:has(#selbar.dock:not([hidden])) .fmtbar { visibility: hidden; }
 #selbar button { min-height: var(--target); padding: 0 var(--s-2); border: 0; border-radius: var(--r-1); background: transparent; color: var(--fg); font: 500 var(--text-sm)/1 var(--font-ui); white-space: nowrap; cursor: pointer; }
-#selbar button:hover { background: var(--surface-2); }
+#selbar button:hover { background: var(--hover); }
+#selbar .sep { margin-left: var(--s-1); box-shadow: -5px 0 0 -4px var(--line); } /* a hairline before each group of the pill */
+#selbar [data-k="bold"] { font-weight: 700; } #selbar [data-k="italic"] { font-style: italic; font-family: var(--font-prose); }
+#selbar button:disabled { color: var(--fg-2); background: none; }
 .tb { display: inline-grid; place-items: center; flex: none; min-width: var(--target); height: var(--target); padding: 0 var(--s-2); border: 0; border-radius: var(--r-1); background: transparent; color: var(--fg-2); font: 500 var(--text-sm)/1 var(--font-ui); }
-.tb:hover { background: var(--surface-2); color: var(--fg); }
+.tb:hover { background: var(--hover); color: var(--fg); }
 .tb[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .tb:disabled { color: var(--muted); opacity: .6; cursor: default; }
 .tb .icon { width: 18px; height: 18px; }
@@ -131,7 +129,7 @@ body.is-dragging-row { cursor: grabbing; user-select: none; -webkit-user-select:
 .tb-word { padding: 0 var(--s-3); }
 
 /* ---- the paper -------------------------------------------------------------- */
-body.write .main { min-width: 0; padding-bottom: calc(var(--status-h) + 40px); }
+body.write .main { min-width: 0; padding-bottom: 40px; }
 body.write .paper {
   max-width: calc(var(--measure) + 2 * var(--s-4)); margin: 0 auto; padding: var(--s-5) var(--s-4) var(--s-8);
   font-family: var(--font-prose); font-size: var(--prose); line-height: var(--lh-prose);
@@ -167,28 +165,23 @@ body.write .scriobh-prose:focus-visible { box-shadow: -2px 0 0 var(--accent); }
 .undo-line { display: flex; align-items: center; gap: var(--s-4); margin: var(--s-4) 0 0; }
 .undo-line p { margin: 0; font-family: var(--font-ui); font-size: var(--text-base); color: var(--fg-2); }
 
-/* ---- status bar -------------------------------------------------------------- */
-.statusbar { display: none; position: fixed; z-index: 12; left: 0; right: 0; bottom: 0; min-height: var(--status-h); align-items: center; gap: var(--s-4); padding: 0 var(--s-4); background: var(--surface-2); border-top: 1px solid var(--line); font: 400 var(--text-xs)/1 var(--font-mono); color: var(--muted); white-space: nowrap; overflow: hidden; overflow-x: clip; overflow-y: visible; }
-.st { display: inline-flex; align-items: center; gap: 0; }
-.st-btn { align-self: stretch; padding: 0 var(--s-1); border: 0; background: none; color: inherit; font: inherit; }
+/* ---- the one count (Instrument I2d): the chapter's words in the bar; its menu has the book and today ---------- */
+.st-btn { align-self: center; min-height: var(--target); padding: 0 var(--s-2); border: 0; background: none; color: var(--fg-2); font: 400 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; }
 .st-btn:hover { color: var(--fg); }
-/* Nothing in the bar moves when one item's words change: the items keep their size, the sprint line is as wide as the widest
-   thing it can say (the unseen sizers), and when the bar is too narrow it is the counts at the left that give way. */
-.statusbar > * { flex: none; }
-.statusbar #st-counts { flex: 0 1 auto; min-width: 0; }
-.statusbar #st-counts:not([hidden]) { display: block; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
-.st-sprint:not([hidden]) { display: inline-grid; }
+.st-sprint:not([hidden]) { display: inline-grid; align-content: center; }
 .st-sprint > span { grid-area: 1 / 1; text-align: end; white-space: nowrap; }
 .st-sprint .sp-sz { visibility: hidden; }
 .st-extra:not(:empty)::before { content: " \00b7  "; white-space: pre; }
-.st-spacer { flex: 1; }
+.count-menu { width: 280px; }
+.count-row { display: flex; justify-content: space-between; gap: var(--s-3); margin: 0; padding: var(--s-2) var(--s-3); font-size: var(--text-sm); }
+.count-sub { display: block; font-size: var(--text-xs); color: var(--fg-2); }
+.count-n { font: 400 var(--text-lg)/1.2 var(--font-prose); font-variant-numeric: tabular-nums; }
+.count-note { margin: 0; padding: var(--s-2) var(--s-3); border-top: 1px solid var(--line-2); font-size: var(--text-xs); color: var(--fg-2); }
 .sprint-custom { display: flex; gap: var(--s-2); padding: var(--s-1) var(--s-3); }
 .sprint-custom input { flex: 1; min-width: 0; padding: 0 var(--s-2); border: 1px solid var(--field-line); border-radius: var(--r-1); background: var(--surface); color: var(--fg); }
-.statusbar kbd { margin-left: var(--s-1); color: var(--muted); }
-.statusbar #st-words { font-variant-numeric: tabular-nums; }
 
 /* ---- notices: above the status bar, never over the text being typed ------------ */
-.notices { position: fixed; z-index: 14; left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--fmt-h)); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.notices { position: fixed; z-index: 14; left: 0; right: 0; bottom: calc(var(--safe-b) + var(--fmt-h)); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
 .notice-bar { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); width: 100%; max-width: 780px; padding: var(--s-3) var(--s-4); background: var(--surface); border: 1px solid var(--line); border-bottom: 0; box-shadow: inset 3px 0 0 var(--muted); font-size: var(--text-sm); line-height: var(--lh-sm); color: var(--fg); }
 .notice-bar[data-kind="warn"] { box-shadow: inset 3px 0 0 var(--warn); }
 .notice-bar[data-kind="danger"] { box-shadow: inset 3px 0 0 var(--danger); }
@@ -196,30 +189,24 @@ body.write .scriobh-prose:focus-visible { box-shadow: -2px 0 0 var(--accent); }
 .notice-bar + .notice-bar { border-top: 0; }
 .notice-msg { flex: 1 1 22ch; min-width: 0; margin: 0; }
 .notice-msg strong { font-weight: 600; }
-.notice-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.notice-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
 .notice-bar .btn { min-height: var(--target); padding: 0 var(--s-3); font-size: var(--text-sm); }
 .compare { pointer-events: auto; width: 100%; max-width: 780px; max-height: 40dvh; overflow: auto; padding: var(--s-3) var(--s-4); background: var(--surface); border: 1px solid var(--line); border-bottom: 0; font: var(--prose-sm)/var(--lh-prose-sm) var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
 .compare-key { margin: 0 0 var(--s-2); font: var(--text-xs)/var(--lh-xs) var(--font-ui); color: var(--muted); white-space: normal; }
 .compare ins { background: var(--sugg-ins); text-decoration: none; }
 .compare del { color: var(--sugg-del); text-decoration: line-through; }
 
-/* ---- sheets: chapter jump list, row actions ---------------------------------- */
+/* ---- sheets: row actions ------------------------------------------------------- */
 .sheet { width: min(520px, calc(100% - var(--s-4))); max-height: min(70dvh, 540px); margin: 12vh auto auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--fg); }
 .sheet[open] { display: flex; flex-direction: column; }
 .sheet-field { display: flex; align-items: center; gap: var(--s-3); flex: none; height: 52px; padding: 0 var(--s-4); border-bottom: 1px solid var(--line); color: var(--muted); }
 .sheet-field input { flex: 1; min-width: 0; height: 100%; min-height: 0; padding: 0; border: 0; background: none; color: var(--fg); font-size: var(--text-lg); }
 .sheet-field input:focus-visible { outline-offset: -2px; }
-.sheet-list { flex: 1; min-height: 0; overflow: auto; padding: var(--s-2); }
-.sheet-list li, .sheet-item { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-1); background: none; color: var(--fg); text-align: left; cursor: pointer; }
-.sheet-list li[aria-selected="true"], .sheet-item:hover { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.sheet-item { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-1); background: none; color: var(--fg); text-align: left; cursor: pointer; }
+.sheet-item:hover { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 .sheet-item:focus-visible { outline-offset: -2px; }
 .sheet-item[data-danger] { color: var(--danger); }
 .sheet-item[disabled] { color: var(--muted); cursor: default; background: none; box-shadow: none; }
-.j-num { flex: none; min-width: 24px; text-align: right; font: 500 11px/1 var(--font-mono); color: var(--muted); }
-.j-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-li[data-current] .j-title { font-weight: 600; }
-.j-group { margin-left: auto; padding-left: var(--s-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); color: var(--muted); }
-.sheet-empty { padding: var(--s-4); color: var(--muted); }
 .sheet-head { padding: var(--s-3) var(--s-4) var(--s-2); border-bottom: 1px solid var(--line-2); }
 .sheet-head p { margin: 0; font-size: var(--text-sm); color: var(--muted); }
 .sheet-head h2 { margin: 0; font: 400 var(--text-lg)/var(--lh-lg) var(--font-prose); }
@@ -237,7 +224,7 @@ li[data-current] .j-title { font-weight: 600; }
 
 /* ---- narrow: the tree is a drawer, the formatting bar rides above the keyboard ---- */
 @media (max-width: 1023px) {
-  body.write .rail { display: flex; position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(88vw, 360px); height: auto; padding: var(--s-2) var(--s-2) 0; padding-top: calc(var(--s-2) + env(safe-area-inset-top, 0px)); border-right: 1px solid var(--line); background: var(--surface-2); visibility: hidden; transform: translateX(-100%); transition: transform var(--dur-3) var(--ease), visibility 0s var(--dur-3); }
+  body.write .rail { display: flex; position: fixed; z-index: 40; bottom: 0; left: 0; right: 0; width: auto; height: auto; max-height: 78dvh; padding: var(--s-2) var(--s-2) 0; border-top: 1px solid var(--line); border-radius: var(--r-2) var(--r-2) 0 0; background: var(--surface-2); visibility: hidden; transform: translateY(100%); transition: transform var(--dur-3) var(--ease), visibility 0s var(--dur-3); }
   body.write .rail.is-open { visibility: visible; transform: none; transition: transform var(--dur-3) var(--ease); }
   .rail-close { display: inline-grid; }
   .rail-filter { display: block; padding: 0 var(--s-2) var(--s-2); }
@@ -248,11 +235,10 @@ li[data-current] .j-title { font-weight: 600; }
   .guide { width: 16px; }
   .twist { width: 24px; height: 24px; }
   .tree-foot { padding-bottom: calc(var(--s-3) + var(--safe-b)); }
-  body.write .shell { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--fmt-h)); }
-  .fmtbar { position: fixed; top: auto; left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--safe-b)); z-index: 15; height: var(--fmt-h); padding: 0 var(--s-2); border-top: 1px solid var(--line); border-bottom: 0; }
+  body.write .shell { padding-bottom: calc(var(--safe-b) + var(--fmt-h)); }
+  .fmtbar { position: fixed; top: auto; left: 0; right: 0; bottom: var(--safe-b); z-index: 15; height: var(--fmt-h); padding: 0 var(--s-2); border-top: 1px solid var(--line); border-bottom: 0; }
   .fmt-end { margin-left: 0; }
   html.kb .fmtbar { bottom: var(--kb, 0px); }
-  html.kb .tabbar { display: none; }
   html.kb .notices { bottom: calc(var(--kb, 0px) + var(--fmt-h)); }
   .sheet { width: 100%; max-width: none; max-height: 78dvh; margin: auto 0 0; border-bottom: 0; border-radius: var(--r-2) var(--r-2) 0 0; padding-bottom: var(--safe-b); }
   .sheet-field input { font-size: 16px; }
@@ -260,32 +246,50 @@ li[data-current] .j-title { font-weight: 600; }
   /* Toasts sit under the header here: the bottom of the page belongs to the notices and the formatting bar. */
   .toasts { top: calc(var(--header-h) + var(--s-2)); bottom: auto; }
   .doc-nav { padding-bottom: var(--s-4); }
+  /* the phone (DESIGN.md): the dot in the corner, the rail as marks; the dot brings up the strip, whose Chapters opens the rail */
+  body.write .tabbar, body.write .topbar > :not(.topbar-right), body.write .topbar-right > :not(#save-state, #focus-leave) { display: none !important; }
+  body.write .topbar { position: absolute; left: auto; right: 0; height: auto; padding: var(--s-2); border: 0; background: none; }
+  #save-state { justify-content: center; min-width: var(--target); min-height: var(--target); }
+  #save-word, #save-time { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* still the dot's name */
+  body.write:has(.notice-bar) :is(a, button, input, textarea, select) { scroll-margin-bottom: 8rem; } /* a focused control lands clear of a notice; a page padding this deep moved a phone's caret while typing */
+  body.write .main { padding-top: 64px; }
+  body.write .rail:not(.is-open) { position: absolute; z-index: 1; top: 0; right: 64px; bottom: auto; border-radius: 0; width: auto; padding: 26px var(--s-4) 0; border: 0; background: none; visibility: visible; overflow: visible; transform: none; transition: none; pointer-events: none; }
+  body.write .rail:not(.is-open) :is(.rail-head, .rail-filter, .tree-cover, .tree-more, .twist, .guide, .tree-count, .tree-foot, .tree-num) { display: none; }
+  body.write .rail:not(.is-open) .tree { display: flex; gap: 9px; overflow: hidden; padding: 0; }
+  body.write .rail:not(.is-open) .tree-row { position: static; flex: none; height: 12px; padding: 0; background: none; box-shadow: none; visibility: hidden; } /* out of Tab order: the marks are drawn, not used */
+  body.write .rail:not(.is-open) .tree-link::before { content: ""; display: block; visibility: visible; width: 11px; margin-top: 5px; border-top: 1px solid var(--fg-2); }
+  body.write .rail:not(.is-open) [data-kind="part"] .tree-link::before { width: 18px; border-top-width: 2px; }
+  body.write .rail:not(.is-open) .is-current .tree-link::before { width: 24px; border-top: 2px solid var(--accent); }
+  body.write .rail:not(.is-open) .tree-title { display: none; }
+  body.write .rail:not(.is-open) .is-current .tree-title { display: block; position: absolute; visibility: visible; left: var(--s-4); top: 46px; max-width: calc(100vw - 96px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 var(--text-sm)/1.2 var(--font-ui); color: var(--fg-2); }
+  .pstrip { inset: auto 0 0; width: auto; max-width: none; margin: 0; padding: 0 0 var(--safe-b); border: 0; border-top: 1px solid var(--line); background: var(--surface-2); color: var(--fg); }
+  .ps-line { display: flex; justify-content: space-between; padding: var(--s-2) var(--s-4) 0; font: var(--text-sm)/1.4 var(--font-ui); color: var(--fg-2); }
+  .ps-line b { font: 500 1rem var(--font-prose); color: var(--fg); }
+  .ps-nav { display: flex; }
+  .ps-btn { flex: 1; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 56px; border: 0; background: none; color: var(--fg-2); font: 500 var(--text-xs)/1 var(--font-ui); }
 }
+@media (min-width: 1024px) { .ps-more { display: none; } }
 @media (max-width: 359px) {
   .tb-word { display: none; }
 }
 
 /* ---- desktop ------------------------------------------------------------------- */
 @media (min-width: 1024px) {
-  .crumb-write { margin-left: 26px; gap: var(--s-2); flex: 1 1 auto; min-width: 18rem; } /* from 1024 to 1279 px the trail keeps 18rem, the room its names need, so the page tabs scroll in what is left and never sit under it */
+  .crumb-write { margin-left: 26px; gap: var(--s-2); flex: 1 1 auto; min-width: 15rem; } /* from 1024 to 1279 px the trail keeps 15rem, the room the book, its chip and the chapter need, so the six section words keep theirs and never sit under it */
   .crumb-write .crumb-project, .crumb-write .crumb-sep { display: inline-flex; }
   /* below 1600 px: project and chapter only (the wordmark is the Library link; parts are in the tree) */
   .crumb-write .crumb-lib + .crumb-sep, .crumb-write .crumb-sep:has(+ .crumb-part) { display: none; }
-  .crumb-write .crumb-lib .icon, .tree-toggle { display: none; }
+  .crumb-write .crumb-lib .icon { display: none; }
   /* the chapter keeps its name; the other names share what is left, down to 3rem and an ellipsis */
   .crumb-write .crumb-project, .crumb-write .crumb-part { align-items: center; min-height: var(--target); color: var(--fg-2); text-decoration: none; overflow: hidden; white-space: nowrap; flex: 1 1 0; min-width: 3rem; max-width: max-content; }
   .crumb-write .crumb-project:hover { color: var(--fg); }
   .crumb-write .crumb-here { max-width: 40ch; flex: 0 1 auto; min-width: 6rem; }
   .topbar > .crumb-write { overflow: hidden; } /* the trail draws only inside its own box, so it can never sit over the page tabs */ /* a name that does not fit is cut with an ellipsis; the chapter keeps 6rem, and the page tabs give way before the header grows */
   body.write .wordmark { display: inline; }
-  body.write .rail { position: sticky; top: var(--header-h); width: var(--rail-w); height: calc(100dvh - var(--header-h) - var(--status-h)); visibility: visible; transform: none; z-index: auto; }
-  body.write.tree-hidden .rail { display: none; }
-  body.write .inspector { bottom: var(--status-h); } /* the status bar is drawn over the foot of the page; the inspector stops above it */
-  @media (min-width: 1150px) { body.write .inspector { bottom: auto; height: calc(100dvh - var(--header-h) - var(--status-h)); } }
+  body.write .rail { position: sticky; top: var(--header-h); width: var(--rail-w); height: calc(100dvh - var(--header-h)); visibility: visible; transform: none; z-index: auto; }
+  @media (min-width: 1150px) { body.write .inspector { bottom: auto; height: calc(100dvh - var(--header-h)); } }
   body.write .shell { padding-bottom: 0; }
-  .statusbar { display: flex; }
-  .notices { left: var(--rail-w); bottom: var(--status-h); }
-  body.write.tree-hidden .notices { left: 0; }
+  .notices { left: var(--rail-w); bottom: 0; }
   .fmtbar { padding: 0 var(--s-5); }
   .rail-head { padding-top: var(--s-1); }
   .tree-more { width: 24px; }
@@ -294,7 +298,7 @@ li[data-current] .j-title { font-weight: 600; }
   .title-grow::after { min-height: var(--lh-3xl); }
   .add-menu.menu { inset: 96px auto auto 14px; width: 220px; border-radius: var(--r-2); border-bottom: 1px solid var(--line); }
   .sheet { margin-top: 12vh; }
-  .toasts { bottom: calc(var(--status-h) + var(--s-3)); }
+  .toasts { bottom: var(--s-3); }
 }
 .inspector[data-empty] { display: none; }
 @media (pointer: coarse) {
@@ -309,32 +313,36 @@ li[data-current] .j-title { font-weight: 600; }
    touch target; the chip inside it is the visible part. */
 .ai-chip { display: inline-flex; align-items: center; flex: none; min-height: var(--target); margin-left: var(--s-2); color: var(--fg-2); text-decoration: none; white-space: nowrap; }
 .ai-chip-box { display: inline-flex; align-items: center; padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: var(--r-1); font: 400 var(--text-xs)/var(--lh-sm) var(--font-ui); }
-.ai-chip:hover .ai-chip-box { background: var(--surface-2); }
+.ai-chip:hover .ai-chip-box { background: var(--hover); }
 .ai-chip[data-state="on"] .ai-chip-box { border-color: var(--accent); color: var(--fg); }
-.ai-chip-s { display: none; }
 .crumb-write .crumb-project > span, .crumb-write .crumb-part > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 28ch; }
-@media (max-width: 1023px) {
-  .ai-chip { margin-left: 0; }
-  .ai-chip-l { display: none; }
-  .ai-chip-s { display: inline; }
-  .crumb-write .crumb-here { flex: 1 1 0; min-width: 3rem; }
-}
-@media (max-width: 480px) {
-  /* On a phone "Saved" is drawn as a word (U11.3), and the word carries the state's colour, so the dot goes: the room is the chapter's name. */
-  .savestate { margin-right: 0; }
-  .savestate-dot { display: none; }
-}
 @media (min-width: 1280px) {
-  /* from 1280 px the trail takes up to 14rem, so the nine page tabs keep their room beside the labelled Compendium button (the trail then cuts its names with an ellipsis); from 1440 px it takes up to 20rem, as on main */
+  /* from 1280 px the trail takes up to 14rem, so the nine page tabs keep their room beside the labelled Canon button (the trail then cuts its names with an ellipsis); from 1440 px it takes up to 20rem, as on main */
   .topbar > .crumb-write { flex-shrink: 0; max-width: 14rem; min-width: 0; }
   .crumb-write, .topbar-right { gap: var(--s-1); }
-  /* the Compendium button names itself from 1280 px up (its accessible name is the same word, set in the template) */
-  #comp-open { display: inline-flex; align-items: center; gap: var(--s-1); width: auto; padding: 0 var(--s-2); }
-  #comp-open .comp-label { display: inline; font: 500 var(--text-sm)/1 var(--font-ui); color: var(--fg-2); }
+  /* the Canon button names itself from 1280 px up (its accessible name is the same word, set in the template) */
+  #canon-open { display: inline-flex; align-items: center; gap: var(--s-1); width: auto; padding: 0 var(--s-2); }
+  #canon-open .canon-label { display: inline; font: 500 var(--text-sm)/1 var(--font-ui); color: var(--fg-2); }
 }
 /* A phone has no room for the header's Focus button beside the chapter's name: its way in is the account menu's Focus mode item. */
-@media (max-width: 639px) { #focus-open { display: none; } }
-/* The Focus button is the viewfinder icon alone at every width, with its name and its tooltip (which gives the key): a word beside it took the page tabs' room at 1440 px and cut off Compile. */
+/* The bar's keyboard button gives way where the section tabs would clip: ? and the palette open the same window. */
+@media (min-width: 1024px) and (max-width: 1151px) {
+  body.write .topbar :is(.kb-open, .kbd-hint) { display: none; } /* ? and ⌘K open the same window and the palette without them */
+  body.write .crumb-write { margin-left: 14px; } /* and the six section words need 411 px: the trail, the arrow and the words give up a few pixels each */
+  body.write .ptabs { margin-left: var(--s-2); }
+  body.write .ptabs a { padding: 0 5px; }
+  body.write .book-menu-btn { min-width: 24px; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) { body.focus-mode .crumb-write { min-width: 11rem; } } /* Leave focus takes the dot's room on the bar */
+@media (min-width: 1280px) and (max-width: 1439px) { body.write .topbar:has(#st-sprint:not([hidden])) .kb-open { display: none; } } /* `?` and the palette open the same window */
+@media (min-width: 1280px) and (max-width: 1599px) { /* a running sprint takes 205 px: the Canon button goes back to its icon and the trail keeps 14rem (10rem below 1400 px, where the tabs also have the narrower padding; from 1400 they take 8 px), so the six section words keep their room */
+  body.write .topbar:has(#st-sprint:not([hidden])) .canon-label { display: none; }
+  body.write .topbar:has(#st-sprint:not([hidden])) > .crumb-write { max-width: 14rem; }
+}
+@media (min-width: 1400px) and (max-width: 1599px) { body.write .topbar:has(#st-sprint:not([hidden])) .ptabs a { padding: 0 8px; } }
+@media (min-width: 1280px) and (max-width: 1399px) { body.write .topbar:has(#st-sprint:not([hidden])) > .crumb-write { max-width: 10rem; } }
+/* A running sprint's line is as wide as its longest words: below 1280 px it gives way too. The sprint menu (account menu, Sprint) has the line, and its end is told in a toast. */
+@media (min-width: 1024px) and (max-width: 1279px) { body.write .topbar .st-sprint { display: none; } }
 @media (min-width: 1440px) {
   .topbar > .crumb-write { max-width: 20rem; }
 }
@@ -345,52 +353,99 @@ li[data-current] .j-title { font-weight: 600; }
 @media (min-width: 1800px) {
   .topbar > .crumb-write { max-width: 36rem; }
 }
-/* UX-FIXES batch B2: from 768 to 1149 px the sidebar is an overlay, so when it is open the text column takes its width from the page
-   instead of running under it: the column ends at the sidebar's left edge and stays centred in what is left (about 420 px of text at
-   768 px, 44 characters at 19 px). Opening or closing the sidebar reflows the text once; typing never moves it. Not in focus mode, where
-   the sidebar is hidden. */
-@media (min-width: 768px) and (max-width: 1149px) {
-  body.write:not(.focus-mode):has(#inspector.is-open) .paper { margin-right: var(--inspector-w); }
-}
-/* Below 1024 px the sidebar stops above the formatting bar and the tab bar, so their right-hand buttons stay reachable with it open. */
-@media (min-width: 640px) and (max-width: 1023px) {
-  body.write .inspector { bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--fmt-h)); }
-}
-.comp-label { display: none; }
+.canon-label { display: none; }
 @media (max-width: 1279px) {
-  /* below 1280 px there is no room for it: the Sidebar toggle opens the sidebar (and on a phone the sheet, whose tab strip names Compendium) */
-  #comp-open { display: none; }
+  /* below 1280 px there is no room for it: the Sidebar toggle opens the sidebar (and on a phone the sheet, whose tab strip names Canon) */
+  #canon-open { display: none; }
 }
-/* The header's Versions button opens the sidebar on its Versions tab. From 768 px the sidebar starts open on every chapter (batch B),
-   with Versions one tab away, so there the button gives its room to the Focus button and the page tabs fit at 1280 and 1440. Below
-   768 px the sidebar (or the phone's sheet) starts closed, and the button keeps a restore to three taps. */
-@media (min-width: 768px) { #ver-open { display: none; } }
-@media (max-width: 360px) { #ver-open { display: none; } }
 /* A notice bar (offline, signed out) sits over the bottom of the page: the inspector can still be scrolled clear of it. */
 body:has(.notice-bar) .insp-body { padding-bottom: 9rem; }
 
-/* ---- focus mode (UX-FIXES batch B, card 2): only the text and the formatting bar ----------------------------------------------------
-   The class is on the body before the first paint (the scriobh_focus cookie), so nothing moves when the page opens in it. The header
-   stays as a strip at the top right with "Saved" and Leave focus; the trail, the page tabs, the tools, the tree, the sidebar, the status
-   bar and a phone's bottom bar are hidden. Nothing here transitions, so reduced motion has nothing to take out. */
-body.focus-mode .topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 25; height: auto; padding: var(--s-2) var(--s-4); border-bottom: 0; background: none; pointer-events: none; }
-body.focus-mode .topbar > :not(.topbar-right) { display: none !important; } /* !important: some header controls carry an id, which outranks a selector */
-body.focus-mode .topbar-right { display: flex; justify-content: flex-end; pointer-events: none; }
-body.focus-mode .topbar-right > :not(#save-state):not(#focus-leave) { display: none !important; }
-body.focus-mode .topbar-right > #save-state:not([hidden]), body.focus-mode .topbar-right > #focus-leave { display: inline-flex; pointer-events: auto; }
+/* ---- the edges (Instrument I2b; DESIGN.md, "The writing page"). From 1024 px the bar and the formatting row are in when a chapter opens
+   (.edges, drawn by the server) and go on the first key that types. Only opacity changes, so the page never moves. A pointer move, the
+   bar's band, Esc and Tab bring them back (js/edges.js; focus inside needs no script) until the writer types again. No edge hint. The
+   notices take the top band, above the page, and step below the bar while it is in. ---- */
+@media (min-width: 1024px) {
+  body.write:not(.edges, .mode-edit) .topbar:not(:focus-within), body.write:not(.edges) .fmtbar:not(:focus-within) { border-color: transparent; background: none; pointer-events: none; }
+  body.write:not(.edges, .mode-edit) .topbar:not(:focus-within) > :not(.topbar-right), body.write:not(.edges, .mode-edit) .topbar:not(:focus-within) .topbar-right > :not(#save-state),
+  body.write:not(.edges, .mode-edit) .topbar:not(:focus-within) :is(#save-word, #save-time), body.write:not(.edges) .fmtbar:not(:focus-within) > * { opacity: 0; }
+  body.write .topbar *, body.write .fmtbar > * { transition: opacity .12s; }
+  @media (hover: hover) { body.write:not(.edges, .mode-edit) .topbar:not(:focus-within) #save-state:is([data-state="saved"], [data-state="saving"]) { opacity: 0; } } /* at rest the dot shows only what needs the writer; a touch keeps it, its way to the bar */
+  .notices { top: 0; bottom: auto; z-index: 11; }
+  .notices:not(:empty) { padding-top: 18px; } /* one notice sits in the middle of the band the bar and the row keep; more grow down */
+  body.write:is(.edges, .mode-edit) .notices, body.write:has(.topbar:focus-within, .fmtbar:focus-within) .notices { top: calc(var(--header-h) + 40px); padding-top: 0; }
+  body.write .topbar #save-state { pointer-events: auto; cursor: default; }
+  @media (pointer: coarse) { body.write .topbar #save-state { min-height: 44px; } } /* a tap on the dot brings the bar: a full touch target (its slot is wider than 44 px) */
+  /* The dot never moves: it sits after everything whose width changes (the sprint, the count, the keyboard button), in a slot as wide as
+     its longest words, with only fixed things after it. It takes no focus, so `order` leaves the Tab order as it was. */
+  body.write .topbar-right > #save-state { order: 1; min-width: 4.9em; } /* fits Saving… */
+  body.write .topbar-right > :is(.kbd-hint, .avatar-btn) { order: 2; }
+  @media (min-width: 1440px) { body.write .topbar-right > #save-state { min-width: 8.9em; } } /* "Saved 10:00 AM"; below 1440 px the time gives way */
+  body.write:has(#inspector.is-open) .notices { right: var(--inspector-w); }
+  .notice-bar { border: 1px solid var(--line); }
+  .notice-bar + .notice-bar { border-top: 0; }
+  body:has(.notice-bar) .insp-body { padding-bottom: 0; }
+}
+
+/* Write · Edit (Instrument I6, F-1369): two words at the start of the bar's right-hand group, the current one underlined. */
+.modesw { display: none; align-items: center; gap: 4px; color: var(--fg-2); }
+.modesw button { min-height: var(--target); padding: 0 1px; border: 0; background: none; color: inherit; font: 500 var(--text-sm)/1 var(--font-ui); }
+.modesw button[aria-pressed="true"] { color: var(--fg); text-decoration: underline var(--accent) 2px; text-underline-offset: 7px; }
+@media (min-width: 1024px) { .modesw { display: inline-flex; } }
+@media (min-width: 1024px) and (max-width: 1439px) { /* the six section words need this room: the switch is in the account menu here, with its key and the palette */
+  .modesw { display: none; }
+  .ps-more { display: block; }
+  .ps-more > li:not(:has([data-mode])) { display: none; }
+}
+@media (min-width: 1440px) { /* a running sprint takes the room too: the menu carries the word */
+  body:has(#st-sprint:not([hidden])) .modesw { display: none; }
+  body:has(#st-sprint:not([hidden])) .ps-more { display: block; }
+  body:has(#st-sprint:not([hidden])) .ps-more > li:not(:has([data-mode])) { display: none; }
+}
+
+/* ---- the rail (Instrument I2c; DESIGN.md, "Where things live"). From 1024 px the manuscript is a fixed layer at the left edge: at rest
+   a mark per row and the current chapter named, opened (the pointer on it, Tab into it, or Mod+\) the same tree as a panel of titles on
+   the table colour, with its filter, add and row menus, and no counts. It opens over the page, which does not move. ---- */
+@media (min-width: 1024px) {
+  body.write .rail { position: fixed; inset: 0 auto 0 0; z-index: 12; width: 300px; height: auto; padding-top: var(--s-4); }
+  body.write .rail-filter { display: block; padding: 0 var(--s-2) var(--s-2); }
+  body.write .rail-filter input { width: 100%; }
+  body.write .rail :is(.tree-count, .tree-foot) { display: none; }
+  body.write .rail:not(:hover, :focus-within, .rail-on) { display: flex; width: 56px; padding: 0; justify-content: center; overflow: visible; background: none; border-color: transparent; pointer-events: none; }
+  body.write .rail:not(:hover, :focus-within, .rail-on) .tree-row { pointer-events: auto; }
+  body.write.focus-mode .rail { display: none; } /* Alt+Shift+F: as heavy as the rule above, and after it */
+  body.write .rail:not(:hover, :focus-within, .rail-on) :is(.rail-head, .rail-filter, .tree-cover, .tree-more, .twist, .guide, .tree-num) { display: none; }
+  body.write .rail:not(:hover, :focus-within, .rail-on) .tree-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* out of sight, still each mark's name */
+  body.write .rail:not(:hover, :focus-within, .rail-on) :is(.tree-slot, .tree-box) { flex: none; overflow: visible; }
+  body.write .rail:not(:hover, :focus-within, .rail-on) .tree { display: flex; flex-direction: column; max-height: 80dvh; overflow: visible; padding: 0; }
+  body.write .rail:not(:hover, :focus-within, .rail-on) .tree-row { flex: 0 1 27px; min-height: 4px; height: auto; padding: 0; background: none; box-shadow: none; }
+  body.write .rail:not(:hover, :focus-within, .rail-on) .tree-link::before { content: ""; position: absolute; left: 26px; top: 50%; width: 11px; border-top: 1px solid var(--fg-2); }
+  body.write .rail:not(:hover, :focus-within, .rail-on) [data-kind="part"] .tree-link::before { width: 20px; border-top-width: 2px; }
+  body.write .rail:not(:hover, :focus-within, .rail-on) :is([data-kind="scene"], [data-kind="note"]) .tree-link::before { width: 6px; border-top-style: dotted; }
+  body.write .rail:not(:hover, :focus-within, .rail-on) :is([data-kind$="_matter"]) .tree-link::before { width: 4px; height: 4px; margin-top: -2px; border: 0; border-radius: 50%; background: var(--fg-2); }
+  body.write .rail:not(:hover, :focus-within, .rail-on) .is-current .tree-link::before { width: 26px; border-top: 2px solid var(--accent); }
+  body.write .rail:not(:hover, :focus-within, .rail-on) .is-current .tree-title { display: block; position: absolute; left: 80px; top: 50%; width: auto; height: auto; clip-path: none; max-width: min(150px, calc(50vw - 432px)); overflow: hidden; text-overflow: ellipsis; transform: translateY(-50%); font: 400 15px/20px var(--font-prose); }
+  body.write .rail:not(:hover, :focus-within, .rail-on) .is-current .tree-num { display: block; position: absolute; left: 60px; top: 50%; min-width: 0; transform: translateY(-50%); }
+  body.write .notices { left: 0; }
+  body.write .inspector { position: fixed; inset: var(--header-h) 0 0 auto; z-index: 13; height: auto; } /* the drawer comes in over the page and starts closed */
+}
+
+/* ---- focus mode (UX-FIXES batch B, card 2; Instrument I2d). Alt+Shift+F. From 1024 px the page at rest is already focus, so it hides even
+   the rail and the saved dot; the bar, brought in as ever, then holds Leave focus in the dot's place. Below 1024 px the page at rest is the phone's (the dot in the corner, the marks across
+   the top); focus mode hides the marks and adds Leave focus beside the dot. The class is
+   on the body before the first paint (the scriobh_focus cookie), so nothing moves when the page opens in it. */
 .focus-leave { display: none; }
 body.focus-mode .focus-leave { align-items: center; min-height: var(--target); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface); color: var(--fg-2); font: 500 var(--text-sm)/1 var(--font-ui); }
 body.focus-mode .focus-leave:hover { color: var(--fg); }
-body.focus-mode .rail, body.focus-mode .statusbar, body.focus-mode .inspector { display: none; }
-body.focus-mode .tabbar { display: none; }
-body.focus-mode .fmtbar { bottom: var(--safe-b); }
-html.kb body.focus-mode .fmtbar { bottom: var(--kb, 0px); }
-@media (max-width: 1023px) {
-  body.focus-mode.write .shell { padding-bottom: calc(var(--fmt-h) + var(--safe-b)); }
-  /* the notices sit on the formatting bar, which is now at the bottom edge: above it, and above the keyboard when there is one */
-  body.focus-mode .notices { bottom: calc(var(--safe-b) + var(--fmt-h)); }
-  html.kb body.focus-mode .notices { bottom: calc(var(--kb, 0px) + var(--fmt-h)); }
+body.focus-mode .rail, body.focus-mode .inspector { display: none; }
+@media (max-width: 1023px) { body.focus-mode .topbar-right > #focus-leave { display: inline-flex; } }
+/* a mouse: Leave focus in the dot's slot; a touch keeps the dot, and its tap leaves */
+@media (min-width: 1024px) and (pointer: fine) {
+  body.focus-mode #save-state { display: none; }
+  body.focus-mode .topbar-right > #focus-leave { display: inline-flex; order: 1; padding: 0 var(--s-2); }
 }
-@media (min-width: 1024px) {
-  body.focus-mode .notices { left: 0; bottom: var(--s-3); } /* no status bar and no tree in focus mode */
+/* the dock follows the pointer: a touch screen from 1024 px gets it with the keyboard up (DESIGN.md "The phone") */
+@media (min-width: 1024px) and (pointer: coarse) {
+  html.kb body.write #fmtbar { position: fixed; top: auto; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 15; height: var(--fmt-h); border-top: 1px solid var(--line); background: var(--bg); pointer-events: auto; }
+  html.kb body.write #fmtbar > * { opacity: 1; }
 }

@@ -15,7 +15,7 @@ import (
 )
 
 // fakeServer serves a made-up schema, to prove the CLI works with ops it has
-// never heard of (the compendium ops arrive that way) and to count schema
+// never heard of (the canon ops arrive that way) and to count schema
 // fetches.
 type fakeServer struct {
 	t      *testing.T
@@ -209,7 +209,7 @@ func TestSchemaCache(t *testing.T) {
 	if r := run("ops", "--json"); r.code != 0 || r.data(t)["schema_hash"] == "" {
 		t.Errorf("ops offline: %d %s", r.code, r.stderr)
 	}
-	if r := run("--skill", "compendium"); r.code != 0 || r.stdout == "" {
+	if r := run("--skill", "canon"); r.code != 0 || r.stdout == "" {
 		t.Errorf("skill offline: %d %s", r.code, r.stderr)
 	}
 }

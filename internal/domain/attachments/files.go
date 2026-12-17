@@ -17,7 +17,7 @@ import (
 // never from anything a client sent:
 //
 //	<data>/files/projects/<project id>/attachments/<sha256>.<ext>
-//	<data>/files/compendiums/<compendium id>/attachments/<sha256>.<ext>
+//	<data>/files/canons/<canon id>/attachments/<sha256>.<ext>
 //	<data>/files/.tmp/                      uploads in flight, swept at start
 //
 // Nothing here is a directory listing a route can reach: files are served by
@@ -42,8 +42,8 @@ func ownerDir(dataDir, ownerKind, ownerID string) (string, error) {
 	switch ownerKind {
 	case OwnerProject:
 		return filepath.Join(dataDir, "files", "projects", ownerID), nil
-	case OwnerCompendium:
-		return filepath.Join(dataDir, "files", "compendiums", ownerID), nil
+	case OwnerCanon:
+		return filepath.Join(dataDir, "files", "compendiums", ownerID), nil // the folder keeps its pre-Canon name: moving it would move every stored file
 	}
 	return "", errors.New("attachments: bad owner kind")
 }
@@ -125,8 +125,8 @@ func removeBlob(ctx context.Context, env *ops.Env, ownerKind, ownerID, sha, ext 
 	fileMu.Lock()
 	defer fileMu.Unlock()
 	col := "project_id"
-	if ownerKind == OwnerCompendium {
-		col = "compendium_id"
+	if ownerKind == OwnerCanon {
+		col = "canon_id"
 	}
 	var n int
 	if err := env.DB.Read().QueryRowContext(ctx, `SELECT count(*) FROM attachments WHERE `+col+` = ? AND sha256 = ?`, ownerID, sha).Scan(&n); err != nil || n > 0 {

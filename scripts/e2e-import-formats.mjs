@@ -44,7 +44,7 @@ const open = async (path = "/import") => { await pg.goto(base() + path); await p
 const status = () => pg.locator("#imp-status").innerText();
 // A change is a form whose answer is swapped into the review: it has settled when htmx has nothing in flight.
 const settle = async () => { await sleep(200); await pg.waitForFunction(() => !document.querySelector(".htmx-request, .htmx-swapping, .htmx-settling, .htmx-added"), null, { timeout: 20000 }); await sleep(100); };
-const treeTitles = () => pg.locator("#imp-review > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
+const treeTitles = () => pg.locator("#imp-review .imp-main > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
 // A tall page is shot by growing the viewport to it.
 const shot = async (name, page = pg) => {
   if (!shots) return;
@@ -131,10 +131,10 @@ await kit.test("scrivener: a zipped project is previewed with its research, shee
   eq(img.status(), 200, "the picture is served");
   ok(/image\/jpeg/.test(img.headers()["content-type"]), "the picture's type: " + img.headers()["content-type"]);
   ok(!(await img.body()).includes("GPS-SECRET"), "the stored picture still says where it was taken");
-  // The sheets are entities of the new project's Compendium.
-  const cmp = (await api(main, "GET", "/api/v1/compendiums")).json.items.find((c) => c.name === "The Tiny Book Compendium");
-  ok(cmp, "no Compendium was made for the project");
-  const ents = (await api(main, "GET", `/api/v1/compendiums/${cmp.id}/entities`)).json.items.map((x) => x.name + ":" + x.kind).sort();
+  // The sheets are entities of the new project's Canon.
+  const cmp = (await api(main, "GET", "/api/v1/canons")).json.items.find((c) => c.name === "The Tiny Book Canon");
+  ok(cmp, "no Canon was made for the project");
+  const ents = (await api(main, "GET", `/api/v1/canons/${cmp.id}/entities`)).json.items.map((x) => x.name + ":" + x.kind).sort();
   eq(ents.join(","), "Mara:character,Saltmouth:place", "the sheets became entities");
 });
 

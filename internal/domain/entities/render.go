@@ -11,7 +11,7 @@ import (
 )
 
 // One renderer writes an entity as a Markdown file with front matter. The
-// mirror's compendium/ projection and the Compendium export both use it, so the
+// mirror's canon/ projection and the Canon export both use it, so the
 // same entity is the same bytes in both. Nothing in a file depends on when it
 // was written: no timestamps, sorted keys, every string JSON-quoted (which is
 // valid YAML), so a rewrite of unchanged data changes no byte.
@@ -30,8 +30,8 @@ type FileEntity struct {
 	Relation []string // "mother of: Sorcha", already worded and sorted by the loader
 
 	// Projection only.
-	Compendium string // the Compendium it comes from
-	Reference  bool   // from a Compendium the project only references, or a single link
+	Canon      string // the Canon it comes from
+	Reference  bool   // from a Canon the project only references, or a single link
 	Overridden bool
 	BookNotes  string
 }
@@ -71,8 +71,8 @@ func (e FileEntity) Markdown() []byte {
 	b.WriteString("id: " + q(e.ID) + "\n")
 	b.WriteString("name: " + q(e.Name) + "\n")
 	b.WriteString("kind: " + e.Kind + "\n")
-	if e.Compendium != "" {
-		b.WriteString("compendium: " + q(e.Compendium) + "\n")
+	if e.Canon != "" {
+		b.WriteString("canon: " + q(e.Canon) + "\n")
 		if e.Reference {
 			b.WriteString("reference: true\n")
 		}

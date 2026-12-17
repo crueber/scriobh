@@ -98,20 +98,20 @@ await kit.test("phone: first load, editor interactive", async () => {
   ok(sinceChunk < 250, `editor interactive ${ms(sinceChunk)} after the chunk (budget 250)`);
 });
 
-await kit.test("phone: switching chapters through the chapter sheet", async () => {
+await kit.test("phone: switching chapters through the manuscript drawer", async () => {
   const times = [];
   for (let i = 1; i < chapters.length; i++) {
     const want = `Chapter ${i + 1}`;
     const t0 = Date.now();
-    await page.locator("#jump-open").tap();
-    await page.locator("#jump-input").fill(want);
-    await page.locator(`#jump-list li:not([hidden])`).first().tap();
+    // the strip's Chapters (DESIGN.md "The phone"): the dot, then Chapters, then the row
+    await kit.chapters(page);
+    await page.locator(`#tr-${chapters[i]} .tree-link`).tap();
     await page.waitForURL(new RegExp(`/d/${chapters[i]}$`));
     await interactive();
     await page.waitForFunction((t) => document.querySelector("#doc-title")?.value === t, want);
     times.push(Date.now() - t0);
   }
-  console.log(`      ${times.length} switches (tap, filter, tap, page load, editor ready): p50 ${ms(q(times, 0.5))}, p95 ${ms(q(times, 0.95))}, max ${ms(Math.max(...times))}`);
+  console.log(`      ${times.length} switches (the dot, Chapters, the row, page load, editor ready): p50 ${ms(q(times, 0.5))}, p95 ${ms(q(times, 0.95))}, max ${ms(Math.max(...times))}`);
   ok(q(times, 0.95) < 1500, `chapter switch p95 ${ms(q(times, 0.95))}`);
 });
 
@@ -119,7 +119,7 @@ await kit.test("phone: the tree drawer and prev/next", async () => {
   await page.goto(url(chapters[5]), { waitUntil: "load" });
   await interactive();
   const t0 = Date.now();
-  await page.locator("#tree-toggle").tap();
+  await kit.chapters(page);
   await page.waitForFunction(() => document.querySelector("#rail")?.classList.contains("is-open") && document.querySelectorAll("#tree .tree-row:not([hidden])").length >= 12);
   const open = Date.now() - t0;
   const rows = await page.locator("#tree .tree-row:not([hidden])").count();

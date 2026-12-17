@@ -28,13 +28,13 @@ func TestTheGitPageControlsWhetherARemoteCarriesTheCover(t *testing.T) {
 	if e.coverOn(t, pub) || !e.coverOn(t, priv) {
 		t.Fatalf("defaults: public %v, private %v", e.coverOn(t, pub), e.coverOn(t, priv))
 	}
-	page := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+pub, "").Body.String())
+	page := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+pub, "").Body.String())
 	for _, need := range []string{`id="carries-cover"`, `action="/ui/projects/` + e.pid + `/git/cover"`, `name="include_cover"`, "No: the cover stays out of the repository"} {
 		if !strings.Contains(page, need) {
 			t.Errorf("the page of a public remote lacks %q", need)
 		}
 	}
-	if page := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+priv, "").Body.String()); !strings.Contains(page, "Yes: the picture and its layout are pushed") {
+	if page := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+priv, "").Body.String()); !strings.Contains(page, "Yes: the picture and its layout are pushed") {
 		t.Error("the page of a backup does not say it carries the cover")
 	}
 	cover := "/ui/projects/" + e.pid + "/git/cover"
@@ -58,7 +58,7 @@ func TestTheGitPageControlsWhetherARemoteCarriesTheCover(t *testing.T) {
 	if audited != 1 {
 		t.Errorf("%d audit entries for the cover turned on", audited)
 	}
-	if page := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+pub, "").Body.String()); !strings.Contains(page, "Yes: the picture and its layout are pushed") {
+	if page := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+pub, "").Body.String()); !strings.Contains(page, "Yes: the picture and its layout are pushed") {
 		t.Error("the page does not say the cover is carried now")
 	}
 	// the same again is refused in words; turning it off needs no name
@@ -86,7 +86,7 @@ func TestTheGitPageControlsWhetherARemoteCarriesTheCover(t *testing.T) {
 		t.Errorf("with the name: %d", rec.Code)
 	}
 	// the audience form does not carry the cover box: it is not that form's business
-	body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+pub, "").Body.String()
+	body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+pub, "").Body.String()
 	a := strings.Index(body, `/git/audience"`)
 	if a < 0 {
 		t.Fatal("no audience form")
@@ -113,7 +113,7 @@ func TestTheCoverActionIsTheOwners(t *testing.T) {
 	if e.coverOn(t, id) {
 		t.Error("a refused person changed the setting")
 	}
-	if body := e.s.do(editor, "GET", "/p/"+e.slug+"/git?remote="+id, "").Body.String(); strings.Contains(body, "git/cover") {
+	if body := e.s.do(editor, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+id, "").Body.String(); strings.Contains(body, "git/cover") {
 		t.Error("the editor is offered the cover form")
 	}
 }
@@ -124,7 +124,7 @@ func TestThePagesAskForTheNameWhereverTheServerWould(t *testing.T) {
 	e := newWriteEnv(t)
 	e.makeRemote(t, "Mirror", "ssh://git@forge.example.com/a/p.git", "public", nil) // the address is marked public for good
 	priv := e.makeRemote(t, "Backup", "ssh://git@forge.example.com/a/p.git", "private", url.Values{"confirm": {"Backup"}})
-	page := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+priv, "").Body.String())
+	page := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+priv, "").Body.String())
 	for _, id := range []string{`id="gc-confirm"`, `id="ga-confirm"`} {
 		if !strings.Contains(page, id) {
 			t.Errorf("the page of a private remote at an address that was public has no name field %s", id)
@@ -148,7 +148,7 @@ func TestThePagesAskForTheNameWhereverTheServerWould(t *testing.T) {
 	}
 	// an ordinary private remote has no such field
 	plain := e.makeRemote(t, "Plain", "ssh://git@forge.example.com/a/q.git", "private", nil)
-	if page := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+plain, "").Body.String(); strings.Contains(page, `id="gc-confirm"`) {
+	if page := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+plain, "").Body.String(); strings.Contains(page, `id="gc-confirm"`) {
 		t.Error("an ordinary backup is asked for a name")
 	}
 }

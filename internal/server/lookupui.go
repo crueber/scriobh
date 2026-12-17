@@ -11,17 +11,17 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/ops"
 	"github.com/crueber/scriobh/internal/text"
 )
 
-// The Compendium tab of the writing view's inspector (F-1253 to F-1261): look an entry up, read it, change it in place, give it
+// The Canon tab of the writing view's inspector (F-1253 to F-1261): look an entry up, read it, change it in place, give it
 // another name, make a new one from the words selected in the text, and say who is in the scene. Every page is a fragment made from
 // the entity ops the full pages use, under /ui/projects/{id}/ so the project gate covers it, and every change goes through the same
-// ops. Nothing here names a Compendium the caller is not on: what the caller cannot read is "not shared with you" and counts as
+// ops. Nothing here names a Canon the caller is not on: what the caller cannot read is "not shared with you" and counts as
 // nothing. The shared entry component (partials/entry.html) draws the entry; the sidebar's shell is its autosaving form.
 
 const (
@@ -33,17 +33,17 @@ const (
 
 // lkRow is one entry in the results.
 type lkRow struct {
-	ID, Kind, KindLabel, Name, Summary, Color, ViaLabel, Compendium string
-	Overridden                                                      bool
-	Aliases                                                         []string
-	CanTarget                                                       bool   // as the target of "another name for": an entry of the primary Compendium the caller edits
-	Why                                                             string // why not, as the catalogue's words
-	Hits                                                            int
+	ID, Kind, KindLabel, Name, Summary, Color, ViaLabel, Canon string
+	Overridden                                                 bool
+	Aliases                                                    []string
+	CanTarget                                                  bool   // as the target of "another name for": an entry of the primary Canon the caller edits
+	Why                                                        string // why not, as the catalogue's words
+	Hits                                                       int
 }
 
 type lkAlias struct{ ID, Alias, Notes string }
 
-// lkBookField is one field as this book's version holds it: what the book changes, and what the Compendium says.
+// lkBookField is one field as this book's version holds it: what the book changes, and what the Canon says.
 type lkBookField struct {
 	entities.FieldDef
 	Value, Base string
@@ -53,7 +53,7 @@ type lkBookField struct {
 // lkEntry is the entry as the panel draws it.
 type lkEntry struct {
 	ID, Name, Kind, KindLabel, Summary, Body, Color string
-	Via, ViaLabel, CompName, CompSlug               string
+	Via, ViaLabel, CanonName, CanonSlug             string
 	Revision                                        int
 	Aliases                                         []lkAlias
 	Scope                                           string // record, book or ro
@@ -68,7 +68,7 @@ type lkEntry struct {
 	Words                                           int
 	Relations                                       []relRow
 	CanPOV, CanLoc                                  bool
-	Sheet, CompHref, WhereHref                      string
+	Sheet, CanonHref, WhereHref                     string
 	Trashed                                         bool
 	Hashes                                          map[string]string // the words of the record as the form began with them
 	FirstName                                       string            // a person's first name, offered as another name when none of its names is that word (never matched by itself)
@@ -83,10 +83,11 @@ type lookupView struct {
 	Count         *entryGrid // after a save: the Fields count the save left (nil when there is none to show)
 	View          string     // which of the panel's views the buttons at its top say is on: entries, events or notes
 	Scene         *lkScene
+	Cast          *lkCast // Edit mode's left side: the scene's head and its cast
 	Notes         *lkNotes
 	Base          string // the address of the panel's own routes
 	ProjectID     string
-	Owner         bool // the project's owner: may make a Compendium
+	Owner         bool // the project's owner: may make a Canon
 	Kinds         []entityKind
 	Q, Kind       string
 	Rows          []lkRow
@@ -99,7 +100,7 @@ type lookupView struct {
 	E             *lkEntry
 	CanCreate     bool
 	CreateWhy     string
-	CompName      string // the primary Compendium, where a new entry goes
+	CanonName     string // the primary Canon, where a new entry goes
 	NewName       string
 	NewKind       string
 	NewSummary    string
@@ -112,7 +113,7 @@ type lookupView struct {
 	Collision     *lkRow
 	CollisionWord string
 	Flash         string
-	Notice        string // a sentence above the list: the Compendium is in the trash
+	Notice        string // a sentence above the list: the Canon is in the trash
 	Target        string // where a refusal is said: the status line by default, or the one by the names
 	Hashes        map[string]string
 	Fresh         bool // the entry was just made from the panel: its first empty field takes the focus
@@ -131,7 +132,7 @@ var lkViaLabels = map[string]string{"primary": "lk.via_primary", "reference": "l
 // lkCtx is what a request of the panel knows about the book.
 type lkCtx struct {
 	proj   projects.Project
-	wiring compendiums.Wiring
+	wiring canons.Wiring
 }
 
 func (c lkCtx) projEditor() bool {
@@ -152,12 +153,12 @@ func (s *Server) lkLoad(w http.ResponseWriter, r *http.Request) (lkCtx, bool) {
 	if !ok {
 		return lkCtx{}, false
 	}
-	out, err := s.Reg.Call(r.Context(), s.principal(r), "project.compendium.get", compendiums.ProjectIn{ID: proj.ID})
+	out, err := s.Reg.Call(r.Context(), s.principal(r), "project.canon.get", canons.ProjectIn{ID: proj.ID})
 	if err != nil {
 		s.fail(w, r, err)
 		return lkCtx{}, false
 	}
-	return lkCtx{proj: proj, wiring: out.(compendiums.WiringItem).Item}, true
+	return lkCtx{proj: proj, wiring: out.(canons.WiringItem).Item}, true
 }
 
 func (s *Server) lkBase(r *http.Request, c lkCtx) lookupView {
@@ -193,9 +194,16 @@ func (s *Server) uiLookup(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	v := s.lkBase(r, c)
+	id, scope := q.Get("entity"), q.Get("scope")
+	if sel := lkClean(q.Get("sel")); id == "" && sel != "" && q.Get("open") != "" && q.Get("part") == "" {
+		// Look up: words that are the name (or another name) of an entry open that entry; any other words are searched for below.
+		if pe := s.lkExactOf(r, c, sel); pe != nil {
+			id, scope = pe.ID, ""
+		}
+	}
 	switch {
-	case q.Get("entity") != "":
-		if !s.lkFillEntry(w, r, c, &v, q.Get("entity"), q.Get("scope")) {
+	case id != "":
+		if !s.lkFillEntry(w, r, c, &v, id, scope) {
 			return
 		}
 		s.lkWrite(w, r, http.StatusOK, v, "lk-main")
@@ -209,10 +217,12 @@ func (s *Server) uiLookup(w http.ResponseWriter, r *http.Request) {
 			if v.Mode == "events" {
 				block = "lk-ev-hits"
 			} else {
-				lkRetargetMain(w) // the view is another now (no Compendium any more): the whole of it, not inside the list of hits
+				lkRetargetMain(w) // the view is another now (no Canon any more): the whole of it, not inside the list of hits
 			}
 		}
 		s.lkWrite(w, r, http.StatusOK, v, block)
+	case q.Get("view") == "cast":
+		s.lkCastPage(w, r, c, v, q)
 	case q.Get("view") == "notes":
 		if !s.lkFillNotes(w, r, c, &v, q) {
 			return
@@ -241,8 +251,8 @@ func (s *Server) uiLookup(w http.ResponseWriter, r *http.Request) {
 			block = "lk-more"
 		}
 		if block == "lk-main" && c.wiring.Primary != nil {
-			// Entries of a Compendium in the trash are not read through the book at all; the list says so rather than looking empty.
-			if co, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.get", compendiums.GetIn{ID: c.wiring.Primary.CompendiumID}); err == nil && co.(compendiums.DetailItem).Item.Compendium.Trashed {
+			// Entries of a Canon in the trash are not read through the book at all; the list says so rather than looking empty.
+			if co, err := s.Reg.Call(r.Context(), s.principal(r), "canon.get", canons.GetIn{ID: c.wiring.Primary.CanonID}); err == nil && co.(canons.DetailItem).Item.Canon.Trashed {
 				v.Notice = v.T("lk.trashed_comp")
 			}
 		}
@@ -252,22 +262,22 @@ func (s *Server) uiLookup(w http.ResponseWriter, r *http.Request) {
 
 func (c lkCtx) primaryID() string {
 	if c.wiring.Primary != nil {
-		return c.wiring.Primary.CompendiumID
+		return c.wiring.Primary.CanonID
 	}
 	return ""
 }
 
 // lkRowOf is an entry of the results.
 func lkRowOf(pg Page, e entities.ProjectEntity) lkRow {
-	via := "" // an entry of the primary Compendium is the ordinary case and carries no tag
+	via := "" // an entry of the primary Canon is the ordinary case and carries no tag
 	switch e.Via {
 	case "primary":
 	case "reference", "link":
-		via = pg.T(lkViaLabels[e.Via], "name", e.CompendiumName)
+		via = pg.T(lkViaLabels[e.Via], "name", e.CanonName)
 	default:
 		via = pg.T("lk.via_other")
 	}
-	return lkRow{ID: e.ID, Kind: e.Kind, KindLabel: kindSingular(e.Kind), Name: e.Name, Summary: e.Summary, Color: colorOK(e.Color), ViaLabel: via, Compendium: e.CompendiumName,
+	return lkRow{ID: e.ID, Kind: e.Kind, KindLabel: kindSingular(e.Kind), Name: e.Name, Summary: e.Summary, Color: colorOK(e.Color), ViaLabel: via, Canon: e.CanonName,
 		Overridden: e.Overridden, Aliases: e.Aliases, CanTarget: e.Via == "primary" && e.Editable}
 }
 
@@ -283,6 +293,9 @@ func (s *Server) lkFillList(w http.ResponseWriter, r *http.Request, c lkCtx, v *
 	v.Sel = lkClean(q.Get("sel"))
 	if a := lkClean(q.Get("alias")); a != "" {
 		v.Sel, v.Alias = a, true
+	}
+	if v.Sel != "" && !v.Alias && strings.EqualFold(lkClean(v.Q), v.Sel) {
+		v.Q = "" // the box holds the selected words to begin with; they are answered as a selection, not as a typed search
 	}
 	off := 0
 	if n, err := strconv.Atoi(q.Get("offset")); err == nil && n > 0 {
@@ -307,7 +320,7 @@ func (s *Server) lkFillList(w http.ResponseWriter, r *http.Request, c lkCtx, v *
 	if res.Total == 0 {
 		switch {
 		case w2.Primary == nil && len(w2.References) == 0 && (w2.HasPrimary || w2.Hidden > 0 || res.Hidden):
-			// Whatever was asked, a Compendium the caller is not on is "not shared with you": nothing of it is named, counted or hinted at.
+			// Whatever was asked, a Canon the caller is not on is "not shared with you": nothing of it is named, counted or hinted at.
 			v.Mode = "closed"
 			v.Rows, v.Hidden = nil, false
 			return true
@@ -350,19 +363,28 @@ func lkClean(sel string) string {
 	return sel
 }
 
+// lkExactOf is the entry the whole of sel is a name or another name of, or nil. Only an entry the caller may read is found.
+func (s *Server) lkExactOf(r *http.Request, c lkCtx, sel string) *entities.ProjectEntity {
+	o, err := s.Reg.Call(r.Context(), s.principal(r), "project.entity.get", entities.ProjectGetIn{ID: c.proj.ID, Entity: sel})
+	if err != nil {
+		return nil
+	}
+	pe := o.(entities.ProjectItem).Item
+	for _, a := range append([]string{pe.Name}, pe.Aliases...) {
+		if text.FoldTitle(a) == text.FoldTitle(sel) {
+			return &pe
+		}
+	}
+	return nil
+}
+
 // lkSelection finds the entries the selected words are likely to mean: one search for each word of three letters or more (up to
 // four), merged and ranked by how many words matched, and the entry that already has the whole selection for a name.
 func (s *Server) lkSelection(r *http.Request, c lkCtx, v *lookupView) {
 	p := s.principal(r)
-	if o, err := s.Reg.Call(r.Context(), p, "project.entity.get", entities.ProjectGetIn{ID: c.proj.ID, Entity: v.Sel}); err == nil {
-		pe := o.(entities.ProjectItem).Item
-		for _, a := range append([]string{pe.Name}, pe.Aliases...) {
-			if text.FoldTitle(a) == text.FoldTitle(v.Sel) {
-				row := lkRowOf(v.Page, pe)
-				v.Exact = &row
-				break
-			}
-		}
+	if pe := s.lkExactOf(r, c, v.Sel); pe != nil {
+		row := lkRowOf(v.Page, *pe)
+		v.Exact = &row
 	}
 	var words []string
 	seen := map[string]bool{}
@@ -411,14 +433,14 @@ func (s *Server) lkSelection(r *http.Request, c lkCtx, v *lookupView) {
 			}
 			rw.Why = v.T("lk.sel_cant_ro")
 			if rw.ViaLabel != "" {
-				rw.Why = v.T("lk.sel_cant_ref", "name", rw.Compendium)
+				rw.Why = v.T("lk.sel_cant_ref", "name", rw.Canon)
 			}
 		}
 	}
 }
 
 // lkFillEntry reads one entry through the ops the full pages use: project.entity.get (what this book reads, and the proof that
-// the book reaches it), entity.get (the revision, the names with their ids and the relationships) and compendium.get (the role
+// the book reaches it), entity.get (the revision, the names with their ids and the relationships) and canon.get (the role
 // and whether it is in the trash). An entry the caller cannot read is as missing as one that never was.
 func (s *Server) lkFillEntry(w http.ResponseWriter, r *http.Request, c lkCtx, v *lookupView, id, scope string) bool {
 	if !entityIDPattern.MatchString(id) {
@@ -448,17 +470,17 @@ func (s *Server) lkEntryOf(w http.ResponseWriter, r *http.Request, c lkCtx, pg P
 		return nil, false
 	}
 	det := eo.(entities.DetailItem).Item
-	co, err := s.Reg.Call(ctx, p, "compendium.get", compendiums.GetIn{ID: pe.CompendiumID})
+	co, err := s.Reg.Call(ctx, p, "canon.get", canons.GetIn{ID: pe.CanonID})
 	if err != nil {
 		s.fail(w, r, err)
 		return nil, false
 	}
-	comp := s.addressed(r, co.(compendiums.DetailItem).Item.Compendium)
+	comp := s.addressed(r, co.(canons.DetailItem).Item.Canon)
 	e := &lkEntry{ID: pe.ID, Name: pe.Name, Kind: pe.Kind, KindLabel: kindSingular(pe.Kind), Summary: pe.Summary, Body: det.Body, Color: colorOK(pe.Color),
-		Via: pe.Via, CompName: pe.CompendiumName, CompSlug: comp.Slug, Revision: det.Revision, Trashed: det.Trashed,
-		Sheet: "/p/" + c.proj.Slug + "/e/" + pe.ID, CompHref: "/c/" + comp.Slug + "/e/" + pe.ID, WhereHref: "/p/" + c.proj.Slug + "/e/" + pe.ID + "#where"}
+		Via: pe.Via, CanonName: pe.CanonName, CanonSlug: comp.Slug, Revision: det.Revision, Trashed: det.Trashed,
+		Sheet: "/p/" + c.proj.Slug + "/e/" + pe.ID, CanonHref: "/c/" + comp.Slug + "/e/" + pe.ID, WhereHref: "/p/" + c.proj.Slug + "/e/" + pe.ID + "#where"}
 	if k, ok := lkViaLabels[pe.Via]; ok {
-		e.ViaLabel = pg.T(k, "name", pe.CompendiumName)
+		e.ViaLabel = pg.T(k, "name", pe.CanonName)
 	} else {
 		e.ViaLabel = pg.T("lk.via_other")
 	}
@@ -479,9 +501,9 @@ func (s *Server) lkEntryOf(w http.ResponseWriter, r *http.Request, c lkCtx, pg P
 	case trashed:
 		recordWhy = pg.T("lk.ro_trash")
 	case pe.Via != "primary":
-		recordWhy = pg.T("lk.ro_ref", "name", pe.CompendiumName)
+		recordWhy = pg.T("lk.ro_ref", "name", pe.CanonName)
 	case !pe.Editable:
-		recordWhy = pg.T("lk.ro_compendium")
+		recordWhy = pg.T("lk.ro_canon")
 	}
 	switch {
 	case trashed:
@@ -512,9 +534,9 @@ func (s *Server) lkEntryOf(w http.ResponseWriter, r *http.Request, c lkCtx, pg P
 	e.CanLoc = e.CanBook && !trashed && pe.Kind == "place"
 	e.HTML = template.HTML(text.RenderHTML(det.Body, text.HTMLOptions{HeadingShift: 2}))
 	e.Words = len(strings.Fields(det.Body))
-	// The fields: the record's as the Compendium holds them (a person who may only read sees what this book reads), and this book's
+	// The fields: the record's as the Canon holds them (a person who may only read sees what this book reads), and this book's
 	// version of each.
-	fo, err := s.Reg.Call(ctx, p, "entity.field.list", entities.FieldListIn{ID: pe.CompendiumID, Kind: pe.Kind})
+	fo, err := s.Reg.Call(ctx, p, "entity.field.list", entities.FieldListIn{ID: pe.CanonID, Kind: pe.Kind})
 	var rows, eff []fieldRow
 	var defs []entities.FieldDef
 	if err == nil {
@@ -562,16 +584,16 @@ func (s *Server) lkFillNew(r *http.Request, c lkCtx, v *lookupView, name, kind, 
 	case pr == nil && c.wiring.HasPrimary:
 		v.Mode = "closed"
 	case pr == nil:
-		v.CanCreate, v.CreateWhy = false, v.T("lk.new_nobible")
+		v.CanCreate, v.CreateWhy = false, v.T("lk.new_nocanon")
 	default:
-		v.CompName = pr.Name
-		// The role and the trash are the Compendium's own; the op stays the authority.
+		v.CanonName = pr.Name
+		// The role and the trash are the Canon's own; the op stays the authority.
 		v.CanCreate = true
-		if co, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.get", compendiums.GetIn{ID: pr.CompendiumID}); err == nil {
-			switch cc := co.(compendiums.DetailItem).Item.Compendium; {
+		if co, err := s.Reg.Call(r.Context(), s.principal(r), "canon.get", canons.GetIn{ID: pr.CanonID}); err == nil {
+			switch cc := co.(canons.DetailItem).Item.Canon; {
 			case cc.Trashed:
 				v.CanCreate, v.CreateWhy = false, v.T("lk.ro_trash")
-			case !compEditable(cc):
+			case !canonEditable(cc):
 				v.CanCreate, v.CreateWhy = false, v.T("lk.new_ro")
 			}
 		}
@@ -608,9 +630,9 @@ func (s *Server) uiLookupPost(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, ops.NotFound("entity"))
 		return
 	}
-	// The book must reach the entry, and the caller must be on its Compendium: project.entity.get is both proofs, and a
-	// stranger to the Compendium gets exactly what a missing id gets. The entity ops check a Compendium's membership only, so
-	// this is what stops a writer who is on one Compendium from writing to another through a book that does not use it.
+	// The book must reach the entry, and the caller must be on its Canon: project.entity.get is both proofs, and a
+	// stranger to the Canon gets exactly what a missing id gets. The entity ops check a Canon's membership only, so
+	// this is what stops a writer who is on one Canon from writing to another through a book that does not use it.
 	po, err := s.Reg.Call(r.Context(), s.principal(r), "project.entity.get", entities.ProjectGetIn{ID: c.proj.ID, Entity: id})
 	if err != nil {
 		s.fail(w, r, err)
@@ -704,7 +726,7 @@ func lkHashes(e entities.Entity, defs []entities.FieldDef) map[string]string {
 // conflict: nothing is saved, and the box says which fields differ. force (Keep mine) saves them over what is there.
 func (s *Server) lkSave(w http.ResponseWriter, r *http.Request, c lkCtx, v lookupView, pe entities.ProjectEntity) {
 	if pe.Via != "primary" {
-		v.Status, v.StatusBad = v.T("lk.ro_ref", "name", pe.CompendiumName), true
+		v.Status, v.StatusBad = v.T("lk.ro_ref", "name", pe.CanonName), true
 		s.lkWrite(w, r, http.StatusUnprocessableEntity, v, "lk-status")
 		return
 	}
@@ -722,7 +744,7 @@ func (s *Server) lkSave(w http.ResponseWriter, r *http.Request, c lkCtx, v looku
 	var rows []lkConflictRow
 	if asked > 0 && asked != cur.Revision && !force {
 		var defs []entities.FieldDef
-		if fo, ferr := s.Reg.Call(r.Context(), p, "entity.field.list", entities.FieldListIn{ID: pe.CompendiumID, Kind: pe.Kind}); ferr == nil {
+		if fo, ferr := s.Reg.Call(r.Context(), p, "entity.field.list", entities.FieldListIn{ID: pe.CanonID, Kind: pe.Kind}); ferr == nil {
 			defs = fo.(entities.FieldListOut).Items
 		}
 		label := func(key string) string {
@@ -794,7 +816,7 @@ func (s *Server) lkSave(w http.ResponseWriter, r *http.Request, c lkCtx, v looku
 	}
 	v.Status = v.T("lk.saved")
 	// The Fields heading is drawn again with the count this save left, out of band (a save swaps only the status line).
-	if fo, ferr := s.Reg.Call(r.Context(), p, "entity.field.list", entities.FieldListIn{ID: pe.CompendiumID, Kind: pe.Kind}); ferr == nil {
+	if fo, ferr := s.Reg.Call(r.Context(), p, "entity.field.list", entities.FieldListIn{ID: pe.CanonID, Kind: pe.Kind}); ferr == nil {
 		var rows []fieldRow
 		for _, f := range fo.(entities.FieldListOut).Items {
 			rows = append(rows, fieldRow{FieldDef: f, Value: saved.Fields[f.Key]})
@@ -830,7 +852,7 @@ func (s *Server) lkAlias(w http.ResponseWriter, r *http.Request, c lkCtx, v look
 		v.Target = "#lk-status"
 	}
 	if pe.Via != "primary" {
-		v.Status, v.StatusBad = v.T("lk.ro_ref", "name", pe.CompendiumName), true
+		v.Status, v.StatusBad = v.T("lk.ro_ref", "name", pe.CanonName), true
 		s.lkWrite(w, r, http.StatusUnprocessableEntity, v, "lk-status")
 		return
 	}
@@ -880,7 +902,7 @@ func (s *Server) lkAlias(w http.ResponseWriter, r *http.Request, c lkCtx, v look
 	s.lkWrite(w, r, http.StatusOK, v, block)
 }
 
-// lkNew makes an entry in the book's primary Compendium from a name and a kind, as an editor of that Compendium.
+// lkNew makes an entry in the book's primary Canon from a name and a kind, as an editor of that Canon.
 func (s *Server) lkNew(w http.ResponseWriter, r *http.Request, c lkCtx, v lookupView) {
 	name, kind, summary := lkClean(r.PostFormValue("name")), r.PostFormValue("kind"), strings.TrimSpace(r.PostFormValue("summary"))
 	s.lkFillNew(r, c, &v, name, kind, summary)
@@ -922,18 +944,18 @@ func (s *Server) lkNew(w http.ResponseWriter, r *http.Request, c lkCtx, v lookup
 		return
 	}
 	v2.Fresh = true
-	v2.Status = v2.T("lk.new_added", "name", v.CompName)
+	v2.Status = v2.T("lk.new_added", "name", v.CanonName)
 	w.Header().Set("HX-Trigger", `{"lk:names":""}`)
 	s.lkWrite(w, r, http.StatusOK, v2, "lk-main")
 }
 
-// lkMake gives a book without a Compendium one, as its owner (compendium.create with the project).
+// lkMake gives a book without a Canon one, as its owner (canon.create with the project).
 func (s *Server) lkMake(w http.ResponseWriter, r *http.Request, c lkCtx, v lookupView) {
 	name := c.proj.Title
 	if utf8.RuneCountInString(name) > 180 {
 		name = string([]rune(name)[:180])
 	}
-	if _, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.create", compendiums.CreateIn{Name: v.T("lk.make_name", "title", name), ProjectID: c.proj.ID}); err != nil {
+	if _, err := s.Reg.Call(r.Context(), s.principal(r), "canon.create", canons.CreateIn{Name: v.T("lk.make_name", "title", name), ProjectID: c.proj.ID}); err != nil {
 		s.fail(w, r, err)
 		return
 	}

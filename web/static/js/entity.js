@@ -1,4 +1,4 @@
-/* Scríobh entity bible: the Markdown preview on the sheet, and the live refresh of the list. The pages work without
+/* Scríobh Canon: the Markdown preview on the sheet, and the live refresh of the list. The pages work without
    it. A live change refreshes the list of links, and never replaces a form: on a sheet it only says the entity
    changed elsewhere and offers a reload, so nothing the person is typing is touched. */
 (function () {
@@ -47,7 +47,7 @@
   }
 
   var list = $("ent-list"), sheet = $("sheet"), timer = 0, busy = false;
-  var relevant = /entity|override|link|compendium/;
+  var relevant = /entity|override|link|canon/;
   var queued = false;
   function refreshList() {
     if (!list || !list.dataset.src) return;

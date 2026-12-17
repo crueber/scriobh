@@ -1,39 +1,56 @@
-{{define "ptab-desktop"}}<nav class="ptabs" aria-label="Project">
-  <a href="{{.Write}}"{{if eq .Active "write"}} aria-current="page"{{end}}>Write</a>
-  <a href="/p/{{.Slug}}/outline"{{if eq .Active "outline"}} aria-current="page"{{end}}>Outline</a>
-  <a href="/p/{{.Slug}}/cards"{{if eq .Active "cards"}} aria-current="page"{{end}}>Cards</a>
-  <a href="/p/{{.Slug}}/research"{{if eq .Active "research"}} aria-current="page"{{end}}>Research</a>
-  <a href="/p/{{.Slug}}/compendium/open"{{if eq .Active "compendium"}} aria-current="page"{{end}}>Compendium</a>
-  <a href="/p/{{.Slug}}/goals"{{if eq .Active "goals"}} aria-current="page"{{end}}>Goals</a>
-  <a href="/p/{{.Slug}}/search"{{if eq .Active "search"}} aria-current="page"{{end}}>Search</a>
-  {{if or (not .Role) (eq .Role "owner") (eq .Role "editor")}}<a href="/p/{{.Slug}}/compile"{{if eq .Active "compile"}} aria-current="page"{{end}}>Compile</a>{{end}}
-  {{if ne .Role "reviewer"}}<a href="/p/{{.Slug}}/ai"{{if eq .Active "ai"}} aria-current="page"{{end}}>AI</a>{{end}}
-</nav>{{end}}
-{{define "ptab-phone"}}<a class="tab" href="{{.Write}}"{{if eq .Active "write"}} aria-current="page"{{end}}>{{template "icon" "write"}}<span>Write</span></a>
-<a class="tab" href="/p/{{.Slug}}/outline"{{if eq .Active "outline"}} aria-current="page"{{end}}>{{template "icon" "outline"}}<span>Outline</span></a>
-<a class="tab" href="/p/{{.Slug}}/research"{{if eq .Active "research"}} aria-current="page"{{end}}>{{template "icon" "research"}}<span>Research</span></a>
-<a class="tab" href="/p/{{.Slug}}/compendium/open"{{if eq .Active "compendium"}} aria-current="page"{{end}}>{{template "icon" "compendium"}}<span>Compendium</span></a>{{end}}
-{{define "project-more"}}<p class="menu-label" id="menu-project">This project</p>
-<ul class="menu-list" aria-labelledby="menu-project">
-  <li><a class="menu-item" href="/p/{{.Slug}}/cards"{{if eq .Active "cards"}} aria-current="page"{{end}}>{{template "icon" "cards"}}<span>Corkboard</span></a></li>
-  <li><a class="menu-item" href="/p/{{.Slug}}/board"{{if eq .Active "board"}} aria-current="page"{{end}}>{{template "icon" "board"}}<span>Status board</span></a></li>
-  <li><a class="menu-item" href="/p/{{.Slug}}/read"{{if eq .Active "read"}} aria-current="page"{{end}}>{{template "icon" "read"}}<span>Reading mode</span></a></li>
-  <li><a class="menu-item" href="/p/{{.Slug}}/timeline"{{if eq .Active "timeline"}} aria-current="page"{{end}}>{{template "icon" "history"}}<span>Timeline</span></a></li>
-  <li><a class="menu-item" href="/p/{{.Slug}}/goals"{{if eq .Active "goals"}} aria-current="page"{{end}}>{{template "icon" "goals"}}<span>Goals</span></a></li>
+{{/* The book's bar (docs/DESIGN.md, "A book's pages"; docs/FEATURES.md F-1370): six section words, and the book menu (the arrow beside the
+  book's name) for what is not a section. .Section says which word the page belongs to (writefuncs.go). The writing page's edge bar draws the same
+  partial, so every link here also works there. The words that are not in the strip are in the book menu or in project-more, with the same role gates. */}}
+{{define "ptab-desktop"}}<button type="button" class="icon-btn book-menu-btn" popovertarget="book-menu" aria-haspopup="menu" aria-label="This book's menu" title="This book's menu"{{if .InBookMenu}} aria-current="true"{{end}}>{{template "icon" "chevron-down"}}</button>
+<nav class="ptabs ptabs-fit" aria-label="Sections of this book">
+  <a href="{{.Write}}"{{if eq .Section "write"}} aria-current="page"{{end}}>Write</a>
+  <a href="/p/{{.Slug}}/outline"{{if eq .Section "arrange"}} aria-current="page"{{end}}>Arrange</a>
+  <a href="/p/{{.Slug}}/canon/open"{{if eq .Section "canon"}} aria-current="page"{{end}}>Characters &amp; places</a>
+  <a href="/p/{{.Slug}}/research"{{if eq .Section "research"}} aria-current="page"{{end}}>Research</a>
+  {{if .CanReview}}<a href="/p/{{.Slug}}/review"{{if eq .Section "review"}} aria-current="page"{{end}}>Review</a>{{end}}
+  {{if .CanFinish}}<a href="/p/{{.Slug}}/compile"{{if eq .Section "finish"}} aria-current="page"{{end}}>Finish</a>{{end}}
+</nav>
+<div id="book-menu" class="menu" popover role="group" aria-label="This book"><ul>
+  <li><a class="menu-item" href="/p/{{.Slug}}/goals"{{if eq .Active "goals"}} aria-current="page"{{end}}>{{template "icon" "goals"}}<span>Goals for this book</span></a></li>
+  {{if .CanOwn}}<li><a class="menu-item" href="/p/{{.Slug}}/details"{{if eq .Active "details"}} aria-current="page"{{end}}>{{template "icon" "info"}}<span>{{.T "i5.bd.menu"}}</span></a></li>{{end}}
+  {{if ne .Role "reviewer"}}<li><a class="menu-item" href="/p/{{.Slug}}/ai"{{if eq .Active "ai"}} aria-current="page"{{end}}>{{template "icon" "ai"}}<span>Writing partner</span></a></li>{{end}}
   <li><a class="menu-item" href="/p/{{.Slug}}/search"{{if eq .Active "search"}} aria-current="page"{{end}}>{{template "icon" "search"}}<span>Search</span></a></li>
-  <li><a class="menu-item" href="/p/{{.Slug}}/cover"{{if eq .Active "cover"}} aria-current="page"{{end}}>{{template "icon" "image"}}<span>Cover</span></a></li>
+  {{if .CanOwn}}<li><a class="menu-item" href="/p/{{.Slug}}/semantic"{{if eq .Active "semantic"}} aria-current="page"{{end}}>{{template "icon" "search"}}<span>Search by meaning</span></a></li>{{end}}
+  {{if .CanFinish}}<li><a class="menu-item" href="/p/{{.Slug}}/import"{{if eq .Active "import"}} aria-current="page"{{end}}>{{template "icon" "upload"}}<span>Import into this book</span></a></li>{{end}}
+  {{if .CanOwn}}<li><a class="menu-item" href="/p/{{.Slug}}/webhooks"{{if eq .Active "webhooks"}} aria-current="page"{{end}}>{{template "icon" "code"}}<span>Webhooks</span></a></li>{{end}}
+</ul></div>{{end}}
+{{/* The phone's bottom bar has room for four words besides Library and More: Write, Arrange, Characters & places and Research. Review and Finish
+  are the first two lines of More (project-more). */}}
+{{define "ptab-phone"}}<a class="tab" href="{{.Write}}"{{if eq .Section "write"}} aria-current="page"{{end}}>{{template "icon" "write"}}<span>Write</span></a>
+<a class="tab" href="/p/{{.Slug}}/outline"{{if eq .Section "arrange"}} aria-current="page"{{end}}>{{template "icon" "outline"}}<span>Arrange</span></a>
+<a class="tab" href="/p/{{.Slug}}/canon/open"{{if eq .Section "canon"}} aria-current="page"{{end}}>{{template "icon" "canon"}}<span>Characters &amp; places</span></a>
+<a class="tab" href="/p/{{.Slug}}/research"{{if eq .Section "research"}} aria-current="page"{{end}}>{{template "icon" "research"}}<span>Research</span></a>{{end}}
+{{define "project-more"}}<p class="menu-label" id="menu-project">This book</p>
+<ul class="menu-list" aria-labelledby="menu-project">
+  {{if .CanReview}}<li><a class="menu-item" href="/p/{{.Slug}}/review"{{if eq .Section "review"}} aria-current="page"{{end}}>{{template "icon" "check"}}<span>Review</span></a></li>{{end}}
+  {{if .CanFinish}}<li><a class="menu-item" href="/p/{{.Slug}}/compile"{{if eq .Section "finish"}} aria-current="page"{{end}}>{{template "icon" "download"}}<span>Finish</span></a></li>{{end}}
+  <li><a class="menu-item" href="/p/{{.Slug}}/goals"{{if eq .Active "goals"}} aria-current="page"{{end}}>{{template "icon" "goals"}}<span>Goals for this book</span></a></li>
+  {{if .CanOwn}}<li><a class="menu-item" href="/p/{{.Slug}}/details"{{if eq .Active "details"}} aria-current="page"{{end}}>{{template "icon" "info"}}<span>{{.T "i5.bd.menu"}}</span></a></li>{{end}}
+  {{if ne .Role "reviewer"}}<li><a class="menu-item" href="/p/{{.Slug}}/ai"{{if eq .Active "ai"}} aria-current="page"{{end}}>{{template "icon" "ai"}}<span>Writing partner</span></a></li>{{end}}
+  <li><a class="menu-item" href="/p/{{.Slug}}/search"{{if eq .Active "search"}} aria-current="page"{{end}}>{{template "icon" "search"}}<span>Search</span></a></li>
+  {{if .CanOwn}}<li><a class="menu-item" href="/p/{{.Slug}}/semantic"{{if eq .Active "semantic"}} aria-current="page"{{end}}>{{template "icon" "search"}}<span>Search by meaning</span></a></li>{{end}}
+  {{if .CanFinish}}<li><a class="menu-item" href="/p/{{.Slug}}/import"{{if eq .Active "import"}} aria-current="page"{{end}}>{{template "icon" "upload"}}<span>Import into this book</span></a></li>{{end}}
+  {{if .CanOwn}}<li><a class="menu-item" href="/p/{{.Slug}}/webhooks"{{if eq .Active "webhooks"}} aria-current="page"{{end}}>{{template "icon" "code"}}<span>Webhooks</span></a></li>{{end}}
+</ul>
+<p class="menu-label" id="menu-pages">Pages</p>
+<ul class="menu-list" aria-labelledby="menu-pages">
+  <li><a class="menu-item" href="/p/{{.Slug}}/cards"{{if eq .Active "cards"}} aria-current="page"{{end}}>{{template "icon" "cards"}}<span>Cards</span></a></li>
+  <li><a class="menu-item" href="/p/{{.Slug}}/board"{{if eq .Active "board"}} aria-current="page"{{end}}>{{template "icon" "board"}}<span>Board</span></a></li>
+  <li><a class="menu-item" href="/p/{{.Slug}}/timeline"{{if eq .Active "timeline"}} aria-current="page"{{end}}>{{template "icon" "history"}}<span>Timeline</span></a></li>
+  <li><a class="menu-item" href="/p/{{.Slug}}/read"{{if eq .Active "read"}} aria-current="page"{{end}}>{{template "icon" "read"}}<span>Reading mode</span></a></li>
+  <li><a class="menu-item" href="/p/{{.Slug}}/canon"{{if eq .Active "canon"}} aria-current="page"{{end}}>{{template "icon" "canon"}}<span>{{.T "nav.canon_settings"}}</span></a></li>
   <li><a class="menu-item" href="/p/{{.Slug}}/files"{{if eq .Active "files"}} aria-current="page"{{end}}>{{template "icon" "attach"}}<span>Attachments</span></a></li>
   <li><a class="menu-item" href="/p/{{.Slug}}/scratch"{{if eq .Active "scratch"}} aria-current="page"{{end}}>{{template "icon" "scratch"}}<span>Scratchpad</span></a></li>
-  {{if or (not .Role) (eq .Role "owner") (eq .Role "editor") (eq .Role "reviewer")}}<li><a class="menu-item" href="/p/{{.Slug}}/review"{{if eq .Active "review"}} aria-current="page"{{end}}>{{template "icon" "check"}}<span>Review</span></a></li>{{end}}
-  {{if or (not .Role) (eq .Role "owner")}}<li><a class="menu-item" href="/p/{{.Slug}}/share"{{if eq .Active "share"}} aria-current="page"{{end}}>{{template "icon" "link"}}<span>Share links</span></a></li>{{end}}
-  {{if or (not .Role) (eq .Role "owner") (eq .Role "editor")}}<li><a class="menu-item" href="/p/{{.Slug}}/compile"{{if eq .Active "compile"}} aria-current="page"{{end}}>{{template "icon" "download"}}<span>Compile</span></a></li>{{end}}
-  {{if or (not .Role) (eq .Role "owner") (eq .Role "editor")}}<li><a class="menu-item" href="/p/{{.Slug}}/site"{{if eq .Active "site"}} aria-current="page"{{end}}>{{template "icon" "upload"}}<span>Static site</span></a></li>{{end}}
-  {{if or (not .Role) (eq .Role "owner")}}<li><a class="menu-item" href="/p/{{.Slug}}/passphrase"{{if eq .Active "passphrase"}} aria-current="page"{{end}}>{{template "icon" "lock"}}<span>Passphrase</span></a></li>{{end}}
-  {{if or (not .Role) (eq .Role "owner")}}<li><a class="menu-item" href="/p/{{.Slug}}/semantic"{{if eq .Active "semantic"}} aria-current="page"{{end}}>{{template "icon" "search"}}<span>Search by meaning</span></a></li>{{end}}
-  {{if or (not .Role) (eq .Role "owner")}}<li><a class="menu-item" href="/p/{{.Slug}}/webhooks"{{if eq .Active "webhooks"}} aria-current="page"{{end}}>{{template "icon" "code"}}<span>Webhooks</span></a></li>{{end}}
-  <li><a class="menu-item" href="/p/{{.Slug}}/compendium"{{if eq .Active "compendium"}} aria-current="page"{{end}}>{{template "icon" "compendium"}}<span>{{.T "nav.comp_settings"}}</span></a></li>
   <li><a class="menu-item" href="/p/{{.Slug}}/people"{{if eq .Active "people"}} aria-current="page"{{end}}>{{template "icon" "people"}}<span>People</span></a></li>
-  <li><a class="menu-item" href="/p/{{.Slug}}/editions"{{if eq .Active "editions"}} aria-current="page"{{end}}>{{template "icon" "attach"}}<span>Editions</span></a></li>
+  {{if .CanOwn}}<li><a class="menu-item" href="/p/{{.Slug}}/share"{{if eq .Active "share"}} aria-current="page"{{end}}>{{template "icon" "link"}}<span>Share links</span></a></li>{{end}}
   <li><a class="menu-item" href="/p/{{.Slug}}/git"{{if eq .Active "git"}} aria-current="page"{{end}}>{{template "icon" "history"}}<span>Git sync</span></a></li>
-  {{if ne .Role "reviewer"}}<li><a class="menu-item" href="/p/{{.Slug}}/ai"{{if eq .Active "ai"}} aria-current="page"{{end}}>{{template "icon" "ai"}}<span>AI</span></a></li>{{end}}
+  <li><a class="menu-item" href="/p/{{.Slug}}/cover"{{if eq .Active "cover"}} aria-current="page"{{end}}>{{template "icon" "image"}}<span>Cover</span></a></li>
+  <li><a class="menu-item" href="/p/{{.Slug}}/editions"{{if eq .Active "editions"}} aria-current="page"{{end}}>{{template "icon" "attach"}}<span>Editions</span></a></li>
+  {{if .CanFinish}}<li><a class="menu-item" href="/p/{{.Slug}}/site"{{if eq .Active "site"}} aria-current="page"{{end}}>{{template "icon" "upload"}}<span>Website</span></a></li>{{end}}
+  {{if .CanOwn}}<li><a class="menu-item" href="/p/{{.Slug}}/passphrase"{{if eq .Active "passphrase"}} aria-current="page"{{end}}>{{template "icon" "lock"}}<span>Passphrase</span></a></li>{{end}}
 </ul>{{end}}

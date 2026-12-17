@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -39,10 +39,10 @@ func TestMentionsRebuildCommand(t *testing.T) {
 		}
 		return out
 	}
-	cid := call("compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
+	cid := call("canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
 	call("entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: "Elara"})
 	pid := call("project.create", projects.CreateIn{Title: "Book"}).(projects.Item).Item.ID
-	call("project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	call("project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	for i := 0; i < 3; i++ {
 		call("doc.create", docs.CreateIn{ProjectID: pid, Title: "Chapter", Content: "Elara walked."})
 	}

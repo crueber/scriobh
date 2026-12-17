@@ -118,7 +118,7 @@ func InsertImported(tx *sql.Tx, projectID, userID, now string, notes []Imported)
 		}
 		n.ID = db.NewID("rsn")
 		words := text.WordCount(n.Body)
-		if _, err := tx.Exec(`INSERT INTO research_notes(id, project_id, compendium_id, parent_id, kind, title, body, source_url, retrieved_on, quote, status,
+		if _, err := tx.Exec(`INSERT INTO research_notes(id, project_id, canon_id, parent_id, kind, title, body, source_url, retrieved_on, quote, status,
 			position, revision, word_count, content_hash, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			n.ID, projectID, nil, parent, n.Kind, n.Title, n.Body, n.SourceURL, "", "", "inbox", pos, 1, words, hashContent(n.Body, ""),
 			nullIfEmpty(userID), now, now); err != nil {

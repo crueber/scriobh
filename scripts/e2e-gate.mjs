@@ -305,7 +305,7 @@ await kit.test("Lock now from the account menu and from the palette: the page sa
   await backAtChapter(page);
   await page.keyboard.press(`${MOD}+k`);
   await page.fill("#palette-input", "Lock this");
-  await page.waitForSelector('#palette-list li:has-text("Lock this project now")');
+  await page.waitForSelector('#palette-list [role=option]:has-text("Lock this project now")');
   await page.keyboard.press("Enter");
   await waitLocked(page);
   await unlockAny(page, PASS);
@@ -428,11 +428,13 @@ await kit.test("every field keeps a draft: the inspector's text, choice and tick
   const page = owner.page; kit.main = page;
   kit.allowed.push(/403/, /ERR_FAILED/, /Failed to load resource/, /net::ERR/);
   await openChapter(page);
-  await page.click("#insp-open");
+  await page.waitForFunction(() => window.scriobh && window.scriobh.inspector);
+  await kit.tab(page, "notes"); // the drawer starts closed (Instrument I2); the synopsis is in Notes, the point of view in Details
   await page.waitForSelector("#in-syn-s", { state: "visible" });
   await waitFor(() => page.evaluate(() => !!window.scriobh.inspector), "the inspector", 8000);
   await page.route("**/api/v1/docs/*", (r) => (r.request().method() === "PATCH" ? r.abort() : r.continue())); // none of it can be saved: it is all unsaved, as in a bad moment
   await page.fill("#in-syn-s", "A synopsis typed before the lock.");
+  await kit.tab(page, "details");
   await page.fill("#in-pov", "Wren, close third");
   await page.selectOption("#in-status", "revise");
   await page.locator("#in-compile").uncheck();
@@ -548,6 +550,20 @@ await kit.test("the page checks again when the tab comes back: a lock made while
   kit.main = null;
 });
 
+// The lock can take the page out (js/gate.js) a moment after it opens, before the writing view's late starters have run (alts.js
+// fetches the margin's script 300 ms in). Run 4 caught one tripping over the missing text only when the timing fell that way, so
+// here the page is emptied 150 ms after load, as the gate would, every time; the watcher fails the step on any uncaught error.
+await kit.test("a page taken out just after it opens: no late script trips over the missing text", async () => {
+  const ctx = await kit.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addCookies(await owner.ctx.cookies());
+  await ctx.addInitScript(() => addEventListener("load", () => setTimeout(() => { const w = document.getElementById("write"); if (w) w.closest("main").replaceChildren(); }, 150)));
+  const page = await ctx.newPage(); kit.watch(page, "early");
+  await page.goto(`${base}/p/${slug}/d/${second}`, { waitUntil: "load" });
+  await kit.sleep(1500);
+  eq(await page.locator("#write").count(), 0, "the page was taken out");
+  await ctx.close();
+});
+
 await kit.test("at 390 px: the unlock page, the cover and the settings page have no sideways scroll and touch-sized controls", async () => {
   await ensure();
   const ctx = await kit.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -617,12 +633,12 @@ await kit.test("the library shows a locked project as its title and the words Ne
   const { signIn } = await import("./harness.mjs");
   await signIn(page, base, "writer@dev.scriobh");
   await page.goto(`${base}/`, { waitUntil: "load" });
-  const tile = page.locator("li.tile", { hasText: "The Salt Road" });
+  const tile = page.locator("li.book", { hasText: "The Salt Road" });
   const t = (await tile.innerText()).replace(/\s+/g, " ");
   ok(t.includes("Needs a passphrase"), "the lock is named: " + t);
   eq(t.split("Needs a passphrase").length - 1, 1, "once: " + t);
   ok(!/\d+ words?/.test(t) && !t.includes("Wren Writer"), "no count and no author: " + t);
-  eq(await tile.locator(".pin-btn, a[aria-haspopup=dialog]").count(), 0, "no action that would ask the project something");
+  eq(await tile.locator(".more, a[aria-haspopup=dialog]").count(), 0, "no action that would ask the project something");
   if (shots) await page.screenshot({ path: `${shots}/gate-library-1000.png` });
   await ctx.close();
   kit.main = null;

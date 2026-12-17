@@ -1,4 +1,4 @@
-/* The Compendium tab of the writing view's inspector (F-1253 to F-1261). Loaded the first time the tab is shown, with entry.css.
+/* The Canon tab of the writing view's inspector (F-1253 to F-1261). Loaded the first time the tab is shown, with entry.css.
    Flat fills and hairlines, tokens only, no gradients, no animation. */
 .lk { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
 .lk-list, .lk-new, .lk-entry, .lk-view { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
@@ -15,15 +15,15 @@
 .lk-quote { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface); font: 400 var(--text-base)/var(--lh-base) var(--font-prose); overflow-wrap: anywhere; }
 .lk-sel { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
 .lk-sel .lk-already, .lk-already { margin: 0; font-size: var(--text-sm); }
-.lk-acts, .lk-scope, .lk-savebar, .lk-scene, .lk-views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
-.lk-scope .btn[aria-pressed="true"], .lk-views .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); }
+.lk-acts, .lk-scope, .lk-savebar, .lk-scene { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
+.lk-scope .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--hover); }
 .lk-rows .ent-line { flex-wrap: wrap; row-gap: 0; min-height: 0; white-space: normal; overflow: visible; padding: var(--s-1) 0; }
 .lk-rows .ent-link { display: inline-flex; max-width: 100%; }
-.lk-rows .ent-line .ent-sum, .lk-rows .ent-line .ent-aka { flex: 1 1 100%; white-space: nowrap; }
+.lk-rows .ent-line .ent-sum { flex: 1 1 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* entry.css, which cuts them elsewhere, is not loaded here */
 .lk-rows .ent-row { align-items: flex-start; }
 .lk-rows .ent-sw { margin-top: 14px; }
 .lk-pick { display: block; width: 100%; min-height: var(--target); padding: 0; border: 0; border-radius: var(--r-1); background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.lk-pick:hover { background: var(--surface-2); }
+.lk-pick:hover { background: var(--hover); }
 .lk-pick .ent-via { display: block; }
 .lk-target { margin: 0 0 var(--s-2); }
 .lk-why { margin: var(--s-1) 0 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface); font-size: var(--text-sm); line-height: var(--lh-sm); }
@@ -52,7 +52,6 @@
 .lk .field-error { margin: 0; }
 .lk .ent-list li { padding: var(--s-1) 0; }
 .lk .en-aka { align-items: flex-start; }
-.lk-views .btn { flex: 1 1 0; min-height: var(--target); }
 .lk-scenename { margin: 0; overflow-wrap: anywhere; }
 .lk-evs, .lk-nl { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .lk-ev { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-2); padding: var(--s-2) 0; border-bottom: 1px solid var(--line-2); }
@@ -76,3 +75,34 @@
 .lk .en-addname input[type="text"] { flex: 1 1 8rem; width: auto; min-width: 0; }
 .lk .en-addname .btn { flex: none; white-space: nowrap; }
 .lk .lk-scopehelp { margin: 0; }
+
+/* The scene's head over the list (it was the "In this scene" tab), and the sheet that picks the point of view and the place. */
+.lk-scenehead[hidden] { display: none; }
+.sc-cap { margin: var(--s-4) 0 var(--s-2); font: 500 var(--text-xs)/var(--lh-xs) var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sc-cap:first-child { margin-top: 0; }
+.sc-cap:focus { outline: none; }
+.sc-kv { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); padding: var(--s-2) 0 var(--s-1); border-top: 1px solid var(--line-2); font-size: var(--text-sm); }
+.sc-kv:last-of-type { border-bottom: 1px solid var(--line-2); }
+.sc-l { flex: 1 0 100%; font: 500 var(--text-xs)/var(--lh-xs) var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sc-v { flex: 1 1 8rem; min-height: var(--target); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; overflow-wrap: anywhere; }
+.sc-a { display: flex; gap: var(--s-1); margin-inline-start: auto; }
+ul.lst { margin: 0; padding: 0; list-style: none; }
+.sc-it, .sc-opt { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) 0; border-top: 1px solid var(--line-2); }
+.sc-x { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sc-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
+.sc-name, .sc-top b { font: 500 var(--text-base)/var(--lh-base) var(--font-prose); }
+.sc-name { min-height: var(--target); padding: 0 var(--s-1); border: 0; background: none; color: var(--fg); text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; }
+.sc-sum { color: var(--fg-2); font-size: var(--text-sm); line-height: var(--lh-sm); }
+.sc-it .sc-sum, .sc-it .insp-crumb { padding-inline: var(--s-1); }
+.sc-sheet { width: min(480px, calc(100% - var(--s-4))); max-height: min(80dvh, 620px); }
+.sc-sheet .sheet-head, .sc-sheet .sheet-field { flex: none; }
+.sc-sheet .sheet-field { height: 48px; }
+.sc-sheet .sheet-field input { padding-inline: var(--s-1); }
+.sc-opts { margin: 0; padding: 0 var(--s-4); list-style: none; overflow: auto; }
+.sc-opt { align-items: center; cursor: pointer; }
+.sc-opt[aria-selected="true"] { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); margin-inline: calc(var(--s-4) * -1); padding-inline: var(--s-4); }
+.sc-now { font-size: var(--text-xs); color: var(--accent); }
+.sc-note { flex: none; margin: 0; padding: var(--s-3) var(--s-4) 0; }
+.sc-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); padding: var(--s-3) var(--s-4); }
+.sc-foot .btn:first-child:not(:nth-last-child(2)) { margin-inline-end: auto; }
+@media (max-width: 767px) { .sc-sheet { width: 100%; margin: auto 0 0; border-radius: var(--r-2) var(--r-2) 0 0; max-height: 88dvh; } }

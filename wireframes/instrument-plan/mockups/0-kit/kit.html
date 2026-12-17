@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrument kit: every component</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<style>
+  /* kit page only: show sheets, menus and the palette in place instead of over the page */
+  .demo { position: relative; border: 1px dashed var(--rule); border-radius: 3px; padding: 28px; margin: 14px 0 8px; background: var(--table); }
+  .demo .sheet, .demo .palette, .demo .menu, .demo .toast { position: relative; left: auto; top: auto; bottom: auto; transform: none; }
+  .demo .notice { margin: -28px -28px 0; }
+  .kgrid { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  @media (max-width: 760px) { .kgrid { grid-template-columns: 1fr; gap: 0; } .demo { padding: 16px; } .demo .notice { margin: -16px -16px 0; } }
+</style>
+</head>
+<body class="section">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#" aria-current="page">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">C</span></div>
+</header>
+
+<main class="stage mid">
+  <div class="head">
+    <div><span class="caps">The kit</span><h1>Every component, once</h1><p class="sub">The section frame above is the top bar every screen of a book carries: the way back, the book (its menu opens from the ▾), six sections in words, Find, the one count and the saved dot.</p></div>
+    <div class="acts"><a class="btn" href="#">Secondary</a><a class="btn primary" href="#">Primary action</a></div>
+  </div>
+  <nav class="words"><a href="#" aria-current="page">Cast<span class="n">14</span></a><a href="#">Places<span class="n">6</span></a><a href="#">Things<span class="n">3</span></a><a href="#">Fields</a><a href="#">Shared with</a></nav>
+
+  <div class="kgrid">
+    <section>
+      <h2 class="h">Buttons and links</h2>
+      <p class="lede">Words first. One primary per screen. Danger only for what cannot be undone.</p>
+      <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <a class="btn primary" href="#">Save</a><a class="btn" href="#">Cancel</a><a class="btn danger" href="#">Delete the book</a><a class="btn sm" href="#">Small</a><a class="btn off" href="#">Not yet</a>
+        <a class="link" href="#">A link in the text</a><a class="qlink" href="#">a quiet action</a><kbd>⌘K</kbd>
+      </p>
+
+      <h2 class="h">Fields</h2>
+      <label class="f"><span class="caps">Title</span><span class="in">The Long Slack</span></label>
+      <label class="f"><span class="caps">Working subtitle</span><span class="in focus">A novel<span class="caret"></span></span><span class="help">Shown on the title page of a manuscript. Leave it empty to leave it out.</span></label>
+      <label class="f bad"><span class="caps">Word target</span><span class="in short">eighty</span><span class="err">A number of words, such as 80000.</span></label>
+      <label class="f"><span class="caps">Kind</span><span class="select"><span class="in mid">Novel</span></span></label>
+      <label class="f"><span class="caps">Synopsis</span><span class="in area">A tide-gauge keeper on a northern island finds the readings do not match the sea.</span></label>
+      <div class="row2"><label class="f"><span class="caps">Starts</span><span class="in">1 March</span></label><label class="f"><span class="caps">Ends</span><span class="in"><span class="ph">no end date</span></span></label></div>
+      <label class="f"><span class="caps">Remote</span><span class="in mono">git@example.org:writer/long-slack.git</span></label>
+    </section>
+    <section>
+      <h2 class="h">Choices</h2>
+      <div class="check"><span class="box on"></span><span>Count greyed-out words<small>Off by default: a passage you greyed out is still there but is not in the count.</small></span></div>
+      <div class="check"><span class="box"></span><span>Typewriter scrolling</span></div>
+      <div class="check"><span class="box radio on"></span><span>Standard manuscript (Shunn)</span></div>
+      <div class="check"><span class="box radio"></span><span>Paperback, 6 × 9 in</span></div>
+      <p style="margin:18px 0 8px"><span class="caps">Density</span></p>
+      <div class="seg"><span>Compact</span><span class="on">Comfortable</span><span>Roomy</span></div>
+      <p style="margin:26px 0 10px"><span class="caps">Theme</span></p>
+      <div class="swatches">
+        <div class="swatch on"><div class="sw" style="background:#f4eddd"><i style="background:#33623f"></i><i style="background:#2a251d"></i></div><b>Paper</b></div>
+        <div class="swatch"><div class="sw" style="background:#1b1814"><i style="background:#93bfa0"></i><i style="background:#dbd2bf"></i></div><b>Ink</b></div>
+        <div class="swatch"><div class="sw" style="background:#f2e6cf"><i style="background:#7a4b2a"></i><i style="background:#2b2216"></i></div><b>Sepia</b></div>
+      </div>
+
+      <h2 class="h">Small marks</h2>
+      <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="tag">harbour</span><span class="tag on">Wenna</span><span class="tag bad">refused</span></p>
+      <p style="display:flex;gap:18px;flex-wrap:wrap;margin-top:14px"><span class="stw idea">Idea</span><span class="stw outline">Outline</span><span class="stw">Draft</span><span class="stw revise">Revise</span><span class="stw done">Done</span></p>
+
+      <h2 class="h">Progress</h2>
+      <div class="prog"><i style="width:62%"></i></div>
+      <ol class="steps" style="margin-top:14px"><li class="done">Read the file<small>0.4 s</small></li><li class="now">Find the chapters<small>38 of 60</small></li><li>Check the review</li></ol>
+    </section>
+  </div>
+
+  <h2 class="h">Rows</h2>
+  <ul class="rows">
+    <li class="r cur"><span class="t">The Gauge<small>Chapter 1 · Draft · 3,212 words</small></span><span class="meta">edited 19:42</span><span class="acts"><a href="#">Open</a><a href="#">Rename</a><a href="#">More</a></span></li>
+    <li class="r"><span class="t">Isak<small>Chapter 2 · Revise · 2,870 words</small></span><span class="meta">yesterday</span><span class="acts"><a href="#">Open</a><a href="#">Rename</a><a href="#">More</a></span></li>
+  </ul>
+
+  <h2 class="h">Table</h2>
+  <table class="tbl"><thead><tr><th>Edition</th><th>Made</th><th>Format</th><th class="num">Words</th><th></th></tr></thead>
+    <tbody><tr class="cur"><td>Second draft<small>to the agent</small></td><td>12 Dec</td><td>Word, Shunn</td><td class="num">71,240</td><td><a class="qlink" href="#">Download</a></td></tr>
+    <tr><td>First draft</td><td>2 Nov</td><td>EPUB</td><td class="num">64,118</td><td><a class="qlink" href="#">Download</a></td></tr></tbody></table>
+
+  <div class="kgrid">
+    <section>
+      <h2 class="h">Notices</h2>
+      <div class="demo" style="padding-bottom:0"><div class="notice"><span class="mk"></span>Read only: this chapter is open in your other window, on the desk computer.<span class="acts"><a href="#">Write here instead</a></span></div><div style="height:22px"></div></div>
+      <div class="demo" style="padding-bottom:0"><div class="notice bad"><span class="mk"></span>Not saved: the server did not answer. Your words are kept in this browser.<span class="acts"><a href="#">Try again</a></span></div><div style="height:22px"></div></div>
+      <p style="display:flex;gap:22px;align-items:center;margin-top:14px" class="saved-demo"><span><span class="dot"></span> saved</span><span><span class="dot pending"></span> saving</span><span><span class="dot fail"></span> failed</span><span><span class="dot off"></span> offline</span></p>
+
+      <h2 class="h">Empty</h2>
+      <div class="empty"><span class="t">No research yet</span>Notes, pictures and links you keep for this book go here.<br><a class="btn" href="#">Add a note</a></div>
+    </section>
+    <section>
+      <h2 class="h">Menu</h2>
+      <div class="demo"><div class="menu"><span class="caps">The Long Slack</span><a href="#">Goals for this book</a><a href="#">Search in this book<kbd>⌘F</kbd></a><a href="#" class="sel">Import into this book</a><hr><a href="#" class="dim">Writing partner (off)</a><a href="#" class="bad">Delete the book…</a></div></div>
+      <h2 class="h">Drop</h2>
+      <div class="drop"><span class="t">Drop a manuscript here</span>or <a class="link" href="#">choose a file</a><span class="kinds"><span class="tag">Word</span><span class="tag">EPUB</span><span class="tag">PDF</span><span class="tag">Markdown</span><span class="tag">Scrivener</span></span></div>
+    </section>
+  </div>
+
+  <h2 class="h">Sheet</h2>
+  <div class="demo"><div class="scrim" style="position:absolute"></div><div class="sheet danger"><span class="caps">Cannot be undone</span><h2>Delete The Long Slack?</h2><p>Every chapter, note and version goes. A backup is made first and kept for 30 days.</p><label class="f" style="margin-top:18px"><span class="caps">Type the title to confirm</span><span class="in focus">The Long Sl<span class="caret"></span></span></label><div class="foot"><a class="btn" href="#">Keep it</a><a class="btn danger primary off" href="#">Delete</a></div></div></div>
+
+  <h2 class="h">Palette</h2>
+  <div class="demo"><div class="palette"><div class="q">wen<span class="caret"></span></div><span class="caps grp">Characters &amp; places</span><ol><li class="sel">Wenna Harrow<small>character</small></li><li>Wenlock Pier<small>place</small></li></ol><span class="caps grp">Commands</span><ol><li>Open the drawer on Wenna<small><kbd>⌘\</kbd></small></li></ol><div class="ft"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to open</span><span><kbd>esc</kbd> to close</span></div></div></div>
+
+  <div class="kgrid">
+    <section>
+      <h2 class="h">Marks on the page</h2>
+      <div class="page" style="padding:10px 0 0;width:auto;font-size:19px">
+        <p class="first">She checked the <span class="alt">tired</span> gauge again; <span class="ent">Wenna</span> had said <em>never trust a calm sea</em>, and <span class="cm">the readings held</span>. <span class="ghost">He had meant to go back for the ledger.</span> The tide came <del class="d">slowly</del> <ins class="d">at last</ins>, and <span class="sg-del">very</span> <span class="sg-ins">quite</span> cold.</p>
+      </div>
+      <p class="help" style="font-family:var(--sans);font-size:12px;color:var(--ink2);margin-top:10px">Another wording (dotted), a known name (accent rule), the writer's italics, a comment (hairline), greyed out (quiet ink), a change since a version, a reader's suggestion.</p>
+    </section>
+    <section>
+      <h2 class="h">A note in the margin</h2>
+      <div class="note"><div class="nh"><span class="pt sm plum">R</span>Ruth · 2 days ago</div><p>Is this the same gauge as in chapter one? It reads as if it moved.</p><div class="na"><a class="go" href="#">Reply</a><a href="#">Dealt with</a></div></div>
+      <div class="note"><div class="nh">Version · 19:27</div><p>14 words changed since then.</p><div class="na"><a class="go" href="#">Compare</a><a href="#">Go back to it</a></div></div>
+    </section>
+  </div>
+
+  <h2 class="h">Tiles</h2>
+  <div class="gallery">
+    <div class="tile cur"><span class="caps">Character</span><div class="who" style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><span class="pt plum">W</span><h3 style="margin:0">Wenna Harrow</h3></div><p>Keeps the island's tide book. Trusts the gauge more than people.</p><div class="ft"><span>12 chapters</span><span>edited today</span></div></div>
+    <div class="tile"><span class="caps">Place</span><div class="who" style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><span class="pt sq">S</span><h3 style="margin:0">The Slack</h3></div><p>The stretch of water between the island and the mainland.</p><div class="ft"><span>9 chapters</span><span>2 days ago</span></div></div>
+    <div class="tile"><span class="caps">Thing</span><div class="who" style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><span class="pt hex">L</span><h3 style="margin:0">The ledger</h3></div><p>Her father's tide readings, 1971 to 1980.</p><div class="ft"><span>4 chapters</span><span>last week</span></div></div>
+  </div>
+
+  <h2 class="h">Code and keys</h2>
+  <span class="code">scriobh-cli doc list --project "The Long Slack"</span>
+
+  <div class="demo" style="margin-top:28px"><div class="toast">Chapter moved to Part Two. <a href="#">Undo</a></div></div>
+
+  <p class="mock-cap">Kit page. Every family mockup uses these classes; anything a family adds lives in its own sheet and is listed in its NOTES.md.</p>
+</main>
+</body>
+</html>

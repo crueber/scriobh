@@ -80,7 +80,7 @@ func (s *Server) whoami(w http.ResponseWriter, r *http.Request) {
 		Title string `json:"title"`
 		Slug  string `json:"slug"`
 	}
-	type compendium struct {
+	type canon struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	}
@@ -97,18 +97,18 @@ func (s *Server) whoami(w http.ResponseWriter, r *http.Request) {
 			Name  string `json:"name"`
 			Role  string `json:"role"`
 		} `json:"user"`
-		Via          string   `json:"via"`
-		Agent        bool     `json:"agent"`
-		Scope        string   `json:"scope,omitempty"`
-		Project      *project `json:"project,omitempty"`
-		CompendiumID string   `json:"compendium_id,omitempty"`
-		// Compendium is the one a pinned key works in: the pinned Compendium, or
-		// the primary Compendium of the pinned project (absent when it has none).
-		Compendium *compendium `json:"compendium,omitempty"`
-		Key        *key        `json:"key,omitempty"`
-		SchemaHash string      `json:"schema_hash"`
-		Version    string      `json:"version"`
-	}{Via: p.Via, Agent: p.IsAgent, Scope: p.Scope, CompendiumID: p.CompendiumID, SchemaHash: s.schema.Hash, Version: s.Cfg.Version}
+		Via     string   `json:"via"`
+		Agent   bool     `json:"agent"`
+		Scope   string   `json:"scope,omitempty"`
+		Project *project `json:"project,omitempty"`
+		CanonID string   `json:"canon_id,omitempty"`
+		// Canon is the one a pinned key works in: the pinned Canon, or
+		// the primary Canon of the pinned project (absent when it has none).
+		Canon      *canon `json:"canon,omitempty"`
+		Key        *key   `json:"key,omitempty"`
+		SchemaHash string `json:"schema_hash"`
+		Version    string `json:"version"`
+	}{Via: p.Via, Agent: p.IsAgent, Scope: p.Scope, CanonID: p.CanonID, SchemaHash: s.schema.Hash, Version: s.Cfg.Version}
 	out.User.ID, out.User.Email, out.User.Name, out.User.Role = p.UserID, p.Email, p.Name, p.Role
 	if p.ProjectID != "" {
 		pr := project{ID: p.ProjectID}
@@ -119,14 +119,14 @@ func (s *Server) whoami(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Project = &pr
 	}
-	cid := p.CompendiumID
+	cid := p.CanonID
 	if cid == "" && p.ProjectID != "" && s.Reg.Env().ProjectPrimary != nil {
 		cid = s.Reg.Env().ProjectPrimary(r.Context(), p.ProjectID)
 	}
-	if _, member := s.Reg.Env().CompendiumRole(r.Context(), p.UserID, cid); cid != "" && member {
-		cm := compendium{ID: cid}
-		if err := s.DB.Read().QueryRowContext(r.Context(), `SELECT name FROM compendiums WHERE id = ? AND deleted_at IS NULL`, cid).Scan(&cm.Name); err == nil {
-			out.Compendium = &cm
+	if _, member := s.Reg.Env().CanonRole(r.Context(), p.UserID, cid); cid != "" && member {
+		cm := canon{ID: cid}
+		if err := s.DB.Read().QueryRowContext(r.Context(), `SELECT name FROM canons WHERE id = ? AND deleted_at IS NULL`, cid).Scan(&cm.Name); err == nil {
+			out.Canon = &cm
 		}
 	}
 	if a.KeyID != "" {

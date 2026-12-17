@@ -58,8 +58,8 @@ func (s *Store) FlushTx(tx *sql.Tx, actorID string, evs []ops.Event, audit []ops
 		if e.Payload == nil {
 			payload = []byte("{}")
 		}
-		if _, err := tx.Exec(`INSERT INTO events(type, project_id, document_id, compendium_id, actor_id, payload_json, created_at)
-			VALUES (?,?,?,?,?,?,?)`, e.Type, nullIfEmpty(e.ProjectID), nullIfEmpty(e.DocumentID), nullIfEmpty(e.CompendiumID), nullIfEmpty(actorID), string(payload), now); err != nil {
+		if _, err := tx.Exec(`INSERT INTO events(type, project_id, document_id, canon_id, actor_id, payload_json, created_at)
+			VALUES (?,?,?,?,?,?,?)`, e.Type, nullIfEmpty(e.ProjectID), nullIfEmpty(e.DocumentID), nullIfEmpty(e.CanonID), nullIfEmpty(actorID), string(payload), now); err != nil {
 			return err
 		}
 	}

@@ -3,7 +3,7 @@ package server
 import (
 	"html/template"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projectgate"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -25,8 +25,8 @@ func p7PageFixtures() []fixture {
 		}
 		return d
 	}
-	comp := compendiums.Compendium{ID: "cmp_a", Slug: "salt-bible", Name: "Salt Bible", Role: "owner"}
-	manage := cmData{C: comp, Slug: comp.Slug, CSRF: "tok_writer", Picked: map[string]bool{}, Targets: []compendiums.Compendium{{ID: "cmp_b", Name: "The Wide World"}},
+	comp := canons.Canon{ID: "cmp_a", Slug: "salt-bible", Name: "Salt Bible", Role: "owner"}
+	manage := cmData{C: comp, Slug: comp.Slug, CSRF: "tok_writer", Picked: map[string]bool{}, Targets: []canons.Canon{{ID: "cmp_b", Name: "The Wide World"}},
 		Entities: []entities.Entry{{ID: "ent_1", Kind: "character", Name: "Mara Voss"}}, Total: 1, Crossing: "refuse", KeyPins: "refuse"}
 	preview := manage
 	preview.Op, preview.IntoID, preview.Picked = "merge", "cmp_b", map[string]bool{}
@@ -53,10 +53,10 @@ func p7PageFixtures() []fixture {
 		{"semantic", p5With("Search by meaning", "/p/the-salt-road/semantic", sem("off", false))},
 		{"semantic", p5With("Search by meaning", "/p/the-salt-road/semantic", sem("ready", true))},
 		{"semantic", p5With("Search by meaning", "/p/the-salt-road/semantic", semPrev)},
-		{"compendium-manage", p5With("Merge and split", "/c/salt-bible/manage", manage)},
-		{"compendium-manage", p5With("Merge and split", "/c/salt-bible/manage", preview)},
-		{"compendium-changes", p5With("Record", "/c/salt-bible/changes", cChangesData{C: comp, Slug: comp.Slug})},
-		{"compendium-change", p5With("Record of a change", "/c/salt-bible/changes/cch_1", cChangeData{C: comp, Slug: comp.Slug})},
+		{"canon-manage", p5With("Merge and split", "/c/salt-bible/manage", manage)},
+		{"canon-manage", p5With("Merge and split", "/c/salt-bible/manage", preview)},
+		{"canon-changes", p5With("Record", "/c/salt-bible/changes", cChangesData{C: comp, Slug: comp.Slug})},
+		{"canon-change", p5With("Record of a change", "/c/salt-bible/changes/cch_1", cChangeData{C: comp, Slug: comp.Slug})},
 	}
 }
 

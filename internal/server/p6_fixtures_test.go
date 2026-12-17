@@ -96,7 +96,7 @@ func mcpFixture(on bool) mcpData {
 	}
 	d.URL = d.Origin + "/mcp?groups=core&readonly=1"
 	d.Tools = 120
-	d.Groups = []mcpGroupRow{{Name: "doc", Read: 5, Write: 7, Core: true}, {Name: "entity", Read: 4, Write: 6, Bible: true}, {Name: "stash", Read: 2, Write: 3}}
+	d.Groups = []mcpGroupRow{{Name: "doc", Read: 5, Write: 7, Core: true}, {Name: "entity", Read: 4, Write: 6, Canons: true}, {Name: "stash", Read: 2, Write: 3}}
 	d.Snippets = []mcpSnippet{{ID: "mcp-cli", Title: "Command line", Note: "The proxy.", Text: "scriobh-cli mcp --groups core --read-only"}}
 	d.Keys = []mcpKeyRow{{Name: "Ada", Prefix: "scr_ab", Scope: "read", Pin: "only The Salt Road"}}
 	return d

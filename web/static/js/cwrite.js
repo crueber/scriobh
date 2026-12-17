@@ -12,7 +12,7 @@
   var ed = W.editor, view = ed.view, M = {}, T0 = doc.getElementById("cw-msg"), $ = R.$, el = R.el, drafts = { sel: "", chap: "" }, editing = {}, cw = null, cur = null, busy = false;
   try { M = JSON.parse((T0 && T0.dataset.msg) || "{}"); } catch (e) { M = {}; }
   function T(k, d, v) { var s = M[k] || d; if (v) for (var n in v) s = s.split("{" + n + "}").join(v[n]); return s; }
-  var phone = win.matchMedia("(max-width: 639px)"), home = null; // phone: the inspector is a sheet over the page; home: where the page was before this feature moved it
+  var phone = win.matchMedia("(max-width: 1023px)"), home = null; // phone: the inspector is a sheet over the page; home: where the page was before this feature moved it
 
   // ---- words held or flashed in the text: one set each, carried through every edit (nothing is drawn or rebuilt by a key) ----------
   function Mark(name, cls) {
@@ -128,8 +128,8 @@
     home = null;
   }
   // Words under the bottom sheet on a phone are brought into the free upper part, as the reading view's reveal does: the one scroll the
-  // feature ever causes, and none when they are in view already. (Only where there is a sheet: the inspector is a column beside the page
-  // above 639 px, and nothing covers the words.)
+  // feature ever causes, and none when they are in view already. (Only where there is a sheet: the drawer covers the column's right side
+  // from 1024 px, where the margin has the room.)
   function lift(n) {
     var e = n.nodeType === 1 ? n : n.parentElement, b = e.getBoundingClientRect();
     if (phone.matches && (b.bottom > win.innerHeight * 0.4 || b.top < 0)) {

@@ -19,11 +19,11 @@ kit.main = wren;
 let book, cmp, rory;
 const keys = (page, re) => page.evaluate((s) => Object.keys(localStorage).filter((k) => new RegExp(s).test(k)), re.source);
 
-await kit.test("setup: a book with a Compendium, a reader on the Compendium, one entity", async () => {
+await kit.test("setup: a book with a Canon, a reader on the Canon, one entity", async () => {
   (await kit.signedIn({}, "reader@dev.scriobh")).ctx.close(); // the reader has signed in once, so they can be added
   book = (await api(main, "POST", "/api/v1/projects", { title: "Review Book", kind: "novel" })).json.item;
-  cmp = (await api(main, "POST", "/api/v1/compendiums", { name: "Review Bible", project_id: book.id })).json.item;
-  const r = await api(main, "POST", `/api/v1/compendiums/${cmp.id}/members`, { email: "reader@dev.scriobh", role: "reader" });
+  cmp = (await api(main, "POST", "/api/v1/canons", { name: "Review Bible", project_id: book.id })).json.item;
+  const r = await api(main, "POST", `/api/v1/canons/${cmp.id}/members`, { email: "reader@dev.scriobh", role: "reader" });
   ok(r.status < 300, "adding the reader: " + r.status + " " + JSON.stringify(r.json));
 });
 
@@ -65,18 +65,18 @@ const L = { ctx: main }; // the first browser again, in new pages
 const fresh = async () => { const p = await L.ctx.newPage(); kit.watch(p, "page"); return p; };
 
 await kit.test("the entity list keeps the focused row and the scroll, and catches a change that arrives mid-fetch", async () => {
-  for (let i = 1; i <= 4; i++) await api(main, "POST", `/api/v1/compendiums/${cmp.id}/entities`, { kind: "character", name: `Listed ${i}` });
+  for (let i = 1; i <= 4; i++) await api(main, "POST", `/api/v1/canons/${cmp.id}/entities`, { kind: "character", name: `Listed ${i}` });
   const page = await fresh();
   await page.goto(`${base()}/c/${cmp.slug}/entities`);
   await waitFor(() => page.evaluate(() => !!document.querySelector("[data-live]")), "the page", 10000);
   await sleep(1500);
-  const row = page.locator("#ent-list .ent-row a.ent-link").nth(1);
+  const row = page.locator("#ent-list a.ent-link").nth(1);
   const id = await row.getAttribute("id");
   ok(id && id.startsWith("en-"), "rows have ids: " + id);
   await row.focus();
   // Two changes close together: the second arrives while the first fetch is in flight and must not be dropped.
-  await api(main, "POST", `/api/v1/compendiums/${cmp.id}/entities`, { kind: "character", name: "Burst one" });
-  await api(main, "POST", `/api/v1/compendiums/${cmp.id}/entities`, { kind: "character", name: "Burst two" });
+  await api(main, "POST", `/api/v1/canons/${cmp.id}/entities`, { kind: "character", name: "Burst one" });
+  await api(main, "POST", `/api/v1/canons/${cmp.id}/entities`, { kind: "character", name: "Burst two" });
   await waitFor(async () => { const t = await page.locator("#ent-list").innerText(); return t.includes("Burst one") && t.includes("Burst two"); }, "both changes to be listed", 15000);
   eq(await page.evaluate(() => document.activeElement.id), id, "focus stayed on the same row");
   await page.close();
@@ -97,7 +97,7 @@ await kit.test("the stream starts again when a page comes back from the back-for
 });
 
 await kit.test("a name under the caret is announced and opened from the palette", async () => {
-  await api(main, "POST", `/api/v1/compendiums/${cmp.id}/entities`, { kind: "character", name: "Marta Quill", summary: "The ferry rower." });
+  await api(main, "POST", `/api/v1/canons/${cmp.id}/entities`, { kind: "character", name: "Marta Quill", summary: "The ferry rower." });
   const doc = (await api(main, "GET", `/api/v1/projects/${book.id}/docs`)).json.order[0];
   const cur = (await api(main, "GET", `/api/v1/docs/${doc}`)).json.item;
   await api(main, "PATCH", `/api/v1/docs/${doc}`, { base_revision: cur.revision, content: "Marta Quill rowed out.\n" });
@@ -114,7 +114,7 @@ await kit.test("a name under the caret is announced and opened from the palette"
   await page.locator("#palette[open]").waitFor({ timeout: 5000 });
   await page.locator("#palette-input").fill("entry for the name");
   await page.getByRole("option", { name: /Show the entry for the name under the cursor/ }).click();
-  await page.locator("#lk-entry").waitFor({ timeout: 10000 }); // in the Compendium tab, and the page stays
+  await page.locator("#lk-entry").waitFor({ timeout: 10000 }); // in the Canon tab, and the page stays
   await page.close();
 });
 
@@ -135,9 +135,9 @@ await kit.test("the PDF preview frame carries no referrer and no delegated featu
 });
 
 await kit.test("the sheet's one-line fields are one line; a paragraph field is a text area", async () => {
-  const e = (await api(main, "POST", `/api/v1/compendiums/${cmp.id}/entities`, { kind: "character", name: "Fielded" })).json.item;
+  const e = (await api(main, "POST", `/api/v1/canons/${cmp.id}/entities`, { kind: "character", name: "Fielded" })).json.item;
   const page = await fresh();
-  await page.goto(`${base()}/c/${cmp.slug}/e/${e.id}`);
+  await page.goto(`${base()}/c/${cmp.slug}/e/${e.id}?edit=1`);
   eq(await page.locator("#ef-role").evaluate((n) => n.tagName), "INPUT", "role is one line");
   eq(await page.locator("#ef-age").evaluate((n) => n.tagName), "INPUT", "age is one line");
   eq(await page.locator("#ef-appearance").evaluate((n) => n.tagName), "TEXTAREA", "appearance is a paragraph");
@@ -145,10 +145,10 @@ await kit.test("the sheet's one-line fields are one line; a paragraph field is a
 });
 
 await kit.test("on a phone the sheet's Save is kept above the tab bar, where a tap reaches it", async () => {
-  const e = (await api(main, "POST", `/api/v1/compendiums/${cmp.id}/entities`, { kind: "character", name: "Tall sheet" })).json.item;
+  const e = (await api(main, "POST", `/api/v1/canons/${cmp.id}/entities`, { kind: "character", name: "Tall sheet" })).json.item;
   const page = await fresh();
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto(`${base()}/c/${cmp.slug}/e/${e.id}`);
+  await page.goto(`${base()}/c/${cmp.slug}/e/${e.id}?edit=1`);
   await page.locator(".sticky-save button").waitFor({ state: "attached" });
   const at = await page.evaluate(() => {
     window.scrollTo(0, 0);

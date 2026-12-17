@@ -97,7 +97,7 @@ for (const [size, opts] of Object.entries(sizes)) {
     await sleep(400);
     await shot(page, `versions-${tag}`);
     await tap(page.getByRole("button", { name: /^Compare the version/ }).first());
-    await page.locator(".ver-diff").waitFor();
+    await page.locator("#cmp-page").waitFor();
     await sleep(300);
     await shot(page, `versions-compare-${tag}`);
     await tap(page.getByRole("button", { name: "Versions", exact: true }));

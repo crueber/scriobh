@@ -1,0 +1,11 @@
+{{/* The side list of the pages that live in the book menu (Goals, Passphrase, Writing partner, Search by meaning). The argument is the
+  page's projectTabs (ptabs slug "" active role), so each line carries the same role gate as the menu. */}}
+{{define "book-side"}}<nav class="side-list" aria-label="{{.T "side.book"}}">
+  <a href="/p/{{.Slug}}/goals"{{if eq .Active "goals"}} aria-current="page"{{end}}>{{.T "side.goals"}}</a>
+  {{if .CanOwn}}<a href="/p/{{.Slug}}/details"{{if eq .Active "details"}} aria-current="page"{{end}}>{{.T "i5.bd.side"}}</a>
+  <a href="/p/{{.Slug}}/passphrase"{{if eq .Active "passphrase"}} aria-current="page"{{end}}>{{.T "side.passphrase"}}</a>{{end}}
+  {{if ne .Role "reviewer"}}<a href="/p/{{.Slug}}/ai"{{if eq .Active "ai"}} aria-current="page"{{end}}>{{.T "side.partner"}}</a>{{end}}
+  {{if .CanOwn}}<a href="/p/{{.Slug}}/semantic"{{if eq .Active "semantic"}} aria-current="page"{{end}}>{{.T "side.semantic"}}</a>
+  <a href="/p/{{.Slug}}/webhooks">{{.T "side.webhooks"}}</a>{{end}}
+  {{if .CanFinish}}<a href="/p/{{.Slug}}/import">{{.T "side.import"}}</a>{{end}}
+</nav>{{end}}

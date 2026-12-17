@@ -739,7 +739,11 @@ func (v *impView) doneLinks(s *Server, r *http.Request) {
 		v.DoneLinks = append(v.DoneLinks, impLink{home + "/editions", v.T("import.done_editions"), false})
 	}
 	if d.Suggestions > 0 || d.Comments > 0 {
-		v.DoneLinks = append(v.DoneLinks, impLink{home + "/review", v.T("import.done_review"), false})
+		review := home + "/review"
+		if d.Comments == 0 { // Review opens on its comments (I4, family 6); an import of suggestions alone goes to them
+			review += "?view=suggestions"
+		}
+		v.DoneLinks = append(v.DoneLinks, impLink{review, v.T("import.done_review"), false})
 	}
 	v.DoneLinks = append(v.DoneLinks, impLink{"/import", v.T("import.done_again"), false})
 }

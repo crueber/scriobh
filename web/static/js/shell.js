@@ -183,7 +183,7 @@
   // the text it holds is compared with what the server has, as a chapter's is.
   function padUrl(k) {
     var m = /^scriobh:(scratch|research):[^:]+:([pc]):([^:]+)(?::([^:]+))?$/.exec(k);
-    return m && "/api/v1/" + (m[2] === "p" ? "projects/" : "compendiums/") + encodeURIComponent(m[3]) + (m[1] === "scratch" ? "/scratchpad" : "/research/" + encodeURIComponent(m[4] || ""));
+    return m && "/api/v1/" + (m[2] === "p" ? "projects/" : "canons/") + encodeURIComponent(m[3]) + (m[1] === "scratch" ? "/scratchpad" : "/research/" + encodeURIComponent(m[4] || ""));
   }
   // How many chapters have a draft that differs from the saved text; and whether any could not be checked.
   function checkDrafts() {
@@ -218,7 +218,7 @@
   }
   function purge() {
     draftKeys().forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
-    try { Object.keys(sessionStorage).filter(function (k) { return /^scriobh:lk:/.test(k); }).forEach(function (k) { sessionStorage.removeItem(k); }); } catch (e) { /* ignore */ } // the Compendium tab's place in this tab
+    try { Object.keys(sessionStorage).filter(function (k) { return /^scriobh:lk:/.test(k); }).forEach(function (k) { sessionStorage.removeItem(k); }); } catch (e) { /* ignore */ } // the Canon tab's place in this tab
     try { localStorage.removeItem("scriobh:purge"); } catch (e) { /* ignore */ }
   }
   // A sign-out that could not finish its removal (the network went, the tab closed) finishes it before anything is drawn.
@@ -286,8 +286,10 @@
 
   // ---- account menu ------------------------------------------------------
   // A popover does not move focus by itself: the first item takes it, so the menu reads from the top and Sign out is not the first thing Enter does.
+  // The toggle event comes a moment after the menu opens; a Tab pressed in that moment is already in the menu, and is not sent back.
   var acct = $("#account");
-  if (acct) acct.addEventListener("toggle", function (e) { if (e.newState === "open") { var f = $(".menu-item", acct); if (f) f.focus(); } });
+  // More's first item that is drawn takes focus (the writing page's book places show only on a phone)
+  if (acct) acct.addEventListener("toggle", function (e) { if (e.newState === "open" && !acct.contains(document.activeElement)) { var f = [].find.call(acct.querySelectorAll(".menu-item"), function (m) { return m.offsetParent; }); if (f) f.focus(); } });
 
   // ---- dialog -----------------------------------------------------------
   var dlg = $("#dialog"), body = $("#dialog-body"), opener = null, downOnBackdrop = false;

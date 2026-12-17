@@ -87,8 +87,8 @@ func (s *Server) initPWA() error {
 		"display":          "standalone",
 		"orientation":      "any",
 		"lang":             "en",
-		"background_color": "#FBFAF7",
-		"theme_color":      "#FBFAF7",
+		"background_color": "#F4EDDD",
+		"theme_color":      "#F4EDDD",
 		"categories":       []string{"productivity"},
 		"icons": []map[string]string{
 			{"src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},

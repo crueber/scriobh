@@ -141,6 +141,7 @@ func (s *Server) restHandler(e *ops.Entry) http.HandlerFunc {
 				writeJSONError(w, ops.Invalid("", "Could not read the request body."))
 				return
 			}
+			raw = ops.RewriteLegacyFields(raw, e.In) // compendium_id is canon_id, for v3.0 only
 			dec := json.NewDecoder(bytes.NewReader(raw))
 			dec.DisallowUnknownFields()
 			if err := dec.Decode(in); err != nil && err != io.EOF {

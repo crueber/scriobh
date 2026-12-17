@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export & backup · Finish · The Long Slack</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#" aria-current="page">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">C</span></div>
+</header>
+
+<main class="stage wide">
+<div class="head fin-head"><div><span class="caps">Finish</span><h1>Export & backup</h1><p class="sub">Take the whole book out as files you keep. A zip is the full copy that an import can restore.</p></div></div>
+<nav class="words" aria-label="Finish"><a href="manuscript.html">Manuscript</a><a href="cover.html">Cover</a><a href="editions.html">Editions</a><a href="export.html" aria-current="page">Export &amp; backup</a><a href="kindle.html">Kindle &amp; mail</a><a href="website.html">Website</a><a href="#">Git</a></nav>
+<div class="ex2">
+  <div>
+    <span class="caps" style="display:block;margin-bottom:10px">Start from</span>
+    <div class="qk">
+      <div class="shape on"><b>A backup of the whole book</b><small>Markdown, in a zip, with everything: notes, other wordings, greyed-out text and the documents left out of the manuscript.</small></div>
+      <div class="shape"><b>A copy to read or share</b><small>HTML, a page for each document and an index. Nothing loads from outside.</small></div>
+      <div class="shape"><b>One Markdown file</b><small>The whole book in one file, as stored.</small></div>
+    </div>
+    <div class="grp2" style="gap:0 48px">
+      <div>
+        <div class="f"><span class="caps">Kind</span><span class="seg"><span class="on">Markdown, as stored</span><span>HTML, to read or share</span></span><span class="help">HTML leaves out front matter, comments and private notes, and loads nothing from outside.</span></div>
+        <div class="f"><span class="caps">Layout</span><span class="seg"><span>One file</span><span class="on">A zip</span></span><span class="help">A zip: Markdown mirrors the manuscript tree; HTML has one page per document and an index.</span></div>
+        <div class="check"><span class="box on"></span><span>Include notes<small>The notes you keep for yourself are left out unless you ask for them.</small></span></div>
+        <div class="check"><span class="box"></span><span>Keep private notes (HTML only)<small>Text between %% marks stays out of an HTML export unless you ask for it. A Markdown export always keeps it, as stored.</small></span></div>
+      </div>
+      <div>
+        <label class="f"><span class="caps">Other wordings</span><span class="select"><span class="in ">Keep the other wordings</span></span><span class="help">The chosen wording is in the text either way. Keeping the other wordings means importing the file brings them back; leaving them out gives plain Markdown. For a Markdown export; an HTML export is always the chosen text.</span></label>
+        <label class="f"><span class="caps">Greyed-out text</span><span class="select"><span class="in ">Keep it</span></span><span class="help">Greyed-out text is not counted, but it is part of the chapter, so an export keeps it, as stored (greyed out again when imported), unless you say otherwise.</span></label>
+        <label class="f"><span class="caps">Documents left out of the manuscript</span><span class="select"><span class="in ">Leave them out of one file and the HTML, keep them in a zip</span></span><span class="help">A zip is the full copy that an import can restore, so it keeps everything unless you say otherwise. If a download leaves some out, it tells you how many.</span></label>
+      </div>
+    </div>
+    <p class="fine" style="margin-top:4px">Passages you put aside are never part of an export.</p>
+    <div class="form-foot"><a class="btn primary" href="#">Export</a><span class="note">The download starts when the file is ready.</span></div>
+  </div>
+  <aside>
+    <h2 class="h2s" style="margin-top:0">What you will get</h2>
+    <p class="fine" style="margin-bottom:12px">One zip, <span class="mono" style="font-size:12px">the-long-slack-2026-12-14.zip</span>, with the whole book in it.</p>
+    <div class="tree" aria-label="The files in the zip">
+      <div>scriobh.json <span class="q">the manifest</span></div>
+      <div>manuscript/</div>
+      <div class="d">00-dedication.md</div>
+      <div class="d">part-one-slack-water/</div>
+      <div class="d"><span style="padding-left:18px;display:block">01-the-gauge.md</span></div>
+      <div class="d"><span style="padding-left:18px;display:block">02-isak.md</span></div>
+      <div class="d"><span style="padding-left:18px;display:block">03-what-the-tables-say.md</span></div>
+      <div class="d">part-two-ebb/ <span class="q">3 documents</span></div>
+      <div class="d">99-acknowledgements.md</div>
+      <div>characters-and-places/ <span class="q">7 entries</span></div>
+      <div>research/ <span class="q">notes</span></div>
+    </div>
+    <p class="fine" style="margin-top:12px">The folder names here are a sketch; the zip mirrors the book’s Markdown copy.</p>
+    <h2 class="h2s">Every export is recorded</h2>
+    <p class="fine">A manifest of the documents it held and their SHA-256 hashes. The zip carries that manifest as <span class="mono" style="font-size:12px">scriobh.json</span>, so you can check a copy later.</p>
+    <h2 class="h2s">Bringing it back</h2>
+    <p class="fine">A zip like this is what <a class="qlink" href="#">Import into this book</a> restores, with the other wordings and the greyed-out text as they were.</p>
+    <h2 class="h2s">The whole server</h2>
+    <p class="fine">Administrators back up every book at once, and on a schedule, under Settings › Backups. <a class="qlink" href="#">Open Settings</a></p>
+  </aside>
+</div>
+<p class="mock-cap">Export & backup. Today this is a sheet opened from the book menu (and a no-script page); here it is a screen, and the same body also opens as a sheet from the book’s menu (Export…). The three starting points are new: they only set the choices below. Every choice the sheet has is here, in plain words (stash → put aside, ghosted → greyed out, alternatives → other wordings, do not compile → left out of the manuscript). Server backups are for administrators, in Settings.</p>
+</main>
+
+</body>
+</html>

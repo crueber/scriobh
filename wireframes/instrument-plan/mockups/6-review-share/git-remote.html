@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git: one remote</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#" aria-current="page">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid"><div class="head"><div><span class="caps">Finish</span><h1>Git</h1><p class="sub">Backup, at git.example.org.</p></div></div><nav class="words"><a href="#">Manuscript</a><a href="#">Cover</a><a href="#">Editions</a><a href="#">Export &amp; backup</a><a href="#">Kindle &amp; mail</a><a href="#">Website</a><a href="#" aria-current="page">Git</a></nav><div class="seg" style="margin:0 0 26px"><span>Status</span><span class="on">Remotes</span><span>Release</span><span>Publish</span></div>
+<div class="split" style="margin-top:8px">
+<nav class="side" aria-label="This remote"><span class="caps">Backup</span><a href="#" aria-current="page">Settings</a><a href="#">What it carries</a><a href="#">Signing</a><a href="#">After a push</a><a href="#">The Markdown copy</a><a href="#">Remove the remote</a></nav>
+<div>
+<h2 class="h">Settings</h2>
+<label class="f"><span class="caps">Name</span><span class="in">Backup</span></label>
+<div class="row2"><label class="f"><span class="caps">Branch</span><span class="in">main</span></label><label class="f"><span class="caps">Folder in the repository</span><span class="in"><span class="ph">Leave empty for the top</span></span></label></div>
+<div class="f"><span class="caps">When to push</span><div class="check"><span class="box radio on"></span><span>After I stop writing<small>30 seconds later, and never more than five minutes behind.</small></span></div><div class="check"><span class="box radio"></span><span>On a schedule</span></div><div class="check"><span class="box radio"></span><span>Only when I press Push now</span></div></div>
+<div class="row2"><label class="f"><span class="caps">Commit author name</span><span class="in"><span class="ph">Scríobh</span></span></label><label class="f"><span class="caps">Commit author email</span><span class="in"><span class="ph">noreply@scriobh</span></span></label></div>
+<a class="btn primary" href="#">Save</a>
+<p class="qlink" style="display:inline-block;margin:18px 0 0 16px">Change the address ▸</p>
+
+<h2 class="h">What it carries</h2>
+<dl class="facts"><dt>What it carries</dt><dd><b style="font-weight:500">Everything in the book except secrets</b></dd><dt>Notes</dt><dd>The book’s notes are not pushed</dd><dt>Cover</dt><dd>The book’s own cover is not pushed</dd></dl>
+<p class="qlink" style="display:inline-block;margin:14px 0 0">Change what it carries ▸</p>
+
+<h2 class="h">Signing</h2>
+<p class="lede">Commits can be signed with a key this book makes, so the host can show who made them.</p>
+<dl class="facts"><dt>Public key</dt><dd class="mono wrap" style="font-size:12.5px">ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPb4Tn9Qw1Zd7Xk0LsVuRyE3cAhJ2oGmNfKq8iWt5xYz</dd><dt>Fingerprint</dt><dd class="mono wrap" style="font-size:12.5px">SHA256:Zt4qWn7XkR0uLdE9sVbY1cAoJ3hGmPf5iNxKy2TeQ8w</dd><dt>This remote</dt><dd>Commits are signed</dd></dl>
+
+<h2 class="h">After a push</h2>
+<p class="lede">One signed request, with the repository, branch, commit id and book name, and nothing of the manuscript.</p>
+<dl class="facts"><dt>Call this address</dt><dd class="wrap">https://builds.example.org <small>(the rest of the address is kept sealed)</small></dd><dt>Status</dt><dd>On</dd><dt>Signing secret</dt><dd class="mono">whsec_c71…</dd><dt>Last delivery</dt><dd>200</dd></dl>
+<p style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px"><a class="btn" href="#">Send a test</a><a class="btn" href="#">Switch off</a><a class="btn" href="#">Make a new secret</a><a class="btn danger" href="#">Delete</a></p>
+
+<h2 class="h">The Markdown copy</h2>
+<p class="lede">A push is built from the Markdown copy of the book, so it is only as current as the copy.</p>
+<div class="status" style="padding:16px 0"><span class="dot"></span><div class="say"><h2 style="font-size:20px">The copy is current.</h2><p>Last built 14 Dec at 19:42.</p></div><div class="acts"><a class="btn" href="#">Rebuild the copy</a></div></div>
+
+<h2 class="h">Remove the remote</h2>
+<p class="lede">This forgets the remote here, with its saved key or token and the local copy of what was pushed. The repository itself is not touched.</p>
+<label class="f"><span class="caps">Type the remote’s name to confirm: Backup</span><span class="in mid"><span class="ph">Backup</span></span></label>
+<a class="btn danger off" href="#">Remove the remote</a>
+</div></div></main>
+<p class="mock-cap" style="max-width:1080px;margin:0 auto 40px;padding:12px clamp(22px,4vw,56px) 0;border-top:0">Everything about one remote that is not its state: settings, what it carries (changing it restarts the remote’s history, and says so), signing, the after-a-push signed request, the Markdown copy (F-221) and removal with a typed name. Same facts and forms as today, in a side list instead of one very long page. Switching the remote on or off sits on Status.</p>
+</body>
+</html>

@@ -44,7 +44,7 @@ type reqInfo struct {
 }
 
 // reqCache caches per-request read-only user lookups (prefs, language, timezone,
-// compendium addresses) so handlers and s.tr() never hit SQLite repeatedly for
+// canon addresses) so handlers and s.tr() never hit SQLite repeatedly for
 // the same user during a single request.
 type reqCache struct {
 	mu          sync.Mutex
@@ -54,8 +54,8 @@ type reqCache struct {
 	lang, uiDir string
 	zoneDone    bool
 	zone        *time.Location
-	compAddrs   map[string]string
-	compDone    bool
+	canonAddrs  map[string]string
+	canonDone   bool
 }
 
 // reqAuth is what the session middleware learned about the caller.
@@ -98,7 +98,7 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // chain wraps the mux with every cross-cutting concern, outermost first.
 func (s *Server) chain(next http.Handler) http.Handler {
-	h := next
+	h := s.canonAliases(next) // innermost: the routes see only the new addresses
 	h = s.crossOrigin().Handler(h)
 	h = s.limits(h)
 	h = s.sessions(h) // before limits: buckets are per principal when signed in
@@ -402,4 +402,66 @@ func logPath(r *http.Request) string {
 func isMultipart(r *http.Request) bool {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	return err == nil && mt == "multipart/form-data"
+}
+
+// canonAliases answers the Compendium's old addresses (docs/OPEN-QUESTIONS.md, "The Canon rename"). A page or a
+// static file asked for at its old address is sent to the new one for good, with a 301, because a link to it can sit
+// in someone's Markdown. An API call, or a write from a page loaded before the upgrade, is served at the new address,
+// in v3.0 only (ops/legacy.go). The same release still accepts the old query parameter names. Only whole path segments
+// are renamed (compendium, compendiums, compendium.css), never a project's slug. A path that is itself a real route
+// is served as it is.
+func (s *Server) canonAliases(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		legacyQuery := strings.Contains(r.URL.RawQuery, "compendium")
+		np, legacyPath := legacyCanonPath(r.URL.Path)
+		if legacyPath && !strings.HasPrefix(r.URL.Path, "/static/") { // no static file has the old name any more
+			if _, pat := s.mux.Handler(r); pat != "" && pat != "/" && pat != "/api/" {
+				legacyPath = false
+			}
+		}
+		if !legacyPath && !legacyQuery {
+			next.ServeHTTP(w, r)
+			return
+		}
+		u := *r.URL
+		if legacyQuery {
+			q := u.Query()
+			for k, v := range q {
+				if ops.HasLegacyCanon(k) {
+					delete(q, k)
+					if nk := ops.LegacyCanon(k); !q.Has(nk) {
+						q[nk] = v
+					}
+				}
+			}
+			u.RawQuery = q.Encode()
+		}
+		if legacyPath {
+			u.Path, u.RawPath = np, ""
+			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/") {
+				http.Redirect(w, r, u.RequestURI(), http.StatusMovedPermanently)
+				return
+			}
+		}
+		r2 := r.Clone(r.Context())
+		r2.URL = &u
+		r2.RequestURI = u.RequestURI()
+		next.ServeHTTP(w, r2)
+	})
+}
+
+// legacyCanonPath renames the path segments that are the Compendium's old name.
+func legacyCanonPath(p string) (string, bool) {
+	if !strings.Contains(p, "compendium") {
+		return p, false
+	}
+	segs := strings.Split(p, "/")
+	changed := false
+	for i, sg := range segs {
+		if sg == "compendium" || sg == "compendiums" || (strings.HasPrefix(p, "/static/") && strings.HasPrefix(sg, "compendium.")) {
+			segs[i] = ops.LegacyCanon(sg)
+			changed = true
+		}
+	}
+	return strings.Join(segs, "/"), changed
 }

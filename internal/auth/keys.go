@@ -81,17 +81,17 @@ func (k *Keys) Lookup(ctx context.Context, secret string) (ops.Principal, KeyInf
 	}
 	now := db.Now()
 	var (
-		info                        KeyInfo
-		uid, email, name, role      string
-		scope                       string
-		project, compendium, expiry sql.NullString
-		isAgent                     int
+		info                   KeyInfo
+		uid, email, name, role string
+		scope                  string
+		project, canon, expiry sql.NullString
+		isAgent                int
 	)
-	err := k.DB.Read().QueryRowContext(ctx, `SELECT k.id, k.prefix, k.name, k.user_id, k.scope, k.project_id, k.compendium_id, k.is_agent, k.expires_at,
+	err := k.DB.Read().QueryRowContext(ctx, `SELECT k.id, k.prefix, k.name, k.user_id, k.scope, k.project_id, k.canon_id, k.is_agent, k.expires_at,
 			COALESCE(u.email,''), u.display_name, u.role
 		FROM api_keys k JOIN users u ON u.id = k.user_id
 		WHERE k.secret_hash = ? AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?) AND u.deleted_at IS NULL AND u.disabled_at IS NULL`,
-		HashKey(secret), now).Scan(&info.ID, &info.Prefix, &info.Name, &uid, &scope, &project, &compendium, &isAgent, &expiry, &email, &name, &role)
+		HashKey(secret), now).Scan(&info.ID, &info.Prefix, &info.Name, &uid, &scope, &project, &canon, &isAgent, &expiry, &email, &name, &role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ops.Principal{}, KeyInfo{}, ErrNoKey
 	}
@@ -102,7 +102,7 @@ func (k *Keys) Lookup(ctx context.Context, secret string) (ops.Principal, KeyInf
 	k.touch(ctx, info.ID)
 	return ops.Principal{
 		UserID: uid, Email: email, Name: name, Role: role, IsAgent: isAgent == 1, Via: "apikey",
-		Scope: scope, ProjectID: project.String, CompendiumID: compendium.String, KeyID: info.ID,
+		Scope: scope, ProjectID: project.String, CanonID: canon.String, KeyID: info.ID,
 	}, info, nil
 }
 

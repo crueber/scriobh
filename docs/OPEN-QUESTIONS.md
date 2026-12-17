@@ -327,7 +327,7 @@ Full detail in [EDITOR-SPIKE.md](EDITOR-SPIKE.md). The ones that shape later pha
 
 ## 38. Phase 1 build decisions — decided
 
-- **Save loop:** `base_revision` is the concurrency token; a 409 carries `data.reason` (`revision` or `lease`) and `data.current_revision`. The per-tab lease is in memory (90 s, renewed by saves) and is released by `doc.lease` with `release: true` when a tab closes. A response lost in flight is recognised by comparing the server text with every unconfirmed snapshot, so it never becomes a false conflict. Text that loses a conflict is kept in `data/conflicts/<project>/` before anyone chooses.
+- **Save loop:** `base_revision` is the concurrency token; a 409 carries `data.reason` (`revision` or `lease`) and `data.current_revision`. The per-tab lease is in memory (30 s, renewed by saves and by the page every 10 s; 90 s until F-1350) and is released by `doc.lease` with `release: true` when a tab closes. A response lost in flight is recognised by comparing the server text with every unconfirmed snapshot, so it never becomes a false conflict. Text that loses a conflict is kept in `data/conflicts/<project>/` before anyone chooses.
 - **Drafts live in the browser** (`localStorage`), are offered whenever they differ from the server, are held under a separate key until the person answers, and are cleared at sign-out (privacy beats convenience on a shared machine; unanswered drafts go too).
 - **Long documents:** warn at 15,000 words, read-only at 25,000. A read-only chapter can still be cut with Split chapter here (from the rich editor), which is how it gets back under the limit.
 - **`doc.split`** cuts at a UTF-16 offset in the stored text (CRLF counts as two), keeps the compile and AI-exclusion flags, honours the tab lease, and refuses a cut inside a fenced code block, an HTML comment or front matter, and any document that carries alternative wordings (resolve them first). Known gap: `:::` blocks, tables and multi-line HTML blocks are not yet detected as preserved blocks.
@@ -335,7 +335,7 @@ Full detail in [EDITOR-SPIKE.md](EDITOR-SPIKE.md). The ones that shape later pha
 - **Export is a POST** (`export.markdown`) because each export records a manifest row; a GET that writes breaks the "no state-changing GETs" rule. Layout: a document with children becomes `NN-slug/` holding its text as `00-slug.md`; notes go flat under `notes/` (a final `# Notes` section in single mode); bundle files are the stored text byte for byte, titles live in the manifest; the zip uses Store so it is byte-stable. Caps: 2,000,000 words, 5,000 documents, 64 MB of text. Private `%%notes%%` are exported verbatim until F-079 changes that.
 - **The counter** is a goldmark-based Go port of the editor's counter and agrees with it on every round-trip corpus input (a short exceptions list is documented in its test). A linear sanitiser bounds goldmark's quadratic cases; it does not touch fenced code.
 - **Palette:** `Mod+K` stays Link inside the editor (F-063), so the palette there is `Mod+Shift+P` or `Mod+/`; everywhere else `Mod+K`. The quick switcher is `Mod+O`.
-- **Italics are synthesised:** Newsreader ships no italic face and the font budget is four files. It reads acceptably in body text and would not pass a typographic review; adding a real italic is a budget decision for a later release.
+- **Italics are synthesised (until I5; now shipped, F-1368):** Newsreader shipped no italic face and the font budget was four files. It reads acceptably in body text and would not pass a typographic review; adding a real italic is a budget decision for a later release.
 - **Editor focus** is a 2 px accent rule in the left margin, off the text, so nothing moves when it appears.
 - **JS budgets:** the writing glue (`doc.js` + `tree.js`) is 21 KB gzip (it was 20 KB; the second review round's save-path and draft fixes took the extra kilobyte) and is at its limit; new behaviour goes in lazily loaded files (`palette.js` 12 KB budget, small helpers a few hundred bytes to a few KB each).
 - **Not verified:** Safari, Firefox, real phones and on-screen keyboards, a screen reader, the Docker image and Forgejo CI.
@@ -2485,7 +2485,7 @@ Not verified: the undo of an import with tens of thousands of documents' state (
 - **The Go side needed no change.** `leaseOp` already hands an expired lease to the next asker and refuses a live one without `take`. `internal/domain/docs/lease_internal_test.go` pins that contract (it passed before the fix, as a guard).
 - **The locked page's strings are in the catalogue** (`lock.js.bar`, `take`, `took_fail`, `no_reach`, `again`), with English defaults in `T()`. `lock.js` has five messages, so the i18n test's minimum of ten is set per file (`lock.js`: five). The state line that `doc.js` sets synchronously (`Open in another tab. This tab can read but not edit.`) is an existing English literal and is not catalogued here.
 - **Measured.** `doc.js` 13,903 B before U2 (the baseline on main), 13,885 B after; `tree.js` 8,097 B; `lock.js` 1,370 B of its 1,536 B limit. The pair is 21,982 B of the unchanged 22,016 B limit.
-- **A hidden tab keeps what it typed (decided with the owner, 2026-11-24).** A lease that has not been renewed for 90 s is free; a page load could already take it before U2, and the re-check only does what a reload did. A page that goes hidden now sends what is typed at once (`visibilitychange` to hidden calls `flushAll`; before, the save waited for the debounce timer). The words are in the local draft from the first keystroke either way. When the hidden tab comes back and its lease is gone, a tab with unsaved words gets the existing lease conflict (Keep mine, Keep theirs, Compare; a copy is stored on the server), and a tab with nothing unsaved locks. `e2e-lock`'s last step checks both: the typed words stay in the editor and in the draft, and the server keeps the other tab's text.
+- **A hidden tab keeps what it typed (decided with the owner, 2026-11-24).** A lease that has not been renewed for 90 s is free (30 s since F-1350, which shortened the lease so a killed browser's chapter is free for its own writer sooner; a hidden tab loses its chapter after that time, and everything below still holds); a page load could already take it before U2, and the re-check only does what a reload did. A page that goes hidden now sends what is typed at once (`visibilitychange` to hidden calls `flushAll`; before, the save waited for the debounce timer). The words are in the local draft from the first keystroke either way. When the hidden tab comes back and its lease is gone, a tab with unsaved words gets the existing lease conflict (Keep mine, Keep theirs, Compare; a copy is stored on the server), and a tab with nothing unsaved locks. `e2e-lock`'s last step checks both: the typed words stay in the editor and in the draft, and the server keeps the other tab's text.
 - **The test's seam.** A headless page cannot be hidden, so the e2e replaces `document.visibilityState` with a value it sets and dispatches the real `visibilitychange` event. The 90 s wait is real, not a shortened clock; the step takes about 95 s.
 
 
@@ -2649,11 +2649,13 @@ Batch U8 of [plans/UX-FIXES.md](plans/UX-FIXES.md). The five-minute rule is kept
 
 ## Next release notes
 
+**The Compendium is now the Canon.** It's the same thing under a better name: a book's characters, places, things and lore, which a series can share. The pages, the menus, the API, the command line and the agent tools all say Canon now. An old link to a Compendium page still opens the Canon page. Scripts and agents can still send the old names in this release (`compendium.list`, `/api/v1/compendiums`, `compendium_id`, `scriobh-cli compendium …`, the MCP preset `bible`); change them before the next one. Answers carry only the new names, so a script that reads `compendium_id` from an answer must change now. The live-update event is `canon.changed`. A book's mirror folder moves `compendium/` to `canon/` once (a pushed Git repository holds no Canon files, so it doesn't change), and a Canon's own export is now `<name>-canon.zip`. Upgrade `scriobh-cli` along with the server. A book whose Git remote you push by hand shows a change waiting after the upgrade, because its mirror folder moved; the next push makes no new commit.
+
 Writers who learned the old keys: **Cmd+K now opens the command palette everywhere, the editor included, as the header says.** To add a link, press **Alt+Shift+K** (Option+Shift+K on a Mac), or choose **Add link…** in the palette. The Link button in the format bar works as before. Cmd+Shift+P still opens the palette too.
 
 **Dialogs open calmer.** The command palette, the chapter jump, New project and the link box no longer draw a bright outline around the field they open with; the caret shows where you are typing. Tab still shows the focus ring.
 
-**The keyboard shortcuts window has tabs.** Everywhere, Writing, Revising, Manuscript, Story bible and Reading. It opens on the tab for the page you are on, and the search finds a key on any tab and says which tab it is on.
+**The keyboard shortcuts window has tabs.** Everywhere, Writing, Revising, Manuscript, Canon and Reading. It opens on the tab for the page you are on, and the search finds a key on any tab and says which tab it is on.
 
 **The desktop app is built differently now, and updates itself to the new build.** If you said yes to automatic updates, the app moves to the new build on its own, the way it takes any update; otherwise choose Help, Check for Updates…. (A Linux `.deb` or the Arch package is told about it and is updated the way you installed it.) Your writing, your settings and the key that protects your saved AI and Git credentials stay where they are, and nothing about your writing changes. On a Mac, the first time the new build starts, macOS asks once for your login password so the app can open its key in the keychain: choose **Always Allow**. (On a Mac this question comes once after every update, until the app is signed by Apple.)
 
@@ -2725,6 +2727,42 @@ A patch for v2.6.0, whose release went out without the Linux AppImage.
 
 Not verified: the AppImage on a Linux desktop (it is built, unpacked and its server run in CI, as before).
 
+## Instrument: questions left (four decided, one open, 2026-12-14)
+
+The owner chose Instrument and accepted the 16 decisions in [plans/INSTRUMENT.md](plans/INSTRUMENT.md). Writing the contract turned up five places where the mockups differ from the contract as it stood and no decision settled them. The owner answered four the same day.
+
+1. **The page's prose defaults and the chrome's size (open).** The mockups draw the page at 20 px, about 61 characters a line, with a first-line indent and no paragraph gap, and the chrome at 13 px. Today's default is 19 px, 66 characters, a paragraph gap and no indent ("nothing is indented until someone chooses it", F-085), and 15 px chrome. Do Instrument's sizes become the defaults, or do the mockups' settings stay one person's choice? Until it is answered, today's defaults stand. Either way, the prose stays adjustable.
+2. **Sepia beside the new Paper (decided).** Sepia becomes an older, browner paper, so it is told apart from Instrument's warmer Paper. I1 picks its values.
+3. **The mockups in the repository (decided).** Committed for reference in `wireframes/instrument-plan/`: the mockup pages, the families' notes, the shared stylesheet (pointed at the app's own fonts) and the inventory. Not the screenshots. DESIGN.md is the contract where they differ.
+4. **Two quiet inks or one (decided).** One: `--fg-2` and `--muted` take the same value.
+5. **How far Refuse goes (decided).** Nowhere: "refuse is a strong word". **Dismiss** is the one word for turning down a suggestion and a Lab mark, which changes decision 15 (it said Refuse) and today's "Reject" for a suggestion. A diff hunk in a partner's rewrite keeps Accept and Reject.
+
+## The Canon rename (decided with the owner, 2026-12-14)
+
+The owner renamed the Compendium: it is the **Canon** (plural Canons), "the book's canon". "Bible" is not a word for it either. The rename covers what people read and the code. Older entries in this file, the changelog, `docs/p7-notes` and `docs/plans` keep the old word, because they record what was true when they were written.
+
+- **Words.** Canon, Canons. A book's main Canon; a Canon it reads; "The Long Slack: Canon". Never "bible".
+- **Code names.**
+  - Go packages: `compendiums` becomes `canons` and `compaccess` becomes `canonaccess`.
+  - Identifiers and files: `Compendium…` becomes `Canon…`, and `compendium*.go` becomes `canon*.go`.
+  - Templates, JS and CSS: renamed the same way.
+  - Kept, because their `c` reads as canon: `cmanage.css`, the `cmg.*` i18n keys, the `ctabs` and `cmore` template helpers and the `/c/{slug}` routes. The `comp` abbreviations in identifiers, element ids, classes and i18n keys (`compID`, `#comp-open`, `nav.comp_settings`) became `canon`.
+  - Stored IDs keep their `cmp_` prefix: an ID is data, and no ID changes.
+  - The data directory's folder for a Canon's attached files keeps its name, `files/compendiums/`: it is internal, and renaming it would move every stored file.
+- **Ops.** `compendium.*` becomes `canon.*`. For one release (v3.0) an old name still answers on every surface (HTML, REST, CLI, MCP): the registry resolves it to the new op, so authorization, validation and the Authz sweep see only the new op. The aliases are removed in the release after it.
+- **JSON fields.** `compendium_id` becomes `canon_id`, and the same for every field that holds the word. For one release, an input key that holds the old name is renamed before decoding when the new name is a field the op's input declares, at any depth of its structs. A free-form map (an entity's custom fields) is never looked into. Old query parameter names are renamed the same way. Outputs carry only the new names, so a script that reads `compendium_id` from an answer must change now.
+- **Routes.**
+  - `/compendiums…` becomes `/canons…`, `/ui/compendiums…` becomes `/ui/canons…`, and `/p/{slug}/compendium…` becomes `/p/{slug}/canon…`.
+  - Old GET routes answer with a permanent redirect, and they are never removed, since a link to one can sit in someone's Markdown.
+  - Old routes that change something answer as aliases for one release.
+- **MCP and the CLI.** The MCP group preset `bible` becomes `canons` (not `canon`, which is one of its groups), and old group names, tool names and argument names are accepted for one release. The CLI accepts the old command words and flags for one release. A CLI from v3.0 asks for the new op names, so it needs a v3.0 server.
+- **Events.** The live-update event `compendium.changed` becomes `canon.changed`, and stored event types and audit actions (`compendium.create` and the rest) are rewritten to the new names. Webhooks offer no Canon event, so no receiver changes.
+- **Files that leave the app.**
+  - The mirror's folder `compendium/` becomes `canon/`, a standalone Canon's folder `compendium-<slug>--<id>` becomes `canon-<slug>--<id>`, and its manifest `compendium.json` becomes `canon.json`. The first start after the upgrade moves them. A Git push carries no Canon files, so a pushed repository does not change.
+  - A Canon export is `<name>-canon.zip` with the format `scriobh-canon-projection`.
+  - A backup from before v3.0 is upgraded by the migration when it is restored, like any older backup. Nothing reads a Canon export or a mirror back in, so no other reader needs the old names.
+- **Schema.** One new migration renames the tables, columns, indexes and triggers. It rebuilds the refs table so that the stored owner kind `compendium` becomes `canon`, and rewrites any stored event or kind values that hold the word. The applied migrations and their test fixtures are not edited. After the upgrade, no name in `sqlite_master` contains the old word. The upgraded schema matches a fresh install's, and `foreign_key_check` and `integrity_check` are clean.
+
 ## Release notes for v2.7.0
 
 The desktop app is rebuilt. It is now written in Go (with Wails) instead of Rust (with Tauri), on every system. For writers nothing changes: the same window, the same data folder, the same key in the keychain.
@@ -2776,3 +2814,40 @@ Not verified: the app on Windows run by a person; the Linux app on a real deskto
 ## Release notes for v2.7.7
 
 - **A new README and a social card.** The README opens with a card that shows the name cut in Ogham along the edge between the ink and paper themes (the light or dark one, to match the reader's theme). Writers come first: what the app does, with a screenshot for each step, privacy and AI, the videos and the desktop downloads. Running it on a server, configuration, the desktop app's details and development follow, reordered. `node scripts/social-card.mjs` remakes the card. The app is the same as 2.7.6.
+
+## Release notes for v3.0.0
+
+A new look for the whole app, called Instrument, and the Compendium has a new name: the **Canon**. Every feature is still here; most of them have moved.
+
+- **The writing page is quiet.** When a chapter opens, the top bar and the formatting row are there. They go when you start typing and come back when you move the pointer, press `Esc` or Tab. While you write you see the page and a rail of chapter marks at the left. The save dot shows only when a save needs you (offline, not saved, a conflict).
+- **One drawer on the right** holds Characters & places, Notes, Comments, History and Details. Notes and comments sit in the margin beside their line. A pill over a selection has the actions for those words.
+- **Section pages:** Arrange, Characters & places, Research, Review and Finish, in the same paper and ink as the page. Library, Studio, Settings and Admin sit outside a book.
+- **Arrange:**
+  - Chapters as cards you can drag, pile and flip.
+  - Choose several cards at once.
+  - Labels on chapters.
+  - A braid that lays the timeline's events beside the chapters.
+- **Revising:** other wordings, Put aside and the checks are in one sheet. The Lab is a full-width page of the same checks.
+- **Editor mode** (`⌥⇧E`, or Write · Edit): the same chapter with every note, comment, suggestion and other wording shown in the margin. Suggestions read as tracked changes. Versions and editions can be compared on the page.
+- **One word count**, in the top bar, with a menu for the book and today.
+- **New:**
+  - **Book details**, to change a book's title, subtitle, kind and colour after it is made.
+  - **A High contrast theme.**
+  - **Newsreader's real italic.**
+  - **Suggestions from share links:** a reader with a share link can suggest a change as well as comment.
+  - **A Canon entry opens to read first**, with an Edit button.
+- **Moving between chapters:** `⌘⌥↓` and `⌘⌥↑` (Ctrl+Alt on Windows and Linux) go to the next and previous chapter. `Alt+PageDown` and `Alt+PageUp` still work.
+- **Fixes:**
+  - A chapter typed in as soon as it opened, then split, could show a false "unsaved text … older than the saved chapter" message. Nothing was lost; the message no longer shows.
+  - A chapter's lease lapses in 30 seconds, not 90, and Take over keeps your place.
+  - A book you have never opened lands on its first chapter.
+  - Look up opens the entry your selection names.
+  - The project tabs hand their last ones to a More menu when the header is crowded.
+- **The Canon rename, for scripts and agents:**
+  - Ops are now `canon.*`, and the REST paths, CLI words, MCP tools and fields follow.
+  - The MCP preset `bible` is now `canons`.
+  - The old Compendium names still answer in 3.0 and are removed in the next release, so update scripts now.
+  - Stored IDs don't change.
+- **Upgrading:** three migrations (chapter labels, share-link suggestions, the Canon rename). A backup is taken before they run. The Markdown mirror moves a book's `compendium/` folder to `canon/` on first start.
+
+Not verified: the app on Windows run by a person; the Linux app on a real desktop or under Wayland; the new top bar on a tablet with a keyboard.

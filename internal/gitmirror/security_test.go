@@ -495,10 +495,10 @@ func TestARefusalForASecretLiftsWhenTheTextChangesAndIsNotRepeated(t *testing.T)
 	}
 }
 
-// The bible stays out of the push. The mirror's compendium/ folder (entities,
+// The bible stays out of the push. The mirror's canon/ folder (entities,
 // research) is never read by the push and never reaches the secret check, so no
 // finding, error or history entry names an entity: what a person without access
-// to the Compendium could learn from the Git ops is nothing about it.
+// to the Canon could learn from the Git ops is nothing about it.
 func TestTheBibleIsNeitherPushedNorScannedNorNamedInAnError(t *testing.T) {
 	h := newHarness(t)
 	h.start()
@@ -508,7 +508,7 @@ func TestTheBibleIsNeitherPushedNorScannedNorNamedInAnError(t *testing.T) {
 	h.src.Write("The Salt Road", true, chapters)
 	// Beside the manuscript the mirror has the bible's projection, with a "key"
 	// in an entity that the secret check must never see.
-	bible := filepath.Join(h.src.dir, "compendium", "entities", "character")
+	bible := filepath.Join(h.src.dir, "canon", "entities", "character")
 	if err := os.MkdirAll(bible, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -520,22 +520,22 @@ func TestTheBibleIsNeitherPushedNorScannedNorNamedInAnError(t *testing.T) {
 		t.Fatalf("push = %+v", p)
 	}
 	for name := range filesAt(t, dir, commitsOf(t, dir, "main")[0]) {
-		if strings.Contains(name, "compendium") || strings.Contains(name, slug) {
+		if strings.Contains(name, "canon") || strings.Contains(name, slug) {
 			t.Errorf("pushed %s", name)
 		}
 	}
 	full := h.must(h.owner, "git.push_get", gitmirror.PushGetIn{ProjectID: h.pid, PushID: p.ID}).(gitmirror.PushItem).Item
 	for path := range full.Manifest {
-		if strings.Contains(path, "compendium") {
+		if strings.Contains(path, "canon") {
 			t.Errorf("the manifest of what was sent lists %s", path)
 		}
 	}
 	// If the mirror ever listed a bible file as a document, the push refuses it,
 	// and the error does not name the file.
 	h.clk.Advance(time.Hour)
-	h.src.Write("The Salt Road", true, append([]mdoc{{"compendium/entities/character/" + slug + ".md", "note", "Zed", 3, "x\n"}}, chapters...))
+	h.src.Write("The Salt Road", true, append([]mdoc{{"canon/entities/character/" + slug + ".md", "note", "Zed", 3, "x\n"}}, chapters...))
 	bad := h.push(h.owner)
-	if bad.Status != "error" || strings.Contains(bad.ErrorMessage, slug) || strings.Contains(bad.ErrorMessage, "compendium") {
+	if bad.Status != "error" || strings.Contains(bad.ErrorMessage, slug) || strings.Contains(bad.ErrorMessage, "canon") {
 		t.Fatalf("push = %+v", bad)
 	}
 	for _, v := range []any{h.remote(), bad, h.must(h.editor, "git.push_history", gitmirror.PushHistoryIn{ProjectID: h.pid})} {

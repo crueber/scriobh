@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/mentions"
@@ -19,7 +19,7 @@ import (
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// A small book: one Compendium, three entities, one project.
+// A small book: one Canon, three entities, one project.
 type book struct {
 	*h
 	cid, pid               string
@@ -29,7 +29,7 @@ type book struct {
 func newBook(t *testing.T) *book {
 	x := newH(t)
 	b := &book{h: x}
-	b.cid = x.compendium(x.owner, "The Salt Road Bible")
+	b.cid = x.canon(x.owner, "The Salt Road Bible")
 	b.maire = x.ent(x.owner, b.cid, "character", "Máire Ní Bhriain", "Máire")
 	b.elara = x.ent(x.owner, b.cid, "character", "Elara")
 	b.saltRoad = x.ent(x.owner, b.cid, "place", "Salt Road")
@@ -195,16 +195,16 @@ func TestVocabularyChangesTriggerARescan(t *testing.T) {
 		t.Errorf("after the merge rescan: %v (the source's name is an alias of the target now)", got)
 	}
 
-	// Deleting the Compendium takes the vocabulary away.
-	b.call(b.owner, "compendium.trash", compendiums.StateIn{ID: b.cid})
+	// Deleting the Canon takes the vocabulary away.
+	b.call(b.owner, "canon.trash", canons.StateIn{ID: b.cid})
 	b.settle()
 	if n := b.count(`SELECT count(*) FROM entity_mentions WHERE project_id = ?`, b.pid); n != 0 {
-		t.Errorf("a trashed Compendium leaves %d mention rows", n)
+		t.Errorf("a trashed Canon leaves %d mention rows", n)
 	}
-	b.call(b.owner, "compendium.restore", compendiums.StateIn{ID: b.cid})
+	b.call(b.owner, "canon.restore", canons.StateIn{ID: b.cid})
 	b.settle()
 	if n := b.count(`SELECT count(*) FROM entity_mentions WHERE project_id = ?`, b.pid); n == 0 {
-		t.Errorf("a restored Compendium brings the mentions back")
+		t.Errorf("a restored Canon brings the mentions back")
 	}
 }
 
@@ -274,17 +274,17 @@ func TestSpansMatchTheCounts(t *testing.T) {
 
 func TestAmbiguousWordsAreFlaggedNeverGuessed(t *testing.T) {
 	x := newH(t)
-	primary := x.compendium(x.owner, "Primary")
-	other := x.compendium(x.owner, "Other")
+	primary := x.canon(x.owner, "Primary")
+	other := x.canon(x.owner, "Other")
 	a := x.ent(x.owner, primary, "character", "Bran")
 	bb := x.ent(x.owner, other, "character", "Bran the Elder", "Bran")
 	pid := x.project(x.owner, "Book", primary)
-	x.call(x.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: pid, CompendiumID: other})
+	x.call(x.owner, "project.canon.ref.add", canons.RefAddIn{ID: pid, CanonID: other})
 	d := x.doc(x.owner, pid, "One", "Bran sat by the fire.")
 	x.settle()
 	out := x.list(x.owner, d.ID, false)
 	if len(out.Items) != 1 || out.Items[0].Entity.ID != a {
-		t.Fatalf("the primary Compendium has precedence: %+v", out.Items)
+		t.Fatalf("the primary Canon has precedence: %+v", out.Items)
 	}
 	m := out.Items[0]
 	if !m.Ambiguous || len(m.Also) != 1 || m.Also[0].ID != bb {
@@ -298,12 +298,12 @@ func TestAmbiguousWordsAreFlaggedNeverGuessed(t *testing.T) {
 		t.Errorf("a hidden candidate leaked: %+v", got.Items)
 	}
 	if !got.Hidden && len(got.Items) == 1 {
-		// nothing hidden in this document: the other Compendium's entity is not mentioned by the index
+		// nothing hidden in this document: the other Canon's entity is not mentioned by the index
 		t.Logf("hidden=%v", got.Hidden)
 	}
 }
 
-func TestProjectReadersWithoutTheCompendiumSeeNothing(t *testing.T) {
+func TestProjectReadersWithoutTheCanonSeeNothing(t *testing.T) {
 	b := newBook(t)
 	d := b.doc(b.owner, b.pid, "One", "Máire and Elara on the Salt Road.")
 	b.settle()
@@ -325,7 +325,7 @@ func TestProjectReadersWithoutTheCompendiumSeeNothing(t *testing.T) {
 	if len(fa.Items) != 0 || !fa.Hidden {
 		t.Errorf("first appearance leaks: %+v", fa)
 	}
-	// Once they join the Compendium, they see it.
+	// Once they join the Canon, they see it.
 	b.member(b.cid, b.reader, "reader")
 	out = b.list(b.reader, d.ID, false)
 	if len(out.Items) != 3 || out.Hidden {
@@ -333,7 +333,7 @@ func TestProjectReadersWithoutTheCompendiumSeeNothing(t *testing.T) {
 	}
 }
 
-func TestFirstAppearanceIsPerProjectOfASharedCompendium(t *testing.T) {
+func TestFirstAppearanceIsPerProjectOfASharedCanon(t *testing.T) {
 	b := newBook(t)
 	other := b.project(b.owner, "Sequel", b.cid)
 	// Book one: Elara first appears in chapter 2, after a chapter that does not mention her.
@@ -359,12 +359,12 @@ func TestFirstAppearanceIsPerProjectOfASharedCompendium(t *testing.T) {
 	if f1.Items[0].Document.ID != c2.ID {
 		t.Errorf("after the move: %+v", f1.Items[0].Document)
 	}
-	// Elara's page in the Compendium: both books, each with its own first.
+	// Elara's page in the Canon: both books, each with its own first.
 	ap := b.call(b.owner, "entity.appears_in", mentions.AppearsIn{ID: b.elara}).(mentions.AppearsOut)
 	if len(ap.Items) != 2 || ap.HiddenProjects != 0 {
 		t.Fatalf("appears in: %+v", ap)
 	}
-	// Someone who can read the Compendium but not the sequel sees one book and a count.
+	// Someone who can read the Canon but not the sequel sees one book and a count.
 	b.member(b.cid, b.editor, "reader")
 	b.projectMember(b.pid, b.editor, ops.ProjectReader)
 	ap = b.call(b.editor, "entity.appears_in", mentions.AppearsIn{ID: b.elara}).(mentions.AppearsOut)

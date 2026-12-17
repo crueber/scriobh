@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/git.css"}}"><link rel="stylesheet" href="{{asset "css/publish.css"}}"><script src="{{asset "js/publish.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/review.css"}}"><script src="{{asset "js/publish.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="{{$.T "git.crumb"}}"><a href="/">{{template "icon" "chevron-left"}}<span>{{$.T "git.library"}}</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/git?remote={{.Data.Remote.ID}}">{{$.T "git.title"}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "git.rel.crumb"}}</span></nav>
 {{end}}
@@ -7,9 +7,12 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "git" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings git pub" id="rel">
+<div class="settings rs git pub" id="rel">
+  <span class="caps-line">{{$.T "rq.title"}}</span>
   <h1>{{$.T "git.publish.release"}}</h1>
   <p class="sub">{{.Project.Title}}. {{$.T "git.rel.intro" "remote" .Remote.Name "host" .Remote.Host}}</p>
+  {{template "review-words" (dict "P" $ "Slug" .Slug "Role" .Project.Role "Cur" "git")}}
+  {{template "git-words" (dict "P" $ "Slug" .Slug "Cur" "release" "Owner" true "Remote" .Remote.ID)}}
   <p class="sr-only" id="rel-announce" role="status" aria-live="polite"></p>
   {{if .Error}}<p class="field-error" role="alert" id="rel-error" tabindex="-1" data-result>{{.Error}}</p>{{end}}
   {{if not .Eligible}}
@@ -18,12 +21,12 @@
   {{with .Preview}}
   <section id="rel-preview" aria-labelledby="h-rel-prev" tabindex="-1" data-result>
     <h2 id="h-rel-prev">{{$.T "git.rel.preview_h"}}</h2>
-    <dl class="facts git-facts">
-      <div><dt>{{$.T "git.pub.plan_repo"}}</dt><dd class="wrap">{{.Repository}}</dd></div>
-      <div><dt>{{$.T "git.publish.release_tag"}}</dt><dd>{{index $d.Values "tag"}}</dd></div>
-      <div><dt>{{$.T "git.rel.edition"}}</dt><dd>{{range $d.Editions}}{{if eq .Value (index $d.Values "edition")}}{{$.T .Key}}{{end}}{{end}}</dd></div>
-      <div><dt>{{$.T "git.rel.commit"}}</dt><dd><code>{{sha7 .Commit}}</code></dd></div>
-      <div><dt>{{$.T "git.rel.size"}}</dt><dd>{{$.T "git.rel.size_v" "mb" $d.PreviewMB}}</dd></div>
+    <dl class="facts">
+      <dt>{{$.T "git.pub.plan_repo"}}</dt><dd class="wrap">{{.Repository}}</dd>
+      <dt>{{$.T "git.publish.release_tag"}}</dt><dd>{{index $d.Values "tag"}}</dd>
+      <dt>{{$.T "git.rel.edition"}}</dt><dd>{{range $d.Editions}}{{if eq .Value (index $d.Values "edition")}}{{$.T .Key}}{{end}}{{end}}</dd>
+      <dt>{{$.T "git.rel.commit"}}</dt><dd><code>{{sha7 .Commit}}</code></dd>
+      <dt>{{$.T "git.rel.size"}}</dt><dd>{{$.T "git.rel.size_v" "mb" $d.PreviewMB}}</dd>
     </dl>
     {{if .ReleaseExists}}<p class="fine">{{$.T "git.rel.exists"}}</p>{{end}}
     <p class="notice-line" role="note">{{$.T "git.rel.who"}}</p>

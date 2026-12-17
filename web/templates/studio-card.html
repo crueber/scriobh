@@ -5,15 +5,16 @@
 {{define "tab-write"}}<a class="tab" href="/studio" aria-current="page">{{template "icon" "goals"}}<span>{{$.T "studio.ui.tab"}}</span></a>{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings studio-sub" id="studio-card">
-  <h1>{{$.T "studio.ui.card.title"}}</h1>
-  <p class="sub">{{$.T "studio.ui.card.intro"}}</p>
+<div class="studio studio-sub narrow" id="studio-card">
+  <header class="st-head"><span class="caps-line">{{$.T "studio.ui.title"}}</span>
+  <h1>{{$.T "studio.ui.w_card"}}</h1>
+  <p class="sub">{{$.T "studio.ui.card.intro"}}</p></header>
   {{template "studio-tabs" (dict "P" $ "Tab" "card")}}
   {{if .Flash}}<p class="saved" role="status" tabindex="-1" autofocus data-result>{{.Flash}}</p>{{end}}
   {{if .Error}}<p class="field-error" role="alert" id="st-error" tabindex="-1" autofocus data-result>{{.Error}}</p>{{end}}
 
   {{if .Once}}
-  <section class="st-once" id="card-once" aria-labelledby="h-once">
+  <section class="once st-once" id="card-once" aria-labelledby="h-once">
     <h2 id="h-once">{{$.T "studio.ui.card.once_h"}}</h2>
     <p id="card-once-note" role="status">{{$.T "studio.ui.card.once_note"}}</p>
     <div class="field"><label for="card-url">{{$.T "studio.ui.card.link"}}</label><input id="card-url" type="text" readonly value="{{.Once}}" data-path="{{.Once}}" spellcheck="false" dir="ltr" aria-describedby="card-once-note" autofocus></div>
@@ -28,9 +29,9 @@
   </section>
   {{end}}
 
-  <section id="new" aria-labelledby="h-new">
+  <section class="st-sec" id="new" aria-labelledby="h-new">
     <h2 id="h-new">{{$.T "studio.ui.card.new"}}</h2>
-    <p class="sub">{{$.T "studio.ui.card.shows"}}</p>
+    <p class="st-msg">{{$.T "studio.ui.card.shows"}}</p>
     <form class="form" method="post" action="/ui/studio/cards">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <div class="field"><label for="cd-label">{{$.T "studio.ui.card.label"}}</label><input id="cd-label" name="label" type="text" maxlength="60" autocomplete="off" value="{{.V "label"}}" aria-describedby="cd-label-h{{if eq .Field "label"}} st-error{{end}}"{{if eq .Field "label"}} aria-invalid="true"{{end}}><span class="hint" id="cd-label-h">{{$.T "studio.ui.card.label_h"}}</span></div>
@@ -40,19 +41,14 @@
     </form>
   </section>
 
-  <section id="cards" aria-labelledby="h-cards">
+  <section class="st-sec" id="cards" aria-labelledby="h-cards">
     <h2 id="h-cards">{{$.T "studio.ui.card.list"}}</h2>
-    {{if .Cards}}<ul class="st-cardlist">{{range .Cards}}
-      <li{{if not .Live}} class="is-off"{{end}}>
-        <h3>{{if .Label}}<bdi>{{.Label}}</bdi>{{else}}{{$.T "studio.ui.card.unnamed"}}{{end}} <span class="st-state">{{.State}}</span></h3>
-        <ul class="st-meta">
-          <li>{{$.T "studio.ui.card.made" "date" .Made}}</li>
-          <li>{{$.T "studio.ui.card.expires" "date" .Expires}}</li>
-          <li data-views>{{.Views}}</li>
-          {{if .Last}}<li>{{.Last}}</li>{{end}}
-          <li>{{if .Projects}}{{$.T "studio.ui.card.with_projects"}}{{else}}{{$.T "studio.ui.card.no_projects"}}{{end}}</li>
-        </ul>
-        {{if .Live}}<form class="form-actions" method="post" action="/ui/studio/cards/{{.ID}}/revoke" data-arm="{{$.T "studio.ui.card.revoke_ask"}}" data-arm-ok="{{$.T "studio.ui.card.revoke_ok"}}" data-arm-cancel="{{$.T "rq.cancel"}}"><input type="hidden" name="_csrf" value="{{$d.CSRF}}"><button class="btn quiet" type="submit">{{$.T "studio.ui.card.revoke"}}</button></form>{{end}}
+    {{if .Cards}}<ul class="rows st-cardlist">{{range .Cards}}
+      <li class="r{{if not .Live}} is-off{{end}}">
+        <span class="t">{{if .Label}}<bdi>{{.Label}}</bdi>{{else}}{{$.T "studio.ui.card.unnamed"}}{{end}}
+          <small>{{$.T "studio.ui.card.made" "date" .Made}} &middot; {{$.T "studio.ui.card.expires" "date" .Expires}} &middot; <span data-views>{{.Views}}</span>{{if .Last}} &middot; {{.Last}}{{end}} &middot; {{if .Projects}}{{$.T "studio.ui.card.with_projects"}}{{else}}{{$.T "studio.ui.card.no_projects"}}{{end}}</small></span>
+        <span class="meta"><span class="state{{if not .Live}} off{{end}}">{{.State}}</span></span>
+        {{if .Live}}<form class="acts" method="post" action="/ui/studio/cards/{{.ID}}/revoke" data-arm="{{$.T "studio.ui.card.revoke_ask"}}" data-arm-ok="{{$.T "studio.ui.card.revoke_ok"}}" data-arm-cancel="{{$.T "rq.cancel"}}"><input type="hidden" name="_csrf" value="{{$d.CSRF}}"><button class="btn quiet sm" type="submit">{{$.T "studio.ui.card.revoke"}}</button></form>{{end}}
       </li>{{end}}
     </ul>{{else}}<p class="st-empty">{{$.T "studio.ui.card.none"}}</p>{{end}}
   </section>

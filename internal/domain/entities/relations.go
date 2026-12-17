@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
@@ -22,28 +22,28 @@ func registerRelations(r *ops.Registry) {
 	ops.Register(r, ops.Op{
 		Name: "entity.relation.list", Method: "GET", Path: "/api/v1/entities/{id}/relations",
 		Desc: "List an entity's relationships with live entities, as they read from this entity: direction out, in or both, and the label for that side. Up to 500.",
-		Auth: via(compaccess.Reader),
+		Auth: via(canonaccess.Reader),
 	}, relationList)
 	ops.Register(r, ops.Op{
 		Name: "entity.relation.add", Method: "POST", Path: "/api/v1/entities/{id}/relations", Status: 201,
-		Desc: "Relate this entity to another in the same Compendium with a typed edge (family, ally, rival, mentor, romantic, member or custom) and a label that reads from this side (\"mother of\"). " +
+		Desc: "Relate this entity to another in the same Canon with a typed edge (family, ally, rival, mentor, romantic, member or custom) and a label that reads from this side (\"mother of\"). " +
 			"inverse_label is how it reads from the other side (\"daughter of\"); a symmetric edge reads the same both ways. The same edge twice is a 409. Editor.",
-		Auth: via(compaccess.Editor),
+		Auth: via(canonaccess.Editor),
 	}, relationAdd)
 	ops.Register(r, ops.Op{
 		Name: "entity.relation.remove", Permanent: true, Method: "DELETE", Path: "/api/v1/entities/{id}/relations",
 		Desc: "Remove a relationship that touches this entity, by the relation id entity.relation.list gives. Editor.",
-		Auth: via(compaccess.Editor),
+		Auth: via(canonaccess.Editor),
 	}, relationRemove)
 }
 
 // loadRelations lists an entity's relationships as read from it.
-func loadRelations(ctx context.Context, q queryer, compendiumID, id string) ([]Relation, bool, error) {
+func loadRelations(ctx context.Context, q queryer, canonID, id string) ([]Relation, bool, error) {
 	rows, err := q.QueryContext(ctx, `SELECT r.id, r.from_entity_id, r.kind, r.label, r.inverse_label, r.symmetric, r.notes, r.created_at, o.id, o.name
 		FROM entity_relations r
 		JOIN entities o ON o.id = CASE WHEN r.from_entity_id = ?1 THEN r.to_entity_id ELSE r.from_entity_id END
-		WHERE (r.from_entity_id = ?1 OR r.to_entity_id = ?1) AND r.compendium_id = ?2 AND o.trashed_at IS NULL
-		ORDER BY o.sort_key, r.kind, r.label, r.id LIMIT `+itoa(relationsCap+1), id, compendiumID)
+		WHERE (r.from_entity_id = ?1 OR r.to_entity_id = ?1) AND r.canon_id = ?2 AND o.trashed_at IS NULL
+		ORDER BY o.sort_key, r.kind, r.label, r.id LIMIT `+itoa(relationsCap+1), id, canonID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -90,7 +90,7 @@ type RelationListIn struct {
 	ID string `path:"id" json:"-" desc:"Entity id."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in RelationListIn) EntityID() string { return in.ID }
 
 // RelationListOut lists relationships.
@@ -111,7 +111,7 @@ func relationList(c *ops.Ctx, in RelationListIn) (RelationListOut, error) {
 // RelationAddIn adds a relationship.
 type RelationAddIn struct {
 	ID           string `path:"id" json:"-" desc:"The entity the relationship reads from (the source)."`
-	ToEntityID   string `json:"to_entity_id" ref:"entity" desc:"The other entity, in the same Compendium."`
+	ToEntityID   string `json:"to_entity_id" ref:"entity" desc:"The other entity, in the same Canon."`
 	Kind         string `json:"kind,omitempty" enum:"family,ally,rival,mentor,romantic,member,custom" desc:"Default custom."`
 	Label        string `json:"label,omitempty" desc:"How it reads from the source, e.g. \"mother of\". Required for custom; defaults to the kind."`
 	InverseLabel string `json:"inverse_label,omitempty" desc:"How it reads from the other side, e.g. \"daughter of\"."`
@@ -119,7 +119,7 @@ type RelationAddIn struct {
 	Notes        string `json:"notes,omitempty" desc:"Up to 1,000 characters."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in RelationAddIn) EntityID() string { return in.ID }
 
 // Validate trims and checks the input.
@@ -175,9 +175,9 @@ func relationAdd(c *ops.Ctx, in RelationAddIn) (RelationItem, error) {
 		if err := tx.QueryRow(`SELECT trashed_at IS NOT NULL FROM entities WHERE id = ?`, in.ID).Scan(&fromTrashed); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(`SELECT name, trashed_at IS NOT NULL FROM entities WHERE id = ? AND compendium_id = ?`, in.ToEntityID, cid).Scan(&toName, &toTrashed); err != nil {
+		if err := tx.QueryRow(`SELECT name, trashed_at IS NOT NULL FROM entities WHERE id = ? AND canon_id = ?`, in.ToEntityID, cid).Scan(&toName, &toTrashed); err != nil {
 			if err == sql.ErrNoRows {
-				return ops.Invalid("to_entity_id", "There is no such entity in this Compendium.")
+				return ops.Invalid("to_entity_id", "There is no such entity in this Canon.")
 			}
 			return err
 		}
@@ -204,7 +204,7 @@ func relationAdd(c *ops.Ctx, in RelationAddIn) (RelationItem, error) {
 		if in.Symmetric {
 			sym = 1
 		}
-		if _, err := tx.Exec(`INSERT INTO entity_relations(id, compendium_id, from_entity_id, to_entity_id, kind, label, inverse_label, symmetric, notes, created_at)
+		if _, err := tx.Exec(`INSERT INTO entity_relations(id, canon_id, from_entity_id, to_entity_id, kind, label, inverse_label, symmetric, notes, created_at)
 			VALUES (?,?,?,?,?,?,?,?,?,?)`, id, cid, in.ID, in.ToEntityID, in.Kind, in.Label, in.InverseLabel, sym, in.Notes, now); err != nil {
 			if db.IsUniqueViolation(err) {
 				return ops.Conflict("Those two entities already have that relationship.")
@@ -217,7 +217,7 @@ func relationAdd(c *ops.Ctx, in RelationAddIn) (RelationItem, error) {
 		if err := touch(tx, in.ToEntityID, now); err != nil {
 			return err
 		}
-		c.Emit(ops.Event{Type: "entity.relation.added", CompendiumID: cid, Payload: map[string]any{"entity_id": in.ID, "to_entity_id": in.ToEntityID}})
+		c.Emit(ops.Event{Type: "entity.relation.added", CanonID: cid, Payload: map[string]any{"entity_id": in.ID, "to_entity_id": in.ToEntityID}})
 		if err := c.FlushTo(tx); err != nil {
 			return err
 		}
@@ -241,7 +241,7 @@ type RelationRemoveIn struct {
 	RelationID string `query:"relation_id" desc:"The relationship to remove."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in RelationRemoveIn) EntityID() string { return in.ID }
 
 // Validate checks the shape.
@@ -265,7 +265,7 @@ func relationRemove(c *ops.Ctx, in RelationRemoveIn) (RelationRemoveOut, error) 
 			return ops.NotFound("entity")
 		}
 		var from, to string
-		if err := tx.QueryRow(`SELECT from_entity_id, to_entity_id FROM entity_relations WHERE id = ? AND compendium_id = ? AND (from_entity_id = ? OR to_entity_id = ?)`,
+		if err := tx.QueryRow(`SELECT from_entity_id, to_entity_id FROM entity_relations WHERE id = ? AND canon_id = ? AND (from_entity_id = ? OR to_entity_id = ?)`,
 			in.RelationID, cid, in.ID, in.ID).Scan(&from, &to); err != nil {
 			if err == sql.ErrNoRows {
 				return nil
@@ -282,7 +282,7 @@ func relationRemove(c *ops.Ctx, in RelationRemoveIn) (RelationRemoveOut, error) 
 			}
 		}
 		out.Removed = true
-		c.Emit(ops.Event{Type: "entity.relation.removed", CompendiumID: cid, Payload: map[string]any{"entity_id": in.ID}})
+		c.Emit(ops.Event{Type: "entity.relation.removed", CanonID: cid, Payload: map[string]any{"entity_id": in.ID}})
 		return c.FlushTo(tx)
 	})
 	return out, err

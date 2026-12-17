@@ -17,14 +17,14 @@ import (
 	"github.com/crueber/scriobh/internal/domain/entities"
 )
 
-// What the mirror holds besides the manuscript, the notes and the bible:
+// What the mirror holds besides the manuscript, the notes and the Canon:
 //
 //	research/<folder>--<id6>/<note>--<id6>.md   a project's own research notes and clippings, one file each
 //	research/.../<folder>--<id6>/_folder.md      a folder's own text
-//	compendium/research/<compendium>--<id6>/...  the research of every Compendium the project uses (read-only)
+//	canon/research/<canon>--<id6>/...  the research of every Canon the project uses (read-only)
 //	attachments/<sha12>-<name>.<ext>             the files its Markdown links to, byte for byte
 //
-// A standalone Compendium's folder has research/ and attachments/ the same way.
+// A standalone Canon's folder has research/ and attachments/ the same way.
 // Research front matter is hand-written, keys in a fixed order and every string
 // JSON-quoted, so an unchanged note is the same bytes; nothing in it depends on
 // the clock. The scratchpad is a person's own and is not here, and neither is
@@ -37,8 +37,8 @@ import (
 const (
 	researchDir    = "research"
 	attachmentsDir = "attachments"
-	// projectResearch is where the research of the Compendiums a project uses is
-	// projected; it sits under compendium/ but is rendered every time, not
+	// projectResearch is where the research of the Canons a project uses is
+	// projected; it sits under canon/ but is rendered every time, not
 	// carried forward with the entity files, because its fingerprint is not the
 	// entities'.
 	projectResearch = projectionPrefix + researchDir + "/"
@@ -168,7 +168,7 @@ func layoutResearch(notes []rnote, prefix string) map[string][]byte {
 // Querier is what the readers here need.
 type Querier = entities.Querier
 
-// loadResearch reads an owner's live notes. col is project_id or compendium_id.
+// loadResearch reads an owner's live notes. col is project_id or canon_id.
 func loadResearch(ctx context.Context, q Querier, col, id string) ([]rnote, error) {
 	rows, err := q.QueryContext(ctx, `SELECT n.id, COALESCE(n.parent_id,''), n.kind, n.title, n.body, n.source_url, n.retrieved_on, n.quote, n.status, n.position,
 		COALESCE((SELECT group_concat(t.name, char(31)) FROM (SELECT t.name FROM research_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.note_id = n.id ORDER BY t.name_key) t), '')
@@ -192,12 +192,12 @@ func loadResearch(ctx context.Context, q Querier, col, id string) ([]rnote, erro
 	return out, rows.Err()
 }
 
-// scopeCompendiums lists the live Compendiums a project projects (its primary
+// scopeCanons lists the live Canons a project projects (its primary
 // and the ones it references), with their folder names.
-func scopeCompendiums(ctx context.Context, q Querier, projectID string) (map[string]string, error) {
-	rows, err := q.QueryContext(ctx, `SELECT c.id, c.slug FROM compendiums c WHERE c.deleted_at IS NULL AND c.trashed_at IS NULL AND (
-		c.id = (SELECT compendium_id FROM projects WHERE id = ?1) OR
-		c.id IN (SELECT target_compendium_id FROM compendium_refs WHERE owner_kind = 'project' AND owner_id = ?1))`, projectID)
+func scopeCanons(ctx context.Context, q Querier, projectID string) (map[string]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT c.id, c.slug FROM canons c WHERE c.deleted_at IS NULL AND c.trashed_at IS NULL AND (
+		c.id = (SELECT canon_id FROM projects WHERE id = ?1) OR
+		c.id IN (SELECT target_canon_id FROM canon_refs WHERE owner_kind = 'project' AND owner_id = ?1))`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +208,7 @@ func scopeCompendiums(ctx context.Context, q Querier, projectID string) (map[str
 		if err := rows.Scan(&id, &slug); err != nil {
 			return nil, err
 		}
-		out[id] = strings.TrimPrefix(compendiumDirName(id, slug), compendiumDirPrefix)
+		out[id] = strings.TrimPrefix(canonDirName(id, slug), canonDirPrefix)
 	}
 	return out, rows.Err()
 }
@@ -216,8 +216,8 @@ func scopeCompendiums(ctx context.Context, q Querier, projectID string) (map[str
 // loadAttachments reads the attachments of an owner that something links to.
 func (m *Mirror) loadAttachments(ctx context.Context, kind, id string) (map[string]extFile, []attachMeta, error) {
 	col := "project_id"
-	if kind == attachments.OwnerCompendium {
-		col = "compendium_id"
+	if kind == attachments.OwnerCanon {
+		col = "canon_id"
 	}
 	rows, err := m.o.DB.Read().QueryContext(ctx, `SELECT a.id, a.sha256, a.bytes, a.mime, a.ext, a.filename, a.alt FROM attachments a
 		WHERE a.`+col+` = ? AND EXISTS (SELECT 1 FROM attachment_refs r WHERE r.attachment_id = a.id AND r.ref_kind <> 'cover') ORDER BY a.id`, id)
@@ -252,13 +252,13 @@ func (m *Mirror) loadAttachments(ctx context.Context, kind, id string) (map[stri
 }
 
 // extras gathers everything beyond the manuscript and the entity files for one
-// project or standalone Compendium: rendered files to merge in, files to copy,
+// project or standalone Canon: rendered files to merge in, files to copy,
 // and the attachment list for the manifest.
 func (m *Mirror) extras(ctx context.Context, id string) (files map[string][]byte, ext map[string]extFile, metas []attachMeta, cov *manifestCover, err error) {
 	files = map[string][]byte{}
 	kind, col := attachments.OwnerProject, "project_id"
-	if isCompendiumID(id) {
-		kind, col = attachments.OwnerCompendium, "compendium_id"
+	if isCanonID(id) {
+		kind, col = attachments.OwnerCanon, "canon_id"
 	}
 	notes, err := loadResearch(ctx, m.o.DB.Read(), col, id)
 	if err != nil {
@@ -275,12 +275,12 @@ func (m *Mirror) extras(ctx context.Context, id string) (files map[string][]byte
 		for p, b := range layoutStash(items) {
 			files[p] = b
 		}
-		scope, err := scopeCompendiums(ctx, m.o.DB.Read(), id)
+		scope, err := scopeCanons(ctx, m.o.DB.Read(), id)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
 		for cid, dir := range scope {
-			cn, err := loadResearch(ctx, m.o.DB.Read(), "compendium_id", cid)
+			cn, err := loadResearch(ctx, m.o.DB.Read(), "canon_id", cid)
 			if err != nil {
 				return nil, nil, nil, nil, err
 			}
@@ -307,7 +307,7 @@ func (m *Mirror) extras(ctx context.Context, id string) (files map[string][]byte
 }
 
 // extrasFingerprints summarises, from metadata only, what research and
-// attachments each project and Compendium would write. An owner with none has
+// attachments each project and Canon would write. An owner with none has
 // no entry, so a mirror that never had any is fingerprinted exactly as before.
 func extrasFingerprints(ctx context.Context, q Querier, only string) (map[string]string, error) {
 	hs := map[string]*bytes.Buffer{}
@@ -320,14 +320,14 @@ func extrasFingerprints(ctx context.Context, q Querier, only string) (map[string
 		b.WriteString(line)
 		b.WriteByte('\n')
 	}
-	// Which Compendiums does each project project? Found first, because a
-	// fingerprint taken for one project must hold the research of the Compendiums
+	// Which Canons does each project project? Found first, because a
+	// fingerprint taken for one project must hold the research of the Canons
 	// it uses, exactly as the one taken for every project does: start-up compares
 	// the two.
 	srows0, err := q.QueryContext(ctx, `SELECT s.pid, s.cid, c.slug FROM (
-		SELECT p.id AS pid, c.id AS cid FROM projects p JOIN compendiums c ON c.id = p.compendium_id
-		UNION SELECT r.owner_id, r.target_compendium_id FROM compendium_refs r WHERE r.owner_kind = 'project') s
-		JOIN compendiums c ON c.id = s.cid AND c.deleted_at IS NULL AND c.trashed_at IS NULL ORDER BY s.pid, s.cid`)
+		SELECT p.id AS pid, c.id AS cid FROM projects p JOIN canons c ON c.id = p.canon_id
+		UNION SELECT r.owner_id, r.target_canon_id FROM canon_refs r WHERE r.owner_kind = 'project') s
+		JOIN canons c ON c.id = s.cid AND c.deleted_at IS NULL AND c.trashed_at IS NULL ORDER BY s.pid, s.cid`)
 	if err != nil {
 		return nil, err
 	}
@@ -362,10 +362,10 @@ func extrasFingerprints(ctx context.Context, q Querier, only string) (map[string
 			ph[i] = "?"
 			args = append(args, o)
 		}
-		where = ` AND COALESCE(n.project_id, n.compendium_id) IN (` + strings.Join(ph, ",") + `)`
+		where = ` AND COALESCE(n.project_id, n.canon_id) IN (` + strings.Join(ph, ",") + `)`
 	}
 	// Research, per owner. The tag names are part of a note's file.
-	rows, err := q.QueryContext(ctx, `SELECT COALESCE(n.project_id, n.compendium_id), n.id, COALESCE(n.parent_id,''), n.kind, n.title, n.status, n.position,
+	rows, err := q.QueryContext(ctx, `SELECT COALESCE(n.project_id, n.canon_id), n.id, COALESCE(n.parent_id,''), n.kind, n.title, n.status, n.position,
 		n.content_hash, n.source_url, n.retrieved_on,
 		COALESCE((SELECT group_concat(t.name, char(31)) FROM (SELECT t.name FROM research_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.note_id = n.id ORDER BY t.name_key) t), '')
 		FROM research_notes n WHERE n.deleted_at IS NULL`+where+` ORDER BY 1, n.id`, args...)
@@ -397,10 +397,10 @@ func extrasFingerprints(ctx context.Context, q Querier, only string) (map[string
 	for owner, b := range research {
 		add(owner, "research\x00"+b.String())
 	}
-	// A project also writes the research of the Compendiums it uses.
+	// A project also writes the research of the Canons it uses.
 	for _, p := range pairs {
 		if b, ok := research[p.cid]; ok {
-			add(p.pid, "via\x00"+p.cid+"\x00"+strings.TrimPrefix(compendiumDirName(p.cid, p.slug), compendiumDirPrefix)+"\x00"+b.String())
+			add(p.pid, "via\x00"+p.cid+"\x00"+strings.TrimPrefix(canonDirName(p.cid, p.slug), canonDirPrefix)+"\x00"+b.String())
 		}
 	}
 	// A project's stash.
@@ -414,9 +414,9 @@ func extrasFingerprints(ctx context.Context, q Querier, only string) (map[string
 	// Attachments something links to.
 	awhere := ""
 	if only != "" {
-		awhere = ` AND (a.project_id = ?1 OR a.compendium_id = ?1)`
+		awhere = ` AND (a.project_id = ?1 OR a.canon_id = ?1)`
 	}
-	arows, err := q.QueryContext(ctx, `SELECT COALESCE(a.project_id, a.compendium_id), a.id, a.sha256, a.filename, a.alt FROM attachments a
+	arows, err := q.QueryContext(ctx, `SELECT COALESCE(a.project_id, a.canon_id), a.id, a.sha256, a.filename, a.alt FROM attachments a
 		WHERE EXISTS (SELECT 1 FROM attachment_refs r WHERE r.attachment_id = a.id AND r.ref_kind <> 'cover')`+awhere+` ORDER BY 1, a.id`, args...)
 	if err != nil {
 		return nil, err
@@ -469,10 +469,10 @@ func extrasFingerprints(ctx context.Context, q Querier, only string) (map[string
 	return out, nil
 }
 
-// compendiumFingerprints is the entities' fingerprint of each standalone
-// Compendium with what its research and attachments add.
-func compendiumFingerprints(ctx context.Context, q Querier, only string) (map[string]string, error) {
-	fps, err := entities.CompendiumFingerprints(ctx, q, only)
+// canonFingerprints is the entities' fingerprint of each standalone
+// Canon with what its research and attachments add.
+func canonFingerprints(ctx context.Context, q Querier, only string) (map[string]string, error) {
+	fps, err := entities.CanonFingerprints(ctx, q, only)
 	if err != nil {
 		return nil, err
 	}

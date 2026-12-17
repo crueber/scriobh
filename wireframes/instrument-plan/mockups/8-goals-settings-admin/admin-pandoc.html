@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin: Pandoc</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar lib">
+  <a class="back" href="#"><span class="wm">Scríobh</span></a>
+  <nav><a href="#">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a><a href="#" aria-current="page">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="acct">I</span></div>
+</header>
+<main class="stage wide">
+  <div class="head"><div><span class="caps">Administration</span><h1>Pandoc</h1><p class="sub">An optional program for more file formats.</p></div></div>
+  <div class="split wide" style="margin-top:34px">
+  <nav class="side" aria-label="Sections"><a href="#">Users</a><a href="#">Quotas</a><a href="#">Diagnostics</a><a href="#">Mail</a><a href="#" aria-current="page">Pandoc</a><a href="#">Backups</a><span class="caps">On other pages</span><a href="#">Writing partner for the server</a></nav>
+  <div class="main">
+  
+    <section>
+      <h2 class="h">Pandoc</h2>
+      <p class="lede" style="margin-bottom:14px">An optional program that reads and writes formats this program does not: odt, rtf, LaTeX, MediaWiki, Org, Textile, reStructuredText, FictionBook, Typst and DocBook. It runs on this server, sandboxed, with limits, and only when you switch it on.</p>
+      <dl class="kv"><dt>The bridge</dt><dd><span class="state off">Switched off.</span> Nothing runs, and the Make a manuscript and import pages do not offer its formats.</dd><dt>The program</dt><dd>Not checked while it is switched off</dd><dt>Limits</dt><dd>Runs under limits on CPU time, open files and file size</dd></dl>
+    </section>
+    <section>
+      <h2 class="h">Settings</h2>
+      <div class="check"><span class="box"></span><span>Use Pandoc<small>Switching on checks the program first. If it does not pass, nothing changes and the reason is shown.</small></span></div>
+      <label class="f "><span class="caps">Path to the program</span><span class="in mid"><span class="ph">Looked for on the server’s PATH</span></span><span class="help">The full path of the program. Leave it empty to look on the server’s PATH.</span></label>
+      <label class="f "><span class="caps">Memory limit for the program (MB)</span><span class="in short">1024</span><span class="help">Its own heap limit. 0 sets none.</span></label>
+      <p class="line" style="margin-top:-6px">Version 3.1.6 or later is needed.</p>
+      <div class="acts-row"><a class="btn primary" href="#">Save</a></div>
+    </section>
+    <section>
+      <h2 class="h">Test the program</h2>
+      <p class="lede" style="margin-bottom:12px">Runs one small conversion each way, with the same arguments, limits and environment as a real one. It sends nothing anywhere and holds no manuscript text. The program’s own error output is never shown, only a short sentence about what went wrong.</p>
+      <p class="line" style="margin:0 0 14px">Switch the bridge on and save before testing it.</p>
+      <a class="btn off" href="#">Run the test</a>
+    </section>
+    <section>
+      <h2 class="h">What it adds</h2>
+      <dl class="kv"><dt>Import</dt><dd>docbook, fb2, latex, mediawiki, odt, org, rst, rtf, textile, typst</dd><dt>Export</dt><dd>latex, mediawiki, odt, org, rst, rtf</dd></dl>
+      <p class="line">These formats appear in Make a manuscript and in import only while the bridge is switched on and the program passes its checks.</p>
+    </section>
+  </div></div>
+  <p class="mock-cap">Admin, Pandoc (F-952). The state facts lead; the checkbox, path and memory sit in Settings below; the test needs it on.</p>
+</main>
+</body>
+</html>

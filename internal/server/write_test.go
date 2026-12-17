@@ -147,13 +147,49 @@ func (s *Server) post(t *testing.T, c caller, path string, form url.Values, toke
 
 // ---- the page --------------------------------------------------------------------
 
+// /p/{slug} opens where the person left off, and a project never opened lands on its first chapter, not on the dedication before it.
+func TestWriteProjectOpensOnTheLastChapterOrTheFirstOne(t *testing.T) {
+	e := newWriteEnv(t)
+	first := func() string {
+		body := e.s.do(e.owner, "GET", "/p/"+e.slug, "").Body.String()
+		m := regexp.MustCompile(`data-doc="(doc_[^"]+)"`).FindStringSubmatch(body)
+		if m == nil {
+			t.Fatalf("no document on the project page: %.300s", body)
+		}
+		return m[1]
+	}
+	// The project starts with one note; put a dedication and a part before the chapters.
+	ded := e.call(t, "doc.create", docs.CreateIn{ProjectID: e.pid, Title: "Dedication", Kind: "front_matter", After: new(string)}).(docs.Item).Item.ID
+	part := e.call(t, "doc.create", docs.CreateIn{ProjectID: e.pid, Title: "Part One", Kind: "part", After: &ded}).(docs.Item).Item.ID
+	one := e.call(t, "doc.create", docs.CreateIn{ProjectID: e.pid, Title: "One", Kind: "chapter", ParentID: part}).(docs.Item).Item.ID
+	two := e.call(t, "doc.create", docs.CreateIn{ProjectID: e.pid, Title: "Two", Kind: "chapter", ParentID: part}).(docs.Item).Item.ID
+	e.call(t, "doc.trash", docs.DocIn{ID: e.chap})
+	if got := first(); got != one {
+		t.Errorf("a project never opened landed on %s, want its first chapter %s (dedication %s, part %s)", got, one, ded, part)
+	}
+	e.call(t, "project.open", projects.OpenIn{ID: e.pid, DocumentID: two})
+	if got := first(); got != two {
+		t.Errorf("the project did not resume on the chapter last opened: %s, want %s", got, two)
+	}
+	e.call(t, "doc.trash", docs.DocIn{ID: two})
+	if got := first(); got != one {
+		t.Errorf("with the last chapter in the trash: %s, want the first chapter %s", got, one)
+	}
+	// Nothing but front matter: it opens on the first of those.
+	e.call(t, "doc.trash", docs.DocIn{ID: one})
+	e.call(t, "doc.trash", docs.DocIn{ID: part})
+	if got := first(); got != ded {
+		t.Errorf("only front matter left: %s, want %s", got, ded)
+	}
+}
+
 func TestWritePage(t *testing.T) {
 	e := newWriteEnv(t)
 	hostile := "She said \"hello\" & left.\n\n</pre><script>alert(1)</script>\n\n<img src=x onerror=alert(2)>\n"
 	part := e.create(t, "Part One", "part", "", "")
 	chap := e.create(t, "The Harbour", "chapter", part, hostile)
 
-	// /p/{slug} resumes at the first document in reading order, in place (no redirect).
+	// /p/{slug} opens the first document a writer writes in (see TestWriteProjectOpensOnTheLastChapterOrTheFirstOne), in place (no redirect).
 	rec := e.s.do(e.owner, "GET", "/p/"+e.slug, "")
 	if rec.Code != 200 {
 		t.Fatalf("GET /p/slug = %d", rec.Code)
@@ -577,10 +613,10 @@ func TestFrontAndBackMatterAreNotNumbered(t *testing.T) {
 	}
 }
 
-// The sidebar starts open on every chapter (UX-FIXES batch B, card 1): the server draws it open with the tab last used (a cookie
-// that holds the tab only, never whether it was closed), so a wide screen never shifts after the editor can be typed in. A tab
-// the server does not know is ignored and the Details tab is drawn.
-func TestInspectorStartsOpenOnEveryChapter(t *testing.T) {
+// The sidebar (the drawer) starts closed on every chapter (Instrument I2d: the page at rest carries nothing); the tab last used lives
+// in a cookie that only the script reads (js/inspector.js), so whatever the cookie says, the server draws the drawer closed and
+// never writes the cookie's value into the page.
+func TestInspectorStartsClosedOnEveryChapter(t *testing.T) {
 	e := newWriteEnv(t)
 	get := func(cookie string) string {
 		req := httptest.NewRequest("GET", "/p/"+e.slug, nil)
@@ -592,19 +628,16 @@ func TestInspectorStartsOpenOnEveryChapter(t *testing.T) {
 		e.s.Handler().ServeHTTP(rec, req)
 		return rec.Body.String()
 	}
-	if b := get(""); !strings.Contains(b, `class="inspector is-open pre"`) || strings.Contains(regexp.MustCompile(`<div[^>]*id="ipanel-details"[^>]*>`).FindString(b), "hidden") {
-		t.Error("the inspector is not drawn open on a chapter with no cookie")
-	}
-	panel := func(b, id string) string { return regexp.MustCompile(`<div[^>]*id="` + id + `"[^>]*>`).FindString(b) }
-	// The open state is drawn before the first paint for any remembered tab; the tab's panel is shown by the script (js/inspector.js show).
-	if b := get("versions"); !strings.Contains(b, `class="inspector is-open pre"`) {
-		t.Error("the inspector was not drawn open for the Versions tab last used")
-	}
-	if b := get("scene"); !strings.Contains(b, `class="inspector is-open pre"`) || !strings.Contains(b, `id="ipanel-scene"`) {
-		t.Error("the In this scene tab is not drawn open or remembered")
-	}
-	if b := get("<script>"); !strings.Contains(b, `class="inspector is-open pre"`) || strings.Contains(panel(b, "ipanel-details"), "hidden") {
-		t.Error("an unknown cookie value stopped the inspector opening, or was written into the page")
+	aside := regexp.MustCompile(`<aside[^>]*id="inspector"[^>]*>`)
+	for _, c := range []string{"", "versions", "scene", "<script>"} {
+		b := get(c)
+		a := aside.FindString(b)
+		if a == "" || strings.Contains(a, "is-open") {
+			t.Errorf("cookie %q: the drawer is not drawn closed: %s", c, a)
+		}
+		if strings.Contains(b, "<script>") && c == "<script>" && strings.Count(b, "<script>") > strings.Count(get(""), "<script>") {
+			t.Error("the cookie's value was written into the page")
+		}
 	}
 }
 
@@ -635,8 +668,9 @@ func TestLockScriptIsFetchedOnlyWhenLocked(t *testing.T) {
 	}
 }
 
-// The selection bar's script (UX-FIXES U6) is fetched at the first finished selection, never on load: #write names it as
-// data-selbar-src (and its words as data-selbar-msgs) for a person who can edit, and it is never in data-ext.
+// The selection bar's script (UX-FIXES U6; the pill, Instrument I2) is fetched at the first finished selection, never on load: #write
+// names it as data-selbar-src (and its words as data-selbar-msgs) for every member, since a reader's and a reviewer's pill holds Look
+// up, and it is never in data-ext.
 func TestSelectionBarIsFetchedOnlyAtAFinishedSelection(t *testing.T) {
 	s := newWebServer(t)
 	tag := regexp.MustCompile(`<div class="write" id="write"[^>]*>`)
@@ -650,12 +684,10 @@ func TestSelectionBarIsFetchedOnlyAtAFinishedSelection(t *testing.T) {
 		if el == "" {
 			t.Fatalf("%s: no #write element", f.page.Title)
 		}
-		canEdit := strings.Contains(el, `data-can-edit="true"`)
-		src := strings.Contains(el, `data-selbar-src="/static/js/selbar.`)
-		if canEdit != src {
-			t.Errorf("%s: data-selbar-src present = %v, want %v (can edit = %v)", f.page.Title, src, canEdit, canEdit)
+		if !strings.Contains(el, `data-selbar-src="/static/js/selbar.`) {
+			t.Errorf("%s: #write has no data-selbar-src (can edit = %v)", f.page.Title, strings.Contains(el, `data-can-edit="true"`))
 		}
-		if canEdit && !strings.Contains(el, `data-selbar-msgs="{`) {
+		if !strings.Contains(el, `data-selbar-msgs="{`) {
 			t.Errorf("%s: #write has no data-selbar-msgs", f.page.Title)
 		}
 		if m := regexp.MustCompile(`data-ext="([^"]*)"`).FindStringSubmatch(el); m != nil && strings.Contains(m[1], "js/selbar.") {
@@ -667,28 +699,99 @@ func TestSelectionBarIsFetchedOnlyAtAFinishedSelection(t *testing.T) {
 	}
 }
 
-// The writing view's header has a labelled Compendium button (U5): it opens the inspector on its Compendium tab, its name is the
+// The writing view's header has a labelled Canon button (U5): it opens the inspector on its Canon tab, its name is the
 // words of the tab, and its tooltip carries the chord the registry holds (Alt+Shift+C), not a typed one.
-func TestWritingHeaderHasALabelledCompendiumButton(t *testing.T) {
+func TestWritingHeaderHasALabelledCanonButton(t *testing.T) {
 	e := newWriteEnv(t)
 	html := e.s.do(e.owner, "GET", "/p/"+e.slug+"/d/"+e.chap, "").Body.String()
-	if !regexp.MustCompile(`(?s)<button[^>]*id="comp-open"[^>]*>(.*?)</button>`).MatchString(html) {
-		t.Fatal("the writing view has no Compendium button (id comp-open)")
+	if !regexp.MustCompile(`(?s)<button[^>]*id="canon-open"[^>]*>(.*?)</button>`).MatchString(html) {
+		t.Fatal("the writing view has no Canon button (id canon-open)")
 	}
-	open := regexp.MustCompile(`<button[^>]*id="comp-open"[^>]*>`).FindString(html)
-	for _, want := range []string{`data-panel="compendium"`, `aria-controls="inspector"`, `class="`} {
+	open := regexp.MustCompile(`<button[^>]*id="canon-open"[^>]*>`).FindString(html)
+	for _, want := range []string{`data-panel="canon"`, `aria-controls="inspector"`, `class="`} {
 		if !strings.Contains(open, want) {
-			t.Errorf("the Compendium button lacks %s: %s", want, open)
+			t.Errorf("the Canon button lacks %s: %s", want, open)
 		}
 	}
 	if !strings.Contains(strings.ReplaceAll(open, "&#43;", "+"), "Alt+Shift+C") { // html/template writes + as &#43; in an attribute
-		t.Errorf("the Compendium button's tooltip does not carry the registry chord Alt+Shift+C: %s", open)
+		t.Errorf("the Canon button's tooltip does not carry the registry chord Alt+Shift+C: %s", open)
 	}
-	if !strings.Contains(open, `aria-label="Compendium"`) {
-		t.Errorf("the Compendium button has no name: %s", open)
+	if !strings.Contains(open, `aria-label="Canon"`) {
+		t.Errorf("the Canon button has no name: %s", open)
 	}
 	// The sidebar's own toggle says what it opens (U5): a name, not only an icon.
 	if tog := regexp.MustCompile(`<button[^>]*id="insp-open"[^>]*>`).FindString(html); !strings.Contains(tog, `aria-label="Sidebar"`) {
 		t.Errorf("the sidebar toggle has no name that says what it opens: %s", tog)
+	}
+}
+
+// The drawer's five words (Instrument I3, part A): Characters & places, Notes, Comments, History, Details, in that order, with
+// Partner after them only when it is on; no counts, no tab of its own for the scene, and the synopsis lives in Notes, not Details.
+func TestDrawerHasFiveWordsAndTheSynopsisIsInNotes(t *testing.T) {
+	e := newWriteEnv(t)
+	reader := e.s.newCaller(t, "reader", ops.RoleReader)
+	e.s.addMember(t, e.pid, reader.userID, ops.ProjectReader)
+	words := regexp.MustCompile(`id="itab-([a-z]+)"`)
+	order := func(body string) string {
+		var ids []string
+		for _, m := range words.FindAllStringSubmatch(body, -1) {
+			ids = append(ids, m[1])
+		}
+		return strings.Join(ids, ",")
+	}
+	_, ed := e.writeBody(t, e.owner)
+	if got := order(ed); got != "canon,notes,comments,versions,details" {
+		t.Errorf("an editor's words (Partner is off): %s", got)
+	}
+	_, rd := e.writeBody(t, reader)
+	if got := order(rd); got != "canon,notes,versions,details" {
+		t.Errorf("a reader's words: %s", got)
+	}
+	for _, label := range []string{"Characters &amp; places", ">Notes<", ">Comments<", ">History<", ">Details<"} {
+		if !strings.Contains(ed, label) {
+			t.Errorf("no word %q", label)
+		}
+	}
+	for _, not := range []string{`id="itab-scene"`, `id="ipanel-scene"`, `data-scene-src`, "js/scene.js", `id="itab-alts"`, `id="itab-stash"`, `id="itab-lab"`, `id="itab-comments-n"`, `id="insp-tl"`, `id="insp-tr"`} {
+		if strings.Contains(ed, not) {
+			t.Errorf("the drawer still carries %q", not)
+		}
+	}
+	// The synopsis moved: it is a field of the Notes panel, with the quick notes' slot and the scratchpad, and not of Details.
+	panel := func(id string) string {
+		i := strings.Index(ed, `id="ipanel-`+id+`"`)
+		if i < 0 {
+			t.Fatalf("no panel %s", id)
+		}
+		rest := strings.ReplaceAll(ed[i+10:], `id="ipanel-qnotes"`, `id="qnotes-slot"`)
+		if j := strings.Index(rest, `id="ipanel-`); j >= 0 {
+			rest = rest[:j]
+		}
+		return rest
+	}
+	notes, details := panel("notes"), panel("details")
+	for _, want := range []string{`id="in-syn-s"`, `id="in-syn-l"`, `id="qnotes-slot"`, `/p/` + e.slug + `/scratch`} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("Notes lacks %q", want)
+		}
+	}
+	for _, not := range []string{`id="in-syn-s"`, `id="in-syn-l"`, `name="synopsis_short"`, `name="synopsis_long"`} {
+		if strings.Contains(details, not) {
+			t.Errorf("Details still carries %q", not)
+		}
+	}
+	if !strings.Contains(details, `id="in-pov"`) || !strings.Contains(details, `id="insp-form"`) {
+		t.Error("Details lost its fields")
+	}
+	// Partner joins the row, last, once AI is on.
+	if r := e.setAIPolicy(t, e.owner, "ask"); r.StatusCode != http.StatusOK {
+		t.Fatalf("policy: %d", r.StatusCode)
+	}
+	_, on := e.writeBody(t, e.owner)
+	if got := order(on); got != "canon,notes,comments,versions,details,ai" {
+		t.Errorf("with AI on: %s", got)
+	}
+	if !strings.Contains(on, ">Partner<") {
+		t.Error("the sixth word is not called Partner")
 	}
 }

@@ -1,0 +1,9 @@
+{{define "otabs"}}{{/* The bar outside a book (docs/DESIGN.md, "Section pages"): the layout draws it on a signed-in page that is
+  not in a book or a Canon; a page of a book fills the same place with its own tabs. It shares .ptabs's place and rules. */}}{{$h := .Here}}{{if and .User (ne $h "book")}}<nav class="ptabs otabs" aria-label="Sections">
+  <a href="/"{{if eq $h "library"}} aria-current="page"{{end}}>Library</a>
+  <a href="/studio"{{if eq $h "studio"}} aria-current="page"{{end}}>{{.T "studio.ui.tab"}}</a>
+  <a href="/canons"{{if eq $h "canons"}} aria-current="page"{{end}}>Canons</a>
+  <a href="/search"{{if eq $h "search"}} aria-current="page"{{end}}>Search</a>
+  <a href="/settings"{{if eq $h "settings"}} aria-current="page"{{end}}>Settings</a>
+  {{if .User.IsAdmin}}<a href="/admin"{{if eq $h "admin"}} aria-current="page"{{end}}>Admin</a>{{end}}
+</nav>{{end}}{{end}}

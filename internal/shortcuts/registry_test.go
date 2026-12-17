@@ -37,7 +37,11 @@ func TestRegistryIsWellFormed(t *testing.T) {
 		if !groups[e.Group] {
 			t.Errorf("entry %s is in the group %q, which does not exist", e.ID, e.Group)
 		}
-		if len(e.Keys) == 0 {
+		// A row with no key is a tap (the dot) and says so; any other row has a chord, and a tap has none.
+		if e.Tap && (len(e.Keys) > 0 || len(e.MacKeys) > 0 || e.Claim != "" || e.Palette || len(e.Over) > 0) {
+			t.Errorf("entry %s is a tap, so it has no chord, claim, palette key or override", e.ID)
+		}
+		if !e.Tap && len(e.Keys) == 0 {
 			t.Errorf("entry %s has no keys", e.ID)
 		}
 		switch e.Needs {
@@ -197,7 +201,7 @@ func TestEveryEntryHasItsWords(t *testing.T) {
 	for _, tb := range Tabs { // the tabs' names and the window's search and tab list (tabs.go, the partial)
 		used["kb.tab."+tb.ID] = true
 	}
-	for _, k := range []string{"kb.search", "kb.tabs", "kb.nomatch"} {
+	for _, k := range []string{"kb.search", "kb.tabs", "kb.nomatch", "kb.tap"} { // kb.tap is the word drawn where a tap row has no caps
 		used[k] = true
 	}
 	for _, m := range []string{"command", "option", "control"} { // the Mac's names of the modifiers, for the sign's tooltip
@@ -226,7 +230,7 @@ func TestBuildPutsThePageFirstAndLeavesOutWhatTheProjectLacks(t *testing.T) {
 		t.Errorf("the writing view: %v", got)
 	}
 	for _, s := range w {
-		want := s.ID == "write" || s.ID == "undo" || s.ID == "alts" || s.ID == "ai" || s.ID == "chapters" || s.ID == "compendium" || s.ID == "comments" || s.ID == "tree"
+		want := s.ID == "write" || s.ID == "edges" || s.ID == "undo" || s.ID == "alts" || s.ID == "ai" || s.ID == "chapters" || s.ID == "canon" || s.ID == "comments" || s.ID == "tree"
 		if s.Here != want {
 			t.Errorf("%s: Here is %v", s.ID, s.Here)
 		}
@@ -370,4 +374,30 @@ func slicesEqual(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// F-1500: the chapter keys that are shown first are Mod+Alt+Down and Mod+Alt+Up, and the older keys still work.
+func TestTheChapterKeysAreModAltArrowFirstAndTheOldOnesStay(t *testing.T) {
+	for id, want := range map[string][]string{"chapter_next": {"Mod+Alt+Down", "Alt+PageDown"}, "chapter_prev": {"Mod+Alt+Up", "Alt+PageUp"}} {
+		e, ok := ByID(id)
+		if !ok || !slicesEqual(e.Keys, want) {
+			t.Errorf("%s: %+v, want %v", id, e.Keys, want)
+		}
+	}
+}
+
+func TestAriaKeysAreControlAndMetaWithArrowNames(t *testing.T) {
+	got, err := AriaKeys("chapter_next")
+	if err != nil || got != "Control+Alt+ArrowDown Meta+Alt+ArrowDown Alt+PageDown" {
+		t.Errorf("chapter_next: %q, %v", got, err)
+	}
+	if got, _ := AriaKeys("redo"); got != "Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" {
+		t.Errorf("redo: %q", got)
+	}
+	if got, _ := AriaKeys("mode_edit"); got != "Alt+Shift+E" {
+		t.Errorf("mode_edit: %q", got)
+	}
+	if _, err := AriaKeys("nope"); err == nil {
+		t.Error("an unknown id is an error")
+	}
 }

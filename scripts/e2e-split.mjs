@@ -437,11 +437,9 @@ await kit.test("keyboard only at 390 px: the button is reached with the arrow ke
   // the format bar is one Tab stop: Shift+Tab from the text reaches it, the arrows move along it
   for (let i = 0; i < 6 && !(await page.evaluate(() => !!document.activeElement.closest("#fmtbar"))); i++) await page.keyboard.press("Shift+Tab");
   eq(await page.evaluate(() => !!document.activeElement.closest("#fmtbar")), true, "Shift+Tab from the text reaches the format bar");
-  // On a phone the strip sits behind Aa (U11.3): Enter on Aa opens it, then the arrows walk it.
-  eq(await page.evaluate(() => document.activeElement.id), "fmt-aa", "on a phone the Tab stop is Aa");
-  await page.keyboard.press("Enter");
-  eq(await page.evaluate(() => document.getElementById("fmt-aa").getAttribute("aria-expanded")), "true", "Enter on Aa opens the strip");
-  await page.keyboard.press("Tab"); // from Aa into the open strip: its one stop, then the arrows walk it
+  // On a phone the whole row shows (the dock) and there is no Aa: the Tab stop is the first enabled button (Bold; Undo and Redo start off), then the arrows walk the row.
+  eq(await page.locator("#fmt-aa").count(), 0, "there is no Aa button");
+  eq(await page.evaluate(() => document.activeElement.dataset.cmd), "bold", "on a phone the Tab stop is the first enabled formatting button");
   let n = 0;
   while (n++ < 40 && (await page.evaluate(() => document.activeElement.dataset.cmd)) !== "revise") await page.keyboard.press("ArrowRight");
   eq(await page.evaluate(() => document.activeElement.dataset.cmd), "revise", "the arrows reach Revise");
@@ -497,6 +495,50 @@ await kit.test("a page that does not move on to the new chapter takes its revisi
   await waitFor(async () => (await toastText(pg).catch(() => "")) === "The chapter was split. The new chapter follows this one in the manuscript.", "the reloaded page to say what was done", 25000);
   eq(await pg.evaluate(() => window.scriobh.write.editor.getMarkdown()), "Alpha is first.\n", "the page shows the first chapter as it is now");
   await pg.unroute(held, { behavior: "ignoreErrors" });
+});
+
+await kit.test("a chapter typed in at once, as it opens, and split leaves no 'unsaved text' behind to be offered when it is opened again", async () => {
+  // The lease of the chapter is taken a round trip after its page loads. Typing in that time had already begun the page's own local
+  // copy, and the page then took that copy for one left by an earlier visit and kept it as lost text, so that after the split (the
+  // saved chapter is now shorter) it was offered on the first chapter as text "older than the saved chapter, which changed elsewhere".
+  const q = await mk("Split at once", "Chapter one.\n");
+  const pg = await main.newPage(); // the page of the step before still has a request held, which ends after this one has begun
+  kit.watch(pg, "at once");
+  await open(pg, q);
+  // The lease is answered, and the first save sent, only once the text has been typed: the lease a little before the save.
+  const lease = /\/api\/v1\/docs\/[^/]+\/lease$/, patch = /\/api\/v1\/docs\/[^/]+$/;
+  let release;
+  const gate = new Promise((res) => { release = res; });
+  await pg.route(lease, async (r) => { await gate; await r.continue().catch(() => {}); });
+  await pg.route(patch, async (r) => { if (r.request().method() !== "PATCH") return r.fallback(); await gate; await sleep(500); await r.continue().catch(() => {}); });
+  await pg.keyboard.press(`${MOD}+Shift+p`);
+  await pg.locator("#palette-input").fill("add chapter");
+  await pg.keyboard.press("Enter");
+  const second = await landed(pg, q, q.doc);
+  const opened = pg.waitForResponse((r) => lease.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 10000 });
+  await pg.keyboard.type("Second", { delay: 0 });
+  await pg.keyboard.press("Enter");
+  await pg.keyboard.type("Opening line of two. Then the cut comes here and the rest follows after it.", { delay: 0 });
+  release();
+  await opened;
+  await sleep(300);
+  eq(await pg.getByRole("group", { name: "Notice" }).filter({ hasText: "Unsaved text" }).count(), 0, "no notice offers the text typed on this very page as lost text");
+  await waitFor(async () => (await text(second)).includes("rest follows"), "the typed text to be saved");
+  await pg.unroute(lease, { behavior: "ignoreErrors" });
+  await pg.unroute(patch, { behavior: "ignoreErrors" });
+  await place(pg, "comes here");
+  await clickSplit(pg);
+  const tail = await landed(pg, q, second);
+  eq(await text(second), "Opening line of two. Then the cut\n", "the second chapter ends where the caret was");
+  eq(await text(tail), "comes here and the rest follows after it.\n", "the new chapter begins there");
+  const kept = (page) => page.evaluate((id) => Object.keys(localStorage).filter((k) => k.endsWith(":" + id) && /^scriobh:(draft|held):/.test(k)), second);
+  eq((await kept(pg)).join(), "", "no copy of the second chapter's text is kept in the browser");
+  await open(pg, q, second);
+  await sleep(1500); // the notice, if there were one, is drawn once the lease is taken
+  eq(await pg.getByRole("group", { name: "Notice" }).filter({ hasText: "Unsaved text" }).count(), 0, "going back to the first part offers nothing as unsaved text");
+  eq((await kept(pg)).join(), "", "and still no copy is kept");
+  eq(await pg.evaluate(() => window.scriobh.write.editor.getMarkdown()), "Opening line of two. Then the cut\n", "the chapter shows what the split left in it");
+  await pg.close();
 });
 
 await kit.finish("e2e-split");

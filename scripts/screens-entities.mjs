@@ -95,13 +95,13 @@ async function states(page, size, tag, which) {
     await shot("preview");
   }
   if (which.includes("sidebar")) {
-    // The writing view's Compendium tab, on the reference entry and on the list: a column at 1280 and a sheet at 390.
+    // The writing view's Canon tab, on the reference entry and on the list: a column at 1280 and a sheet at 390.
     await go(`${srv.base}/p/${book.slug}/d/${bookDoc}`);
     await page.waitForSelector(".scriobh-prose");
     await sleep(600);
     if (size === "390") await page.locator("#insp-open").click();
     for (const [name, want] of [["sidebar-list", "{}"], ["sidebar-entry", `{ entity: ${JSON.stringify(maire.id)} }`], ["sidebar-book", `{ entity: ${JSON.stringify(maire.id)} }`]]) {
-      await page.evaluate(`window.scriobh.lookupWant = ${want}; window.scriobh.inspector.open("compendium", false)`);
+      await page.evaluate(`window.scriobh.lookupWant = ${want}; window.scriobh.inspector.open("canon", false)`);
       await page.waitForSelector(name === "sidebar-list" ? "#lk-q" : "#lk-entry");
       if (name === "sidebar-book") { await page.getByRole("button", { name: "This book", exact: true }).click(); await page.locator("#ov-name").waitFor(); }
       await sleep(400);

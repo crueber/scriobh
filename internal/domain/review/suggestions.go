@@ -52,10 +52,10 @@ func registerSuggestions(r *ops.Registry, l *docs.Leases) {
 		func(c *ops.Ctx, in SuggestionRef) (SuggestionItem, error) { return suggestGet(c, in) })
 	ops.Register(r, ops.Op{Name: "suggestion.accept", Method: "POST", Path: base + "/{suggestion_id}/accept", Auth: editor,
 		Desc: "Accept a suggestion: apply all of its changes to the document in one transaction, as one history entry with reason suggestion-accepted (restoring the entry before undoes it), with no word credit. Needs the editor role. " +
-			"If the document has changed since the suggestion was made, each change applies only where its original text is found again with all the context it had, exactly once; if any change cannot be found, nothing is applied and the answer is 409 stale naming the changes (reject it, or ask for a new one). base_revision, when given, must be the document's current revision (409 with current_revision otherwise). The author is notified."},
+			"If the document has changed since the suggestion was made, each change applies only where its original text is found again with all the context it had, exactly once; if any change cannot be found, nothing is applied and the answer is 409 stale naming the changes (dismiss it, or ask for a new one). base_revision, when given, must be the document's current revision (409 with current_revision otherwise). The author is notified."},
 		func(c *ops.Ctx, in SuggestionAcceptIn) (SuggestionAcceptOut, error) { return suggestAccept(c, l, in) })
 	ops.Register(r, ops.Op{Name: "suggestion.reject", Method: "POST", Path: base + "/{suggestion_id}/reject", Auth: editor,
-		Desc: "Reject an open suggestion. The text is not touched. The author is notified. Needs the editor role."},
+		Desc: "Dismiss an open suggestion (its status becomes rejected). The text is not touched. The author is notified. Needs the editor role."},
 		func(c *ops.Ctx, in SuggestionRef) (SuggestionItem, error) { return suggestDecide(c, in, "rejected") })
 	ops.Register(r, ops.Op{Name: "suggestion.withdraw", Method: "POST", Path: base + "/{suggestion_id}/withdraw", Auth: reviewer,
 		Desc: "Take back your own open suggestion."},
@@ -459,6 +459,7 @@ type sugRow struct {
 	AuthorID, DecidedBy, DecidedAt, RevisionID                  sql.NullString
 	AuthorName                                                  string
 	AuthorLabel                                                 string
+	ShareID                                                     sql.NullString
 	AuthorGone                                                  bool
 	DeciderName                                                 string
 	Base, DocRev                                                int
@@ -466,21 +467,23 @@ type sugRow struct {
 }
 
 const sugCols = `s.id, s.project_id, s.document_id, s.status, s.ops_json, s.note, s.created_at, s.author_id, s.decided_by, s.decided_at, s.revision_id,
-	COALESCE(NULLIF(u.display_name,''), 'Member'), COALESCE(u.deleted_at IS NOT NULL, 0), COALESCE(NULLIF(du.display_name,''), 'Member'), s.base_revision, d.revision, s.applied_revision, s.author_label`
+	COALESCE(NULLIF(u.display_name,''), 'Member'), COALESCE(u.deleted_at IS NOT NULL, 0), COALESCE(NULLIF(du.display_name,''), 'Member'), s.base_revision, d.revision, s.applied_revision, s.author_label, s.share_id`
 
 const sugFrom = ` FROM suggestions s JOIN documents d ON d.id = s.document_id LEFT JOIN users u ON u.id = s.author_id LEFT JOIN users du ON du.id = s.decided_by`
 
 func scanSug(sc interface{ Scan(...any) error }) (sugRow, error) {
 	var r sugRow
 	err := sc.Scan(&r.ID, &r.ProjectID, &r.DocumentID, &r.Status, &r.OpsJSON, &r.Note, &r.CreatedAt, &r.AuthorID, &r.DecidedBy, &r.DecidedAt, &r.RevisionID,
-		&r.AuthorName, &r.AuthorGone, &r.DeciderName, &r.Base, &r.DocRev, &r.Applied, &r.AuthorLabel)
+		&r.AuthorName, &r.AuthorGone, &r.DeciderName, &r.Base, &r.DocRev, &r.Applied, &r.AuthorLabel, &r.ShareID)
 	return r, err
 }
 
 func sugOut(r sugRow, v viewer) SuggestionOut {
 	o := SuggestionOut{ID: r.ID, DocumentID: r.DocumentID, Status: r.Status, BaseRevision: r.Base, DocumentRevision: r.DocRev, Stale: r.Status == "open" && r.Base != r.DocRev,
 		Note: r.Note, Changes: []ChangeOut{}, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt.String, RevisionID: r.RevisionID.String}
-	if r.AuthorID.Valid && !r.AuthorGone {
+	if r.ShareID.Valid && !r.AuthorID.Valid {
+		o.Author = AuthorOut{Kind: "link", Name: r.AuthorLabel} // a reader of a share link: the name they gave, not an account
+	} else if r.AuthorID.Valid && !r.AuthorGone {
 		o.Author = AuthorOut{Kind: "user", UserID: r.AuthorID.String, Name: r.AuthorName}
 	} else if !r.AuthorID.Valid && r.AuthorLabel != "" {
 		o.Author = AuthorOut{Kind: "label", Name: r.AuthorLabel}
@@ -775,7 +778,7 @@ func suggestAccept(c *ops.Ctx, l *docs.Leases, in SuggestionAcceptIn) (Suggestio
 		body := comanchor.Body(h.Content)
 		p, bad := place(r, body, alts.NewIndex(body), h.Revision)
 		if len(bad) > 0 {
-			return ops.ConflictWith("The text this suggestion was made for has changed, or cannot be found exactly once, so nothing was applied. Reject it and ask for a new one.",
+			return ops.ConflictWith("The text this suggestion was made for has changed, or cannot be found exactly once, so nothing was applied. Dismiss it and ask for a new one.",
 				map[string]any{"reason": "stale", "current_revision": h.Revision, "unlocated": bad})
 		}
 		m, err := docs.ApplyReviewEdits(c, tx, l, docs.AIEditsIn{DocID: r.DocumentID, ProjectID: in.ProjectID, BaseRevision: h.Revision, TabID: in.TabID, Edits: p.edits, Note: "Suggestion " + r.ID + " accepted"})

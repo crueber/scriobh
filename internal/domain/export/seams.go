@@ -94,7 +94,7 @@ type SourceProject struct {
 
 // Source is a project as one read snapshot: the manuscript in reading order,
 // then the documents of kind note (and what is inside them) in reading order.
-// Documents of kind research and Compendium documents are not in it.
+// Documents of kind research and Canon documents are not in it.
 type Source struct {
 	Project SourceProject
 	Docs    []SourceDoc

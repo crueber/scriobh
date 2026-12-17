@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -150,11 +150,11 @@ func TestRealMirrorPushThenImportRoundTrip(t *testing.T) {
 	}
 }
 
-// What the real mirror of a project with a Compendium holds, and what of it the
-// push takes. The mirror has a compendium/ projection of the bible; the push
+// What the real mirror of a project with a Canon holds, and what of it the
+// push takes. The mirror has a canon/ projection of the bible; the push
 // must not publish it, nor scan it, nor name it. The one thing of the bible in
 // the pushed repository is the manifest's per-scene POV and location entity.
-func TestRealMirrorWithACompendiumPushesNoBibleFiles(t *testing.T) {
+func TestRealMirrorWithACanonPushesNoCanonFiles(t *testing.T) {
 	d := testutil.DB(t)
 	cfg := testutil.Config(t, map[string]string{"SCRIOBH_MIRROR_DEBOUNCE_MS": "20"})
 	srv, err := server.New(server.Deps{Cfg: cfg, DB: d})
@@ -181,14 +181,14 @@ func TestRealMirrorWithACompendiumPushesNoBibleFiles(t *testing.T) {
 		return out
 	}
 	pid := call(owner, "project.create", projects.CreateIn{Title: "The Salt Road"}).(projects.Item).Item.ID
-	// The editor can edit the book but is not a member of the Compendium.
+	// The editor can edit the book but is not a member of the Canon.
 	if _, err := d.Writer().Exec(`INSERT INTO project_members(project_id, user_id, role, created_at) VALUES (?,?,?,?)`, pid, editor.UserID, "editor", "2026-01-01T00:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
-	cid := call(owner, "compendium.create", compendiums.CreateIn{Name: "The World"}).(compendiums.Item).Item.ID
+	cid := call(owner, "canon.create", canons.CreateIn{Name: "The World"}).(canons.Item).Item.ID
 	const secretName = "Zedekiah Quillfeather"
 	zed := call(owner, "entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: secretName, Summary: "-----BEGIN PRIVATE KEY-----\n" + keyBody}).(entities.Item).Item.ID
-	call(owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	call(owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	ch := call(owner, "doc.create", docs.CreateIn{ProjectID: pid, Title: "The Harbour", Kind: "chapter", Content: "The quiet harbour.\n"}).(docs.Item).Item.ID
 	call(owner, "scene.set_pov", scenes.SetIn{ID: ch, Entity: zed})
 	wctx, wcancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -199,14 +199,14 @@ func TestRealMirrorWithACompendiumPushesNoBibleFiles(t *testing.T) {
 	found := false
 	for deadline := time.Now().Add(60 * time.Second); !found && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		_ = filepath.WalkDir(filepath.Join(cfg.DataDir, "mirror"), func(p string, e os.DirEntry, err error) error {
-			if err == nil && !e.IsDir() && strings.Contains(p, string(filepath.Separator)+"compendium"+string(filepath.Separator)) && strings.Contains(strings.ToLower(p), "quillfeather") {
+			if err == nil && !e.IsDir() && strings.Contains(p, string(filepath.Separator)+"canon"+string(filepath.Separator)) && strings.Contains(strings.ToLower(p), "quillfeather") {
 				found = true
 			}
 			return nil
 		})
 	}
 	if !found {
-		t.Fatal("the mirror has no compendium/ file for the entity: the premise of this test is gone")
+		t.Fatal("the mirror has no canon/ file for the entity: the premise of this test is gone")
 	}
 
 	remoteDir := filepath.Join(t.TempDir(), "remote.git")
@@ -218,11 +218,11 @@ func TestRealMirrorWithACompendiumPushesNoBibleFiles(t *testing.T) {
 	}
 	p := call(editor, "git.push_get", gitmirror.PushGetIn{ProjectID: pid, PushID: out.Item.ID}).(gitmirror.PushItem).Item
 	if p.Status != "ok" {
-		t.Fatalf("a Compendium project could not be pushed: %+v", p)
+		t.Fatalf("a Canon project could not be pushed: %+v", p)
 	}
 	files := filesAt(t, remoteDir, commitsOf(t, remoteDir, "main")[0])
 	for name, content := range files {
-		if strings.Contains(name, "compendium") || strings.Contains(strings.ToLower(name), "quillfeather") {
+		if strings.Contains(name, "canon") || strings.Contains(strings.ToLower(name), "quillfeather") {
 			t.Errorf("the push published %s", name)
 		}
 		if name != "scriobh.json" && (strings.Contains(content, secretName) || strings.Contains(content, "PRIVATE KEY")) {
@@ -240,7 +240,7 @@ func TestRealMirrorWithACompendiumPushesNoBibleFiles(t *testing.T) {
 		p,
 	} {
 		b, _ := json.Marshal(v)
-		if strings.Contains(string(b), secretName) || strings.Contains(strings.ToLower(string(b)), "quillfeather") || strings.Contains(string(b), "compendium/") {
+		if strings.Contains(string(b), secretName) || strings.Contains(strings.ToLower(string(b)), "quillfeather") || strings.Contains(string(b), "canon/") {
 			t.Errorf("a Git op shows the bible: %.300s", b)
 		}
 	}

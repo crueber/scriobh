@@ -1,9 +1,10 @@
-/* Scríobh: the conflict comparison. Fetched by doc.js the first time Compare is pressed.
-   A read-only, word-level diff of the saved text against yours: no library, no markup built
-   from text (everything goes in as text nodes). */
+/* Scríobh: comparisons. Fetched the first time one is wanted.
+   S.compare: the conflict comparison (doc.js), a word-level diff of the saved text against yours.
+   S.compare.show / S.compare.leave: History's Compare, drawn on the page itself, read only (js/versions.js).
+   No library, and no markup built from text (everything goes in as text nodes). */
 (function () {
   "use strict";
-  var doc = document;
+  var doc = document, win = window;
   var S = (window.scriobh = window.scriobh || {});
   function el(tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function diff(a, b, coarse) {
@@ -54,4 +55,87 @@
     host.insertBefore(box, host.firstChild);
     if (!ops.some(function (o) { return o[0] !== 0; })) box.appendChild(el("p", "compare-key", "The two texts are the same."));
   };
+
+  // ---- History's Compare: the chapter on the page, read only ------------------------------------------------------
+  // The editor is not touched: it is hidden (css/compare.css) and held, so nothing is typed into it and its text, caret and undo
+  // history are exactly as they were when the page comes back. The comparison is a sibling of it, built from the segments of
+  // the diff (Markdown source: equal, taken out, added). `on` holds what is put back.
+  var on = null, ALT = "<!-- scriobh:alts ";
+  function sr(n, t) { var s = el("span", "sr-only", t); n.appendChild(s); return s; }
+  function paras(segs) {
+    var out = [], p = null, nl = 0; // nl: the newlines seen since the last word, across the edges of segments
+    segs.forEach(function (g) {
+      g.text.split(/(\n+)/).forEach(function (part) {
+        if (!part) return;
+        if (part.charAt(0) === "\n") { nl += part.length; return; }
+        if (nl > 1) p = null; // a blank line ends a paragraph, even when its two newlines belong to different segments
+        if (!p) { p = el("p"); out.push(p); } else if (nl) p.appendChild(doc.createTextNode("\n"));
+        nl = 0;
+        if (g.op === "equal") { p.appendChild(doc.createTextNode(part)); return; }
+        var m = el(g.op === "insert" ? "ins" : "del");
+        sr(m, g.op === "insert" ? "[added: " : "[taken out: ");
+        m.appendChild(doc.createTextNode(part));
+        sr(m, "]");
+        p.appendChild(m);
+        p.className = "chg";
+      });
+    });
+    return out.filter(function (p) {
+      var t = p.textContent.replace(/\[(added|taken out): |\]/g, "").trim();
+      if (!t || t.indexOf(ALT) === 0) return false;
+      if (t.charAt(0) === "#") p.classList.add("cmp-h");
+      return true;
+    });
+  }
+  // m: {segments, notice (the line above the page), name (the region's name)}. back: called once the page is the writer's again.
+  S.compare.show = function (m, back) {
+    var W = S.write, H = S.lockHost, paper = doc.getElementById("paper"), host = doc.getElementById("editor"), box = el("div", "cmp-page");
+    if (!on) {
+      var fmt = doc.getElementById("fmtbar"), ti = doc.getElementById("doc-title");
+      on = { x: win.scrollX, y: win.scrollY, paper: paper, fmt: fmt, ti: ti, tro: ti && ti.readOnly,
+        key: function (e) {
+          if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || doc.querySelector("dialog[open]")) return;
+          try { if (doc.querySelector(":popover-open")) return; } catch (x) { /* no such selector here */ }
+          e.preventDefault(); e.stopPropagation();
+          S.compare.leave(true);
+        } };
+      W.editor.alts.lock(true); // no edit of the text goes through while the page is read only, from any route
+      if (fmt) fmt.inert = true;
+      if (ti) ti.readOnly = true;
+      paper.classList.add("cmp");
+      doc.addEventListener("keydown", on.key, true);
+    }
+    on.back = back;
+    box.id = "cmp-page";
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", m.name);
+    box.tabIndex = -1;
+    var list = paras(m.segments);
+    list.forEach(function (p) { box.appendChild(p); });
+    if (!list.length) box.appendChild(el("p", "cmp-none", "Nothing on the page."));
+    if (on.box) on.box.replaceWith(box); else host.after(box);
+    on.box = box;
+    H.bar("cmp", "info", m.notice, [{ label: "Back to my text", fn: function () { S.compare.leave(true); } }]);
+    var first = box.querySelector(".chg");
+    if (first) first.scrollIntoView({ block: "center" });
+    else win.scrollTo(on.x, 0);
+  };
+  // The page is the writer's again, as it was: the same caret, the same scroll. `focus` puts the caret back in the text.
+  S.compare.leave = function (focus) {
+    if (!on) return false;
+    var o = on, W = S.write;
+    on = null;
+    doc.removeEventListener("keydown", o.key, true);
+    o.box.remove();
+    o.paper.classList.remove("cmp");
+    if (o.fmt) o.fmt.inert = false;
+    if (o.ti) o.ti.readOnly = o.tro;
+    W.editor.alts.lock(false);
+    S.lockHost.unbar("cmp");
+    if (focus) W.editor.focus();
+    win.scrollTo(o.x, o.y);
+    if (o.back) o.back(focus);
+    return true;
+  };
+  S.compare.active = function () { return !!on; };
 })();

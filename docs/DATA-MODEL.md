@@ -36,13 +36,14 @@ Never edit an applied migration. Add the next number in the owning range.
 | `1200` | Git remotes, push history |
 | `1300` | project sources, import jobs, document provenance, import drafts (`1320`), the hash of what an import stored (`1321`), the state it left each document in (`1322`) |
 | `1400` | alternatives and ghosts (`1400`), the stash (`1410`) and its search (`1420`); Lab annotations are Phase 4 |
-| `1500` | compendiums, members, references, overrides, links, field definitions, exports (`1500_compendiums`); `1510_events_compendium` adds `events.compendium_id`; `1520_mention_triggers` marks projects whose vocabulary changed (it follows 1500 because it watches its tables) |
+| `1500` | canons, members, references, overrides, links, field definitions, exports (`1500_compendiums`); `1510_events_compendium` adds `events.canon_id`; `1520_mention_triggers` marks projects whose vocabulary changed (it follows 1500 because it watches its tables) |
 | `1600` | agent keys, idempotency |
 | `1700` | integrations: webhooks, their outbox and the feeder's cursor (`1700_webhooks`) |
 | `1800` | editions: the imported books a project came from, their source files and chapters (`1800_editions`); Phase 7 EPUB import, range 1800 to 1819 |
 | `1870` | mail: the relay's settings (`1870_mail_config`), the outbox (`1871_mail_outbox`), digest opt-ins (`1872_mail_digest`), Kindle addresses, previews and the send log (`1873_kindle`), the Kindle domain list, the digest's bound address and the sealed send-log address (`1874_mail_review`) |
 | `1930` | the writing studio: goals with versions and the chapters finished (`1930_studio_goals`), sprints (`1931_studio_sprints`), nudges shown (`1932_studio_nudges`), private progress cards (`1933_studio_cards`), the progress email's opt-in and a third kind in the outbox (`1934_mail_progress`), a covering index on `daily_stats` for the dashboard (`1935_studio_index`) |
 | `1910` | custom typography (F-085): `project_typography` and `user_typography` (`1910_typography`). Presence (F-244) has no table: it is memory only |
+| `1990` | renames that must run after every migration naming the old table: `1990_canon_rename` gives the Compendium's tables, columns, indexes and triggers the Canon's name, rebuilds `canon_refs` for the owner kind `canon`, and rewrites stored event types and audit actions (OPEN-QUESTIONS, "The Canon rename"). The older migrations keep the old names, because an applied migration is never edited |
 
 ---
 
@@ -72,9 +73,9 @@ Identity binding is `issuer|sub` (unique among live users; a removed account is 
 
 ### `api_keys`
 
-`id`, `user_id`, `name`, `label` (human note, e.g. "Claude, compendium builder"), `prefix` (shown), `secret_hash`, `scope` (one of `read`, `write`, `admin`), `compendium_id` NULL (restrict to one compendium; no foreign key, so the table does not depend on the compendium tables), `project_id` NULL (restrict to one project), `parent_key_id` NULL (the key that made this one; a child never outlives its parent and is revoked with it), `is_agent`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`.
+`id`, `user_id`, `name`, `label` (human note, e.g. "Claude, canon builder"), `prefix` (shown), `secret_hash`, `scope` (one of `read`, `write`, `admin`), `canon_id` NULL (restrict to one canon; no foreign key, so the table does not depend on the canon tables), `project_id` NULL (restrict to one project), `parent_key_id` NULL (the key that made this one; a child never outlives its parent and is revoked with it), `is_agent`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`.
 
-A key cannot carry both a compendium and a project restriction (the `CHECK` stays). A project restriction reaches that project's *primary* Compendium too, looked up at each call, because the Compendium often does not exist yet when the key is made; a compendium restriction reaches no project. Agent keys are ordinary keys with `is_agent=1`, so the audit log and the UI can distinguish them.
+A key cannot carry both a canon and a project restriction (the `CHECK` stays). A project restriction reaches that project's *primary* Canon too, looked up at each call, because the Canon often does not exist yet when the key is made; a canon restriction reaches no project. Agent keys are ordinary keys with `is_agent=1`, so the audit log and the UI can distinguish them.
 
 ### `idempotency_keys`
 
@@ -96,7 +97,7 @@ A retried write with the same key returns the stored response instead of applyin
 | --- | --- | --- |
 | `id` | TEXT PK | `prj_…` |
 | `owner_id` | TEXT | FK users |
-| `compendium_id` | TEXT NULL | the project's single primary Compendium, or NULL |
+| `canon_id` | TEXT NULL | the project's single primary Canon, or NULL |
 | `title` | TEXT | required, ≤ 200 |
 | `slug` | TEXT | URL-safe, from title; unique **per owner**, so a title never reveals another person's project; page routes resolve it among projects the caller can open |
 | `kind` | TEXT | `novel`, `novella`, `short`, `collection`, `nonfiction`, `essay`, `blog`, `report`, `blank` |
@@ -125,39 +126,39 @@ Presence (F-244) is deliberately not here: it is a table in the server's memory,
 
 `id`, `owner_id`, `name`, `kind`, `structure_json`, `settings_json`, `created_at`. Used by "duplicate as template".
 
-### `compendiums`
+### `canons`
 
-A Compendium holds the shared material for one story world or subject, and exists independently of projects. It can be created for a book, for a future series, or purely as a reference. See [OPEN-QUESTIONS § 27](OPEN-QUESTIONS.md#27-cross-project-entities-decided).
+A Canon holds the shared material for one story world or subject, and exists independently of projects. It can be created for a book, for a future series, or purely as a reference. See [OPEN-QUESTIONS § 27](OPEN-QUESTIONS.md#27-cross-project-entities-decided).
 
 `id` (`cmp_…`), `owner_id`, `name`, `slug`, `kind` (`fiction`, `nonfiction`), `description`, `settings_json`, `created_at`, `updated_at`, `deleted_at` (reserved, as on projects: nothing sets it), `trashed_at`, `archived_at`. Unique `(owner_id, slug)`.
 
-`projects.compendium_id` is the project's single primary Compendium, so "at most one" is the column itself. SQLite cannot add a foreign key to an existing column, so triggers keep it honest: it must name a Compendium, and it is cleared when that Compendium is deleted.
+`projects.canon_id` is the project's single primary Canon, so "at most one" is the column itself. SQLite cannot add a foreign key to an existing column, so triggers keep it honest: it must name a Canon, and it is cleared when that Canon is deleted.
 
-### `compendium_members`
+### `canon_members`
 
-`compendium_id`, `user_id`, `role` (`owner`, `editor`, `reader`), `created_at`. PK `(compendium_id, user_id)`. Project membership does **not** grant Compendium access; it is granted explicitly, so a beta reader on one book cannot read the whole bible. There is no reviewer role here (an earlier draft had one): nothing comments on a bible entry, so a reviewer would only be a reader. An instance admin acts as owner of every Compendium, as for projects.
+`canon_id`, `user_id`, `role` (`owner`, `editor`, `reader`), `created_at`. PK `(canon_id, user_id)`. Project membership does **not** grant Canon access; it is granted explicitly, so a beta reader on one book cannot read the whole Canon. There is no reviewer role here (an earlier draft had one): nothing comments on a Canon entry, so a reviewer would only be a reader. An instance admin acts as owner of every Canon, as for projects.
 
-### `compendium_refs`
+### `canon_refs`
 
-`id`, `owner_kind` (`project`, `compendium`), `owner_id`, `target_compendium_id`, `mode` (`reference`, `copy`), `created_by`, `created_at`. Unique `(owner_kind, owner_id, target_compendium_id)`.
+`id`, `owner_kind` (`project`, `canon`), `owner_id`, `target_canon_id`, `mode` (`reference`, `copy`), `created_by`, `created_at`. Unique `(owner_kind, owner_id, target_canon_id)`.
 
-A project can reference the whole of more than one other Compendium while keeping exactly one primary; a Compendium can reference another the same way (a shared cosmology, a common history, a house style). `owner_id` is polymorphic, so a trigger on `projects` and one on `compendiums` stand in for the cascade; deleting the target cascades by foreign key. Only `reference` is written today. References are followed once: a project sees its primary, the Compendiums it references itself, and nothing beyond.
+A project can reference the whole of more than one other Canon while keeping exactly one primary; a Canon can reference another the same way (a shared cosmology, a common history, a house style). `owner_id` is polymorphic, so a trigger on `projects` and one on `canons` stand in for the cascade; deleting the target cascades by foreign key. Only `reference` is written today. References are followed once: a project sees its primary, the Canons it references itself, and nothing beyond.
 
 ### `project_entity_overrides`
 
-`project_id`, `entity_id`, `name`, `summary` (NULL inherits the Compendium's), `fields_json` (only the keys the book changes), `notes`, `updated_by`, `updated_at`. PK `(project_id, entity_id)`. A per-book view of a shared entity: age at this point, role, appearance. The Compendium record is unchanged. The effective entity is the record with the override applied (see ARCHITECTURE, "Compendiums and shared material").
+`project_id`, `entity_id`, `name`, `summary` (NULL inherits the Canon's), `fields_json` (only the keys the book changes), `notes`, `updated_by`, `updated_at`. PK `(project_id, entity_id)`. A per-book view of a shared entity: age at this point, role, appearance. The Canon record is unchanged. The effective entity is the record with the override applied (see ARCHITECTURE, "Canons and shared material").
 
 ### `project_entity_links`
 
-`project_id`, `entity_id`, `mode` (`reference`, `copy`), `created_by`, `created_at`. PK `(project_id, entity_id)`. One entity from a Compendium the project does not otherwise use (a cameo). Only `reference` is written today.
+`project_id`, `entity_id`, `mode` (`reference`, `copy`), `created_by`, `created_at`. PK `(project_id, entity_id)`. One entity from a Canon the project does not otherwise use (a cameo). Only `reference` is written today.
 
 ### `entity_field_defs`
 
-`id`, `compendium_id`, `kind`, `key`, `label`, `type` (`text`, `number`, `date`, `choice`), `choices_json`, `position`, `created_at`. Unique `(compendium_id, kind, key)`. The custom fields of one kind of entity in one Compendium. An entity can hold values only for keys defined here.
+`id`, `canon_id`, `kind`, `key`, `label`, `type` (`text`, `number`, `date`, `choice`), `choices_json`, `position`, `created_at`. Unique `(canon_id, kind, key)`. The custom fields of one kind of entity in one Canon. An entity can hold values only for keys defined here.
 
-### `compendium_exports`
+### `canon_exports`
 
-`id`, `compendium_id`, `user_id`, `preset`, `format` (`md`), `filename`, `bytes`, `sha256`, `manifest_json` (the entity ids and hashes it held), `created_at`. Separate from `exports`, whose `project_id` is required.
+`id`, `canon_id`, `user_id`, `preset`, `format` (`md`), `filename`, `bytes`, `sha256`, `manifest_json` (the entity ids and hashes it held), `created_at`. Separate from `exports`, whose `project_id` is required.
 
 ---
 
@@ -169,7 +170,7 @@ A project can reference the whole of more than one other Compendium while keepin
 | --- | --- | --- |
 | `id` | TEXT PK | `doc_…` |
 | `project_id` | TEXT | FK, indexed |
-| `compendium_id` | TEXT | Reserved and unused: research notes are not documents (see `research_notes`) |
+| `canon_id` | TEXT | Reserved and unused: research notes are not documents (see `research_notes`) |
 | `parent_id` | TEXT NULL | self-FK; NULL = root |
 | `kind` | TEXT | `part`, `chapter`, `scene`, `note`, `front_matter`, `back_matter`; `research` is permitted by the CHECK but nothing writes it, research lives in `research_notes` |
 | `title` | TEXT | required |
@@ -177,6 +178,7 @@ A project can reference the whole of more than one other Compendium while keepin
 | `content_hash` | TEXT | SHA-256 of normalised content; used to skip duplicate revisions |
 | `synopsis_short` | TEXT | one line, ≤ 300 |
 | `synopsis_long` | TEXT | paragraph |
+| `label` | TEXT | the chapter's own short label (migration 0380), one line, up to 40 characters, empty for none; set through `doc.update` |
 | `status` | TEXT | `idea`, `outline`, `draft`, `revise`, `done` |
 | `position` | REAL | among siblings |
 | `revision` | INT | increments on every accepted save; the client's concurrency token |
@@ -213,15 +215,15 @@ Backlinks are a reverse index, not a separate table. Links in code, source block
 
 ### `tags` / `research_tags` / `document_tags`
 
-`tags(id, project_id | compendium_id, name, name_key, color, created_at)`: exactly one owner, unique by folded name per owner (`name_key`, folded in Go), `color` one of a fixed list of tokens (`slate`, `clay`, `ochre`, `moss`, `teal`, `blue`, `plum`, `rose`). `research_tags(note_id, tag_id)` is the join in use (migration `0350_tags`); `document_tags(document_id, tag_id)` exists for manuscript documents and no op writes it yet.
+`tags(id, project_id | canon_id, name, name_key, color, created_at)`: exactly one owner, unique by folded name per owner (`name_key`, folded in Go), `color` one of a fixed list of tokens (`slate`, `clay`, `ochre`, `moss`, `teal`, `blue`, `plum`, `rose`). `research_tags(note_id, tag_id)` is the join in use (migration `0350_tags`); `document_tags(document_id, tag_id)` exists for manuscript documents and no op writes it yet.
 
 ### `research_notes`
 
-(`0340_research`.) `id` (`rsn_…`), exactly one of `project_id` and `compendium_id`, `parent_id` (a folder), `kind` (`note`, `clipping`, `folder`), `title`, `body` (Markdown), `source_url`, `retrieved_on` (`YYYY-MM-DD`), `quote`, `status` (`inbox`, `reading`, `useful`, `archived`: the board column), `position` REAL, `revision`, `word_count`, `content_hash`, `created_by`, timestamps, `deleted_at`, `trash_batch`. **This replaces "documents of kind `research`" with a table of its own**: `documents.project_id` is required and a Compendium may have no project, and a research note must never reach the manuscript tree, the outline, the word counts or the compile. `research_text` / `research_fts` (`0920_research_search`) are its search index, kept in the same transaction.
+(`0340_research`.) `id` (`rsn_…`), exactly one of `project_id` and `canon_id`, `parent_id` (a folder), `kind` (`note`, `clipping`, `folder`), `title`, `body` (Markdown), `source_url`, `retrieved_on` (`YYYY-MM-DD`), `quote`, `status` (`inbox`, `reading`, `useful`, `archived`: the board column), `position` REAL, `revision`, `word_count`, `content_hash`, `created_by`, timestamps, `deleted_at`, `trash_batch`. **This replaces "documents of kind `research`" with a table of its own**: `documents.project_id` is required and a Canon may have no project, and a research note must never reach the manuscript tree, the outline, the word counts or the compile. `research_text` / `research_fts` (`0920_research_search`) are its search index, kept in the same transaction.
 
 ### `scratchpads`
 
-(`0360_scratchpads`.) `user_id`, exactly one of `project_id` and `compendium_id`, `content`, `revision`, `updated_at`; unique per person per owner; every foreign key cascades. Nothing reads another person's row.
+(`0360_scratchpads`.) `user_id`, exactly one of `project_id` and `canon_id`, `content`, `revision`, `updated_at`; unique per person per owner; every foreign key cascades. Nothing reads another person's row.
 
 ### `saved_searches`
 
@@ -261,25 +263,25 @@ Comments are **not document content**: not in `documents.content`, the search te
 
 ### `entities`
 
-`id` (`ent_…`), `compendium_id` and `project_id` (exactly one is set: a Compendium entity, or a project-local one; no op writes the latter yet), `kind` (`character`, `place`, `item`, `org`, `concept`), `name`, `name_key` (the name folded in Go, `text.FoldTitle`, because SQLite's `lower()` is ASCII-only), `sort_name`, `sort_key`, `summary`, `body` (Markdown; the draft called it `description`), `fields_json` (custom field values by key, as canonical strings), `color`, `revision`, `created_at`, `updated_at`, `trashed_at`.
+`id` (`ent_…`), `canon_id` and `project_id` (exactly one is set: a Canon entity, or a project-local one; no op writes the latter yet), `kind` (`character`, `place`, `item`, `org`, `concept`), `name`, `name_key` (the name folded in Go, `text.FoldTitle`, because SQLite's `lower()` is ASCII-only), `sort_name`, `sort_key`, `summary`, `body` (Markdown; the draft called it `description`), `fields_json` (custom field values by key, as canonical strings), `color`, `revision`, `created_at`, `updated_at`, `trashed_at`.
 
-A name is unique among a Compendium's live entities, ignoring case and spacing (a partial unique index on `(compendium_id, name_key)` excluding trashed ones). The kind is fixed once an entity exists. `first_seen_doc_id` is not a column: first appearance is per project and comes from the mention index.
+A name is unique among a Canon's live entities, ignoring case and spacing (a partial unique index on `(canon_id, name_key)` excluding trashed ones). The kind is fixed once an entity exists. `first_seen_doc_id` is not a column: first appearance is per project and comes from the mention index.
 
 ### `entity_aliases`
 
-`id`, `entity_id`, `alias`, `alias_key`, `notes`, `created_at`. Unique `(entity_id, alias_key)`. Across a Compendium's live entities an alias may not equal another's name or alias; the ops enforce that in the writer's transaction and name the other entity. (There is no `is_primary` column: nothing reads one.)
+`id`, `entity_id`, `alias`, `alias_key`, `notes`, `created_at`. Unique `(entity_id, alias_key)`. Across a Canon's live entities an alias may not equal another's name or alias; the ops enforce that in the writer's transaction and name the other entity. (There is no `is_primary` column: nothing reads one.)
 
 ### `entity_relations`
 
-`id`, `compendium_id`, `from_entity_id`, `to_entity_id`, `kind` (`family`, `ally`, `rival`, `mentor`, `romantic`, `member`, `custom`), `label` (how it reads from the source), `inverse_label` (how it reads from the target), `symmetric`, `notes`, `created_at`. Unique `(from_entity_id, to_entity_id, kind, label)`; both ends are in the same Compendium. A relation scoped to one book (`project_id`) is not built.
+`id`, `canon_id`, `from_entity_id`, `to_entity_id`, `kind` (`family`, `ally`, `rival`, `mentor`, `romantic`, `member`, `custom`), `label` (how it reads from the source), `inverse_label` (how it reads from the target), `symmetric`, `notes`, `created_at`. Unique `(from_entity_id, to_entity_id, kind, label)`; both ends are in the same Canon. A relation scoped to one book (`project_id`) is not built.
 
 ### `entity_redirects`
 
-`from_id` (PK), `to_id`, `compendium_id`, `from_name`, `merged_by`, `summary_json` (counts), `snapshot_json` (the merged entity's text as it was), `created_at`. Written by `entity.merge`; the old id resolves to `to_id` for a year (`entities.RedirectTTL`). Older redirects that pointed at the merged entity are re-pointed, so it is always one hop.
+`from_id` (PK), `to_id`, `canon_id`, `from_name`, `merged_by`, `summary_json` (counts), `snapshot_json` (the merged entity's text as it was), `created_at`. Written by `entity.merge`; the old id resolves to `to_id` for a year (`entities.RedirectTTL`). Older redirects that pointed at the merged entity are re-pointed, so it is always one hop.
 
 ### `entity_text` and `entity_fts`
 
-`entity_text(id, entity_id UNIQUE, compendium_id, name, aliases, summary, body)` holds the plain text the index reads; `entity_fts` is an external-content FTS5 table over it (`name, aliases, summary, body`), kept in step by triggers. The entity ops rewrite the `entity_text` row in the same transaction as every change to the entity or its aliases; `scriobh search rebuild` re-derives all of it.
+`entity_text(id, entity_id UNIQUE, canon_id, name, aliases, summary, body)` holds the plain text the index reads; `entity_fts` is an external-content FTS5 table over it (`name, aliases, summary, body`), kept in step by triggers. The entity ops rewrite the `entity_text` row in the same transaction as every change to the entity or its aliases; `scriobh search rebuild` re-derives all of it.
 
 ### `entity_mentions`
 
@@ -289,15 +291,15 @@ One aggregate row per document and entity, not one per occurrence as the first d
 
 ### `mention_state`
 
-`project_id` (PK), `stamp`, `indexed_stamp`, `indexed_at`. `stamp` is an opaque random token that changes, in the same transaction as the change, whenever anything a project's vocabulary is made of changes (an entity's name or trash state, an alias, an override, a reference, a link, the primary Compendium, a Compendium's trash); triggers in `1520_mention_triggers` do it, so no writer can miss it. `indexed_stamp` is the stamp the last complete scan was built against; they differ while a rescan is owed (`indexing: true` on every mention read). The stamp is compared for equality and is neither a clock nor an id, so a rolled-back or previewed change cannot collide with a committed one.
+`project_id` (PK), `stamp`, `indexed_stamp`, `indexed_at`. `stamp` is an opaque random token that changes, in the same transaction as the change, whenever anything a project's vocabulary is made of changes (an entity's name or trash state, an alias, an override, a reference, a link, the primary Canon, a Canon's trash); triggers in `1520_mention_triggers` do it, so no writer can miss it. `indexed_stamp` is the stamp the last complete scan was built against; they differ while a rescan is owed (`indexing: true` on every mention read). The stamp is compared for equality and is neither a clock nor an id, so a rolled-back or previewed change cannot collide with a committed one.
 
 ### `timeline_events`
 
-`id` (`tle_…`), `compendium_id`, `title`, `description` (Markdown), `story_date`, `story_date_end` (canonical `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, a year may be negative; empty for undated or for a moment), `story_label` (free text shown with the date, never used to order), `sort_start` and `sort_end` (fixed-width keys computed in Go from the dates, so SQL and Go order the same: see OPEN-QUESTIONS), `location_entity_id` (SET NULL), `revision`, `created_at`, `updated_at`, `trashed_at`. The first draft's `participants_json`, `narrative_doc_id` and `narrative_order` are replaced by the tables below, because a Compendium is shared by several books and each book orders and tells things for itself.
+`id` (`tle_…`), `canon_id`, `title`, `description` (Markdown), `story_date`, `story_date_end` (canonical `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, a year may be negative; empty for undated or for a moment), `story_label` (free text shown with the date, never used to order), `sort_start` and `sort_end` (fixed-width keys computed in Go from the dates, so SQL and Go order the same: see OPEN-QUESTIONS), `location_entity_id` (SET NULL), `revision`, `created_at`, `updated_at`, `trashed_at`. The first draft's `participants_json`, `narrative_doc_id` and `narrative_order` are replaced by the tables below, because a Canon is shared by several books and each book orders and tells things for itself.
 
 ### `timeline_event_people`
 
-`event_id`, `entity_id`, `role` (up to 60 characters), `created_at`. Primary key `(event_id, entity_id)`; the entity cascades. An event's participants and place are entities of the event's own Compendium.
+`event_id`, `entity_id`, `role` (up to 60 characters), `created_at`. Primary key `(event_id, entity_id)`; the entity cascades. An event's participants and place are entities of the event's own Canon.
 
 ### `timeline_event_docs`
 
@@ -360,7 +362,7 @@ Unlike `ai_runs`, these hold text derived from the manuscript, so they have fore
 - `ai_marks(id, project_id, user_id, document_id, run_id, source model|local, kind, reason, quote, before_ctx, after_ctx, start_u16, end_u16, at_revision, has_fix, fix, status, created_at, resolved_at)`: the Lab's marks. `has_fix=0` is an observation; `fix=''` with `has_fix=1` deletes the quote. A local batch has a run id beginning `lab_`.
 - `ai_jobs(id, project_id, user_id, kind rolling_summary, status open|done|cancelled, plan_json, estimate_json, …)`: the plan and position of a rolling summary.
 - `ai_chats(id, project_id, user_id, title, …)` and `ai_chat_turns(chat_id, seq, role, content, run_id, created_at)`: a conversation the person chose to keep.
-- Triggers: a person's rows on a project go when their membership ends or drops below editor (0640); their continuity and extraction reviews go when their Compendium access ends (1530); a note's body, example, quote and sheet are size-limited (0640). `ai_pending.items_json` is sealed (`s1:` prefix) when the server has a secret key.
+- Triggers: a person's rows on a project go when their membership ends or drops below editor (0640); their continuity and extraction reviews go when their Canon access ends (1530); a note's body, example, quote and sheet are size-limited (0640). `ai_pending.items_json` is sealed (`s1:` prefix) when the server has a secret key.
 - `ai_user_defaults(user_id, class cheap|strong|fast|local, chain_json, updated_at)`: a person's default chains; the project's and the instance's class chains are `class:<class>` keys of `ai_policies.chains_json` and the `ai.chains` setting.
 
 ---
@@ -429,7 +431,7 @@ An index on `daily_stats(user_id, project_id, day, words_added, words_net, activ
 
 ### `attachments`
 
-(`0800_files`.) `id` (`att_…`), exactly one of `project_id` and `compendium_id`, `sha256`, `bytes`, `mime` and `ext` (detected from the bytes), `kind` (`image`, `pdf`, `text`), `filename` (a display name, never a path), `alt`, `width`, `height`, `created_by`, timestamps. Unique `(owner, sha256)`: deduplicated per owner. There is no `path` column: the file is `files/projects/<id>/attachments/<sha256>.<ext>` (or `files/compendiums/<id>/…`), rebuilt from the row.
+(`0800_files`.) `id` (`att_…`), exactly one of `project_id` and `canon_id`, `sha256`, `bytes`, `mime` and `ext` (detected from the bytes), `kind` (`image`, `pdf`, `text`), `filename` (a display name, never a path), `alt`, `width`, `height`, `created_by`, timestamps. Unique `(owner, sha256)`: deduplicated per owner. There is no `path` column: the file is `files/projects/<id>/attachments/<sha256>.<ext>` (or `files/canons/<id>/…`), rebuilt from the row.
 
 `attachment_refs(attachment_id, ref_kind, ref_id)`: where a `![](/files/att_…)` link was found when a document (`doc`) or a research note (`research`) was saved, or where a cover layout uses the picture (`cover`, whose `ref_id` is the project's id; `0810` rebuilt the table for the longer CHECK list); only an attachment of the same owner counts. `attachments.cover_clean` (`0810`, 0 or 1) is 1 for a picture the cover upload made, whose bytes `imagesafe` cleaned: the only kind a cover layout may name. `file_usage(scope, bytes, files)`: counters for `instance`, `user:<id>` and `owner:<id>`, kept by triggers on `attachments` so a cascading purge is counted; the upload checks them in its own transaction. A delete removes the blob after the row is gone and committed, unless the row is referenced (then it is refused unless forced).
 
@@ -467,9 +469,9 @@ Static site publishing (migration `1140`). `site_options(project_id, options_jso
 
 The project passphrase (migration `1850`; [p7-notes/passphrase.md](p7-notes/passphrase.md)). A gate is not encryption: the text is stored as always. `project_gates(project_id, pass_hash, epoch, idle_minutes, allow_keys, set_by, created_at, updated_at)`: one row per protected project, none for a project with no passphrase. `pass_hash` is argon2id (`internal/passkit`, the share links' parameters), never selected by a project query; `epoch` counts passphrase changes, so a new passphrase voids every unlock at once; `idle_minutes` is 1 to 720 (default 30); `allow_keys` is 0 by default (an API key is refused while a passphrase is set). `project_unlocks(session_id, project_id, epoch, unlocked_at, last_used_at)`: an unlock lives on a session and is valid for the epoch it was made in; it goes with the session or the project, and the gate ignores a row of a revoked session. `last_used_at` is written at most once a minute. `project_unlock_failures(project_id, bucket, failed, locked_until, last_at)`: wrong tries per bucket: `ses:` a session and `user:` a person are the lockout; `ip:` (a keyed hash of an IPv4 address or IPv6 /64) is soft: six more free tries, and its wait applies only to a caller with a wrong try of their own. `project_gate_key_use(key_id, project_id, uses, refused, first_at, last_at)`: what each API key has done to a protected project. `project_gate_key_ok(project_id, key_id, epoch, how, approved_by, created_at)` (migration `1852`): the keys a protected project lets through when its owner accepts keys; `how` is `minted` (made by a session that had the project unlocked) or `owner`; an approval is valid for the epoch it carries, so a new passphrase voids them all.
 
-### `compendium_changes`
+### `canon_changes`
 
-A recorded merge or split of Compendiums (migration `1851`): `id` (`cch_…`), `kind` (`merge`, `split`), `source_id` and `target_id` (both cascade with their Compendium), `actor_id`, `created_at`, `fingerprint` (of the plan that was applied), `summary_json` (counts) and `before_json` (the before-state: every entity moved with its name and revision, every entity merged away with its whole sheet, every relationship, event person, event place and alias dropped, field definitions copied, keys repointed, references added). Written in the move's own transaction; read with `compendium.change.list` and `compendium.change.get`; it is a record, not an undo.
+A recorded merge or split of Canons (migration `1851`): `id` (`cch_…`), `kind` (`merge`, `split`), `source_id` and `target_id` (both cascade with their Canon), `actor_id`, `created_at`, `fingerprint` (of the plan that was applied), `summary_json` (counts) and `before_json` (the before-state: every entity moved with its name and revision, every entity merged away with its whole sheet, every relationship, event person, event place and alias dropped, field definitions copied, keys repointed, references added). Written in the move's own transaction; read with `canon.change.list` and `canon.change.get`; it is a record, not an undo.
 
 ---
 
@@ -477,7 +479,7 @@ A recorded merge or split of Compendiums (migration `1851`): `id` (`cch_…`), `
 
 ### `events`
 
-`seq INTEGER PRIMARY KEY AUTOINCREMENT` (commit order), `type`, `project_id`, `document_id`, `compendium_id`, `actor_id`, `payload_json`, `created_at`. Indexes `(project_id, seq)` and `(compendium_id, seq)`. A change to a Compendium carries its id; the mirror follows it to the Compendium's own folder and to every project that uses it. Rows are kept 90 days: the server's hourly sweep removes older ones in chunks of 2,000 (`events.Sweep`), never the newest row (readers take `max(seq)` as now) and, while a webhook is on, never a row its feeder has not read. Before Phase 6 nothing removed them, so a long-used instance shrinks its log at the first sweep after the upgrade.
+`seq INTEGER PRIMARY KEY AUTOINCREMENT` (commit order), `type`, `project_id`, `document_id`, `canon_id`, `actor_id`, `payload_json`, `created_at`. Indexes `(project_id, seq)` and `(canon_id, seq)`. A change to a Canon carries its id; the mirror follows it to the Canon's own folder and to every project that uses it. Rows are kept 90 days: the server's hourly sweep removes older ones in chunks of 2,000 (`events.Sweep`), never the newest row (readers take `max(seq)` as now) and, while a webhook is on, never a row its feeder has not read. Before Phase 6 nothing removed them, so a long-used instance shrinks its log at the first sweep after the upgrade.
 
 Payloads carry ids and counts, never prose.
 

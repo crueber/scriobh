@@ -1,5 +1,5 @@
 // The book the long-form videos make and revise (scripts/videos.mjs): A Tithe of Light, an invented science-fiction
-// novel by an invented author. The outline, the Compendium and the drafted chapters of Part One live here and in the
+// novel by an invented author. The outline, the Canon and the drafted chapters of Part One live here and in the
 // Markdown files beside this one. Everything is invented and written for these videos; nothing is taken from another book.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -43,8 +43,8 @@ export const chapterText = (c) => (c.file ? text(c.file) : "");
 // paragraph it ghosts, the sentence it gives other wordings ("It was, in a sense, the only thing on Kessandry..."),
 // "known to drift after long storage" (commented on) and "Numbers didn't." (rewritten).
 
-// The Compendium: kind is one of character, place, org, item.
-export const BIBLE = { name: "A Tithe of Light: Bible", description: "People, places and machines around the sun Thole." };
+// The Canon: kind is one of character, place, org, item.
+export const CANON = { name: "A Tithe of Light: Canon", description: "People, places and machines around the sun Thole." };
 export const ENTITIES = [
   { kind: "character", name: "Ilse Maravan", sort_name: "Maravan, Ilse", color: "#3A3550", aliases: ["The Auditor"],
     summary: "Auditor of the Lumen Office. She sleeps thirty-nine years in every forty and has measured the sun nine times across 320 years.",

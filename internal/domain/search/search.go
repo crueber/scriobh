@@ -71,7 +71,7 @@ func Register(r *ops.Registry) {
 	ops.Register(r, ops.Op{Name: "search.query", Method: "GET", Path: "/api/v1/projects/{id}/search",
 		Desc: "Search a project's documents: titles, synopses and text, best matches first.",
 		Auth: ops.RequireProject(ops.ProjectReader)}, query)
-	registerCompendium(r)
+	registerCanon(r)
 	registerResearch(r)
 }
 

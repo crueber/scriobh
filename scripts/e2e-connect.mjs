@@ -156,7 +156,7 @@ await kit.test("switch off and on; delete asks first, Escape cancels", async () 
 
 await kit.test("connect an agent: a key made in Settings works at the address the page shows", async () => {
   const page = owner.page; kit.main = page;
-  await page.goto(`${kit.base()}/settings#keys`, { waitUntil: "load" });
+  await page.goto(`${kit.base()}/settings/agents`, { waitUntil: "load" });
   await page.fill("#key-name", "Agent");
   await page.selectOption("#key-scope", "read");
   await Promise.all([page.waitForNavigation(), page.click('button:has-text("Create key")')]);
@@ -173,17 +173,17 @@ await kit.test("connect an agent: a key made in Settings works at the address th
   const tools = (await r.json()).result.tools.map((t) => t.name);
   ok(tools.includes("doc_get") && !tools.some((t) => t.startsWith("webhook_")), "read tools of the manuscript, no webhook tool");
   ok(!tools.includes("doc_update"), "read only");
-  // the tool set, by keyboard: the bible, writes allowed
-  await page.locator('input[name="set"][value="bible"]').focus();
+  // the tool set, by keyboard: the Canons, writes allowed
+  await page.locator('input[name="set"][value="canons"]').focus();
   await page.keyboard.press("Space");
   await page.locator('input[name="readonly"]').focus();
   await page.keyboard.press("Space");
   await Promise.all([page.waitForNavigation(), page.locator('button:has-text("Show this configuration")').press("Enter")]);
-  eq(await page.inputValue("#mcp-url"), new URL(kit.base()).origin + "/mcp?groups=bible", "the address follows the choice");
-  ok((await T(page, "#mcp-cli")).includes("--groups bible") && !(await T(page, "#mcp-cli")).includes("--read-only"), "so does the command");
+  eq(await page.inputValue("#mcp-url"), new URL(kit.base()).origin + "/mcp?groups=canons", "the address follows the choice");
+  ok((await T(page, "#mcp-cli")).includes("--groups canons") && !(await T(page, "#mcp-cli")).includes("--read-only"), "so does the command");
   await page.locator('[data-copy="#mcp-cli"]').click();
   await kit.waitFor(async () => (await T(page, "#cx-live")).includes("Copied"), "copied");
-  ok((await page.evaluate(() => navigator.clipboard.readText())).includes("scriobh-cli mcp --groups bible"), "the clipboard has the command");
+  ok((await page.evaluate(() => navigator.clipboard.readText())).includes("scriobh-cli mcp --groups canons"), "the clipboard has the command");
   if (shots) { await page.screenshot({ path: `${shots}/connect-1280.png`, fullPage: true }); kit.main = null; }
 });
 

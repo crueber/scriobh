@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/domain/research"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// The Compendium tab names nothing to a person who is not on the Compendium, answers a real id they cannot read exactly as it answers
+// The Canon tab names nothing to a person who is not on the Canon, answers a real id they cannot read exactly as it answers
 // one that does not exist, and writes only what the ops allow. Run with: go test ./internal/server -run Authz
 
 const missingEntity = "ent_00000000000000000000000000"
@@ -43,11 +43,11 @@ func everyWrite(id string) map[string]url.Values {
 	}
 }
 
-func TestAuthzSidebarNamesNothingToAPersonNotOnTheCompendium(t *testing.T) {
+func TestAuthzSidebarNamesNothingToAPersonNotOnTheCanon(t *testing.T) {
 	e := newLkEnv(t)
-	who := e.projectOnly // an editor of the book, and not on its Compendium
+	who := e.projectOnly // an editor of the book, and not on its Canon
 	secrets := []string{"Máire", "Maire", "Salt Quay", "Salt Bible", "Nolan", "ferrywoman", "road meets the water", "2 entries", "entries"}
-	for _, q := range []string{"", "?q=Maire", "?kind=place", "?sel=Maire+Nolan", "?alias=Salt+Quay", "?new=Maire", "?part=rows&q=Salt", "?part=more&offset=30"} {
+	for _, q := range []string{"", "?q=Maire", "?kind=place", "?sel=Maire+Nolan", "?open=1&sel=Salt+Quay", "?alias=Salt+Quay", "?new=Maire", "?part=rows&q=Salt", "?part=more&offset=30"} {
 		rec := e.fetchGet(who, e.base+q)
 		body := rec.Body.String()
 		if rec.Code != 200 && rec.Code != 404 {
@@ -55,7 +55,7 @@ func TestAuthzSidebarNamesNothingToAPersonNotOnTheCompendium(t *testing.T) {
 		}
 		for _, s := range secrets {
 			if strings.Contains(body, s) && !(strings.Contains(q, "sel=") && s == "Maire") && !strings.Contains(q, "q="+s) {
-				t.Errorf("%q names %q to a person who is not on the Compendium: %.300s", q, s, body)
+				t.Errorf("%q names %q to a person who is not on the Canon: %.300s", q, s, body)
 			}
 		}
 	}
@@ -85,7 +85,7 @@ func TestAuthzSidebarNamesNothingToAPersonNotOnTheCompendium(t *testing.T) {
 	}
 	// New and make: refused, and nothing is created.
 	if rec := e.s.post(t, who, e.base+"/new", url.Values{"name": {"Intruder"}, "kind": {"character"}}, "", true); rec.Code == 200 {
-		t.Errorf("new by a person not on the Compendium: %d", rec.Code)
+		t.Errorf("new by a person not on the Canon: %d", rec.Code)
 	}
 	if rec := e.s.post(t, who, e.base+"/make", nil, "", true); rec.Code == 200 {
 		t.Errorf("make by an editor of the book: %d", rec.Code)
@@ -100,19 +100,19 @@ func TestAuthzSidebarNamesNothingToAPersonNotOnTheCompendium(t *testing.T) {
 	if pe := e.call(t, "project.entity.get", entities.ProjectGetIn{ID: e.pid, Entity: e.maire}).(entities.ProjectItem).Item; pe.Overridden {
 		t.Errorf("a refused request set this book's version")
 	}
-	// An instance administrator who is not on the Compendium is a stranger to it, here as on its own pages.
+	// An instance administrator who is not on the Canon is a stranger to it, here as on its own pages.
 	if body := e.fetchGet(e.admin, e.base+"?entity="+e.maire).Body.String(); strings.Contains(body, "Máire") {
 		t.Errorf("an administrator who is not a member is shown the entry: %.200s", body)
 	}
 }
 
-func TestAuthzSidebarAnEntryOfAnotherBooksCompendiumIsAsMissingAsAnyOther(t *testing.T) {
+func TestAuthzSidebarAnEntryOfAnotherBooksCanonIsAsMissingAsAnyOther(t *testing.T) {
 	e := newLkEnv(t)
-	// The editor is on another Compendium (which this book does not use) and on this book: the entity is theirs to read elsewhere, and
+	// The editor is on another Canon (which this book does not use) and on this book: the entity is theirs to read elsewhere, and
 	// not through this book.
-	other := e.call(t, "compendium.create", compendiums.CreateIn{Name: "Elsewhere bible"}).(compendiums.Item).Item
+	other := e.call(t, "canon.create", canons.CreateIn{Name: "Elsewhere bible"}).(canons.Item).Item
 	oe := e.call(t, "entity.create", entities.CreateIn{ID: other.ID, Kind: "character", Name: "Zelda Elsewhere"}).(entities.Item).Item.ID
-	e.s.addCompendiumMember(t, other.ID, e.peReader.userID, ops.ProjectEditor)
+	e.s.addCanonMember(t, other.ID, e.peReader.userID, ops.ProjectEditor)
 	for _, c := range []caller{e.owner, e.peReader} {
 		real, fake := e.fetchGet(c, e.base+"?entity="+oe), e.fetchGet(c, e.base+"?entity="+missingEntity)
 		if real.Code != http.StatusNotFound || real.Code != fake.Code || real.Body.String() != fake.Body.String() {
@@ -126,25 +126,25 @@ func TestAuthzSidebarAnEntryOfAnotherBooksCompendiumIsAsMissingAsAnyOther(t *tes
 			}
 		}
 	}
-	// Even an editor of both Compendiums cannot write to the other one's entry through this book.
+	// Even an editor of both Canons cannot write to the other one's entry through this book.
 	if rec := e.s.post(t, e.owner, e.base+"/save", url.Values{"entity_id": {oe}, "summary": {"through the wrong book"}}, "", true); rec.Code == 200 {
-		t.Errorf("a write to another Compendium's entry through this book: %d", rec.Code)
+		t.Errorf("a write to another Canon's entry through this book: %d", rec.Code)
 	}
 	if got := e.call(t, "entity.get", entities.GetIn{ID: oe}).(entities.DetailItem).Item; got.Summary != "" {
-		t.Errorf("another Compendium's entry was written through this book: %+v", got)
+		t.Errorf("another Canon's entry was written through this book: %+v", got)
 	}
-	// The panel names no other Compendium and no other book.
+	// The panel names no other Canon and no other book.
 	e.call(t, "project.create", projects.CreateIn{Title: "Elsewhere Secret Book"})
 	for _, q := range []string{"", "?entity=" + e.maire, "?new=x", "?sel=Quay+person"} {
 		if body := e.fetchGet(e.owner, e.base+q).Body.String(); strings.Contains(body, "Elsewhere") || strings.Contains(body, "Zelda") {
-			t.Errorf("%q names something of another Compendium or book: %.200s", q, body)
+			t.Errorf("%q names something of another Canon or book: %.200s", q, body)
 		}
 	}
 }
 
 func TestAuthzSidebarRolesDecideWhatMayBeWritten(t *testing.T) {
 	e := newLkEnv(t)
-	// A reviewer of the book (and a reader of the Compendium): nothing at all.
+	// A reviewer of the book (and a reader of the Canon): nothing at all.
 	for action, form := range everyWrite(e.maire) {
 		if rec := e.s.post(t, e.reviewer, e.base+"/"+action, form, "", true); rec.Code == 200 {
 			t.Errorf("%s by a reviewer: %d", action, rec.Code)
@@ -153,28 +153,28 @@ func TestAuthzSidebarRolesDecideWhatMayBeWritten(t *testing.T) {
 	if rec := e.s.post(t, e.reviewer, e.base+"/new", url.Values{"name": {"Rev"}, "kind": {"item"}}, "", true); rec.Code == 200 {
 		t.Errorf("new by a reviewer: %d", rec.Code)
 	}
-	// An editor of the book who reads the Compendium: this book's version, and nothing of the Compendium's own.
+	// An editor of the book who reads the Canon: this book's version, and nothing of the Canon's own.
 	for _, action := range []string{"save", "alias", "unalias"} {
 		if rec := e.s.post(t, e.peReader, e.base+"/"+action, everyWrite(e.maire)[action], "", true); rec.Code == 200 {
-			t.Errorf("%s by a reader of the Compendium: %d", action, rec.Code)
+			t.Errorf("%s by a reader of the Canon: %d", action, rec.Code)
 		}
 	}
 	if rec := e.s.post(t, e.peReader, e.base+"/override", url.Values{"entity_id": {e.maire}, "summary": {"for this book"}}, "", true); rec.Code != 200 {
 		t.Errorf("this book's version by an editor of the book: %d", rec.Code)
 	}
-	// An editor of the Compendium who only reads the book: the record, and not this book's version.
+	// An editor of the Canon who only reads the book: the record, and not this book's version.
 	if rec := e.s.post(t, e.ceProjReader, e.base+"/override", url.Values{"entity_id": {e.maire}, "summary": {"nope"}}, "", true); rec.Code == 200 {
 		t.Errorf("this book's version by a reader of the book: %d", rec.Code)
 	}
 	if rec := e.s.post(t, e.ceProjReader, e.base+"/override-clear", url.Values{"entity_id": {e.maire}}, "", true); rec.Code == 200 {
 		t.Errorf("clearing this book's version by a reader of the book: %d", rec.Code)
 	}
-	if rec := e.s.post(t, e.ceProjReader, e.base+"/save", url.Values{"entity_id": {e.maire}, "summary": {"by the Compendium's editor"}}, "", true); rec.Code != 200 {
-		t.Errorf("the record by an editor of the Compendium: %d", rec.Code)
+	if rec := e.s.post(t, e.ceProjReader, e.base+"/save", url.Values{"entity_id": {e.maire}, "summary": {"by the Canon's editor"}}, "", true); rec.Code != 200 {
+		t.Errorf("the record by an editor of the Canon: %d", rec.Code)
 	}
 	got := e.call(t, "entity.get", entities.GetIn{ID: e.maire}).(entities.DetailItem).Item
 	pe := e.call(t, "project.entity.get", entities.ProjectGetIn{ID: e.pid, Entity: e.maire}).(entities.ProjectItem).Item
-	if got.Summary != "by the Compendium's editor" || len(got.Aliases) != 0 || pe.Override == nil || pe.Override.Summary == nil || *pe.Override.Summary != "for this book" {
+	if got.Summary != "by the Canon's editor" || len(got.Aliases) != 0 || pe.Override == nil || pe.Override.Summary == nil || *pe.Override.Summary != "for this book" {
 		t.Errorf("what the roles allowed: %+v | %+v", got, pe.Override)
 	}
 }
@@ -209,7 +209,7 @@ func TestAuthzSidebarAProtectedBookShowsNothingUntilItIsUnlocked(t *testing.T) {
 		t.Fatalf("the gate world's note: %v", err)
 	}
 	nid := notes.(research.ListOut).Items[0].ID
-	paths := []string{base, base + "?entity=" + w.entID, base + "?entity=" + w.entID + "&scope=book", base + "?sel=Hero", base + "?new=Hero", base + "?part=rows&q=Hero",
+	paths := []string{base, base + "?entity=" + w.entID, base + "?entity=" + w.entID + "&scope=book", base + "?sel=Hero", base + "?open=1&sel=Hero", base + "?new=Hero", base + "?part=rows&q=Hero",
 		// the events this scene tells and the notes (F-1262, F-1263)
 		base + "?view=events&doc=" + w.docID, base + "?view=events&doc=" + w.docID + "&part=hits&eq=crossing", base + "?view=notes", base + "?view=notes&note=" + nid,
 		base + "?view=notes&new=1", base + "?view=notes&part=nrows&nq=Zq"}
@@ -240,7 +240,7 @@ func TestAuthzSidebarAProtectedBookShowsNothingUntilItIsUnlocked(t *testing.T) {
 	} else if after.(research.ListOut).Items[0].Title == "Zqmine" {
 		t.Errorf("a locked book's note was saved through the panel")
 	}
-	if ev := s.do(w.owner, "GET", "/api/v1/compendiums/"+w.compID+"/timeline/events", ""); !strings.Contains(ev.Body.String(), "The crossing") || strings.Contains(ev.Body.String(), "Zqmine") {
+	if ev := s.do(w.owner, "GET", "/api/v1/canons/"+w.canonID+"/timeline/events", ""); !strings.Contains(ev.Body.String(), "The crossing") || strings.Contains(ev.Body.String(), "Zqmine") {
 		t.Errorf("a locked book's panel added an event: %.300s", ev.Body)
 	}
 	// the control: the events and the notes are there for the session that has unlocked it

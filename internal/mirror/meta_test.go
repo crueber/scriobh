@@ -25,7 +25,7 @@ func (e *env) outlineDoc(pid string) docs.Doc {
 	return e.call(e.owner, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: d.Revision,
 		Status: sp("revise"), SynopsisShort: sp("She comes ashore."), SynopsisLong: sp("Line one.\nLine two with <angle> & amp \"quotes\"."),
 		Pov: sp("Máire"), Location: sp("The dock"), StoryDate: sp("1847-03-02"), StoryDateEnd: sp("1847-03-03"),
-		TargetWords: ip(1500), IncludeInCompile: bp(false)}).(docs.Item).Item
+		Label: sp("ask Maeve"), TargetWords: ip(1500), IncludeInCompile: bp(false)}).(docs.Item).Item
 }
 
 // The manifest entry of a document with outline metadata, byte for byte: the
@@ -63,6 +63,7 @@ func TestManifestGolden(t *testing.T) {
       "location": "The dock",
       "story_date": "1847-03-02",
       "story_date_end": "1847-03-03",
+      "label": "ask Maeve",
       "target_words": 1500,
       "include_in_compile": false,
       "word_count": %d,
@@ -74,9 +75,13 @@ func TestManifestGolden(t *testing.T) {
 	if !strings.Contains(raw, `"schema_version": 3,`) || !strings.HasSuffix(raw, "}\n") {
 		t.Errorf("manifest head or tail: %s", raw)
 	}
-	// Plain documents carry the defaults, explicitly, so a reader never has to guess.
+	// Plain documents carry the defaults, explicitly, so a reader never has to guess. A label is the one exception: it is written only
+	// when there is one, so a book that has none is the same bytes as before labels existed (no version bump).
 	if !strings.Contains(raw, `"include_in_compile": true`) || !strings.Contains(raw, `"synopsis_short": ""`) {
 		t.Errorf("defaults are missing: %s", raw)
+	}
+	if strings.Count(raw, `"label"`) != 1 {
+		t.Errorf("only the labelled document has a label field: %s", raw)
 	}
 }
 
@@ -104,6 +109,7 @@ func TestOutlineMetadataChangesTriggerOneRewriteAtStart(t *testing.T) {
 		"location":           {Location: sp("Dock")},
 		"story_date":         {StoryDate: sp("1847-03-02")},
 		"story_date_end":     {StoryDateEnd: sp("1847-03-04")},
+		"label":              {Label: sp("flashback")},
 		"target_words":       {TargetWords: ip(900)},
 		"include_in_compile": {IncludeInCompile: bp(false)},
 	} {

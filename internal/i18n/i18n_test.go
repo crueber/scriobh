@@ -56,7 +56,11 @@ func TestEveryKeyTheScreensUseIsInTheCatalogue(t *testing.T) {
 		for _, m := range reJSKey.FindAllStringSubmatch(string(b), -1) {
 			found++
 			want := strings.NewReplacer(`\"`, `"`, `“`, "“", `”`, "”", `…`, "…", `·`, "·").Replace(m[2])
-			if got := c.Raw("en", pre+m[1]); got != want {
+			got := c.Raw("en", pre+m[1])
+			if k5 := "i5." + pre + m[1]; c.Raw("en", k5) != k5 {
+				got = c.Raw("en", k5) // a message a later phase added keeps its own prefix, and wins; the page hands the script both
+			}
+			if got != want {
 				t.Errorf("%s: T(%q) says %q, the catalogue says %q", file, m[1], want, got)
 			}
 		}

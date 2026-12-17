@@ -6,15 +6,15 @@ import (
 	"strings"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
 // Project members. A project has one owner (its creator) and any number of
 // editors, reviewers and readers. Membership of a project is separate from
-// membership of its Compendium: adding a collaborator never opens the bible
+// membership of its Canon: adding a collaborator never opens the Canon
 // unless the owner says so, and the result of an add states exactly what was
-// and was not granted (OPEN-QUESTIONS, Compendium access on collaborator add).
+// and was not granted (OPEN-QUESTIONS, Canon access on collaborator add).
 
 // MemberRoles are the roles a person can be given on a project.
 var MemberRoles = []string{ops.ProjectEditor, ops.ProjectReviewer, ops.ProjectReader}
@@ -23,37 +23,37 @@ func registerMembers(r *ops.Registry) {
 	owner := ops.RequireProject(ops.ProjectOwner)
 	ops.Register(r, ops.Op{
 		Name: "project.member.list", Method: "GET", Path: "/api/v1/projects/{id}/members",
-		Desc: "List who is on a project and their roles. Owner only. When the project has a primary Compendium and the caller is a member of it, each person's role on that Compendium is shown too.",
+		Desc: "List who is on a project and their roles. Owner only. When the project has a primary Canon and the caller is a member of it, each person's role on that Canon is shown too.",
 		Auth: owner,
 	}, memberList)
 	ops.Register(r, ops.Op{
 		Name: "project.member.add", Method: "POST", Path: "/api/v1/projects/{id}/members", Status: 201, Scope: ops.ScopeAdmin,
 		Desc: "Add a person to a project as an editor, a reviewer or a reader. They must already have signed in to this instance; find them by exact email. " +
 			"An address nobody can be added under (unknown, removed, an API-only account, or an instance reader being made an editor) all answer the same way, so this cannot be used to list who is here. " +
-			"The project's Compendium is a separate door: add_to_compendium asks to add them to the primary Compendium too. It defaults to true for an editor and false for a reviewer or reader, and the result's compendium object says what was granted and, if nothing, why. " +
-			"Nothing is granted silently, and only the Compendium's owner can grant. Owner only.",
+			"The project's Canon is a separate door: add_to_canon asks to add them to the primary Canon too. It defaults to true for an editor and false for a reviewer or reader, and the result's canon object says what was granted and, if nothing, why. " +
+			"Nothing is granted silently, and only the Canon's owner can grant. Owner only.",
 		Auth: owner, NoDryRun: true, // a preview would say whose address it is
 	}, memberAdd)
 	ops.Register(r, ops.Op{
 		Name: "project.member.update", Method: "PATCH", Path: "/api/v1/projects/{id}/members", Scope: ops.ScopeAdmin,
-		Desc: "Change a member's role on the project (editor, reviewer or reader). The owner's role cannot change. Their Compendium access is separate and is not changed. Owner only.",
+		Desc: "Change a member's role on the project (editor, reviewer or reader). The owner's role cannot change. Their Canon access is separate and is not changed. Owner only.",
 		Auth: owner,
 	}, memberUpdate)
 	ops.Register(r, ops.Op{
 		Name: "project.member.remove", Method: "DELETE", Path: "/api/v1/projects/{id}/members", Scope: ops.ScopeAdmin,
-		Desc: "Take a person off a project. Their Compendium access is separate and stays: the result says whether they remain on the project's primary Compendium, and compendium.member.remove takes them off it. The owner cannot be removed. Owner only.",
+		Desc: "Take a person off a project. Their Canon access is separate and stays: the result says whether they remain on the project's primary Canon, and canon.member.remove takes them off it. The owner cannot be removed. Owner only.",
 		Auth: owner,
 	}, memberRemove)
 }
 
 // Member is one person on a project.
 type Member struct {
-	UserID         string `json:"user_id"`
-	DisplayName    string `json:"display_name"`
-	Email          string `json:"email"`
-	Role           string `json:"role" enum:"owner,editor,reviewer,reader"`
-	CompendiumRole string `json:"compendium_role,omitempty" desc:"Their role on the project's primary Compendium, shown only when the caller is a member of that Compendium; empty otherwise or when they are not on it."`
-	CreatedAt      string `json:"created_at"`
+	UserID      string `json:"user_id"`
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+	Role        string `json:"role" enum:"owner,editor,reviewer,reader"`
+	CanonRole   string `json:"canon_role,omitempty" desc:"Their role on the project's primary Canon, shown only when the caller is a member of that Canon; empty otherwise or when they are not on it."`
+	CreatedAt   string `json:"created_at"`
 }
 
 // MemberListIn names the project.
@@ -69,14 +69,14 @@ type MemberListOut struct {
 	Items []Member `json:"items"`
 }
 
-// primaryFor returns the project's primary Compendium when the caller can read
+// primaryFor returns the project's primary Canon when the caller can read
 // it, else "".
-func primaryFor(ctx context.Context, q compaccess.Querier, userID, projectID string) string {
+func primaryFor(ctx context.Context, q canonaccess.Querier, userID, projectID string) string {
 	var cid sql.NullString
-	if err := q.QueryRowContext(ctx, `SELECT compendium_id FROM projects WHERE id = ?`, projectID).Scan(&cid); err != nil || !cid.Valid {
+	if err := q.QueryRowContext(ctx, `SELECT canon_id FROM projects WHERE id = ?`, projectID).Scan(&cid); err != nil || !cid.Valid {
 		return ""
 	}
-	if !compaccess.CanRead(ctx, q, userID, cid.String) {
+	if !canonaccess.CanRead(ctx, q, userID, cid.String) {
 		return ""
 	}
 	return cid.String
@@ -86,7 +86,7 @@ func memberList(c *ops.Ctx, in MemberListIn) (MemberListOut, error) {
 	cid := primaryFor(c, c.DB().Read(), c.P.UserID, in.ID)
 	rows, err := c.DB().Read().QueryContext(c, `SELECT m.user_id, u.display_name, COALESCE(u.email, ''), m.role, m.created_at, COALESCE(cm.role, '')
 		FROM project_members m JOIN users u ON u.id = m.user_id
-		LEFT JOIN compendium_members cm ON cm.user_id = m.user_id AND cm.compendium_id = ?
+		LEFT JOIN canon_members cm ON cm.user_id = m.user_id AND cm.canon_id = ?
 		WHERE m.project_id = ? ORDER BY m.role = 'owner' DESC, u.display_name, m.user_id`, cid, in.ID)
 	if err != nil {
 		return MemberListOut{}, err
@@ -95,11 +95,11 @@ func memberList(c *ops.Ctx, in MemberListIn) (MemberListOut, error) {
 	out := MemberListOut{Items: []Member{}}
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.UserID, &m.DisplayName, &m.Email, &m.Role, &m.CreatedAt, &m.CompendiumRole); err != nil {
+		if err := rows.Scan(&m.UserID, &m.DisplayName, &m.Email, &m.Role, &m.CreatedAt, &m.CanonRole); err != nil {
 			return MemberListOut{}, err
 		}
 		if cid == "" {
-			m.CompendiumRole = ""
+			m.CanonRole = ""
 		}
 		out.Items = append(out.Items, m)
 	}
@@ -108,10 +108,10 @@ func memberList(c *ops.Ctx, in MemberListIn) (MemberListOut, error) {
 
 // MemberAddIn adds a person.
 type MemberAddIn struct {
-	ID              string `path:"id" json:"-" desc:"Project id."`
-	Email           string `json:"email" desc:"The person's exact email address."`
-	Role            string `json:"role" enum:"editor,reviewer,reader"`
-	AddToCompendium *bool  `json:"add_to_compendium,omitempty" desc:"Also add them to the project's primary Compendium: as an editor there for an editor, as a reader for a reviewer or reader. Default true for an editor, false for the others. Only the Compendium's owner can grant it; asking for it explicitly when the caller cannot is refused before anything is written."`
+	ID         string `path:"id" json:"-" desc:"Project id."`
+	Email      string `json:"email" desc:"The person's exact email address."`
+	Role       string `json:"role" enum:"editor,reviewer,reader"`
+	AddToCanon *bool  `json:"add_to_canon,omitempty" desc:"Also add them to the project's primary Canon: as an editor there for an editor, as a reader for a reviewer or reader. Default true for an editor, false for the others. Only the Canon's owner can grant it; asking for it explicitly when the caller cannot is refused before anything is written."`
 }
 
 // ProjectRef lets the registry authorize by membership.
@@ -129,38 +129,38 @@ func (in *MemberAddIn) Validate() error {
 	return nil
 }
 
-// CompendiumGrant says what happened to Compendium access when a person was
+// CanonGrant says what happened to Canon access when a person was
 // added to a project.
-type CompendiumGrant struct {
-	Requested    bool   `json:"requested" desc:"Whether the add asked for Compendium access: the request's value, else the default for the role."`
-	Granted      bool   `json:"granted" desc:"True when this call gave them access, or raised it."`
-	CompendiumID string `json:"compendium_id,omitempty" desc:"The primary Compendium, when there is one."`
-	Role         string `json:"role,omitempty" desc:"The role they hold on it after this call; empty when none."`
-	Reason       string `json:"reason,omitempty" enum:"not_requested,no_primary_compendium,already_member,not_compendium_owner,restricted_key" desc:"Why access was not granted, when it was not."`
+type CanonGrant struct {
+	Requested bool   `json:"requested" desc:"Whether the add asked for Canon access: the request's value, else the default for the role."`
+	Granted   bool   `json:"granted" desc:"True when this call gave them access, or raised it."`
+	CanonID   string `json:"canon_id,omitempty" desc:"The primary Canon, when there is one."`
+	Role      string `json:"role,omitempty" desc:"The role they hold on it after this call; empty when none."`
+	Reason    string `json:"reason,omitempty" enum:"not_requested,no_primary_canon,already_member,not_canon_owner,restricted_key" desc:"Why access was not granted, when it was not."`
 }
 
-// MemberAddOut is the new member and what Compendium access they got.
+// MemberAddOut is the new member and what Canon access they got.
 type MemberAddOut struct {
-	Item       Member          `json:"item"`
-	Compendium CompendiumGrant `json:"compendium"`
+	Item  Member     `json:"item"`
+	Canon CanonGrant `json:"canon"`
 }
 
 func memberAdd(c *ops.Ctx, in MemberAddIn) (MemberAddOut, error) {
-	explicit := in.AddToCompendium != nil
+	explicit := in.AddToCanon != nil
 	ask := in.Role == ops.ProjectEditor
 	if explicit {
-		ask = *in.AddToCompendium
+		ask = *in.AddToCanon
 	}
 	var out MemberAddOut
 	err := c.DB().WithTx(c, func(tx *sql.Tx) error {
 		out = MemberAddOut{}
-		out.Compendium.Requested = ask
-		if err := compaccess.AllowLookup(c.P.UserID); err != nil {
+		out.Canon.Requested = ask
+		if err := canonaccess.AllowLookup(c.P.UserID); err != nil {
 			return err
 		}
-		u, ok := compaccess.FindUser(c, tx, in.Email)
+		u, ok := canonaccess.FindUser(c, tx, in.Email)
 		if !ok || (in.Role == ops.ProjectEditor && !u.CanWrite()) {
-			return compaccess.ErrNoSuchPerson()
+			return canonaccess.ErrNoSuchPerson()
 		}
 		var n int
 		if err := tx.QueryRow(`SELECT count(*) FROM project_members WHERE project_id = ? AND user_id = ?`, in.ID, u.ID).Scan(&n); err != nil {
@@ -169,33 +169,33 @@ func memberAdd(c *ops.Ctx, in MemberAddIn) (MemberAddOut, error) {
 		if n > 0 {
 			return ops.Conflict("That person is already on this project. Change their role with project.member.update.")
 		}
-		// Decide the Compendium side before writing anything, so a refusal
+		// Decide the Canon side before writing anything, so a refusal
 		// leaves no half-added member.
 		var primary sql.NullString
-		if err := tx.QueryRow(`SELECT compendium_id FROM projects WHERE id = ?`, in.ID).Scan(&primary); err != nil {
+		if err := tx.QueryRow(`SELECT canon_id FROM projects WHERE id = ?`, in.ID).Scan(&primary); err != nil {
 			return ops.NotFound("project")
 		}
-		g := &out.Compendium
-		g.CompendiumID = primary.String
+		g := &out.Canon
+		g.CanonID = primary.String
 		grant := false
 		switch {
 		case !ask:
 			g.Reason = "not_requested"
 		case !primary.Valid:
-			g.Reason = "no_primary_compendium"
+			g.Reason = "no_primary_canon"
 		default:
-			role, member := compaccess.Role(c, tx, c.P.UserID, primary.String)
+			role, member := canonaccess.Role(c, tx, c.P.UserID, primary.String)
 			switch {
 			case c.P.Pinned():
 				if explicit {
-					return ops.Forbidden("a key restricted to one project or compendium cannot grant Compendium access")
+					return ops.Forbidden("a key restricted to one project or canon cannot grant Canon access")
 				}
 				g.Reason = "restricted_key"
-			case !member || role != compaccess.Owner:
+			case !member || role != canonaccess.Owner:
 				if explicit {
-					return ops.Forbidden("only the Compendium's owner can add people to it; add them to the project without it, or ask the owner")
+					return ops.Forbidden("only the Canon's owner can add people to it; add them to the project without it, or ask the owner")
 				}
-				g.Reason = "not_compendium_owner"
+				g.Reason = "not_canon_owner"
 			default:
 				grant = true
 			}
@@ -205,11 +205,11 @@ func memberAdd(c *ops.Ctx, in MemberAddIn) (MemberAddOut, error) {
 			return err
 		}
 		if grant {
-			want := compaccess.Reader
+			want := canonaccess.Reader
 			if in.Role == ops.ProjectEditor {
-				want = compaccess.Editor
+				want = canonaccess.Editor
 			}
-			held, changed, err := compaccess.GrantTx(tx, primary.String, u.ID, want, now)
+			held, changed, err := canonaccess.GrantTx(tx, primary.String, u.ID, want, now)
 			if err != nil {
 				return err
 			}
@@ -217,13 +217,13 @@ func memberAdd(c *ops.Ctx, in MemberAddIn) (MemberAddOut, error) {
 			if !changed {
 				g.Reason = "already_member"
 			} else {
-				c.Audit(ops.AuditEntry{Action: "compendium.member.add", TargetType: "compendium", TargetID: primary.String,
+				c.Audit(ops.AuditEntry{Action: "canon.member.add", TargetType: "canon", TargetID: primary.String,
 					Detail: map[string]any{"user_id": u.ID, "role": held, "via": "project.member.add", "project_id": in.ID}})
 			}
 		}
-		out.Item = Member{UserID: u.ID, DisplayName: u.Name, Email: u.Email, Role: in.Role, CreatedAt: now, CompendiumRole: g.Role}
+		out.Item = Member{UserID: u.ID, DisplayName: u.Name, Email: u.Email, Role: in.Role, CreatedAt: now, CanonRole: g.Role}
 		c.Audit(ops.AuditEntry{Action: "project.member.add", TargetType: "project", TargetID: in.ID,
-			Detail: map[string]any{"user_id": u.ID, "role": in.Role, "compendium_requested": ask, "compendium_granted": g.Granted}})
+			Detail: map[string]any{"user_id": u.ID, "role": in.Role, "canon_requested": ask, "canon_granted": g.Granted}})
 		return c.FlushTo(tx)
 	})
 	if err != nil {
@@ -324,9 +324,9 @@ func (in *MemberRemoveIn) Validate() error {
 
 // MemberRemoveOut reports a removal and what it left alone.
 type MemberRemoveOut struct {
-	Removed        bool   `json:"removed"`
-	UserID         string `json:"user_id"`
-	CompendiumRole string `json:"compendium_role,omitempty" desc:"The role they still hold on the project's primary Compendium, shown only when the caller is a member of it. Removing someone from a project never removes them from the Compendium; do that with compendium.member.remove."`
+	Removed   bool   `json:"removed"`
+	UserID    string `json:"user_id"`
+	CanonRole string `json:"canon_role,omitempty" desc:"The role they still hold on the project's primary Canon, shown only when the caller is a member of it. Removing someone from a project never removes them from the Canon; do that with canon.member.remove."`
 }
 
 func memberRemove(c *ops.Ctx, in MemberRemoveIn) (MemberRemoveOut, error) {
@@ -346,7 +346,7 @@ func memberRemove(c *ops.Ctx, in MemberRemoveIn) (MemberRemoveOut, error) {
 			return err
 		}
 		if cid := primaryFor(c, tx, c.P.UserID, in.ID); cid != "" {
-			_ = tx.QueryRow(`SELECT role FROM compendium_members WHERE compendium_id = ? AND user_id = ?`, cid, in.UserID).Scan(&out.CompendiumRole)
+			_ = tx.QueryRow(`SELECT role FROM canon_members WHERE canon_id = ? AND user_id = ?`, cid, in.UserID).Scan(&out.CanonRole)
 		}
 		out.Removed = true
 		c.Audit(ops.AuditEntry{Action: "project.member.remove", TargetType: "project", TargetID: in.ID,

@@ -1,5 +1,5 @@
 {{define "head"}}
-<link rel="stylesheet" href="{{asset "css/import.css"}}">
+<link rel="stylesheet" href="{{asset "css/shelf.css"}}">
 <script src="{{asset "js/import.js"}}" defer></script>
 {{end}}
 {{define "crumb"}}
@@ -8,9 +8,10 @@
 {{define "content"}}
 {{with .Data}}
 <section class="import" id="import" data-git aria-labelledby="imp-title">
-  <nav class="imp-tabs" aria-label="Where to import from"><a href="/import">Files and exports</a><a href="/import/git" aria-current="page">A Git repository</a></nav>
+  <span class="caps-line">Library</span>
   <h1 id="imp-title" tabindex="-1">Import a Git repository</h1>
   <p class="lede">Scríobh fetches the repository once, shows you what it would create as a new project, and creates nothing until you say so. It never merges anything into a project you already have.</p>
+  <nav class="modes" aria-label="Where to import from"><a href="/import">Files and exports</a><a href="/import/git" aria-current="page">A Git repository</a></nav>
   {{if .Unavailable}}<p class="imp-note" data-kind="warn" role="alert">Importing from Git is not available on this server: {{.Unavailable}}</p>{{else}}
   {{if .Error}}<section class="rg-job" id="rg-job" data-bad aria-label="The fetch"><h2 id="rg-job-h" tabindex="-1" data-focus>The fetch could not be started</h2><p class="rg-line">{{.Error}}</p>{{with .Hint}}<p class="rg-hint">{{.}}</p>{{end}}</section>{{end}}
   <form class="rg-form" id="rg-form" method="post" action="/ui/import/git" novalidate><input type="hidden" name="_csrf" value="{{$.CSRF}}">
@@ -21,20 +22,20 @@
       {{if not .Remotes}}<p class="fine">None of your projects has a Git remote yet. A remote is set up on a project's Git page.</p>{{end}}
     </fieldset>
     <div class="rg-block" id="rg-b-url">
-      <div class="field"><label for="rg-url">Repository address</label><input id="rg-url" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/book.git" value="{{index .Vals "url"}}" aria-describedby="rg-url-h"><span class="hint" id="rg-url-h">Only https addresses work here. A public repository needs nothing else.</span></div>
-      <div class="field-row">
-        <div class="field"><label for="rg-user">User name <span class="optional">(only if a token needs one)</span></label><input id="rg-user" name="username" type="text" autocomplete="off" spellcheck="false" value="{{index .Vals "username"}}"></div>
-        <div class="field"><label for="rg-token">Token <span class="optional">(private repositories)</span></label><input id="rg-token" name="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="rg-token-h"></div>
+      <div class="f"><label for="rg-url">Repository address</label><input class="in" id="rg-url" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/book.git" value="{{index .Vals "url"}}" aria-describedby="rg-url-h"><span class="hint" id="rg-url-h">Only https addresses work here. A public repository needs nothing else.</span></div>
+      <div class="row2">
+        <div class="f"><label for="rg-user">User name <span class="optional">(only if a token needs one)</span></label><input class="in" id="rg-user" name="username" type="text" autocomplete="off" spellcheck="false" value="{{index .Vals "username"}}"></div>
+        <div class="f"><label for="rg-token">Token <span class="optional">(private repositories)</span></label><input class="in" id="rg-token" name="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="rg-token-h"></div>
       </div>
       <p class="fine" id="rg-token-h">The token is used for this fetch only. It is not saved, not shown again and not written to any log.</p>
     </div>
     <div class="rg-block" id="rg-b-remote">
-      <div class="field"><label for="rg-remote">Project and remote</label><select id="rg-remote" name="remote_id">{{range .Remotes}}<option value="{{.ID}}" data-branch="{{.Branch}}"{{if eq .ID $.Data.Pre}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div class="f"><label for="rg-remote">Project and remote</label><select class="in" id="rg-remote" name="remote_id">{{range .Remotes}}<option value="{{.ID}}" data-branch="{{.Branch}}"{{if eq .ID $.Data.Pre}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
       <p class="fine">The fetch uses the remote's stored credentials, so only a project's owner can do this. {{if .PreProject}}You came from the Git page of {{.PreProject}}, whose remote has commits that project did not make.{{end}}</p>
     </div>
-    <div class="field-row">
-      <div class="field"><label for="rg-branch">Branch <span class="optional">(optional)</span></label><input id="rg-branch" name="branch" type="text" autocomplete="off" spellcheck="false" placeholder="The repository's own default" value="{{index .Vals "branch"}}"></div>
-      <div class="field"><label for="rg-path">Folder <span class="optional">(optional)</span></label><input id="rg-path" name="path" type="text" autocomplete="off" spellcheck="false" placeholder="All of it" value="{{index .Vals "path"}}" aria-describedby="rg-path-h"></div>
+    <div class="row2">
+      <div class="f"><label for="rg-branch">Branch <span class="optional">(optional)</span></label><input class="in" id="rg-branch" name="branch" type="text" autocomplete="off" spellcheck="false" placeholder="The repository's own default" value="{{index .Vals "branch"}}"></div>
+      <div class="f"><label for="rg-path">Folder <span class="optional">(optional)</span></label><input class="in" id="rg-path" name="path" type="text" autocomplete="off" spellcheck="false" placeholder="All of it" value="{{index .Vals "path"}}" aria-describedby="rg-path-h"></div>
     </div>
     <p class="fine" id="rg-path-h">A folder is for a repository Scríobh pushed with a folder prefix: only that folder is imported.</p>
     <label class="check" for="imp-split"><input id="imp-split" type="checkbox" name="split_scenes" value="h2"><span>Turn each second-level heading (##) into a scene</span></label>

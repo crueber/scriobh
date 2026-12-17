@@ -41,7 +41,7 @@
   var list = function () { return $("#o-list"); };
   // The timeline and point-of-view orders are flat lists of scenes: reading them, editing a synopsis, status or target
   // works as ever, but there is nothing to move there, so the move tools are not drawn.
-  var sorted = function () { var l = list(); return !!(l && l.dataset.sort && l.dataset.sort !== "order"); };
+  var sorted = function () { var l = list(); return !!(l && ((l.dataset.sort && l.dataset.sort !== "order") || l.dataset.filter)); };
   var rows = function () { return $$(".orow", list()); };
   var byId = function (id) { return id ? $("#o-" + id) : null; };
   function sibs(li) { var p = li.dataset.parent; return rows().filter(function (r) { return r.dataset.parent === p; }); }
@@ -92,7 +92,7 @@
   var asked = 0;
   function refresh() {
     var mine = ++asked;
-    return fetch("/ui/projects/" + project + "/outline" + (sorted() ? "?sort=" + list().dataset.sort : ""), { credentials: "same-origin", headers: { "X-Scriobh-Fetch": "1" } }).then(function (r) {
+    return fetch("/ui/projects/" + project + "/outline" + location.search, { credentials: "same-origin", headers: { "X-Scriobh-Fetch": "1" } }).then(function (r) {
       if (!r.ok) throw r;
       return r.text();
     }).then(function (t) { if (mine === asked) merge(t); }, function () { if (mine === asked) fail("Could not refresh the outline. Reload the page to see the latest."); });
@@ -134,6 +134,7 @@
     b.type = "button"; b.dataset.act = act;
     b.setAttribute("aria-label", label + " " + ttl(li));
     if (!text) { b.title = title || label; b.appendChild(icon(name)); }
+    else if (!name) b.title = title || label;
     return b;
   }
   function tools(li) {
@@ -141,8 +142,8 @@
     t.setAttribute("role", "group"); t.setAttribute("aria-label", "Actions for " + ttl(li));
     t.appendChild(tool(li, "edit", "Edit", "", "Edit"));
     if (!sorted()) {
-      var up = tool(li, "up", "Move up", "arrow-up"), dn = tool(li, "down", "Move down", "arrow-down");
-      var out = tool(li, "outdent", "Outdent", "outdent", "", "Move out one level"), inn = tool(li, "indent", "Indent", "indent", "", "Move inside the one above");
+      var up = tool(li, "up", "Move earlier:", "", "Earlier"), dn = tool(li, "down", "Move later:", "", "Later");
+      var out = tool(li, "outdent", "Outdent", "", "Outdent", "Move out one level"), inn = tool(li, "indent", "Indent", "", "Indent", "Move inside the one above");
       up.disabled = i === 0; dn.disabled = i === s.length - 1; out.disabled = !li.dataset.parent; inn.disabled = i === 0;
       [up, dn, out, inn].forEach(function (b) { t.appendChild(b); });
     }
@@ -150,8 +151,9 @@
     else if (k === "chapter") t.appendChild(tool(li, "addin", "Add scene to", "", "Add scene"));
     if (!sorted()) {
       var g = tool(li, "grip", "Drag", "drag");
-      g.classList.add("orow-grip"); g.tabIndex = -1; g.title = "Drag to reorder, or use the arrow buttons";
+      g.classList.add("orow-grip"); g.tabIndex = -1; g.title = "Drag to reorder, or use Earlier and Later";
       t.appendChild(g);
+      t.appendChild(el("span", "orow-keys", "Alt + \u2191\u2193 moves \u00b7 Alt + \u2190\u2192 out or in a level \u00b7 Enter edits"));
     }
     li.appendChild(t);
   }
@@ -312,7 +314,7 @@
     var all = rows(), i = all.indexOf(li);
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
       var a = { ArrowUp: "up", ArrowDown: "down", ArrowRight: "indent", ArrowLeft: "outdent" }[e.key];
-      if (a) { e.preventDefault(); if (sorted()) say("Moving is only possible in manuscript order."); else act(li, a); }
+      if (a) { e.preventDefault(); if (sorted()) say("Moving is only possible in manuscript order, with no label chosen."); else act(li, a); }
       return;
     }
     if (e.target !== li) return;
@@ -326,25 +328,31 @@
     var el0 = doc.elementFromPoint(x, y), r = el0 && el0.closest(".orow"), all = rows(), last = all[all.length - 1];
     clearMarks();
     if (!r && last && y > last.getBoundingClientRect().bottom) {
-      list().classList.add("drop-end");
+      line(last, true);
       return { parent: "", after: undefined };
     }
     if (!r || drag.set[r.dataset.id]) return null;
     var b = r.getBoundingClientRect(), f = (y - b.top) / b.height, part = r.dataset.kind === "part";
     if (f < (part ? 0.35 : 0.5)) {
-      r.classList.add("drop-before");
+      line(r, false);
       var s = sibs(r).filter(function (x) { return x !== drag.li; }), i = s.indexOf(r);
       return { parent: r.dataset.parent, after: i > 0 ? s[i - 1].dataset.id : "" };
     }
     if (part) { r.classList.add("drop-into"); return { parent: r.dataset.id, after: "" }; }
-    r.classList.add("drop-after");
+    line(r, true);
     return { parent: r.dataset.parent, after: r.dataset.id };
+  }
+  // Where the row would land, as a line across the list (the same line the cards use), not a mark on a row.
+  function line(r, below) {
+    var ol = list(), h = $(".hland", ol) || ol.appendChild(el("li", "hland")), b = r.getBoundingClientRect(), o = ol.getBoundingClientRect();
+    h.setAttribute("aria-hidden", "true");
+    h.style.top = (below ? b.bottom : b.top) - o.top + "px"; h.style.left = b.left - o.left + "px"; h.style.width = b.width + "px";
   }
   function clearMarks() {
     var ol = list();
     if (!ol) return;
-    ol.classList.remove("drop-end");
-    $$(".drop-before, .drop-after, .drop-into", ol).forEach(function (r) { r.classList.remove("drop-before", "drop-after", "drop-into"); });
+    $$(".hland", ol).forEach(function (h) { h.remove(); });
+    $$(".drop-into", ol).forEach(function (r) { r.classList.remove("drop-into"); });
   }
   function endDrag(cancel) {
     if (!drag) return;

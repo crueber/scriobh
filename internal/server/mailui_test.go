@@ -199,7 +199,7 @@ func TestTheTestMessageSaysWhatHappenedInTheCataloguesWords(t *testing.T) {
 
 func TestTheKindleAddressAndTheDigestOnSettings(t *testing.T) {
 	w := newSiteWorld(t, nil)
-	_, off := w.s.getPage(t, w.owner, "/settings")
+	_, off := w.s.getPage(t, w.owner, "/settings/mail")
 	if !strings.Contains(off, `id="kindle"`) || !strings.Contains(off, `id="digest"`) || !strings.Contains(off, "Email is not switched on for this server") {
 		t.Error("the sections or the mail-off statement are missing")
 	}
@@ -211,13 +211,13 @@ func TestTheKindleAddressAndTheDigestOnSettings(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("saving the address: %d", rec.Code)
 	}
-	_, page := w.s.getPage(t, w.owner, "/settings")
+	_, page := w.s.getPage(t, w.owner, "/settings/mail")
 	if !strings.Contains(page, "owner_k@kindle.com") || !strings.Contains(page, "scriobh@example.org") || !strings.Contains(page, "Approved Personal Document") {
 		t.Error("the stored address or the sender to approve is not shown")
 	}
 	// A wrong domain is refused in the server's words, beside the field.
 	w.s.postForm(t, w.owner, "/ui/settings/kindle/save", url.Values{"address": {"owner@example.com"}})
-	_, page = w.s.getPage(t, w.owner, "/settings")
+	_, page = w.s.getPage(t, w.owner, "/settings/mail")
 	if !strings.Contains(page, `id="ml-k-error"`) || !strings.Contains(page, `aria-invalid="true"`) {
 		t.Error("a refused address is not shown with the field")
 	}
@@ -226,32 +226,32 @@ func TestTheKindleAddressAndTheDigestOnSettings(t *testing.T) {
 	}
 	// The digest: needs a frequency; on; needs confirming after the address changes; off.
 	w.s.postForm(t, w.owner, "/ui/settings/digest", url.Values{"do": {"on"}})
-	_, page = w.s.getPage(t, w.owner, "/settings")
+	_, page = w.s.getPage(t, w.owner, "/settings/mail")
 	if !strings.Contains(page, `id="ml-d-error"`) {
 		t.Error("turning on without a frequency is not refused")
 	}
 	if rec := w.s.postForm(t, w.owner, "/ui/settings/digest", url.Values{"do": {"on"}, "frequency": {"weekly"}}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("digest on: %d", rec.Code)
 	}
-	_, page = w.s.getPage(t, w.owner, "/settings")
+	_, page = w.s.getPage(t, w.owner, "/settings/mail")
 	if !strings.Contains(page, "on Monday morning") || !strings.Contains(page, `value="weekly" checked`) {
 		t.Error("the digest's state is not shown")
 	}
 	if _, err := w.s.DB.Writer().Exec(`UPDATE users SET email = 'new-owner@test.local' WHERE id = ?`, w.owner.userID); err != nil {
 		t.Fatal(err)
 	}
-	_, page = w.s.getPage(t, w.owner, "/settings")
+	_, page = w.s.getPage(t, w.owner, "/settings/mail")
 	if !strings.Contains(page, "new-owner@test.local, so the digest stopped") || !strings.Contains(page, "Confirm this address and turn it on") {
 		t.Error("the needs-confirming state is not shown as its own state")
 	}
 	w.s.postForm(t, w.owner, "/ui/settings/digest", url.Values{"do": {"on"}, "frequency": {"weekly"}})
 	w.s.postForm(t, w.owner, "/ui/settings/digest", url.Values{"do": {"off"}})
-	_, page = w.s.getPage(t, w.owner, "/settings")
+	_, page = w.s.getPage(t, w.owner, "/settings/mail")
 	if !strings.Contains(page, "The digest is off") {
 		t.Error("off is not shown")
 	}
 	w.s.postForm(t, w.owner, "/ui/settings/kindle/delete", nil)
-	_, page = w.s.getPage(t, w.owner, "/settings")
+	_, page = w.s.getPage(t, w.owner, "/settings/mail")
 	if strings.Contains(page, "owner_k@kindle.com") {
 		t.Error("the deleted address is still shown")
 	}
@@ -259,7 +259,7 @@ func TestTheKindleAddressAndTheDigestOnSettings(t *testing.T) {
 
 var reTokenField = regexp.MustCompile(`name="token" value="([^"]+)"`)
 
-func TestSendToKindleFromTheCompileSectionToTheLog(t *testing.T) {
+func TestSendToKindleFromItsPageToTheLog(t *testing.T) {
 	w := newSiteWorld(t, nil)
 	w.doc(t, "Opening", "chapter", "", "The harbour woke.\n", "done", "")
 	for _, c := range []caller{w.reader, w.stranger} {
@@ -270,23 +270,23 @@ func TestSendToKindleFromTheCompileSectionToTheLog(t *testing.T) {
 			t.Errorf("%s previews: %d", c.name, rec.Code)
 		}
 	}
-	// With mail off, and then with no address, the compile section says what is missing and offers no preview.
-	_, comp := w.s.getPage(t, w.editor, "/p/the-salt-road/compile")
+	// With mail off, and then with no address, the Kindle page says what is missing and offers no preview.
+	_, comp := w.s.getPage(t, w.editor, "/p/the-salt-road/kindle")
 	if !strings.Contains(comp, `id="kindle"`) || strings.Contains(comp, "/kindle/preview") || !strings.Contains(comp, "Email is not switched on") {
-		t.Error("mail off: the compile section")
+		t.Error("mail off: the Kindle page")
 	}
 	w.mailOn(t)
-	_, comp = w.s.getPage(t, w.editor, "/p/the-salt-road/compile")
-	if strings.Contains(comp, "/kindle/preview") || !strings.Contains(comp, `href="/settings#kindle"`) {
-		t.Error("no address: the compile section")
+	_, comp = w.s.getPage(t, w.editor, "/p/the-salt-road/kindle")
+	if strings.Contains(comp, "/kindle/preview") || !strings.Contains(comp, `href="/settings/mail#kindle"`) {
+		t.Error("no address: the Kindle page")
 	}
 	if rec := w.s.postForm(t, w.editor, "/ui/projects/"+w.pid+"/kindle/preview", nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Save your Send-to-Kindle address first.") {
 		t.Errorf("preview with no address: %d", rec.Code)
 	}
 	w.must(t, w.editor, "PUT", "/api/v1/me/kindle", `{"address":"editor_k@kindle.com"}`)
-	_, comp = w.s.getPage(t, w.editor, "/p/the-salt-road/compile")
+	_, comp = w.s.getPage(t, w.editor, "/p/the-salt-road/kindle")
 	if !strings.Contains(comp, `action="/ui/projects/`+w.pid+`/kindle/preview"`) {
-		t.Fatal("the compile section has no preview form")
+		t.Fatal("the Kindle page has no preview form")
 	}
 	// A GET of the page never calls the preview: no token is in it.
 	_, start := w.s.getPage(t, w.editor, "/p/the-salt-road/kindle")
@@ -364,24 +364,18 @@ func TestThePseudoLocaleLeavesNoEnglishOnTheMailPages(t *testing.T) {
 	w.s.postForm(t, w.admin, "/ui/admin/mail/test", nil)
 	pages := map[string]string{}
 	_, pages["admin"] = w.s.getPage(t, w.admin, "/admin/mail")
-	_, pages["compile"] = w.s.getPage(t, w.editor, "/p/the-salt-road/compile")
 	_, pages["kindle"] = w.s.getPage(t, w.editor, "/p/the-salt-road/kindle")
 	pv := w.s.postForm(t, w.editor, "/ui/projects/"+w.pid+"/kindle/preview", nil)
 	pages["preview"] = pv.Body.String()
 	w.s.postForm(t, w.editor, "/ui/projects/"+w.pid+"/kindle/send", url.Values{"token": {reTokenField.FindStringSubmatch(pages["preview"])[1]}})
 	_, pages["log"] = w.s.getPage(t, w.editor, "/p/the-salt-road/kindle")
 	w.s.postForm(t, w.editor, "/ui/settings/digest", url.Values{"do": {"on"}, "frequency": {"daily"}})
-	_, settings := w.s.getPage(t, w.editor, "/settings")
+	_, settings := w.s.getPage(t, w.editor, "/settings/mail")
 	i, j := strings.Index(settings, `<section id="kindle"`), strings.Index(settings, `id="h-digest"`)
 	if i < 0 || j < i {
 		t.Fatal("the settings sections are not on the page")
 	}
 	pages["settings"] = settings[i : j+strings.Index(settings[j:], "</section>")]
-	if k := strings.Index(pages["compile"], `<section id="kindle"`); k >= 0 {
-		pages["compile"] = pages["compile"][k : k+strings.Index(pages["compile"][k:], "</section>")]
-	} else {
-		t.Fatal("the compile page has no Send to Kindle section")
-	}
 	allowed := map[string]bool{"the": true, "salt": true, "road": true, "wren": true, "ada": true, "editor": true, "scriobh": true, "utc": true}
 	for name, body := range pages {
 		if !strings.Contains(body, "⟦") {
@@ -406,5 +400,5 @@ func refusedAfter(t *testing.T, s *Server, c caller, rec *httptest.ResponseRecor
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("expected a redirect, got %d", rec.Code)
 	}
-	return strings.Contains(followAs(t, s, c, rec).Body.String(), `class="field-error"`)
+	return strings.Contains(followAs(t, s, c, rec).Body.String(), ` field-error"`)
 }

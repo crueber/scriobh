@@ -37,24 +37,26 @@ type sessionRow struct {
 
 // themeOpt is one theme of the picker.
 type themeOpt struct {
-	ID, Label string
-	Checked   bool
+	ID, Label, Sw string // Sw names the swatch in the stylesheet
+	Checked       bool
 }
 
 func themeOpts(scheme, current string) []themeOpt {
 	var out []themeOpt
 	for _, t := range themesOf(scheme) {
-		out = append(out, themeOpt{t.ID, t.Label, t.ID == current})
+		out = append(out, themeOpt{t.ID, t.Label, themeSwatch(t), t.ID == current})
 	}
 	return out
 }
 
 type settingsData struct {
+	Part                    string // which word of Settings the page is: account, appearance, writing, studio, mail, agents, desktop
 	LightThemes, DarkThemes []themeOpt
 	Profile                 account.Profile
 	Locales                 []opt
 	Look                    []selectField
-	Editor                  []selectField
+	Type                    []selectField // font, size, line length and line height, on Appearance
+	Editor                  []selectField // what the Writing word adds: when to save
 	Checks                  []checkField
 	Zones                   []string // suggestions for the time zone box; the op accepts any IANA name
 	Sessions                []sessionRow
@@ -103,7 +105,28 @@ func lineHeightOpts() []opt {
 	return out
 }
 
-func (s *Server) settingsView(r *http.Request) (settingsData, error) {
+// settingsParts are the words of Settings, in the order the side list gives them. Each is its own page under /settings
+// (the first is /settings itself); the partner (/settings/ai) and the connect page (/settings/mcp) are their own pages too.
+var settingsParts = map[string]bool{"account": true, "appearance": true, "writing": true, "studio": true, "mail": true, "agents": true, "desktop": true}
+
+// postedPart is the word a form was posted from, so an answer or an error comes back to the same page. Anything that
+// is not one of the words is the Account page.
+func postedPart(r *http.Request, dflt string) string {
+	if p := r.PostFormValue("part"); settingsParts[p] {
+		return p
+	}
+	return dflt
+}
+
+// settingsPath is the address of a word of Settings.
+func settingsPath(part string) string {
+	if part == "" || part == "account" {
+		return "/settings"
+	}
+	return "/settings/" + part
+}
+
+func (s *Server) settingsView(r *http.Request, part string) (settingsData, error) {
 	p := s.principal(r)
 	po, err := s.Reg.Call(r.Context(), p, "profile.get", account.EmptyIn{})
 	if err != nil {
@@ -118,7 +141,7 @@ func (s *Server) settingsView(r *http.Request) (settingsData, error) {
 		return settingsData{}, err
 	}
 	pv := pr.(account.PrefsOut).Items
-	d := settingsData{Profile: po.(account.ProfileItem).Item, CSRF: authFrom(r.Context()).CSRF, Prefs: editorPrefsFrom(pv)}
+	d := settingsData{Part: part, Profile: po.(account.ProfileItem).Item, CSRF: authFrom(r.Context()).CSRF, Prefs: editorPrefsFrom(pv)}
 	for _, l := range account.Locales {
 		d.Locales = append(d.Locales, opt{l, localeName(l)})
 	}
@@ -139,22 +162,23 @@ func (s *Server) settingsView(r *http.Request) (settingsData, error) {
 		lang.Options = append(lang.Options, opt{l.Tag, l.Name})
 	}
 	d.Look = append(d.Look, lang)
-	d.Editor = []selectField{
+	d.Type = []selectField{
 		{Name: "editor_font", Label: "Font", Current: pv["editor_font"], Options: opts("serif", "Serif (Newsreader)", "sans", "Sans (Instrument Sans)", "mono", "Mono (IBM Plex Mono)")},
 		{Name: "editor_size", Label: "Size", Current: pv["editor_size"], Options: rangeOpts(16, 24, 1, " px")},
 		{Name: "editor_measure", Label: "Line length", Current: pv["editor_measure"], Hint: "Characters per line.",
 			Options: append(rangeOpts(52, 82, 2, " characters"), opt{"full", "Full width"})},
 		{Name: "editor_line_height", Label: "Line height", Current: pv["editor_line_height"], Options: lineHeightOpts()},
+	}
+	d.Editor = []selectField{
 		{Name: "autosave_ms", Label: "Save after", Current: pv["autosave_ms"], Hint: "How long to wait after you stop typing.",
 			Options: opts("300", "0.3 seconds", "500", "0.5 seconds", "700", "0.7 seconds", "1000", "1 second", "2000", "2 seconds", "5000", "5 seconds")},
 	}
 	d.Checks = []checkField{
-		{Name: "show_word_count", Label: "Show word and character counts", Hint: "In the status bar under the page.", On: pv["show_word_count"] == "true"},
+		{Name: "show_word_count", Label: "Show word and character counts", Hint: "The chapter's words in the writing page's top bar, and the book and today in its menu.", On: pv["show_word_count"] == "true"},
 		{Name: "typewriter", Label: "Typewriter scrolling", Hint: "Keep the line you are writing in the middle of the screen.", On: pv["typewriter"] == "true"},
 		{Name: "focus_dim", Label: "Dim the other paragraphs", Hint: "Only the paragraph you are in stays at full strength.", On: pv["focus_dim"] == "true"},
 	}
 	d.Zones = commonZones
-	d.Backups = s.backupsFor(r)
 	loc, err := time.LoadLocation(d.Profile.Timezone)
 	if err != nil || d.Profile.Timezone == "" {
 		loc = time.UTC
@@ -165,9 +189,15 @@ func (s *Server) settingsView(r *http.Request) (settingsData, error) {
 			d.Others++
 		}
 	}
-	s.keysView(r, &d)
-	d.Mail = s.mailAccountView(r)
-	d.Studio = s.stSettingsView(r)
+	// the parts that read other ops (and the one-shot answers of their forms) are read only for the page that shows them
+	switch part {
+	case "agents":
+		s.keysView(r, &d)
+	case "mail":
+		d.Mail = s.mailAccountView(r)
+	case "studio":
+		d.Studio = s.stSettingsView(r)
+	}
 	return d, nil
 }
 
@@ -246,33 +276,72 @@ var commonZones = []string{"UTC", "Europe/Dublin", "Europe/London", "Europe/Lisb
 	"America/Anchorage", "America/Los_Angeles", "America/Vancouver", "America/Denver", "America/Phoenix", "America/Chicago", "America/Mexico_City", "America/Toronto",
 	"America/New_York", "America/Halifax", "America/St_Johns", "America/Bogota", "America/Lima", "America/Santiago", "America/Argentina/Buenos_Aires", "America/Sao_Paulo"}
 
-func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
-	if !s.principal(r).Authenticated() {
-		s.fail(w, r, ops.Unauthenticated())
-		return
+// settingsPage is the handler of one word of Settings. Every one is the person's own: the principal must be signed in, and
+// nothing on it names another person or a project. The Desktop word exists only in the desktop app.
+func (s *Server) settingsPage(part string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.principal(r).Authenticated() {
+			s.fail(w, r, ops.Unauthenticated())
+			return
+		}
+		if part == "desktop" && !s.Cfg.Desktop {
+			s.fail(w, r, ops.NotFound("page"))
+			return
+		}
+		d, err := s.settingsView(r, part)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		d.Saved = r.URL.Query().Get("saved")
+		s.render(w, r, http.StatusOK, "settings", s.settingsFrame(r, part, d))
 	}
-	d, err := s.settingsView(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
+}
+
+func settingsTitle(part string) string {
+	switch part {
+	case "appearance":
+		return "Appearance"
+	case "writing":
+		return "Writing"
+	case "studio":
+		return "Studio settings"
+	case "mail":
+		return "Mail"
+	case "agents":
+		return "Agents and keys"
+	case "desktop":
+		return "Desktop"
 	}
-	d.Saved = r.URL.Query().Get("saved")
-	s.render(w, r, http.StatusOK, "settings", s.page(r, "Settings", d))
+	return "Account"
 }
 
 func (s *Server) settingsFail(w http.ResponseWriter, r *http.Request, err error) {
+	s.settingsFailOn(w, r, err, "account")
+}
+
+// settingsFailOn answers a refused form on the page it was posted from, with the refusal beside the field.
+// settingsFrame is the page of a word of Settings. Appearance draws the theme swatches, so it always takes the named themes' sheet.
+func (s *Server) settingsFrame(r *http.Request, part string, d settingsData) Page {
+	p := s.page(r, settingsTitle(part), d)
+	p.Swatches = part == "appearance"
+	return p
+}
+
+func (s *Server) settingsFailOn(w http.ResponseWriter, r *http.Request, err error, dflt string) {
 	e := ops.AsError(err)
 	if e.Code != ops.CodeInvalid {
 		s.fail(w, r, err)
 		return
 	}
-	d, verr := s.settingsView(r)
+	part := postedPart(r, dflt)
+	d, verr := s.settingsView(r, part)
 	if verr != nil {
 		s.fail(w, r, verr)
 		return
 	}
 	d.Error, d.Field = e.Message, e.Field
-	s.render(w, r, http.StatusUnprocessableEntity, "settings", s.page(r, "Settings", d))
+	s.render(w, r, http.StatusUnprocessableEntity, "settings", s.settingsFrame(r, part, d))
 }
 
 func (s *Server) uiSettingsPrefs(w http.ResponseWriter, r *http.Request) {
@@ -288,15 +357,16 @@ func (s *Server) uiSettingsPrefs(w http.ResponseWriter, r *http.Request) {
 			items[k] = v[len(v)-1]
 		}
 	}
+	part := postedPart(r, "appearance")
 	if len(items) == 0 {
-		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		http.Redirect(w, r, settingsPath(part), http.StatusSeeOther)
 		return
 	}
 	if _, err := s.Reg.Call(r.Context(), s.principal(r), "prefs.set", account.SetPrefsIn{Items: items}); err != nil {
-		s.settingsFail(w, r, err)
+		s.settingsFailOn(w, r, err, "appearance")
 		return
 	}
-	http.Redirect(w, r, "/settings?saved=prefs#editor", http.StatusSeeOther)
+	http.Redirect(w, r, settingsPath(part)+"?saved=prefs", http.StatusSeeOther)
 }
 
 func (s *Server) uiSettingsProfile(w http.ResponseWriter, r *http.Request) {
@@ -312,7 +382,7 @@ func (s *Server) uiSettingsProfile(w http.ResponseWriter, r *http.Request) {
 		s.settingsFail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings?saved=profile#profile", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?saved=profile", http.StatusSeeOther)
 }
 
 func (s *Server) uiSessionRevoke(w http.ResponseWriter, r *http.Request) {
@@ -326,7 +396,7 @@ func (s *Server) uiSessionRevoke(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/settings?saved=sessions#sessions", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?saved=sessions", http.StatusSeeOther)
 }
 
 func (s *Server) uiSessionsRevokeOthers(w http.ResponseWriter, r *http.Request) {
@@ -334,5 +404,5 @@ func (s *Server) uiSessionsRevokeOthers(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings?saved=sessions#sessions", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?saved=sessions", http.StatusSeeOther)
 }

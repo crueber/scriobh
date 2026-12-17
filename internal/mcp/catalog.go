@@ -59,7 +59,7 @@ type Tool struct {
 	Annotations Annotations    `json:"annotations"`
 	// Access is read, write or admin: the key scope the op needs.
 	Access string `json:"access"`
-	// Requires says what the op needs of the caller: "project editor", "compendium reader", "instance writer", ...
+	// Requires says what the op needs of the caller: "project editor", "canon reader", "instance writer", ...
 	Requires string  `json:"requires"`
 	Method   string  `json:"method"`
 	Path     string  `json:"path"`
@@ -85,13 +85,23 @@ type Tool struct {
 // AdminTier reports whether the tool is an administration tool.
 func (t *Tool) AdminTier() bool { return t.adminTier }
 
-// Group is the first word of the op name: doc, project, compendium...
+// Group is the first word of the op name: doc, project, canon...
 func (t *Tool) Group() string { return t.group }
 
-// AuthKind is the op's declared auth kind (project, compendium, writer, admin, authenticated).
+// AuthKind is the op's declared auth kind (project, canon, writer, admin, authenticated).
 func (t *Tool) AuthKind() string { return t.authKind }
 
 // Mutating reports whether the tool changes state.
+// HasField reports whether the tool takes an argument of that name.
+func (t *Tool) HasField(name string) bool {
+	for _, f := range t.Fields {
+		if f.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *Tool) Mutating() bool { return t.Method != "GET" && t.Method != "HEAD" }
 
 // Excluded is an op that is not a tool, and why.
@@ -113,6 +123,9 @@ type Catalog struct {
 // Lookup finds a tool by name.
 func (c *Catalog) Lookup(name string) (*Tool, bool) {
 	t, ok := c.byName[name]
+	if !ok && ops.HasLegacyCanon(name) { // the Compendium's tool names, for v3.0 only (ops/legacy.go)
+		t, ok = c.byName[ops.LegacyCanon(name)]
+	}
 	return t, ok
 }
 
@@ -129,11 +142,11 @@ var exposedGroups = map[string]string{
 	"alternative": "alternative wordings, annotations on a document",
 	"attachment":  "attachments; its one op (the storage figure) is excluded by name below",
 	"comment":     "comments on a document",
-	"compendium":  "the Compendium, entities shared between projects",
+	"canon":       "the Canon, entities shared between projects",
 	"compile":     "compile presets and settings; the ops that carry the author's contact block are excluded by name below",
 	"doc":         "documents of the manuscript tree",
 	"edition":     "the editions a project was imported from: their labels, hashes and chapters; only the ops of onlyOps are offered, and the source file itself (edition.download) is excluded by name below",
-	"entity":      "Compendium entities",
+	"entity":      "Canon entities",
 	"export":      "exports; the ones that carry the author's contact block are excluded by name below",
 	"ghost":       "ghosted text",
 	"goal":        "goals",
@@ -148,7 +161,7 @@ var exposedGroups = map[string]string{
 	"stash":       "stashes",
 	"stats":       "writing statistics",
 	"studio":      "the writing studio: the person's own numbers, read; only the ops of onlyOps are offered, and everything that sets a goal, runs a sprint, records a nudge, exports a file or makes a link is a person's act, in a browser",
-	"suggestion":  "suggestions held for a person to accept or reject",
+	"suggestion":  "suggestions held for a person to accept or dismiss",
 	"timeline":    "the timeline",
 }
 
@@ -224,16 +237,16 @@ var excludedOps = map[string]string{
 	// A semantic search sends the question to the embedding endpoint the owner confirmed and spends that
 	// endpoint's budget. An agent brings its own model; the owner's endpoint is for the owner's people.
 	"search.semantic": "sends the question to the embedding endpoint the project's owner configured, and spends its budget",
-	// Restructuring Compendiums changes what projects and keys can reach, and merging can settle a name clash by merging
+	// Restructuring Canons changes what projects and keys can reach, and merging can settle a name clash by merging
 	// two entities for good: a person's decision (F-478).
-	"compendium.merge":           "merging Compendiums changes what projects and keys reach; a person decides",
-	"compendium.merge.preview":   "part of merging Compendiums, which a person decides",
-	"compendium.split":           "splitting a Compendium changes what projects and keys reach; a person decides",
-	"compendium.split.preview":   "part of splitting a Compendium, which a person decides",
-	"compendium.primary.set":     "wiring a project to a Compendium changes what its keys reach; a person decides",
-	"compendium.primary.preview": "part of changing a project's primary Compendium, which a person decides",
-	"compendium.change.list":     "the record of a merge or split holds text that was merged away; the owner reads it in the browser",
-	"compendium.change.get":      "the record of a merge or split holds text that was merged away; the owner reads it in the browser",
+	"canon.merge":           "merging Canons changes what projects and keys reach; a person decides",
+	"canon.merge.preview":   "part of merging Canons, which a person decides",
+	"canon.split":           "splitting a Canon changes what projects and keys reach; a person decides",
+	"canon.split.preview":   "part of splitting a Canon, which a person decides",
+	"canon.primary.set":     "wiring a project to a Canon changes what its keys reach; a person decides",
+	"canon.primary.preview": "part of changing a project's primary Canon, which a person decides",
+	"canon.change.list":     "the record of a merge or split holds text that was merged away; the owner reads it in the browser",
+	"canon.change.get":      "the record of a merge or split holds text that was merged away; the owner reads it in the browser",
 	// The passphrase gate (F-252): its status is for the screen that offers the unlock; a key neither unlocks nor asks.
 	// Typography (F-085) is how a project's pages look to people; an agent reads and writes text, not its setting.
 	"project.typography.get":   "how the project's pages are set for people in a browser; of no use to an agent",
@@ -257,7 +270,7 @@ var excludedOps = map[string]string{
 
 // excludedSuffixes are op name endings that are never tools.
 var excludedSuffixes = map[string]string{
-	"purge": "permanent deletion of a whole project or Compendium; never offered, not even with the permanent-tools setting",
+	"purge": "permanent deletion of a whole project or Canon; never offered, not even with the permanent-tools setting",
 }
 
 // BuildCatalog turns the op schema into the tool catalog. It is deterministic.
@@ -447,7 +460,7 @@ func buildTool(o ops.OpSchema) (Tool, error) {
 
 func requires(o ops.OpSchema) string {
 	switch o.Auth.Kind {
-	case ops.AuthProject, ops.AuthCompendium:
+	case ops.AuthProject, ops.AuthCanon:
 		r := o.Auth.Role
 		if r == "" {
 			r = "reader"

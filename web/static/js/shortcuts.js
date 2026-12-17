@@ -84,7 +84,9 @@
       $("#kb-q", body).addEventListener("input", function () { search(body); });
       var sel = $('[aria-selected="true"]', body) || tabs[0];
       if (sel) sel.focus();
-      dlg.addEventListener("close", function () { dlg.removeEventListener("keydown", trap); if (back && back.isConnected && (!doc.activeElement || doc.activeElement === doc.body)) back.focus({ preventScroll: true }); }, { once: true });
+      dlg.addEventListener("close", function () { dlg.removeEventListener("keydown", trap); if (back && !back.offsetParent) back = $("#save-state") || back; // More's strip has closed since
+        var a = doc.activeElement; // nowhere, or on #main, where shell.js puts it when the window was not its own
+        if (back && back.isConnected && (!a || a === doc.body || a.id === "main")) back.focus({ preventScroll: true }); }, { once: true });
     }
     if (kbc[q]) { show(kbc[q]); return; }
     win.fetch("/ui/shortcuts?" + q, { credentials: "same-origin", headers: { "X-Scriobh-Fetch": "1" } })

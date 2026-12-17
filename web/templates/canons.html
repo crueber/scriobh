@@ -1,0 +1,32 @@
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/cast.css"}}"><script src="{{asset "js/canon.js"}}" defer></script>{{end}}
+{{define "content"}}
+{{with .Data}}{{$d := .}}
+<section class="settings cast canons comp" aria-labelledby="library-title">
+  <div class="head">
+    <div>
+      <span class="caps-line">Your library</span>
+      <h1 id="library-title" tabindex="-1">Canons</h1>
+      <p class="sub">A Canon keeps the names and facts of a book or a series: people, places, things and groups, with research beside them. One Canon can serve several books, or stand alone. {{len .Items}} {{plural (len .Items) "Canon" "Canons"}}{{if ne .State "active"}}, {{if eq .State "archived"}}archived{{else}}in the trash{{end}}{{end}}.</p>
+    </div>
+    {{if .IsWriter}}<div class="acts"><a class="btn solid" href="/ui/canons/new" hx-get="/ui/canons/new" hx-target="#dialog-body" hx-swap="innerHTML">New Canon</a></div>{{end}}
+  </div>
+  {{if .SavedText}}<p class="saved" role="status">{{.SavedText}}</p>{{end}}
+  <nav class="words cstates" aria-label="Which Canons">
+    <a href="/canons"{{if eq .State "active"}} aria-current="page"{{end}}>Active</a>
+    <a href="/canons?state=archived"{{if eq .State "archived"}} aria-current="page"{{end}}>Archived</a>
+    <a href="/canons?state=trashed"{{if eq .State "trashed"}} aria-current="page"{{end}}>Trash</a>
+  </nav>
+  <div id="cfrag" data-live-refresh>
+  {{if .Items}}
+  <ul class="ccards" aria-label="Canons">
+    {{range .Items}}{{template "canon-card" (dict "C" . "State" $d.State "CSRF" $d.CSRF)}}{{end}}
+  </ul>
+  {{else if eq .State "archived"}}<div class="empty"><p>Nothing is archived.</p></div>
+  {{else if eq .State "trashed"}}<div class="empty"><p>The trash holds no Canons that you own.</p></div>
+  {{else}}<div class="empty"><p>No Canons yet. Make one for a book, or for a world that several books share.</p>
+    {{if .IsWriter}}<div class="head-actions"><a class="btn solid" href="/ui/canons/new" hx-get="/ui/canons/new" hx-target="#dialog-body" hx-swap="innerHTML">New Canon</a></div>{{else}}<p class="fine">Ask an administrator to give you a writer account, or ask a Canon's owner to add you.</p>{{end}}</div>
+  {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

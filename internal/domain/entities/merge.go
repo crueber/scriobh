@@ -10,13 +10,13 @@ import (
 	"sync"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/ops"
 	"github.com/crueber/scriobh/internal/text"
 )
 
 // Merging folds one entity (the source) into another (the target) of the same
-// kind in the same Compendium. One function, planMerge, works out everything
+// kind in the same Canon. One function, planMerge, works out everything
 // that would change; a dry run returns that plan, and the real merge applies
 // the very same value in one transaction, so the preview cannot disagree with
 // the result.
@@ -79,10 +79,10 @@ func steps() []MergeStep {
 func registerMerge(r *ops.Registry) {
 	ops.Register(r, ops.Op{
 		Name: "entity.merge", Permanent: true, Method: "POST", Path: "/api/v1/entities/{id}/merge",
-		Desc: "Merge this entity (the source) into another of the same kind in the same Compendium (into_id). With dry_run it writes nothing and returns the plan: aliases moved, dropped and blocked, fields copied and in conflict, relationships rewired or dropped, overrides and links moved, scenes repointed. " +
+		Desc: "Merge this entity (the source) into another of the same kind in the same Canon (into_id). With dry_run it writes nothing and returns the plan: aliases moved, dropped and blocked, fields copied and in conflict, relationships rewired or dropped, overrides and links moved, scenes repointed. " +
 			"The real merge applies that same plan in one transaction, deletes the source, and leaves a redirect from its old id to the target for a year. " +
 			"Where both entities hold a different value for a custom field, field_choices must say source or target for each (and override:<project id> where a project overrode both); an unresolved conflict refuses the merge. Editor.",
-		Auth: via(compaccess.Editor),
+		Auth: via(canonaccess.Editor),
 	}, merge)
 }
 
@@ -97,7 +97,7 @@ type MergeIn struct {
 	NameAsAlias  *bool             `json:"name_as_alias,omitempty" desc:"Keep the source's name as an alias of the target. Default true."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in MergeIn) EntityID() string { return in.ID }
 
 // Validate checks the shape.
@@ -215,8 +215,8 @@ func planMerge(ctx context.Context, q Querier, cid string, in MergeIn, canOpen f
 	return planMergeAcross(ctx, q, cid, cid, in, canOpen)
 }
 
-// planMergeAcross is planMerge for a source and a target in different Compendiums, which is what merging two
-// Compendiums with a name in common needs (compendium.merge); within one Compendium the two are the same.
+// planMergeAcross is planMerge for a source and a target in different Canons, which is what merging two
+// Canons with a name in common needs (canon.merge); within one Canon the two are the same.
 func planMergeAcross(ctx context.Context, q Querier, srcCID, cid string, in MergeIn, canOpen func(projectID string) bool) (*MergePlan, *Entity, *Entity, error) {
 	src, err := load(ctx, q, srcCID, in.ID)
 	if err != nil {
@@ -224,7 +224,7 @@ func planMergeAcross(ctx context.Context, q Querier, srcCID, cid string, in Merg
 	}
 	dst, err := load(ctx, q, cid, in.IntoID)
 	if err != nil {
-		return nil, nil, nil, ops.Invalid("into_id", "There is no such entity in this Compendium.")
+		return nil, nil, nil, ops.Invalid("into_id", "There is no such entity in this Canon.")
 	}
 	if src.Kind != dst.Kind {
 		return nil, nil, nil, ops.Invalid("into_id", fmt.Sprintf("A %s cannot be merged into a %s. Merge entities of the same kind.", src.Kind, dst.Kind))
@@ -511,7 +511,7 @@ func merge(c *ops.Ctx, in MergeIn) (MergeOut, error) {
 		if err := applyMerge(c, tx, cid, in, p, src, dst); err != nil {
 			return err
 		}
-		c.Emit(ops.Event{Type: "entity.merged", CompendiumID: cid, Payload: map[string]any{"source_id": src.ID, "target_id": dst.ID,
+		c.Emit(ops.Event{Type: "entity.merged", CanonID: cid, Payload: map[string]any{"source_id": src.ID, "target_id": dst.ID,
 			"aliases": len(p.AliasesMoved), "relations": p.RelationsRewired, "overrides": p.OverridesMoved}})
 		c.Audit(ops.AuditEntry{Action: "entity.merge", TargetType: "entity", TargetID: dst.ID, Detail: map[string]any{
 			"source_id": src.ID, "aliases_moved": len(p.AliasesMoved), "aliases_blocked": len(p.AliasesBlocked), "fields_taken": len(p.FieldsTaken),
@@ -535,8 +535,8 @@ func applyMerge(c *ops.Ctx, tx *sql.Tx, cid string, in MergeIn, p *MergePlan, sr
 	return applyMergeAcross(c, tx, cid, in, p, src, dst)
 }
 
-// applyMergeAcross is applyMerge where the source may sit in another Compendium than the target (cid is the
-// target's): what it rewires then belongs to the target's Compendium.
+// applyMergeAcross is applyMerge where the source may sit in another Canon than the target (cid is the
+// target's): what it rewires then belongs to the target's Canon.
 func applyMergeAcross(c *ops.Ctx, tx *sql.Tx, cid string, in MergeIn, p *MergePlan, src, dst *Entity) error {
 	now := db.Now()
 	exec := func(q string, args ...any) error {
@@ -573,8 +573,8 @@ func applyMergeAcross(c *ops.Ctx, tx *sql.Tx, cid string, in MergeIn, p *MergePl
 	if err := exec(`UPDATE entity_relations SET to_entity_id = ? WHERE to_entity_id = ?`, dst.ID, src.ID); err != nil {
 		return err
 	}
-	// From another Compendium: what was rewired is now the target's own.
-	if err := exec(`UPDATE entity_relations SET compendium_id = ?1 WHERE (from_entity_id = ?2 OR to_entity_id = ?2) AND compendium_id <> ?1`, cid, dst.ID); err != nil {
+	// From another Canon: what was rewired is now the target's own.
+	if err := exec(`UPDATE entity_relations SET canon_id = ?1 WHERE (from_entity_id = ?2 OR to_entity_id = ?2) AND canon_id <> ?1`, cid, dst.ID); err != nil {
 		return err
 	}
 	// Overrides: a project that overrode both keeps the side the request chose.
@@ -650,7 +650,7 @@ func applyMergeAcross(c *ops.Ctx, tx *sql.Tx, cid string, in MergeIn, p *MergePl
 	}
 	// The redirect, then the source row (its leftover aliases, relationships
 	// and search row go with it).
-	if err := exec(`INSERT OR REPLACE INTO entity_redirects(from_id, to_id, compendium_id, from_name, merged_by, summary_json, snapshot_json, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+	if err := exec(`INSERT OR REPLACE INTO entity_redirects(from_id, to_id, canon_id, from_name, merged_by, summary_json, snapshot_json, created_at) VALUES (?,?,?,?,?,?,?,?)`,
 		src.ID, dst.ID, cid, src.Name, nullIfEmpty(c.P.UserID), string(summary), string(snap), now); err != nil {
 		return err
 	}

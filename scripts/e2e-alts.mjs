@@ -52,7 +52,7 @@ const addAlt = async (selection, scope, wording, pg = page) => {
   await pop.waitFor({ state: "detached", timeout: 10000 });
 };
 // More wordings through the panel's own form.
-const panel = async (pg = page) => { await pg.evaluate(() => window.scriobh.inspector.open("alts", false)); await pg.locator("#ipanel-alts .ap-card").first().waitFor(); };
+const panel = async (pg = page) => { await kit.revising(pg, "alts"); await pg.locator("#ipanel-alts .ap-card").first().waitFor(); };
 const addWording = async (aid, wording, pg = page) => {
   await panel(pg);
   const card = pg.locator(`#ipanel-alts .ap-card[data-a="${aid}"]`);
@@ -61,7 +61,11 @@ const addWording = async (aid, wording, pg = page) => {
   await waitFor(async () => (await card.locator(".ap-var .ap-text").allInnerTexts()).includes(wording), "the wording to be listed");
 };
 
-await kit.test("setup: a chapter of three paragraphs", async () => {
+// The Revising sheet is modal: a person shuts it (Close, Esc or a click outside) before going on in the text, and so does each step that
+// follows one that left it open.
+const step = (name, fn) => kit.test(name, async () => { if (await page.locator("#revising[open]").count()) await kit.revisingClose(page); return fn(); });
+
+await step("setup: a chapter of three paragraphs", async () => {
   book = (await api(main, "POST", "/api/v1/projects", { title: "Alt Book", kind: "novel" })).json.item;
   doc = (await api(main, "GET", `/api/v1/projects/${book.id}/docs`)).json.order[0];
   const cur = (await api(main, "GET", `/api/v1/docs/${doc}`)).json.item;
@@ -70,7 +74,7 @@ await kit.test("setup: a chapter of three paragraphs", async () => {
   await ready(page, false);
 });
 
-await kit.test("a word, a sentence and a paragraph each keep three wordings, drawn with wavy underlines and end dots", async () => {
+await step("a word, a sentence and a paragraph each keep three wordings, drawn with wavy underlines and end dots", async () => {
   await addAlt("quiet", "word", "still");
   await addAlt(S3A, "sentence", "The tide came and went twice by noon.");
   await addAlt(P2, "paragraph", "Mara counted the missing boats and told no one.");
@@ -87,7 +91,7 @@ await kit.test("a word, a sentence and a paragraph each keep three wordings, dra
   ok((await text()).includes(P1) && (await text()).includes(P2) && (await text()).includes(S3A), "the text still holds the originals");
 });
 
-await kit.test("cycling in place with the keyboard, in order, for every scope, and the original is one key away", async () => {
+await step("cycling in place with the keyboard, in order, for every scope, and the original is one key away", async () => {
   const cycleTo = async (anchor, key, expected) => {
     await caretIn(anchor, 2);
     await page.keyboard.press(key);
@@ -117,7 +121,7 @@ await kit.test("cycling in place with the keyboard, in order, for every scope, a
   eq(await page.evaluate(() => window.scriobh.write.unsaved()), false, "nothing is waiting to be saved");
 });
 
-await kit.test("rapid presses are applied in order and the server and editor agree afterwards", async () => {
+await step("rapid presses are applied in order and the server and editor agree afterwards", async () => {
   await caretIn("quiet", 2);
   for (let i = 0; i < 4; i++) await page.keyboard.press("Alt+Shift+KeyN");
   await waitFor(async () => (await list()).items.find((a) => a.scope === "word").chosen_position === 2, "four steps through three wordings land on the second", 10000);
@@ -129,7 +133,7 @@ await kit.test("rapid presses are applied in order and the server and editor agr
   eq(await page.evaluate(() => window.scriobh.write.serverMd), s.content, "what the editor believes is stored is what is stored");
 });
 
-await kit.test("the panel: use, edit, reorder, remove with undo, show original, in a list that reads for a screen reader", async () => {
+await step("the panel: use, edit, reorder, remove with undo, show original, in a list that reads for a screen reader", async () => {
   const w = (await list()).items.find((a) => a.scope === "word");
   await panel();
   const card = () => page.locator(`#ipanel-alts .ap-card[data-a="${w.id}"]`);
@@ -151,7 +155,7 @@ await kit.test("the panel: use, edit, reorder, remove with undo, show original, 
   await settled();
 });
 
-await kit.test("a/an follows the wording that is put in place", async () => {
+await step("a/an follows the wording that is put in place", async () => {
   const cur = await stored();
   await api(main, "PATCH", `/api/v1/docs/${doc}`, { base_revision: cur.revision, content: cur.content.replace("The harbour was quiet that morning.", "She saw a boat that morning.\n\nThe harbour was quiet that morning.") });
   await page.reload(); await ready();
@@ -164,7 +168,7 @@ await kit.test("a/an follows the wording that is put in place", async () => {
   await settled();
 });
 
-await kit.test("ghosting: dimmed with a strike, not counted, kept in the chapter, revived from the panel, exported by default", async () => {
+await step("ghosting: dimmed with a strike, not counted, kept in the chapter, revived from the panel, exported by default", async () => {
   const before = (await stored()).word_count;
   await select(S3B);
   await page.keyboard.press("Alt+Shift+KeyG");
@@ -187,7 +191,7 @@ await kit.test("ghosting: dimmed with a strike, not counted, kept in the chapter
   ok(!(await stored()).content.includes("<scriobh-ghost>"), "the tags are gone");
 });
 
-await kit.test("export uses the chosen wordings; importing the file brings the alternatives back", async () => {
+await step("export uses the chosen wordings; importing the file brings the alternatives back", async () => {
   await caretIn("quiet", 2);
   await page.keyboard.press("Alt+Shift+KeyN");
   await waitFor(async () => (await text()).includes("hushed that morning"), "the second wording (reordered earlier)");
@@ -210,7 +214,7 @@ await kit.test("export uses the chosen wordings; importing the file brings the a
   await settled();
 });
 
-await kit.test("the context menu offers what the selection or the alternative can do, by keyboard", async () => {
+await step("the context menu offers what the selection or the alternative can do, by keyboard", async () => {
   // A one-word alternative, whatever wording it is showing now: its own marked text is what gets selected.
   const word = await page.evaluate(() => {
     const v = window.scriobh.write.editor.view, el = [...document.querySelectorAll(".scriobh-prose .scriobh-alt")].find((e) => e.textContent.trim() && !/\s/.test(e.textContent));
@@ -234,7 +238,7 @@ await kit.test("the context menu offers what the selection or the alternative ca
   ok(await page.evaluate(() => document.activeElement.closest(".scriobh-prose") !== null), "focus returned to the text");
 });
 
-await kit.test("the palette and the toolbar reach the same commands", async () => {
+await step("the palette and the toolbar reach the same commands", async () => {
   await select("harbour");
   await page.keyboard.press(`${MOD}+Shift+P`);
   await page.locator("#palette-input").fill("alternative to the selection");
@@ -250,12 +254,12 @@ await kit.test("the palette and the toolbar reach the same commands", async () =
   await page.locator("#alt-pop").waitFor({ state: "detached" });
 });
 
-await kit.test("a stashed paragraph is sent from the selection, listed, and dragged back only when asked", async () => {
+await step("a stashed paragraph is sent from the selection, listed, and dragged back only when asked", async () => {
   await select(P2.slice(0, 30));
   await page.keyboard.press("Alt+Shift+KeyS");
   await waitFor(async () => (await api(main, "GET", `/api/v1/projects/${book.id}/stash`)).json.items.length === 1, "the item in the stash", 10000);
   await settled();
-  await page.evaluate(() => window.scriobh.inspector.open("stash", false));
+  await kit.revising(page, "stash");
   const card = page.locator("#ipanel-stash .ap-card").first();
   await card.waitFor();
   ok(/not part of any export/i.test(await page.locator("#ipanel-stash").innerText()), "the panel says the stash is not exported");

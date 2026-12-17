@@ -27,11 +27,11 @@ const (
 )
 
 // loadDocs reads every document of a project that belongs to the book itself
-// (not a Compendium's research), trashed ones included: the worker needs to
+// (not a Canon's research), trashed ones included: the worker needs to
 // see a document that went to the trash to delete what it holds.
 func loadDocs(ctx context.Context, q queryer, projectID string) (map[string]*docRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, COALESCE(parent_id,''), kind, title, status, content_hash, updated_at, ai_exclude, include_in_compile, deleted_at IS NOT NULL, position
-		FROM documents WHERE project_id = ? AND compendium_id IS NULL`, projectID)
+		FROM documents WHERE project_id = ? AND canon_id IS NULL`, projectID)
 	if err != nil {
 		return nil, err
 	}

@@ -39,8 +39,6 @@
     });
     var rov = tools.filter(function (b) { return b.tabIndex === 0; })[0];
     if (!rov || rov.disabled) { tools.forEach(function (b) { b.tabIndex = -1; }); $('[data-cmd="source"]', fmtbar).tabIndex = 0; }
-    var ss = $("#st-source");
-    if (ss) ss.setAttribute("aria-pressed", String(src));
   }
   function selection() {
     clearTimeout(selTimer);
@@ -55,6 +53,7 @@
     }, 60);
   }
   function run(name) {
+    if (name === "revising") { if (S.revising) S.revising.open(); return; } // the Revise menu's last item: the Revising sheet (js/revising.js)
     if (S.alts && S.alts.cmd(name)) return; // alternatives, ghosts and the stash are js/alts.js
     if (name === "source") { ed.toggleSource(); update(); W.counts(); return; }
     if (name === "split" || name === "comment") { var go = name === "split" ? S.split : S.inspector && function () { S.inspector.want("comments"); }; if (go) go(); else if (S.toast) S.toast($('[data-cmd="' + name + '"]').dataset.wait); return; } // js/split.js and js/inspector.js, which may not have arrived yet
@@ -121,8 +120,6 @@
     win.requestAnimationFrame(fit);
   }
   doc.addEventListener("selectionchange", selection);
-  var ss = $("#st-source");
-  if (ss) { ss.hidden = false; ss.addEventListener("click", function () { run("source"); }); var k = $("kbd", ss); if (k && S.keys) k.textContent = S.keys.text(k.dataset.keys); }
   S.tools = { update: update, selection: selection, run: run };
   update();
 })();

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/search"
 	"github.com/crueber/scriobh/internal/ops"
@@ -13,7 +13,7 @@ import (
 
 func TestEntityLifecycleAndFields(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "The Salt Road")
+	cid := x.canon(x.owner, "The Salt Road")
 	e := x.call(x.owner, "entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: "  Máire   Nolan ", SortName: "Nolan, Máire", Summary: "Keeps the house.",
 		Body: "She **walks** the harbour.", Color: "#AABBCC",
 		Fields: map[string]any{"age": 34.0, "role": "protagonist", "wants": ""}}).(entities.Item).Item
@@ -74,7 +74,7 @@ func ptr[T any](v T) *T { return &v }
 
 func TestEntityListFiltersAndPaging(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "Big")
+	cid := x.canon(x.owner, "Big")
 	for i := 0; i < 25; i++ {
 		x.ent(x.owner, cid, "character", fmt.Sprintf("Person %02d", i))
 	}
@@ -135,7 +135,7 @@ func TestEntityListFiltersAndPaging(t *testing.T) {
 
 func TestAliasCollisions(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "World")
+	cid := x.canon(x.owner, "World")
 	a := x.ent(x.owner, cid, "character", "Ada")
 	b := x.ent(x.owner, cid, "character", "Bea")
 	x.call(x.owner, "entity.alias.add", entities.AliasAddIn{ID: a.ID, Alias: "Addie"})
@@ -155,8 +155,8 @@ func TestAliasCollisions(t *testing.T) {
 	if n := x.count(`SELECT count(*) FROM entities WHERE name = 'Cal'`); n != 0 {
 		t.Error("a refused create left a row behind")
 	}
-	// An alias in another Compendium is nobody's business.
-	other := x.compendium(x.owner, "Elsewhere")
+	// An alias in another Canon is nobody's business.
+	other := x.canon(x.owner, "Elsewhere")
 	x.call(x.owner, "entity.create", entities.CreateIn{ID: other, Kind: "character", Name: "Zed", Aliases: []string{"Addie"}})
 	// Trashing frees an alias; restoring refuses a clash.
 	x.call(x.owner, "entity.trash", entities.StateIn{ID: a.ID})
@@ -178,7 +178,7 @@ func TestAliasCollisions(t *testing.T) {
 
 func TestRelations(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "World")
+	cid := x.canon(x.owner, "World")
 	m := x.ent(x.owner, cid, "character", "Máire")
 	s := x.ent(x.owner, cid, "character", "Sorcha")
 	p := x.ent(x.owner, cid, "character", "Pádraig")
@@ -208,7 +208,7 @@ func TestRelations(t *testing.T) {
 	x.expect(x.owner, "entity.relation.add", entities.RelationAddIn{ID: m.ID, ToEntityID: m.ID}, ops.CodeInvalid)
 	x.expect(x.owner, "entity.relation.add", entities.RelationAddIn{ID: m.ID, ToEntityID: s.ID, Kind: "custom"}, ops.CodeInvalid)
 	x.expect(x.owner, "entity.relation.add", entities.RelationAddIn{ID: m.ID, ToEntityID: "ent_nothing", Kind: "ally"}, ops.CodeInvalid)
-	other := x.compendium(x.owner, "Elsewhere")
+	other := x.canon(x.owner, "Elsewhere")
 	z := x.ent(x.owner, other, "character", "Zed")
 	x.expect(x.owner, "entity.relation.add", entities.RelationAddIn{ID: m.ID, ToEntityID: z.ID, Kind: "ally"}, ops.CodeInvalid)
 	if d := x.get(x.owner, m.ID); len(d.Relations) != 1 {
@@ -230,7 +230,7 @@ func TestRelations(t *testing.T) {
 
 func TestFieldDefinitions(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "World")
+	cid := x.canon(x.owner, "World")
 	list := func(kind string) []entities.FieldDef {
 		return x.call(x.owner, "entity.field.list", entities.FieldListIn{ID: cid, Kind: kind}).(entities.FieldListOut).Items
 	}
@@ -238,9 +238,9 @@ func TestFieldDefinitions(t *testing.T) {
 		t.Errorf("starter character fields: %d", n)
 	}
 	none := false
-	bare := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Bare", StarterFields: &none}).(compendiums.Item).Item.ID
+	bare := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Bare", StarterFields: &none}).(canons.Item).Item.ID
 	if n := len(x.call(x.owner, "entity.field.list", entities.FieldListIn{ID: bare}).(entities.FieldListOut).Items); n != 0 {
-		t.Errorf("a Compendium made without starter fields has %d", n)
+		t.Errorf("a Canon made without starter fields has %d", n)
 	}
 	x.call(x.owner, "entity.field.set", entities.FieldSetIn{ID: cid, Kind: "item", Key: "grade", Type: "choice", Choices: []string{"A", "B", "C"}})
 	it := x.call(x.owner, "entity.create", entities.CreateIn{ID: cid, Kind: "item", Name: "Key", Fields: map[string]any{"grade": "b"}}).(entities.Item).Item
@@ -255,7 +255,7 @@ func TestFieldDefinitions(t *testing.T) {
 	x.expect(x.owner, "entity.field.set", entities.FieldSetIn{ID: cid, Kind: "item", Key: "c", Type: "choice", Choices: []string{"x", "X"}}, ops.CodeInvalid)
 	// Removing a field in use needs drop_values, and drops them from overrides too.
 	pid := x.project(x.owner, "Book")
-	x.call(x.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	x.call(x.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	x.call(x.owner, "project.entity.override.set", entities.OverrideSetIn{ID: pid, EntityID: it.ID, Fields: map[string]any{"grade": "D"}})
 	er := x.expect(x.owner, "entity.field.remove", entities.FieldRemoveIn{ID: cid, Kind: "item", Key: "grade"}, ops.CodeConflict)
 	if er.Data["entities"] != 1 || er.Data["overrides"] != 1 {
@@ -277,13 +277,13 @@ func TestFieldDefinitions(t *testing.T) {
 }
 
 // Entity text is searchable by name, alias, summary and body, in the same
-// transaction as the write; trashed entities and other Compendiums never match.
+// transaction as the write; trashed entities and other Canons never match.
 func TestEntitySearchFollowsWrites(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "World")
-	other := x.compendium(x.owner, "Other")
-	q := func(c, words string) search.CompendiumQueryOut {
-		return x.call(x.owner, "search.compendium", search.CompendiumQueryIn{ID: c, Q: words}).(search.CompendiumQueryOut)
+	cid := x.canon(x.owner, "World")
+	other := x.canon(x.owner, "Other")
+	q := func(c, words string) search.CanonQueryOut {
+		return x.call(x.owner, "search.canon", search.CanonQueryIn{ID: c, Q: words}).(search.CanonQueryOut)
 	}
 	e := x.call(x.owner, "entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: "Máire Nolan", Summary: "Keeps a lighthouse.", Body: "She walks the **harbour** at dawn.\n\n%%private%%"}).(entities.Item).Item
 	x.call(x.owner, "entity.create", entities.CreateIn{ID: other, Kind: "place", Name: "Harbour Town", Body: "harbour harbour"})
@@ -300,7 +300,7 @@ func TestEntitySearchFollowsWrites(t *testing.T) {
 		t.Errorf("a private note is searchable: %+v", r)
 	}
 	if r := q(other, "maire"); r.Total != 0 {
-		t.Errorf("another Compendium's search found it: %+v", r)
+		t.Errorf("another Canon's search found it: %+v", r)
 	}
 	// Alias add and remove, rename, body edit.
 	al := x.call(x.owner, "entity.alias.add", entities.AliasAddIn{ID: e.ID, Alias: "Mrs Nolan"}).(entities.AliasItem).Alias
@@ -338,7 +338,7 @@ func TestEntitySearchFollowsWrites(t *testing.T) {
 	if r := q(cid, `sorcha" OR name:*`); r.Total != 0 {
 		t.Errorf("syntax leaked into the query: %+v", r)
 	}
-	x.expect(x.owner, "search.compendium", search.CompendiumQueryIn{ID: cid, Q: "   "}, ops.CodeInvalid)
+	x.expect(x.owner, "search.canon", search.CanonQueryIn{ID: cid, Q: "   "}, ops.CodeInvalid)
 	// The index can be rebuilt from the entities and gives the same answers.
 	if err := search.Rebuild(x.ctx, x.d, nil); err != nil {
 		t.Fatal(err)
@@ -347,5 +347,5 @@ func TestEntitySearchFollowsWrites(t *testing.T) {
 		t.Error("the rebuilt index disagrees")
 	}
 	// Access follows membership.
-	x.expect(x.stranger, "search.compendium", search.CompendiumQueryIn{ID: cid, Q: "sorcha"}, ops.CodeNotFound)
+	x.expect(x.stranger, "search.canon", search.CanonQueryIn{ID: cid, Q: "sorcha"}, ops.CodeNotFound)
 }

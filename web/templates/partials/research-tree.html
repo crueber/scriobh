@@ -25,6 +25,6 @@
 {{else}}
   <div class="r-empty">{{if eq .View "trash"}}<p>The trash is empty.</p>
   {{else if .Tag}}<p>No note has the tag &ldquo;{{.Tag}}&rdquo;. <a href="{{.Base}}/research">Show everything</a></p>
-  {{else}}<p>{{if eq .Kind "c"}}No research in this Compendium yet.{{else}}No research in this project yet.{{end}} {{if .CanEdit}}Add a note, a clipping (something you read elsewhere, with where you read it) or a folder to keep them in.{{else}}Nothing has been added yet.{{end}}</p>{{end}}</div>
+  {{else}}<p>{{if eq .Kind "c"}}No research in this Canon yet.{{else}}No research in this project yet.{{end}} {{if .CanEdit}}Add a note, a clipping (something you read elsewhere, with where you read it) or a folder to keep them in.{{else}}Nothing has been added yet.{{end}}</p>{{end}}</div>
 {{end}}
 </div>{{end}}

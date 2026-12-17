@@ -55,6 +55,7 @@ var shareEndpoints = []shareEndpoint{
 	{Method: "GET", Path: "/s/{token}/api/docs/{docid}", Fn: (*Server).shareDoc},
 	{Method: "GET", Path: "/s/{token}/api/comments", Fn: (*Server).shareThreads},
 	{Method: "POST", Path: "/s/{token}/api/comments", Fn: (*Server).shareComment},
+	{Method: "POST", Path: "/s/{token}/api/suggestions", Fn: (*Server).shareSuggestion},
 	{Method: "GET", Path: "/s/{token}/api/download", Fn: (*Server).shareDownload},
 }
 
@@ -302,6 +303,40 @@ func (s *Server) shareComment(w http.ResponseWriter, r *http.Request, l share.Li
 		ae := ops.AsError(err)
 		if ae.Code == ops.CodeInternal {
 			s.Log.Error("share comment", "err", ae.Cause())
+		}
+		shareError(w, ae)
+	case out.Duplicate:
+		shareJSON(w, http.StatusOK, out)
+	default:
+		shareJSON(w, http.StatusCreated, out)
+	}
+}
+
+// shareSuggestion is a reader's suggested change (F-243): allowed where the link allows comments, with no permission of its own, and
+// counted with them: the same per-link bucket as a comment, and the same hour's allowance (share.AddSuggestion).
+func (s *Server) shareSuggestion(w http.ResponseWriter, r *http.Request, l share.Link) {
+	if !l.CanComment() {
+		shareError(w, ops.Forbidden("This link is for reading only."))
+		return
+	}
+	if ok, wait := s.limiter.allow("sharepost:"+l.ID, 20); !ok {
+		shareError(w, ops.RateLimited(wait))
+		return
+	}
+	var in share.SuggestionIn
+	if e := readJSON(r, &in); e != nil {
+		shareError(w, e)
+		return
+	}
+	out, err := share.AddSuggestion(r.Context(), s.Reg.Env(), s.shr.meter, s.Events, l, in, s.Cfg.ShareCommentsPerHour)
+	var rate *share.RateError
+	switch {
+	case errors.As(err, &rate):
+		shareError(w, ops.RateLimited(int(rate.RetryAfter.Seconds())+1))
+	case err != nil:
+		ae := ops.AsError(err)
+		if ae.Code == ops.CodeInternal {
+			s.Log.Error("share suggestion", "err", ae.Cause())
 		}
 		shareError(w, ae)
 	case out.Duplicate:

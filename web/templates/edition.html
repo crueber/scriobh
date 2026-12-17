@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/git.css"}}"><link rel="stylesheet" href="{{asset "css/editions.css"}}">{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/finish.css"}}">{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="{{$.T "git.crumb"}}"><a href="/">{{template "icon" "chevron-left"}}<span>{{$.T "git.library"}}</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/editions">{{$.T "editions.title"}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{.Data.One.Label}}</span></nav>
 {{end}}
@@ -7,29 +7,14 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "editions" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}{{with .One}}{{$e := .}}
-<div class="settings git edn">
-  <h1>{{.Label}}</h1>
-  <p class="sub">{{if .Source}}{{$.T "editions.kind_file" "kind" .KindWord "name" .Source}}{{else}}{{.KindWord}}{{end}} <span>{{$.T "editions.detail_intro"}}</span></p>
+<div class="settings fin edn">
+  <div class="fin-head"><div><span class="caps">{{$.T "editions.crumb_one"}}</span><h1>{{.Label}}</h1><p class="sub">{{if .Source}}{{$.T "editions.kind_file" "kind" .KindWord "name" .Source}}{{else}}{{.KindWord}}{{end}} <span>{{$.T "editions.detail_intro"}}</span></p></div>
+  <div class="acts">{{if $d.CanGet}}<a class="btn" href="/p/{{$d.Slug}}/editions/compare?edition={{.ID}}">{{$.T "editions.diff.compare_link"}}</a>{{end}}<a class="btn solid" href="/p/{{$d.Slug}}/editions/{{.ID}}/diff">{{$.T "editions.diff.link"}}</a></div></div>
+  {{template "finish-words" (dict "P" $ "Slug" $d.Slug "At" "editions" "Role" $d.Project.Role)}}
   {{if $d.Notice}}<p class="saved" role="status" tabindex="-1" autofocus data-result>{{$d.Notice}}</p>{{end}}
   {{if $d.Error}}<p class="field-error" role="alert" tabindex="-1" autofocus data-result>{{$d.Error}}</p>{{end}}
-  <dl class="facts git-facts edn-facts">
-    <div><dt>{{$.T "editions.imported"}}</dt><dd>{{.When}}</dd></div>
-    <div><dt>{{$.T "editions.size"}}</dt><dd>{{.SizeText}}</dd></div>
-    <div><dt>{{$.T "editions.chapters"}}</dt><dd>{{.Chapters}}</dd></div>
-    {{if .Identifier}}<div><dt>{{$.T "editions.identifier"}}</dt><dd class="wrap">{{.Identifier}}</dd></div>{{end}}
-    {{if .ByName}}<div><dt>{{$.T "editions.imported_by"}}</dt><dd class="wrap">{{.ByName}}</dd></div>{{end}}
-    <div class="edn-wide"><dt>{{$.T "editions.checksum"}}</dt><dd><code class="wrap">{{.SHA256}}</code></dd></div>
-  </dl>
-  <p class="row-actions"><a class="btn" href="/p/{{$d.Slug}}/editions/{{.ID}}/diff">{{$.T "editions.diff.link"}}</a>{{if $d.CanGet}}<a class="btn quiet" href="/p/{{$d.Slug}}/editions/compare?edition={{.ID}}">{{$.T "editions.diff.compare_link"}}</a>{{end}}</p>
-  {{if $d.CanGet}}
-  <section aria-labelledby="edn-file">
-    <h2 id="edn-file">{{$.T "editions.file_h"}}</h2>
-    {{if .HasFile}}
-    <p class="row-actions"><a class="btn" href="/p/{{$d.Slug}}/editions/{{.ID}}/download" download>{{$.T "editions.download"}}</a></p>
-    <p class="fine">{{$.T "editions.download_note"}} {{$.T "editions.keep_a"}}</p>
-    {{else}}<p class="notice-line" role="note">{{$.T "editions.no_file"}}</p>{{end}}
-  </section>
-  {{end}}
+  <div class="fin-two">
+  <div>
   <section aria-labelledby="edn-chapters">
     <h2 id="edn-chapters">{{$.T "editions.chapters_h"}}</h2>
     <p class="fine">{{$.T "editions.chapters_hint"}}</p>
@@ -46,6 +31,30 @@
     {{if $d.Hidden}}<p class="fine">{{$.T "editions.chapters_more" "n" $d.Hidden}}</p>{{end}}
   </section>
   <p><a href="/p/{{$d.Slug}}/editions">{{$.T "editions.back"}}</a></p>
+  </div>
+  <div>
+  <section aria-labelledby="edn-facts">
+    <h2 id="edn-facts">{{$.T "editions.facts_h"}}</h2>
+    <dl class="facts edn-facts">
+      <dt>{{$.T "editions.imported"}}</dt><dd>{{.When}}</dd>
+      <dt>{{$.T "editions.size"}}</dt><dd>{{.SizeText}}</dd>
+      <dt>{{$.T "editions.chapters"}}</dt><dd>{{.Chapters}}</dd>
+      {{if .Identifier}}<dt>{{$.T "editions.identifier"}}</dt><dd class="wrap">{{.Identifier}}</dd>{{end}}
+      {{if .ByName}}<dt>{{$.T "editions.imported_by"}}</dt><dd class="wrap">{{.ByName}}</dd>{{end}}
+      <dt>{{$.T "editions.checksum"}}</dt><dd><code class="wrap">{{.SHA256}}</code></dd>
+    </dl>
+  </section>
+  {{if $d.CanGet}}
+  <section aria-labelledby="edn-file">
+    <h2 id="edn-file">{{$.T "editions.file_h"}}</h2>
+    {{if .HasFile}}
+    <p><a class="btn" href="/p/{{$d.Slug}}/editions/{{.ID}}/download" download>{{$.T "editions.download"}}</a></p>
+    <p class="fine">{{$.T "editions.download_note"}} {{$.T "editions.keep_a"}}</p>
+    {{else}}<p class="notice-line" role="note">{{$.T "editions.no_file"}}</p>{{end}}
+  </section>
+  {{end}}
+  </div>
+  </div>
 </div>
 {{end}}{{end}}
 {{end}}

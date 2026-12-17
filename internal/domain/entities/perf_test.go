@@ -8,19 +8,19 @@ import (
 	"time"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/search"
 	"github.com/crueber/scriobh/internal/testutil"
 )
 
-// bigBible loads a Compendium with n entities through entities.Insert in one
+// bigBible loads a Canon with n entities through entities.Insert in one
 // transaction (the ops are one transaction each, which is not what is being
 // measured): aliases on every fifth, custom field values, and relationships
 // between neighbours.
 func bigBible(t *testing.T, x *h, n int) (cid string, ids []string) {
 	t.Helper()
-	cid = x.compendium(x.owner, "Big bible")
+	cid = x.canon(x.owner, "Big bible")
 	kinds := []string{"character", "place", "item", "org", "concept"}
 	now := db.Now()
 	err := x.d.WithTx(x.ctx, func(tx *sql.Tx) error {
@@ -41,7 +41,7 @@ func bigBible(t *testing.T, x *h, n int) (cid string, ids []string) {
 			ids = append(ids, id)
 		}
 		for i := 1; i < n; i++ {
-			if _, err := tx.Exec(`INSERT INTO entity_relations(id, compendium_id, from_entity_id, to_entity_id, kind, label, created_at) VALUES (?,?,?,?,?,?,?)`,
+			if _, err := tx.Exec(`INSERT INTO entity_relations(id, canon_id, from_entity_id, to_entity_id, kind, label, created_at) VALUES (?,?,?,?,?,?,?)`,
 				db.NewID("rel"), cid, ids[i-1], ids[i], "custom", "next to", now); err != nil {
 				return err
 			}
@@ -79,7 +79,7 @@ func TestFiveThousandEntities(t *testing.T) {
 	cid, ids := bigBible(t, x, 5000)
 	t.Logf("loaded 5,000 entities in %v", time.Since(start).Round(time.Millisecond))
 
-	// List the whole Compendium, 500 at a time, and one filtered page.
+	// List the whole Canon, 500 at a time, and one filtered page.
 	start = time.Now()
 	seen, cur, pages := 0, "", 0
 	for {
@@ -110,7 +110,7 @@ func TestFiveThousandEntities(t *testing.T) {
 	times := []time.Duration{}
 	for i := 0; i < 15; i++ {
 		s := time.Now()
-		out := x.call(x.owner, "search.compendium", search.CompendiumQueryIn{ID: cid, Q: "shore lantern"}).(search.CompendiumQueryOut)
+		out := x.call(x.owner, "search.canon", search.CanonQueryIn{ID: cid, Q: "shore lantern"}).(search.CanonQueryOut)
 		times = append(times, time.Since(s))
 		if out.Total != 5000 {
 			t.Fatalf("search total %d", out.Total)
@@ -120,14 +120,14 @@ func TestFiveThousandEntities(t *testing.T) {
 	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
 	bound(t, "search (median of 15, all 5,000 match)", times[len(times)/2], 400*time.Millisecond)
 	s := time.Now()
-	if out := x.call(x.owner, "search.compendium", search.CompendiumQueryIn{ID: cid, Q: "nickname 004"}).(search.CompendiumQueryOut); out.Total != 20 {
+	if out := x.call(x.owner, "search.canon", search.CanonQueryIn{ID: cid, Q: "nickname 004"}).(search.CanonQueryOut); out.Total != 20 {
 		t.Errorf("rare search: %d", out.Total)
 	}
 	bound(t, "search for a rare word", time.Since(s), 200*time.Millisecond)
 
 	// The project's view of all of it, with overrides.
 	pid := x.project(x.owner, "Book")
-	x.call(x.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	x.call(x.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	for i := 0; i < 50; i++ {
 		x.call(x.owner, "project.entity.override.set", entities.OverrideSetIn{ID: pid, EntityID: ids[i*7], Summary: str("Book summary")})
 	}
@@ -152,7 +152,7 @@ func TestFiveThousandEntities(t *testing.T) {
 	// Merge: a dry run and the real thing, between two entities with many relationships.
 	hub, other := ids[100], ids[4000]
 	for i := 200; i < 400; i++ {
-		x.exec(`INSERT OR IGNORE INTO entity_relations(id, compendium_id, from_entity_id, to_entity_id, kind, label, created_at) VALUES (?,?,?,?,?,?,?)`,
+		x.exec(`INSERT OR IGNORE INTO entity_relations(id, canon_id, from_entity_id, to_entity_id, kind, label, created_at) VALUES (?,?,?,?,?,?,?)`,
 			db.NewID("rel"), cid, other, ids[i], "custom", "knows", db.Now())
 	}
 	s = time.Now()
@@ -170,7 +170,7 @@ func TestFiveThousandEntities(t *testing.T) {
 
 	// Export.
 	s = time.Now()
-	ex := x.call(x.owner, "compendium.export", entities.ExportIn{ID: cid}).(entities.ExportFile)
+	ex := x.call(x.owner, "canon.export", entities.ExportIn{ID: cid}).(entities.ExportFile)
 	bound(t, "export 5,000 entities", time.Since(s), 5*time.Second)
 	t.Logf("export: %d entities, %d KB", ex.Entities, ex.Bytes>>10)
 
@@ -183,11 +183,11 @@ func TestFiveThousandEntities(t *testing.T) {
 	bound(t, "create one entity", time.Since(s), 200*time.Millisecond)
 
 	// Deleting it all: entities, aliases, relationships, search rows, overrides.
-	x.call(x.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: ""})
-	x.call(x.owner, "compendium.trash", compendiums.StateIn{ID: cid})
+	x.call(x.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: ""})
+	x.call(x.owner, "canon.trash", canons.StateIn{ID: cid})
 	s = time.Now()
-	pg := x.call(x.owner, "compendium.purge", compendiums.PurgeIn{ID: cid, ConfirmName: "Big bible"}).(compendiums.PurgeOut)
-	bound(t, "purge a Compendium of 5,000 entities", time.Since(s), 30*time.Second)
+	pg := x.call(x.owner, "canon.purge", canons.PurgeIn{ID: cid, ConfirmName: "Big bible"}).(canons.PurgeOut)
+	bound(t, "purge a Canon of 5,000 entities", time.Since(s), 30*time.Second)
 	if !pg.Purged || pg.Entities != 5000 {
 		t.Errorf("purge: %+v", pg)
 	}

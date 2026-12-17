@@ -102,7 +102,7 @@ type Config struct {
 	SSEPerUser, SSETotal, SSEReplayEvents, SSEReplayHours int
 	// Uploads (attachments). UploadMaxMB is the largest file accepted
 	// (SCRIOBH_UPLOAD_MAX_MB, default 25). The quotas count stored bytes after
-	// de-duplication, per person, per project or Compendium, and for the whole
+	// de-duplication, per person, per project or Canon, and for the whole
 	// instance, in MB; 0 means no quota (SCRIOBH_QUOTA_USER_MB default 2048,
 	// SCRIOBH_QUOTA_PROJECT_MB default 1024, SCRIOBH_QUOTA_INSTANCE_MB default 0).
 	UploadMaxMB, QuotaUserMB, QuotaProjectMB, QuotaInstanceMB int

@@ -11,37 +11,37 @@ import (
 )
 
 // Research search: notes and clippings of one owner, a project (project-local
-// research) or a Compendium (shared research). The index is research_fts, which
+// research) or a Canon (shared research). The index is research_fts, which
 // follows research_text; the research ops keep that row in step inside the same
 // transaction. Every query is scoped to one owner, so a project's search never
-// returns a Compendium's notes and one Compendium's never returns another's.
+// returns a Canon's notes and one Canon's never returns another's.
 // The same word-only query rules as every other search apply.
 
 func registerResearch(r *ops.Registry) {
 	ops.Register(r, ops.Op{Name: "search.research", Method: "GET", Path: "/api/v1/projects/{id}/search/research",
-		Desc: "Search a project's own research notes and clippings (not the manuscript, and never a Compendium's research). Best matches first; trashed notes are not searched.",
+		Desc: "Search a project's own research notes and clippings (not the manuscript, and never a Canon's research). Best matches first; trashed notes are not searched.",
 		Auth: ops.RequireProject(ops.ProjectReader)},
 		func(c *ops.Ctx, in ResearchQueryIn) (ResearchQueryOut, error) {
 			return researchQuery(c, "project_id", in)
 		})
-	ops.Register(r, ops.Op{Name: "search.compendium_research", Method: "GET", Path: "/api/v1/compendiums/{id}/search/research",
-		Desc: "Search a Compendium's research notes and clippings, paged. Needs membership of the Compendium. (search.compendium also returns the best research matches beside the entities.)",
-		Auth: ops.RequireCompendium(ops.ProjectReader)},
+	ops.Register(r, ops.Op{Name: "search.canon_research", Method: "GET", Path: "/api/v1/canons/{id}/search/research",
+		Desc: "Search a Canon's research notes and clippings, paged. Needs membership of the Canon. (search.canon also returns the best research matches beside the entities.)",
+		Auth: ops.RequireCanon(ops.ProjectReader)},
 		func(c *ops.Ctx, in ResearchQueryIn) (ResearchQueryOut, error) {
-			return researchQuery(c, "compendium_id", in)
+			return researchQuery(c, "canon_id", in)
 		})
 }
 
 // ResearchQueryIn is a research search.
 type ResearchQueryIn struct {
-	ID     string `path:"id" json:"-" desc:"Project id (search.research) or Compendium id (search.compendium_research)."`
+	ID     string `path:"id" json:"-" desc:"Project id (search.research) or Canon id (search.canon_research)."`
 	Q      string `query:"q" desc:"Words to look for. Every word must match; the last may be a prefix. Diacritics and case are ignored."`
 	Limit  int    `query:"limit" desc:"Results per page: 1 to 50, default 20."`
 	Offset int    `query:"offset" desc:"Results to skip, for paging."`
 }
 
-func (in ResearchQueryIn) ProjectRef() string    { return in.ID }
-func (in ResearchQueryIn) CompendiumRef() string { return in.ID }
+func (in ResearchQueryIn) ProjectRef() string { return in.ID }
+func (in ResearchQueryIn) CanonRef() string   { return in.ID }
 
 // ResearchHit is one matching note.
 type ResearchHit struct {
@@ -81,7 +81,7 @@ func researchQuery(c *ops.Ctx, col string, in ResearchQueryIn) (ResearchQueryOut
 }
 
 // ResearchSearch runs a research search for one owner; col is project_id or
-// compendium_id. search.compendium calls it too.
+// canon_id. search.canon calls it too.
 func ResearchSearch(ctx context.Context, q queryer, _ bool, col, owner, expr string, words []string, limit, offset int) (ResearchQueryOut, error) {
 	out, err := researchFTS(ctx, q, col, owner, expr, limit, offset)
 	if err != nil {
@@ -228,18 +228,18 @@ func researchLike(ctx context.Context, q queryer, col, owner string, words []str
 // research_fts, as the document and entity rebuilds do.
 func rebuildResearch(ctx context.Context, tx *sql.Tx) error {
 	return rebuildFTSTable(ctx, tx, "research_text", "research_fts", func(tx *sql.Tx) error {
-		nrows, err := tx.QueryContext(ctx, `SELECT id, project_id, compendium_id, title, source_url, body, quote FROM research_notes ORDER BY id`)
+		nrows, err := tx.QueryContext(ctx, `SELECT id, project_id, canon_id, title, source_url, body, quote FROM research_notes ORDER BY id`)
 		if err != nil {
 			return err
 		}
 		type row struct {
 			id, title, source, body, quote string
-			project, compendium            sql.NullString
+			project, canon                 sql.NullString
 		}
 		var got []row
 		for nrows.Next() {
 			var r row
-			if err := nrows.Scan(&r.id, &r.project, &r.compendium, &r.title, &r.source, &r.body, &r.quote); err != nil {
+			if err := nrows.Scan(&r.id, &r.project, &r.canon, &r.title, &r.source, &r.body, &r.quote); err != nil {
 				nrows.Close()
 				return err
 			}
@@ -252,7 +252,7 @@ func rebuildResearch(ctx context.Context, tx *sql.Tx) error {
 		if err := nrows.Close(); err != nil {
 			return err
 		}
-		stmt, err := tx.PrepareContext(ctx, `INSERT INTO research_text(note_id, project_id, compendium_id, title, source, body) VALUES (?,?,?,?,?,?)`)
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO research_text(note_id, project_id, canon_id, title, source, body) VALUES (?,?,?,?,?,?)`)
 		if err != nil {
 			return err
 		}
@@ -262,7 +262,7 @@ func rebuildResearch(ctx context.Context, tx *sql.Tx) error {
 			if r.quote != "" {
 				plain += "\n" + text.SearchBody(r.quote)
 			}
-			if _, err := stmt.ExecContext(ctx, r.id, r.project, r.compendium, r.title, r.source, plain); err != nil {
+			if _, err := stmt.ExecContext(ctx, r.id, r.project, r.canon, r.title, r.source, plain); err != nil {
 				return err
 			}
 		}

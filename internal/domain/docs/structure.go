@@ -416,6 +416,7 @@ type OutlineItem struct {
 	Status           string  `json:"status"`
 	SynopsisShort    string  `json:"synopsis_short"`
 	SynopsisLong     string  `json:"synopsis_long"`
+	Label            string  `json:"label" desc:"The chapter's own short label; empty for none."`
 	Position         float64 `json:"position"`
 	Revision         int     `json:"revision"`
 	WordCount        int     `json:"word_count" desc:"Words in this document's own text."`
@@ -462,7 +463,7 @@ func progress(words, target int) float64 {
 
 func outline(c *ops.Ctx, in OutlineIn) (OutlineOut, error) {
 	rows, err := c.DB().Read().QueryContext(c, `SELECT id, COALESCE(parent_id,''), kind, title, status, synopsis_short, synopsis_long, position, revision,
-			word_count, target_words, pov, location, story_date, story_date_end, include_in_compile, updated_at
+			word_count, target_words, pov, location, story_date, story_date_end, include_in_compile, updated_at, label
 		FROM documents WHERE project_id = ? AND deleted_at IS NULL`, in.ProjectID)
 	if err != nil {
 		return OutlineOut{}, err
@@ -474,7 +475,7 @@ func outline(c *ops.Ctx, in OutlineIn) (OutlineOut, error) {
 		var it OutlineItem
 		var include int
 		if err := rows.Scan(&it.ID, &it.ParentID, &it.Kind, &it.Title, &it.Status, &it.SynopsisShort, &it.SynopsisLong, &it.Position, &it.Revision,
-			&it.WordCount, &it.TargetWords, &it.Pov, &it.Location, &it.StoryDate, &it.StoryDateEnd, &include, &it.UpdatedAt); err != nil {
+			&it.WordCount, &it.TargetWords, &it.Pov, &it.Location, &it.StoryDate, &it.StoryDateEnd, &include, &it.UpdatedAt, &it.Label); err != nil {
 			return OutlineOut{}, err
 		}
 		it.IncludeInCompile = include == 1

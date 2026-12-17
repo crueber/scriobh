@@ -29,7 +29,7 @@ func TestSkillExamplesParse(t *testing.T) {
 	total := 0
 	for name, text := range texts {
 		ex := cli.ExtractExamples(text)
-		if len(ex) == 0 && name != "compact" && name != "recipe compendium" {
+		if len(ex) == 0 && name != "compact" && name != "recipe canon" {
 			t.Errorf("%s has no examples", name)
 		}
 		for _, line := range ex {
@@ -88,31 +88,31 @@ func TestSkillExamplesParse(t *testing.T) {
 	}
 }
 
-// TestCompendiumRecipeFollowsTheSchema: with no compendium ops it says so; with
+// TestCanonRecipeFollowsTheSchema: with no canon ops it says so; with
 // ops the CLI has never heard of, it lists them with runnable examples.
-func TestCompendiumRecipeFollowsTheSchema(t *testing.T) {
+func TestCanonRecipeFollowsTheSchema(t *testing.T) {
 	plain := liveSchema(t)
-	plain.Ops = withoutCompendiumOps(plain.Ops)
-	text, _ := cli.Recipe(plain, "compendium")
-	if !strings.Contains(text, "offers no Compendium commands") {
-		t.Errorf("without compendium ops: %s", text)
+	plain.Ops = withoutCanonOps(plain.Ops)
+	text, _ := cli.Recipe(plain, "canon")
+	if !strings.Contains(text, "offers no Canon commands") {
+		t.Errorf("without canon ops: %s", text)
 	}
 	str := map[string]any{"type": "string"}
 	withOps := plain
 	withOps.Ops = append(append([]cli.Op(nil), plain.Ops...),
-		cli.Op{Name: "compendium.create", Method: "POST", Path: "/api/v1/compendiums", Scope: "write", Status: 201, Desc: "Create a compendium. It may outlive any project.",
+		cli.Op{Name: "canon.create", Method: "POST", Path: "/api/v1/canons", Scope: "write", Status: 201, Desc: "Create a canon. It may outlive any project.",
 			Input:  map[string]any{"type": "object", "required": []any{"name"}, "properties": map[string]any{"name": str}},
 			Output: map[string]any{"type": "object"}},
-		cli.Op{Name: "compendium.list", Method: "GET", Path: "/api/v1/compendiums", Scope: "read", Status: 200, Desc: "List compendiums.",
+		cli.Op{Name: "canon.list", Method: "GET", Path: "/api/v1/canons", Scope: "read", Status: 200, Desc: "List canons.",
 			Input: map[string]any{"type": "object", "properties": map[string]any{}}, Output: map[string]any{"type": "object"}},
-		cli.Op{Name: "entity.create", Method: "POST", Path: "/api/v1/compendiums/{id}/entities", Scope: "write", Status: 201, Desc: "Add an entity.",
+		cli.Op{Name: "entity.create", Method: "POST", Path: "/api/v1/canons/{id}/entities", Scope: "write", Status: 201, Desc: "Add an entity.",
 			Input: map[string]any{"type": "object", "required": []any{"id", "kind", "name"}, "properties": map[string]any{
 				"id": map[string]any{"type": "string", "in": "path"}, "name": str,
 				"kind": map[string]any{"type": "string", "enum": []any{"character", "place"}}}},
 			Output: map[string]any{"type": "object"}},
 	)
-	text, _ = cli.Recipe(withOps, "compendium")
-	for _, want := range []string{"scriobh-cli compendium create --name", "scriobh-cli entity create \"The Salt Road\" --kind character --name", "scriobh-cli compendium list"} {
+	text, _ = cli.Recipe(withOps, "canon")
+	for _, want := range []string{"scriobh-cli canon create --name", "scriobh-cli entity create \"The Salt Road\" --kind character --name", "scriobh-cli canon list"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("recipe lacks %q:\n%s", want, text)
 		}
@@ -124,11 +124,11 @@ func TestCompendiumRecipeFollowsTheSchema(t *testing.T) {
 			t.Errorf("%q: %v", line, err)
 		}
 	}
-	// The kind inferred from the path lets an entity be addressed through its compendium.
+	// The kind inferred from the path lets an entity be addressed through its canon.
 	o, _ := ix.ByName("entity.create")
 	for _, f := range o.Fields() {
-		if f.Name == "id" && f.Ref != "compendium" {
-			t.Errorf("entity.create's id refers to %q, want compendium", f.Ref)
+		if f.Name == "id" && f.Ref != "canon" {
+			t.Errorf("entity.create's id refers to %q, want canon", f.Ref)
 		}
 	}
 }
@@ -401,12 +401,12 @@ func TestCompletionScripts(t *testing.T) {
 	}
 }
 
-// withoutCompendiumOps drops the ops that make up the story bible, to stand in
+// withoutCanonOps drops the ops that make up the story bible, to stand in
 // for a server that has none.
-func withoutCompendiumOps(all []cli.Op) []cli.Op {
+func withoutCanonOps(all []cli.Op) []cli.Op {
 	var out []cli.Op
 	for _, o := range all {
-		if cli.IsCompendiumOp(o) {
+		if cli.IsCanonOp(o) {
 			continue
 		}
 		out = append(out, o)

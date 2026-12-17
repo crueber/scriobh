@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/crueber/scriobh/internal/domain/attachments"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/domain/research"
 	"github.com/crueber/scriobh/internal/domain/search"
@@ -19,26 +19,26 @@ import (
 )
 
 // Research pages: the notes, clippings and folders a person keeps beside a book, for a project
-// (/p/{slug}/research) and for a Compendium (/c/{slug}/research). One set of handlers serves both: the
+// (/p/{slug}/research) and for a Canon (/c/{slug}/research). One set of handlers serves both: the
 // owner abstraction below says which ops to call and which addresses to write. Everything on a page is read
-// and changed through the ops, which authorize; being on a project grants nothing in its Compendium, so a
-// Compendium's research is only ever reached through /c/ pages and a 404 is the same for "missing" and
+// and changed through the ops, which authorize; being on a project grants nothing in its Canon, so a
+// Canon's research is only ever reached through /c/ pages and a 404 is the same for "missing" and
 // "not yours". The pages work without script (every action is a form); research.js and pad.js only smooth
 // them: focus after a change, the board by arrow keys, live refresh, autosave with a local draft.
 
-// resOwner is the project or Compendium a research page belongs to.
+// resOwner is the project or Canon a research page belongs to.
 type resOwner struct {
-	Kind       string // "p" or "c"
-	Scope      string // "project" or "compendium", for the live marker
-	ID, Slug   string
-	Name       string
-	Base       string // /p/{slug} or /c/{slug}
-	UI         string // /ui/projects/{id} or /ui/compendiums/{id}
-	API        string // /api/v1/projects/{id} or /api/v1/compendiums/{id}
-	Prefix     string // the op prefix: "project." or "compendium."
-	CanEdit    bool
-	Project    projects.Project
-	Compendium compendiums.Compendium
+	Kind     string // "p" or "c"
+	Scope    string // "project" or "canon", for the live marker
+	ID, Slug string
+	Name     string
+	Base     string // /p/{slug} or /c/{slug}
+	UI       string // /ui/projects/{id} or /ui/canons/{id}
+	API      string // /api/v1/projects/{id} or /api/v1/canons/{id}
+	Prefix   string // the op prefix: "project." or "canon."
+	CanEdit  bool
+	Project  projects.Project
+	Canon    canons.Canon
 }
 
 func resProjectOwner(proj projects.Project, canEdit bool) resOwner {
@@ -46,18 +46,18 @@ func resProjectOwner(proj projects.Project, canEdit bool) resOwner {
 		UI: "/ui/projects/" + proj.ID, API: "/api/v1/projects/" + proj.ID, Prefix: "project.", CanEdit: canEdit, Project: proj}
 }
 
-func resCompendiumOwner(c compendiums.Compendium) resOwner {
-	return resOwner{Kind: "c", Scope: "compendium", ID: c.ID, Slug: c.Slug, Name: c.Name, Base: "/c/" + c.Slug,
-		UI: "/ui/compendiums/" + c.ID, API: "/api/v1/compendiums/" + c.ID, Prefix: "compendium.", CanEdit: compEditable(c), Compendium: c}
+func resCanonOwner(c canons.Canon) resOwner {
+	return resOwner{Kind: "c", Scope: "canon", ID: c.ID, Slug: c.Slug, Name: c.Name, Base: "/c/" + c.Slug,
+		UI: "/ui/canons/" + c.ID, API: "/api/v1/canons/" + c.ID, Prefix: "canon.", CanEdit: canonEditable(c), Canon: c}
 }
 
 func (s *Server) resBySlug(w http.ResponseWriter, r *http.Request, kind string) (resOwner, bool) {
 	if kind == "c" {
-		c, ok := s.compendiumBySlug(w, r)
+		c, ok := s.canonBySlug(w, r)
 		if !ok {
 			return resOwner{}, false
 		}
-		return resCompendiumOwner(c), true
+		return resCanonOwner(c), true
 	}
 	proj, ok := s.goalsProject(w, r)
 	if !ok {
@@ -68,11 +68,11 @@ func (s *Server) resBySlug(w http.ResponseWriter, r *http.Request, kind string) 
 
 func (s *Server) resByID(w http.ResponseWriter, r *http.Request, kind string) (resOwner, bool) {
 	if kind == "c" {
-		c, ok := s.resCompendiumByID(w, r, r.PathValue("id"))
+		c, ok := s.resCanonByID(w, r, r.PathValue("id"))
 		if !ok {
 			return resOwner{}, false
 		}
-		return resCompendiumOwner(c), true
+		return resCanonOwner(c), true
 	}
 	proj, ok := s.goalsProjectByID(w, r, r.PathValue("id"))
 	if !ok {
@@ -390,7 +390,7 @@ func (s *Server) resSearch(r *http.Request, o resOwner, d *resData, q resQuery) 
 	d.Searched = true
 	op := "search.research"
 	if o.Kind == "c" {
-		op = "search.compendium_research"
+		op = "search.canon_research"
 	}
 	off := (q.HitPage - 1) * resHitSize
 	out, err := s.Reg.Call(r.Context(), s.principal(r), op, search.ResearchQueryIn{ID: o.ID, Q: q.Q, Limit: resHitSize, Offset: off})
@@ -1106,12 +1106,12 @@ func contains(list []string, v string) bool {
 }
 
 // registerResearch adds the research pages, the scratchpad and the routes behind their buttons, for projects
-// (/p/{slug}/...) and for Compendiums (/c/{slug}/...).
+// (/p/{slug}/...) and for Canons (/c/{slug}/...).
 func (s *Server) registerResearch(m *http.ServeMux) {
 	for _, kind := range []string{"p", "c"} {
 		page, ui := "/p/{slug}", "/ui/projects/{id}"
 		if kind == "c" {
-			page, ui = "/c/{slug}", "/ui/compendiums/{id}"
+			page, ui = "/c/{slug}", "/ui/canons/{id}"
 		}
 		m.HandleFunc("GET "+page+"/research", s.resListPage(kind))
 		m.HandleFunc("GET "+page+"/research/board", s.resBoardPage(kind))
@@ -1125,7 +1125,7 @@ func (s *Server) registerResearch(m *http.ServeMux) {
 	}
 }
 
-// resCompendiumByID is the one by-id Compendium reader (compendiumByID in compui.go).
-func (s *Server) resCompendiumByID(w http.ResponseWriter, r *http.Request, id string) (compendiums.Compendium, bool) {
-	return s.compendiumByID(w, r, id)
+// resCanonByID is the one by-id Canon reader (canonByID in compui.go).
+func (s *Server) resCanonByID(w http.ResponseWriter, r *http.Request, id string) (canons.Canon, bool) {
+	return s.canonByID(w, r, id)
 }

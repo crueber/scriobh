@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// End-to-end test of the timeline pages in a real Chromium: the Compendium timeline with its filters and strip, the live
+// End-to-end test of the timeline pages in a real Chromium: the Canon timeline with its filters and strip, the live
 // date hints and the entity picker on the event form, scene links, the check panel, a book's own view with keyboard
 // moves, the same pages without script, at 390 px, with the network cut, and with five hundred events.
 //
@@ -25,16 +25,16 @@ const order = async () => (await api(main, "GET", `/api/v1/projects/${P.id}/time
 const titleOf = (id) => Object.keys(ev).find((k) => ev[k] === id);
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
-await kit.test("setup: a Compendium, a book that uses it, events, people and dated scenes", async () => {
-  C = (await post("/api/v1/compendiums", { name: "Salt Bible" })).item;
+await kit.test("setup: a Canon, a book that uses it, events, people and dated scenes", async () => {
+  C = (await post("/api/v1/canons", { name: "Salt Bible" })).item;
   P = (await post("/api/v1/projects", { title: "The Salt Road", kind: "novel" })).item;
-  const r = await api(main, "PUT", `/api/v1/projects/${P.id}/compendium`, { compendium_id: C.id });
-  eq(r.status, 200, "setting the primary Compendium");
+  const r = await api(main, "PUT", `/api/v1/projects/${P.id}/canon`, { canon_id: C.id });
+  eq(r.status, 200, "setting the primary Canon");
   for (const [k, kind, name] of [["ana", "character", "Ana"], ["ben", "character", "Ben"], ["harbour", "place", "The Harbour"], ["hill", "place", "The Hill"]]) {
-    ent[k] = (await post(`/api/v1/compendiums/${C.id}/entities`, { kind, name })).item.id;
+    ent[k] = (await post(`/api/v1/canons/${C.id}/entities`, { kind, name })).item.id;
   }
   const mk = async (key, title, date, end, label, place, who) => {
-    ev[key] = (await post(`/api/v1/compendiums/${C.id}/timeline/events`, { title, story_date: date, story_date_end: end, story_label: label, location: place, participants: who.map((w) => ({ entity: w, role: "there" })) })).item.id;
+    ev[key] = (await post(`/api/v1/canons/${C.id}/timeline/events`, { title, story_date: date, story_date_end: end, story_label: label, location: place, participants: who.map((w) => ({ entity: w, role: "there" })) })).item.id;
   };
   await mk("Wedding", "Wedding", "1998-04-12", "", "Midsummer, Year 312", "The Harbour", ["Ana"]);
   await mk("Funeral", "Funeral", "1998-04-12", "", "", "The Hill", ["Ana"]);
@@ -55,7 +55,7 @@ await kit.test("setup: a Compendium, a book that uses it, events, people and dat
   for (const [d, e] of [["arrival", "Wedding"], ["homecoming", "Voyage"]]) await post(`/api/v1/docs/${doc[d]}/timeline-events`, { event_id: ev[e] });
 });
 
-await kit.test("the Compendium page: events in story order, the label beside the date, a strip with a table behind it", async () => {
+await kit.test("the Canon page: events in story order, the label beside the date, a strip with a table behind it", async () => {
   await pg.goto(cpage());
   await pg.waitForSelector("#tl-events table");
   const rows = await pg.locator("#tl-events tbody tr").count();
@@ -191,7 +191,7 @@ await kit.test("add an event with the keyboard alone: it is saved with its peopl
   ev.Feast = pg.url().match(/events\/(tle_[^?]+)/)[1];
   await pg.goto(cpage());
   ok((await pg.locator("#tl-events tbody tr .tl-title").allInnerTexts()).includes("Harvest feast"), "the event is listed");
-  const bad = await post(`/api/v1/compendiums/${C.id}/timeline/events`, { title: "x" }).catch(() => null);
+  const bad = await post(`/api/v1/canons/${C.id}/timeline/events`, { title: "x" }).catch(() => null);
   ok(bad, "the op still takes a bare event");
 });
 
@@ -202,7 +202,7 @@ await kit.test("a refused save keeps what was typed and says why in plain words"
   await pg.getByLabel("Place").fill("Nowhere in particular");
   await pg.getByRole("button", { name: "Add event" }).click();
   await pg.waitForSelector("#tl-err");
-  ok(/No entity in this Compendium is called Nowhere in particular/.test(await pg.locator("#tl-err").innerText()), "the refusal");
+  ok(/No entity in this Canon is called Nowhere in particular/.test(await pg.locator("#tl-err").innerText()), "the refusal");
   eq(await pg.getByLabel("Title").inputValue(), "Doomed", "the title is kept");
   eq(await pg.getByLabel("Place").getAttribute("aria-invalid"), "true", "the place is marked");
   ok(/tl-err/.test(await pg.getByLabel("Place").getAttribute("aria-describedby")), "the refusal is tied to the field");
@@ -249,7 +249,7 @@ await kit.test("the check panel loads in place, errors first, with links to what
 });
 
 await kit.test("a book's timeline: story order, as the book tells it, unplaced scenes, the check", async () => {
-  await pg.goto(ppage());
+  await pg.goto(ppage("?view=table")); // the bare address is the drawn view now (e2e-braid)
   await pg.waitForSelector("#tl-ptable table");
   const titles = await pg.locator("#tl-ptable tbody .tl-title").allInnerTexts();
   ok(titles.indexOf("Departure") < titles.indexOf("Wedding") && titles.indexOf("Funeral") < titles.indexOf("Voyage"), "story order by date: " + titles);
@@ -264,7 +264,7 @@ await kit.test("a book's timeline: story order, as the book tells it, unplaced s
   const sceneLink = await pg.locator("#tl-check-body .tl-links a", { hasText: "Departure" }).first().getAttribute("href");
   eq(sceneLink, `/p/${P.slug}/d/${doc.departure}`, "scene findings link to the chapter");
   const loose = (await post(`/api/v1/projects/${P.id}/docs`, { title: "Loose end", kind: "scene" })).item.id;
-  await pg.goto(ppage());
+  await pg.goto(ppage("?view=table"));
   const note = await pg.locator(".tl-note").first().innerText();
   ok(/neither a story date nor an event/.test(note), "unplaced scenes are counted: " + note);
   eq(await pg.locator(".tl-note a", { hasText: "Open the outline" }).getAttribute("href"), `/p/${P.slug}/outline`, "with a link to the outline");
@@ -378,7 +378,7 @@ await kit.test("390 px: no sideways scroll, a strip that runs down, targets of 4
   await phone.addCookies(await main.cookies());
   const np = await phone.newPage();
   kit.watch(np, "phone");
-  for (const [label, url] of [["Compendium", cpage()], ["Compendium check", cpage("?check=1")], ["event", cpage(`/events/${ev.Wedding}`)], ["new event", cpage("/events/new")], ["book", ppage()], ["book as told", ppage("?order=narrative&check=1")]]) {
+  for (const [label, url] of [["Canon", cpage()], ["Canon check", cpage("?check=1")], ["event", cpage(`/events/${ev.Wedding}`)], ["new event", cpage("/events/new")], ["book", ppage()], ["book as told", ppage("?order=narrative&check=1")]]) {
     await np.goto(url);
     await np.evaluate(() => document.fonts.ready);
     ok(await noSideways(np), `${label}: the page scrolls sideways`);
@@ -401,11 +401,11 @@ await kit.test("390 px: no sideways scroll, a strip that runs down, targets of 4
   await phone.close();
 });
 
-await kit.test("a stranger gets the same 404 for a Compendium that exists and one that does not", async () => {
+await kit.test("a stranger gets the same 404 for a Canon that exists and one that does not", async () => {
   kit.allowed = [/status of 404/];
   const other = await kit.signedIn({}, "reader@dev.scriobh");
   const a = await other.page.goto(cpage());
-  const b = await other.page.goto(`${base()}/c/no-such-compendium/timeline`);
+  const b = await other.page.goto(`${base()}/c/no-such-canon/timeline`);
   eq(a.status(), 404, "a stranger");
   eq(b.status(), 404, "a missing one");
   eq((await other.page.goto(ppage())).status(), 404, "a book the person is not on");
@@ -413,12 +413,12 @@ await kit.test("a stranger gets the same 404 for a Compendium that exists and on
 });
 
 await kit.test("five hundred events: the page stays small and quick, the strip stays at twelve blocks", async () => {
-  const big = (await post("/api/v1/compendiums", { name: "Big Bible" })).item;
+  const big = (await post("/api/v1/canons", { name: "Big Bible" })).item;
   const bigBook = (await post("/api/v1/projects", { title: "Big Book", kind: "novel" })).item;
-  await api(main, "PUT", `/api/v1/projects/${bigBook.id}/compendium`, { compendium_id: big.id });
+  await api(main, "PUT", `/api/v1/projects/${bigBook.id}/canon`, { canon_id: big.id });
   const batch = [];
   for (let i = 0; i < 500; i++) {
-    batch.push(api(main, "POST", `/api/v1/compendiums/${big.id}/timeline/events`, { title: `Event ${i}`, story_date: `${1900 + Math.floor(i / 5)}-${String(1 + (i % 12)).padStart(2, "0")}`, description: `The harbour at low tide, number ${i}.` }));
+    batch.push(api(main, "POST", `/api/v1/canons/${big.id}/timeline/events`, { title: `Event ${i}`, story_date: `${1900 + Math.floor(i / 5)}-${String(1 + (i % 12)).padStart(2, "0")}`, description: `The harbour at low tide, number ${i}.` }));
     if (batch.length === 25) await Promise.all(batch.splice(0));
   }
   await Promise.all(batch);
@@ -432,12 +432,14 @@ await kit.test("five hundred events: the page stays small and quick, the strip s
     ok(nodes < 3000 && ms < 4000, `${label}: ${nodes} elements, ${ms} ms`);
     return nodes;
   };
-  await measure("Compendium, 500 events", `${base()}/c/${big.slug}/timeline`);
+  await measure("Canon, 500 events", `${base()}/c/${big.slug}/timeline`);
   eq(await pg.locator(".tl-strip .tl-blk").count() <= 13, true, "the strip stays at twelve blocks and the undated one");
   eq(await pg.locator("#tl-events tbody tr").count(), 50, "the table is one page");
-  await measure("Compendium, last page", `${base()}/c/${big.slug}/timeline?offset=450`);
-  await measure("book, 500 events, story order", `${base()}/p/${bigBook.slug}/timeline`);
+  await measure("Canon, last page", `${base()}/c/${big.slug}/timeline?offset=450`);
+  await measure("book, 500 events, story order", `${base()}/p/${bigBook.slug}/timeline?view=table`);
   await measure("book, 500 events, as told", `${base()}/p/${bigBook.slug}/timeline?order=narrative`);
+  await measure("book, 500 events, drawn (too many marks to draw: the table, with the reason)", `${base()}/p/${bigBook.slug}/timeline`);
+  ok(/too many to draw/.test(await pg.locator(".tl-note").first().innerText()) && (await pg.locator("#braid").count()) === 0, "the drawing is not made, and the page says why");
   await pg.goto(`${base()}/p/${bigBook.slug}/timeline?order=narrative&offset=50`);
   const mid = await pg.locator("#tl-body tr[data-event]").nth(2).getAttribute("data-event");
   await pg.locator(`#tl-row-${mid}`).getByRole("button", { name: /earlier/ }).click();

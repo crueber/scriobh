@@ -4,8 +4,8 @@
 //   node scripts/e2e-lock.mjs [--only substring] [--shots DIR]
 //
 // A tab that another tab holds reads and cannot edit: its title is refused, and it asks for the lease again
-// on its own (every 30 s while the page is in front, and when it comes back). A tab that closed without giving
-// the chapter back is taken back about 90 s later (the lease's time), and the page then shows the server's text
+// on its own (every 10 s while the page is in front, and when it comes back). A tab that closed without giving
+// the chapter back is taken back about 30 s later (the lease's time), and the page then shows the server's text
 // before it allows typing. A live tab's lease is never taken from it. A title-only change survives a reload.
 // With --shots DIR the locked page and the "can write again" page are photographed at 1280 and 390 px, light and dark.
 import { mkdirSync } from "node:fs";
@@ -18,7 +18,7 @@ const shots = arg("--shots");
 if (shots) mkdirSync(shots, { recursive: true });
 
 const kit = await createKit("e2e-lock");
-kit.deadline(12 * 60 * 1000); // the kill step waits for the lease to run out: about 2 minutes
+kit.deadline(8 * 60 * 1000); // the kill steps wait for the lease to run out: about 40 s each
 kit.only = arg("--only");
 const { api, waitFor, sleep, MOD } = kit;
 
@@ -93,8 +93,8 @@ await kit.test("a tab that another live tab holds is read-only, with a banner, a
   ok((await B.locator("#nb-lock").innerText()).includes("Take over"), "no Take over in the banner");
   eq(requested.length, 1, "lock.js is fetched once, by the locked page");
   eq(await editable(B), "false", "tab B must be read-only");
-  // A live tab keeps its lease: B asks again (every 30 s) and is refused each time.
-  await sleep(35000);
+  // A live tab keeps its lease: B asks again (every 10 s) and is refused each time, for longer than a lease lasts (30 s).
+  await sleep(45000);
   eq(await state(B), "locked", "tab B must stay locked while tab A is live");
   eq(await editable(B), "false", "tab B must stay read-only while tab A is live");
   eq(await editable(A), "true", "tab A keeps writing");
@@ -123,11 +123,11 @@ await kit.test("a locked page refuses a title change and sends none", async () =
 
 await kit.test("a tab that closed without giving the chapter back is taken back on its own, with the server's text", async () => {
   const B = kit.B;
-  // Tab A goes away without letting go: its release request is refused, as if the browser had been killed.
-  await main.route("**/api/v1/docs/*/lease", (route) => {
-    const body = route.request().postDataJSON ? route.request().postDataJSON() : null;
-    if (body && body.release) return route.abort();
-    return route.continue();
+  // Tab A goes away without letting go: the release its closing page would send never leaves the page (a killed browser, a
+  // closed lid). Routing the request away does not do it: the request of a closing page is not routed.
+  await A.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = (u, o) => (o && typeof o.body === "string" && o.body.includes('"release":true') ? new Promise(() => {}) : send(u, o));
   });
   // The server's copy moves on while tab B is locked (an API client, which the lease does not apply to).
   await setServer(P.doc, "Server text, written while B was locked.");
@@ -135,10 +135,10 @@ await kit.test("a tab that closed without giving the chapter back is taken back 
   const gone = Date.now();
   await sleep(5000);
   eq(await state(B), "locked", "tab B must still be locked just after tab A closed: the lease was not given back");
-  await waitFor(async () => (await editable(B)) === "true", "tab B to be writable on its own", 150000);
+  await waitFor(async () => (await editable(B)) === "true", "tab B to be writable on its own", 90000);
   const took = Math.round((Date.now() - gone) / 1000);
   console.log(`      tab B was writable again ${took} s after tab A closed`);
-  ok(took <= 130, `writable after ${took} s, expected about 2 minutes at most`);
+  ok(took <= 55, `writable after ${took} s, expected about 40 s at most (the lease's 30 s and one check)`);
   await waitSaved(B);
   eq(await state(B), "saved", "tab B's state");
   await waitFor(async () => (await live(B)).includes("You can write here again"), "the live region to say that tab B can write", 5000);
@@ -152,9 +152,70 @@ await kit.test("a tab that closed without giving the chapter back is taken back 
   await typeInto(B, " B again.");
   await waitSaved(B);
   eq(await bodyOnServer(P.doc), "Server text, written while B was locked. B again.", "tab B's save reached the server");
-  await main.unroute("**/api/v1/docs/*/lease");
   await B.close();
 });
+
+// The review's case: the browser is killed (no unload, no release), and the same person signs in again from a fresh one.
+await kit.test("a writer who reopens their own chapter in a fresh browser after the old one was killed is writing again within a lease", async () => {
+  const Q = await seed("Killed browser book");
+  await setServer(Q.doc, "Before the crash.");
+  const old = await kit.signedIn();
+  await old.ctx.route("**/api/v1/docs/*/lease", (route) => {
+    const body = route.request().postDataJSON ? route.request().postDataJSON() : null;
+    return body && body.release ? route.abort() : route.continue();
+  });
+  const leased = old.page.waitForResponse((r) => /\/lease$/.test(r.url()));
+  await open(old.page, Q);
+  await leased; // it holds the chapter: the page asks a moment after it loads
+  await waitSaved(old.page);
+  eq(await editable(old.page), "true", "the first browser writes");
+  await old.ctx.close(); // gone without a word
+  const gone = Date.now();
+  const fresh = await kit.signedIn();
+  await open(fresh.page, Q);
+  await waitState(fresh.page, "locked");
+  eq(await editable(fresh.page), "false", "the lease is still the dead browser's for a moment");
+  await waitFor(async () => (await editable(fresh.page)) === "true", "the fresh browser to be able to write", 60000);
+  const took = Math.round((Date.now() - gone) / 1000);
+  console.log(`      the fresh browser was writable ${took} s after the old one was killed`);
+  ok(took <= 55, `writable after ${took} s, expected about 40 s at most`);
+  eq(await editorMd(fresh.page), "Before the crash.", "the server's text");
+  await typeInto(fresh.page, " After.");
+  await waitSaved(fresh.page);
+  eq(await bodyOnServer(Q.doc), "Before the crash. After.", "the fresh browser's save reached the server");
+  await fresh.ctx.close();
+});
+
+// Take over adopts the server's newer text when the other tab moved it on. The writer's caret, put in the text while the page was
+// read-only, must come through that: typing right after Take over lands where they were reading, never at the start of the chapter.
+const BODY3 = "First paragraph of the chapter.\n\nSecond paragraph, with some more words in it.\n\nThird paragraph ends here.";
+for (const [name, moved] of [
+  ["text added after the caret", (b) => `${b}\n\nFourth paragraph, added by the other tab.`],
+  ["text added before the caret", (b) => `A new opening paragraph.\n\n${b}`],
+]) {
+  await kit.test(`take over keeps the caret the writer left in the text (${name}), however soon they type`, async () => {
+    const Q = await seed("Caret book");
+    await setServer(Q.doc, BODY3);
+    const A = await main.newPage(); kit.watch(A, "tab A");
+    const leased = A.waitForResponse((r) => /\/lease$/.test(r.url()));
+    await open(A, Q); await leased;
+    const B = await main.newPage(); kit.watch(B, "tab B");
+    await open(B, Q);
+    await waitState(B, "locked");
+    const p2 = B.locator(".scriobh-prose p").nth(1), box = await p2.boundingBox();
+    await B.mouse.click(box.x + 150, box.y + box.height / 2); // the caret, in the read-only text
+    await setServer(Q.doc, moved(BODY3)); // the other tab saved more
+    await B.getByRole("button", { name: "Take over" }).click();
+    await waitFor(async () => (await editable(B)) === "true", "tab B to be writable", 8000);
+    await B.keyboard.type("XYZ"); // at once: nothing in between puts the caret anywhere
+    await sleep(800);
+    const md = await editorMd(B);
+    const para = md.split("\n\n").find((x) => x.includes("XYZ")) || "";
+    ok(para.startsWith("Second paragraph,") && para.replace("XYZ", "") === "Second paragraph, with some more words in it.", `the words went into the second paragraph, where the caret was: ${JSON.stringify(md)}`);
+    await waitSaved(B);
+    await A.close(); await B.close();
+  });
+}
 
 await kit.test("a title-only change survives a reload before it is saved", async () => {
   const Q = await seed("Title book");
@@ -206,7 +267,7 @@ await kit.test("a tab that goes hidden keeps its typed words; the tab that takes
   // Tab B for each chapter: both locked while A holds them, then free once the hidden tabs' leases have run out.
   const B1 = await main.newPage(); kit.watch(B1, "B1"); await open(B1, Q); await waitState(B1, "locked");
   const B2 = await main.newPage(); kit.watch(B2, "B2"); await open(B2, second2); await waitState(B2, "locked");
-  await waitFor(async () => (await editable(B1)) === "true" && (await editable(B2)) === "true", "both leases of the hidden tabs to be taken", 150000);
+  await waitFor(async () => (await editable(B1)) === "true" && (await editable(B2)) === "true", "both leases of the hidden tabs to be taken", 90000);
   eq(await editorMd(B1), "First saved text.", "B1 must show the server's text, not the hidden tab's unsaved words");
   await typeInto(B1, " B edit.");
   await waitSaved(B1);

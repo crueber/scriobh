@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin: Mail</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar lib">
+  <a class="back" href="#"><span class="wm">Scríobh</span></a>
+  <nav><a href="#">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a><a href="#" aria-current="page">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="acct">I</span></div>
+</header>
+<main class="stage wide">
+  <div class="head"><div><span class="caps">Administration</span><h1>Mail</h1><p class="sub">The relay, the on switch, a test, and who Send to Kindle may deliver to.</p></div></div>
+  <div class="split wide" style="margin-top:34px">
+  <nav class="side" aria-label="Sections"><a href="#">Users</a><a href="#">Quotas</a><a href="#">Diagnostics</a><a href="#" aria-current="page">Mail</a><a href="#">Pandoc</a><a href="#">Backups</a><span class="caps">On other pages</span><a href="#">Writing partner for the server</a></nav>
+  <div class="main">
+  
+    <section>
+      <div class="band off"><b>Mail is off.</b><small>Nothing connects to a relay, and nothing is sent. This server’s address is not a public one, so digests carry no link.</small></div>
+      <h2 class="h">Mail</h2>
+      <p class="lede" style="margin-bottom:12px">Nothing is sent until an administrator switches mail on. When it is on, the server sends only what a person asked for: a delivery to their own Kindle, a digest they turned on. It never sends manuscript text in a digest.</p>
+    </section>
+    <section>
+      <h2 class="h">The relay</h2>
+      <p class="lede" style="margin-bottom:18px">Saving changes the settings only. It does not switch mail on or off, and it does not send anything.</p>
+      <div class="row2"><label class="f "><span class="caps">Relay host</span><span class="in ">smtp.mail.example</span></label><label class="f "><span class="caps">Port</span><span class="in short">587</span><span class="help">Usually 587 for STARTTLS and 465 for TLS from the start.</span></label></div>
+      <label class="f "><span class="caps">Security</span><span class="select"><span class="in mid">STARTTLS (port 587): upgraded before anything is sent</span></span></label>
+      <div class="check"><span class="box"></span><span>The relay is on this computer or my own network<small>Addresses on a private network are refused unless you allow them. Link-local and cloud-metadata addresses are never allowed.</small></span></div>
+      <div class="row2"><label class="f "><span class="caps">User name</span><span class="in ">scriobh@mail.example</span><span class="help">Leave it empty if the relay needs no sign-in.</span></label>
+      <div class="f"><span class="caps">Password</span><div class="secret"><span class="st">Set</span><span class="acts"><a href="#">Replace</a><a href="#">Remove</a></span></div><span class="help">Stored encrypted and never shown again. Changing the host, port or user name removes it.</span></div></div>
+      <div class="row2"><label class="f "><span class="caps">Sender address</span><span class="in ">reads@scriobh.example</span><span class="help">Recipients that keep a list of approved senders, as some readers do, are told this address.</span></label><label class="f "><span class="caps">Sender name</span><span class="in ">Scríobh</span></label></div>
+      <label class="f "><span class="caps">Largest attachment (MB)</span><span class="in short">12</span><span class="help">From 1 to 40. The default is 12. Mail encoding adds a third to the size.</span></label>
+      <details class="more"><summary>A certificate authority (optional)</summary></details>
+      <p class="line">If mail is on and a saved setting leaves the relay incomplete, mail is switched off and the messages waiting are dropped.</p>
+      <div class="acts-row"><a class="btn primary" href="#">Save the relay</a></div>
+    </section>
+    <section>
+      <h2 class="h">Mail on or off</h2>
+      <p class="lede" style="margin-bottom:14px">Switching mail on needs the relay’s host and a sender address. It starts every digest from that moment, so nothing from before is sent.</p>
+      <a class="btn" href="#">Switch mail on</a>
+    </section>
+    <section>
+      <h2 class="h">Send a test</h2>
+      <p class="lede" style="margin-bottom:14px">It goes to your own address and nowhere else, through the relay as it is saved, not as it is typed above. One test every five seconds.</p>
+      <a class="btn" href="#">Send a test to me</a>
+    </section>
+    <section>
+      <h2 class="h">Where Send to Kindle may deliver</h2>
+      <p class="lede" style="margin-bottom:14px">A person’s Kindle address must be on one of these domains. The default is kindle.com and free.kindle.com.</p>
+      <label class="f "><span class="caps">Allowed domains, one on each line</span><span class="in area mono">kindle.com<br>free.kindle.com</span></label>
+      <div class="band warn"><b>Adding a domain widens who can be written to.</b><small>It lets any editor of any book on this server send a copy of a manuscript, through this relay and under this sender address, to any mailbox on that domain. Add only a domain you control or trust. Taking a domain away cancels the deliveries still waiting for it.</small></div>
+      <div class="check"><span class="box"></span><span>I understand, and I want to allow the domain I added</span></div>
+      <div class="acts-row" style="margin-top:0"><a class="btn primary" href="#">Save the list</a><a class="btn" href="#">Go back to the default</a></div>
+    </section>
+    <section>
+      <h2 class="h">The queue</h2>
+      <p class="lede" style="margin-bottom:6px">Counts and the class of each failure only. This list shows no address, no subject and no text.</p>
+      <dl class="facts"><div><dt>Waiting</dt><dd>0</dd></div><div><dt>Sending now</dt><dd>0</dd></div><div><dt>Sent</dt><dd>0</dd></div><div><dt>Given up</dt><dd>0</dd></div><div><dt>People with the digest on</dt><dd>0</dd></div></dl>
+      <p class="line">Limits: 10 waiting for each person, 500 in all, 6 Kindle sends an hour for each person.</p>
+      <p class="line big" style="margin-top:12px">The newest messages: nothing has been queued.</p>
+    </section>
+  </div></div>
+  <p class="mock-cap">Admin, Mail (F-947). The relay password is a “Set” row with Replace, as everywhere. Nothing dropped; a long page, so the on or off switch and the test are one line each.</p>
+</main>
+</body>
+</html>

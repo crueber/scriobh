@@ -60,7 +60,7 @@ The project's own Compendium page now previews with `compendium.primary.preview`
 
 The owner's page shows the state from `search.semantic.status`, always in words; the preview comes before anything and says it sends nothing; Switch on carries the consent token and the typed host. The `Rules` the preview returns are English literals in the backend, so the page uses the catalogue's own sentence about what is never sent (`search.semantic.never`) and the counts, not the list. The By meaning mode is offered only when the caller is an owner or editor *and* the index is on or paused; it says where the question goes before a search is run, and "Nothing is sent until you search" on the empty page. A failing endpoint is "could not be done just now", never an empty result and never the endpoint's own words.
 
-A hit opens its chapter with `?find=` carrying the first 48 characters of the snippet; `jump.js` finds them in the editor's text, selects them and scrolls them to the middle. The offsets the op returns count characters of the *plain text* the index was made from, which the editor's document does not share (markup, comments), so a position by offset would land elsewhere; matching the words does not. If the words cross a mark the script tries shorter beginnings, and when none is found it only cleans the address.
+A hit opens its chapter with `?find=` carrying the first 48 characters of the snippet; `passage.js` (then `jump.js`) finds them in the editor's text, selects them and scrolls them to the middle. The offsets the op returns count characters of the *plain text* the index was made from, which the editor's document does not share (markup, comments), so a position by offset would land elsewhere; matching the words does not. If the words cross a mark the script tries shorter beginnings, and when none is found it only cleans the address.
 
 "Scenes like this one" is a `<details>` in the inspector's details panel, loaded by htmx when it is opened, offered where the index is running (a page-layer read of `embed_projects`), for every role: it sends nothing.
 
@@ -76,7 +76,7 @@ The full accessibility walk (98 pages, both themes, both widths) found one thing
 
 ## Sizes
 
-`gate.js` 3.7 KB gzip (budget 4 KB), `jump.js` 0.9 KB (budget 1 KB), `gate.css` 0.95 KB, `privacy.css` 1.3 KB, `cmanage.css` 0.8 KB. The writing view's CSS is 22.0 KB plus `gate.css` on a protected project: 22.9 KB of the 25 KB. `doc.js` grew by about 0.3 KB and `doc.js` + `tree.js` are 21.6 KB: the budget goes from 21 to 22 KB (ARCHITECTURE says so). `live.js` is 1.87 KB of 2; `palette.js` 7.2 KB.
+`gate.js` 3.7 KB gzip (budget 4 KB), `passage.js` (then `jump.js`) 0.9 KB (budget 1 KB), `gate.css` 0.95 KB, `privacy.css` 1.3 KB, `cmanage.css` 0.8 KB. The writing view's CSS is 22.0 KB plus `gate.css` on a protected project: 22.9 KB of the 25 KB. `doc.js` grew by about 0.3 KB and `doc.js` + `tree.js` are 21.6 KB: the budget goes from 21 to 22 KB (ARCHITECTURE says so). `live.js` is 1.87 KB of 2; `palette.js` 7.2 KB.
 
 ## Not verified
 

@@ -142,8 +142,8 @@ func TestAuthzSweep(t *testing.T) {
 	}
 	for _, e := range entries {
 		e := e
-		if e.Op.Auth.Kind == ops.AuthCompendium {
-			continue // swept with Compendium fixtures in TestAuthzSweepCompendium
+		if e.Op.Auth.Kind == ops.AuthCanon {
+			continue // swept with Canon fixtures in TestAuthzSweepCanon
 		}
 		t.Run(e.Op.Name, func(t *testing.T) {
 			for _, c := range allCallers {

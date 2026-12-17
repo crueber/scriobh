@@ -95,7 +95,8 @@ func TestGitPageStates(t *testing.T) {
 	}{
 		{"empty, owner", gitEmptyFixture(true), []string{"Add a remote", `action="/ui/projects/prj_a/git/create"`}, []string{`Push now</button>`}},
 		{"empty, editor", gitEmptyFixture(false), []string{"Only the project's owner can add one"}, []string{`/git/create"`}},
-		{"new, owner", gitFixture("new", true), []string{"Not ready yet", "Scan the host key", "Copy the key", "Test the connection", "git/delete"}, nil},
+		{"new, owner, status", gitFixture("new", true), []string{"Not ready yet"}, nil},
+		{"new, owner", gitFixture("new", true), []string{"Scan the host key", "Copy the key", "Test the connection", "git/delete"}, nil},
 		{"new, editor", gitFixture("new", false), []string{"Scan the host key", "Test the connection"}, []string{"git/delete", "git/keygen", "git/settings", "git/address"}},
 		{"synced", gitFixture("synced", true), []string{"Up to date.", "What was sent"}, []string{"Replace the history"}},
 		{"behind", gitFixture("behind", true), []string{"A commit is waiting to be pushed", "Next automatic try"}, nil},
@@ -108,6 +109,7 @@ func TestGitPageStates(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			c.d.Remotes = strings.HasPrefix(c.name, "new") && !strings.HasSuffix(c.name, "status") // the setup is the Remotes view; the rest is Status
 			html := renderPage(t, s, fixture{"git", pageWith(c.d)})
 			lint(t, c.name, html)
 			text := stdhtml.UnescapeString(html) // the catalogue's words are escaped (an apostrophe) where the old literal text was not
@@ -233,7 +235,7 @@ func TestGitRoutesAreGuarded(t *testing.T) {
 	if made.Code != http.StatusSeeOther || !strings.Contains(made.Header().Get("Location"), "saved=created") {
 		t.Fatalf("create: %d %s", made.Code, made.Body)
 	}
-	ownPage := e.s.do(e.owner, "GET", page, "").Body.String()
+	ownPage := e.s.do(e.owner, "GET", page+"?view=remotes", "").Body.String()
 	for _, need := range []string{"Setup", "Scan the host key", "Make a new key", "git/delete", "git/settings", "git/address", "Test the connection"} {
 		if !strings.Contains(ownPage, need) {
 			t.Errorf("the owner's page lacks %q", need)
@@ -242,7 +244,7 @@ func TestGitRoutesAreGuarded(t *testing.T) {
 	if strings.Contains(ownPage, "BEGIN OPENSSH") || strings.Contains(ownPage, "PRIVATE KEY") {
 		t.Error("a private key reached the page")
 	}
-	edPage := stdhtml.UnescapeString(e.s.do(editor, "GET", page, "").Body.String())
+	edPage := stdhtml.UnescapeString(e.s.do(editor, "GET", page+"?view=remotes", "").Body.String())
 	for _, need := range []string{"Scan the host key", "Test the connection", "Only the project's owner can change the remote"} {
 		if !strings.Contains(edPage, need) {
 			t.Errorf("the editor's page lacks %q", need)
@@ -356,7 +358,11 @@ func TestAnHTTPSTokenNeverComesBack(t *testing.T) {
 	if made.Code != http.StatusSeeOther {
 		t.Fatalf("create: %d %s", made.Code, made.Body)
 	}
-	body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git", "").Body.String()
+	// The token's row is in the remote's settings, on the Remotes view (I4, family 6); Status never carries it either.
+	if status := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git", "").Body.String(); strings.Contains(status, token) {
+		t.Error("the token is on the Status view")
+	}
+	body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes", "").Body.String()
 	if strings.Contains(body, token) {
 		t.Error("the token is on the page")
 	}
@@ -372,7 +378,7 @@ func TestAnHTTPSTokenNeverComesBack(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "saved=token") {
 		t.Fatalf("settings: %d %s", rec.Code, rec.Body)
 	}
-	if after := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git", "").Body.String(); strings.Contains(after, other) || strings.Contains(after, token) {
+	if after := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes", "").Body.String(); strings.Contains(after, other) || strings.Contains(after, token) {
 		t.Error("a token is on the page after it was replaced")
 	}
 }

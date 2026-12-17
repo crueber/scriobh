@@ -40,66 +40,66 @@ func TestReplayNeverReachesBeforeTheCallersAccess(t *testing.T) {
 	}
 }
 
-// The same for a Compendium stream, and for a key made after the events.
-func TestReplayClampsCompendiumMembersAndKeys(t *testing.T) {
+// The same for a Canon stream, and for a key made after the events.
+func TestReplayClampsCanonMembersAndKeys(t *testing.T) {
 	f := newSSEFixture(t, nil)
-	f.s.do(f.owner, "POST", "/api/v1/compendiums/"+f.cid+"/entities", `{"kind":"character","name":"Early"}`)
+	f.s.do(f.owner, "POST", "/api/v1/canons/"+f.cid+"/entities", `{"kind":"character","name":"Early"}`)
 	time.Sleep(10 * time.Millisecond)
 	late := f.s.newCaller(t, "late-member", ops.RoleWriter)
-	f.s.addCompendiumMember(t, f.cid, late.userID, ops.ProjectReader)
+	f.s.addCanonMember(t, f.cid, late.userID, ops.ProjectReader)
 	time.Sleep(10 * time.Millisecond)
-	cl, _ := openStream(t, f.ts.URL, late, "", "compendium="+f.cid, "0")
+	cl, _ := openStream(t, f.ts.URL, late, "", "canon="+f.cid, "0")
 	if e := cl.nextEvent(); e.Event != "reset" {
-		t.Fatalf("a Compendium newcomer replayed: %+v", e)
+		t.Fatalf("a Canon newcomer replayed: %+v", e)
 	}
 	// The owner's key, made after those events, may not replay them either.
-	key, _ := f.s.mintKey(t, f.owner, `{"name":"late key","compendium_id":"`+f.cid+`"}`)
-	kc, _ := openStream(t, f.ts.URL, caller{}, key, "compendium="+f.cid, "0")
+	key, _ := f.s.mintKey(t, f.owner, `{"name":"late key","canon_id":"`+f.cid+`"}`)
+	kc, _ := openStream(t, f.ts.URL, caller{}, key, "canon="+f.cid, "0")
 	if e := kc.nextEvent(); e.Event != "reset" {
 		t.Fatalf("a key made after the events replayed them: %+v", e)
 	}
 	// The owner's own session, since before them, does.
-	oc, _ := openStream(t, f.ts.URL, f.owner, "", "compendium="+f.cid, "0")
+	oc, _ := openStream(t, f.ts.URL, f.owner, "", "canon="+f.cid, "0")
 	e := oc.nextEvent()
 	if e.Event == "reset" || e.Event == "hello" && !strings.Contains(e.Data, "resumed") {
 		t.Errorf("the owner's replay: %+v", e)
 	}
 }
 
-// A project stream tells a member who is on the Compendium which bible
+// A project stream tells a member who is on the Canon which bible
 // operation it was, and everyone else only that the bible changed; it never
 // carries a timeline event id.
 func TestProjectStreamHidesBibleOperationsFromNonMembers(t *testing.T) {
 	f := newSSEFixture(t, nil)
 	editor := f.s.newCaller(t, "bible-editor", ops.RoleWriter)
 	f.s.addMember(t, f.pid, editor.userID, ops.ProjectEditor)
-	f.s.addCompendiumMember(t, f.cid, editor.userID, ops.ProjectEditor)
-	if rec := f.s.do(f.owner, "PUT", "/api/v1/projects/"+f.pid+"/compendium", `{"compendium_id":"`+f.cid+`"}`); rec.Code != 200 {
+	f.s.addCanonMember(t, f.cid, editor.userID, ops.ProjectEditor)
+	if rec := f.s.do(f.owner, "PUT", "/api/v1/projects/"+f.pid+"/canon", `{"canon_id":"`+f.cid+`"}`); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	ro, _ := openStream(t, f.ts.URL, f.reader, "", "project="+f.pid, "")
 	mem, _ := openStream(t, f.ts.URL, editor, "", "project="+f.pid, "")
 	ro.nextEvent()
 	mem.nextEvent()
-	ent := idOf(t, f.s.do(f.owner, "POST", "/api/v1/compendiums/"+f.cid+"/entities", `{"kind":"character","name":"Ada"}`).Body.Bytes())
+	ent := idOf(t, f.s.do(f.owner, "POST", "/api/v1/canons/"+f.cid+"/entities", `{"kind":"character","name":"Ada"}`).Body.Bytes())
 	if rec := f.s.do(f.owner, "PUT", "/api/v1/projects/"+f.pid+"/entity-overrides", `{"entity_id":"`+ent+`","name":"Ada Q"}`); rec.Code >= 300 {
 		t.Fatalf("override: %d", rec.Code)
 	}
 	f.save(t, "text", 1)
-	if e := ro.nextEvent(); e.Event != "compendium.changed" || strings.Contains(e.Data, "override") || strings.Contains(e.Data, "entity") {
+	if e := ro.nextEvent(); e.Event != "canon.changed" || strings.Contains(e.Data, "override") || strings.Contains(e.Data, "entity") {
 		t.Errorf("a non-member heard %s %s", e.Event, e.Data)
 	}
 	if e := ro.nextEvent(); e.Event != "doc.updated" { // the book's own events are untouched
 		t.Errorf("book event for the non-member: %s", e.Event)
 	}
-	if e := mem.nextEvent(); e.Event != "project.compendium.set" && e.Event != "entity.override.set" {
-		t.Errorf("a Compendium member heard %s", e.Event)
+	if e := mem.nextEvent(); e.Event != "project.canon.set" && e.Event != "entity.override.set" {
+		t.Errorf("a Canon member heard %s", e.Event)
 	} else if strings.Contains(e.Data, "event_id") {
 		t.Errorf("a project stream carries a timeline event id: %s", e.Data)
 	}
 }
 
-// A timeline event id is a Compendium's: it never rides a project stream.
+// A timeline event id is a Canon's: it never rides a project stream.
 func TestShapeDropsTheTimelineEventIDFromAProjectStream(t *testing.T) {
 	e := events.Event{Seq: 1, Type: "timeline.scene.linked", ProjectID: "prj_x", DocumentID: "doc_x", Payload: map[string]any{"event_id": "tle_01HZZZZZZZZZZZZZZZZZZZZZZZ", "linked": true}}
 	got := shape(e, events.Scope{Kind: events.ScopeProject, ID: "prj_x"}, "usr_y", false)

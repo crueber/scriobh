@@ -76,6 +76,7 @@ type UpdateIn struct {
 	Title       *string `json:"title,omitempty" desc:"Up to 200 characters; cannot be empty."`
 	Subtitle    *string `json:"subtitle,omitempty" desc:"Up to 200 characters."`
 	AuthorName  *string `json:"author_name,omitempty" desc:"Up to 200 characters."`
+	Kind        *string `json:"kind,omitempty" desc:"What the project is, as when it is created. Changing it restructures nothing." enum:"novel,novella,short,collection,nonfiction,essay,blog,report,blank"`
 	Genre       *string `json:"genre,omitempty" desc:"Up to 100 characters."`
 	Language    *string `json:"language,omitempty" desc:"BCP 47 tag such as en or ga."`
 	Status      *string `json:"status,omitempty" enum:"idea,outlining,drafting,revising,finished,published"`
@@ -98,6 +99,9 @@ func (in *UpdateIn) Validate() error {
 	}
 	if err := line(&in.AuthorName, "author_name", maxLine, false); err != nil {
 		return err
+	}
+	if in.Kind != nil && !contains(Kinds, *in.Kind) {
+		return ops.Invalid("kind", "Unknown project kind.")
 	}
 	if err := line(&in.Genre, "genre", maxGenre, false); err != nil {
 		return err
@@ -186,6 +190,9 @@ func update(c *ops.Ctx, in UpdateIn) (Item, error) {
 		}
 		if in.AuthorName != nil {
 			set("author_name", "author_name", *in.AuthorName != cur.AuthorName, *in.AuthorName)
+		}
+		if in.Kind != nil {
+			set("kind", "kind", *in.Kind != cur.Kind, *in.Kind)
 		}
 		if in.Genre != nil {
 			set("genre", "genre", *in.Genre != cur.Genre, *in.Genre)

@@ -1,12 +1,13 @@
 {{define "head"}}<link rel="stylesheet" href="{{asset "css/research.css"}}"><script src="{{asset "js/pad.js"}}" defer></script>{{end}}
-{{define "crumb"}}{{template "res-crumb" (dict "O" .Data "Mid" "Research" "Here" .Data.KindLabel)}}{{end}}
-{{define "tab-write"}}{{template "res-tab" (dict "O" .Data "Active" "research")}}{{end}}
-{{define "ptabs"}}{{template "res-ptabs" (dict "O" .Data "Active" "research")}}{{end}}
-{{define "projmore"}}{{template "res-more" (dict "O" .Data "Active" "research" "Lang" $.Lang)}}{{end}}
+{{define "crumb"}}{{template "res-crumb" (dict "Pg" . "O" .Data "Mid" "Research" "Here" .Data.KindLabel)}}{{end}}
+{{define "tab-write"}}{{template "res-tab" (dict "Pg" . "O" .Data "Active" "research")}}{{end}}
+{{define "ptabs"}}{{template "res-ptabs" (dict "Pg" . "O" .Data "Active" "research")}}{{end}}
+{{define "projmore"}}{{template "res-more" (dict "Pg" . "O" .Data "Active" "research" "Lang" $.Lang)}}{{end}}
 {{define "content"}}
 {{with .Data}}
 <div class="research note-page" id="research" data-owner="{{.Kind}}">
   {{template "live-marker" (dict "Scope" .Scope "ID" .ID)}}
+  <span class="caps-line">{{.Name}}</span>
   <h1 id="r-title" tabindex="-1">{{if .Note.Title}}{{.Note.Title}}{{else}}Untitled {{.KindLabel}}{{end}}</h1>
   <p class="sub">{{.KindLabel}}{{if .Folder}} in {{.Folder}}{{end}}{{if ne .Note.Kind "folder"}}, {{num .Words}} {{plural .Words "word" "words"}}{{end}}. Last changed {{.Updated}}. {{if .Note.Trashed}}<strong>This one is in the trash.</strong>{{end}}</p>
   {{if .Error}}<p class="field-error" role="alert" id="r-error">{{.Error}}</p>{{end}}

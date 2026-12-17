@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The two form parsers the full page and the Compendium sidebar share: each sets only what the form sent.
+// The two form parsers the full page and the Canon sidebar share: each sets only what the form sent.
 
 func TestEntityUpdateFromFormSetsOnlyWhatWasSent(t *testing.T) {
 	mk := func(v url.Values) (name, sort, summary, body, color *string, fields map[string]any, rev *int) {

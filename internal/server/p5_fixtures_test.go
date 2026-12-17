@@ -100,7 +100,7 @@ func adminFixture(tab string) adminData {
 		d.Tab, d.FromIdP, d.Flash = "users", true, "Wren Writer is switched off."
 	case "quotas":
 		d.Note = "These limits come from the server's configuration."
-		d.Lines = []adminQuotaLine{{Name: "Attachment storage, whole instance", Used: "5 MB", Limit: "no limit"}, {Name: "Attachment storage, the fullest project or Compendium", Used: "900 MB", Limit: "1 GB", Percent: 88}, {Name: "Largest single file allowed", Limit: "25 MB"}, {Name: "Projects", Used: "7", Limit: "no limit"}}
+		d.Lines = []adminQuotaLine{{Name: "Attachment storage, whole instance", Used: "5 MB", Limit: "no limit"}, {Name: "Attachment storage, the fullest project or Canon", Used: "900 MB", Limit: "1 GB", Percent: 88}, {Name: "Largest single file allowed", Limit: "25 MB"}, {Name: "Projects", Used: "7", Limit: "no limit"}}
 		d.QuotaUsers = []adminQuotaUser{{UserQuota: admin.UserQuota{Name: "Wren Writer", Keys: 2, KeyLimit: 20, Projects: 5}, Storage: "3 MB", Limit: "2 GB", Percent: 1}, {UserQuota: admin.UserQuota{Name: "Rory", Disabled: true}, Storage: "2 GB", Limit: "2 GB", Percent: 100}}
 	case "diagnostics":
 		d.Diag = &adminDiag{Version: "v0.5.0", Go: "go1.27", OS: "linux", Arch: "arm64", Applied: 56, Known: 56, Tables: 80, DiskTotal: "34 MB", LogLines: 3,

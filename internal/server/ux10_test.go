@@ -74,9 +74,9 @@ func TestContinueWhereYouLeftOffGoesThroughTheCaretRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, shelf := s.getPage(t, w, "/")
-	want := `class="continue" href="/p/` + pr.Slug + `/d/` + did + `#resume"`
+	want := `<a href="/p/` + pr.Slug + `/d/` + did + `#resume"`
 	if !strings.Contains(shelf, want) {
-		t.Errorf("the continue card does not restore the caret, want %s", want)
+		t.Errorf("the Continue line does not restore the caret, want %s", want)
 	}
 }
 

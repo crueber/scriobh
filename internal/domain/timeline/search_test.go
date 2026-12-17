@@ -3,7 +3,7 @@ package timeline_test
 import (
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/timeline"
 	"github.com/crueber/scriobh/internal/ops"
@@ -86,13 +86,13 @@ func TestListSceneFilter(t *testing.T) {
 	eq(t, "a scene with a search", titles(out.Items), []string{"C"})
 }
 
-// A word that names an entity of another Compendium does not match here; a search never reads another Compendium's events.
-func TestListSearchStaysInItsCompendium(t *testing.T) {
+// A word that names an entity of another Canon does not match here; a search never reads another Canon's events.
+func TestListSearchStaysInItsCanon(t *testing.T) {
 	x := newH(t)
 	x.ev("Quay", "1990", "", "")
-	other := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Other"}).(compendiums.Item).Item.ID
+	other := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Other"}).(canons.Item).Item.ID
 	x.call(x.owner, "timeline.event.create", timeline.CreateIn{ID: other, Title: "Quay elsewhere"})
 	out := x.call(x.owner, "timeline.event.list", timeline.ListIn{ID: x.cid, Q: "quay"}).(timeline.ListOut)
-	eq(t, "this Compendium only", titles(out.Items), []string{"Quay"})
+	eq(t, "this Canon only", titles(out.Items), []string{"Quay"})
 	x.expect(x.owner, "timeline.event.list", timeline.ListIn{ID: "cmp_00000000000000000000000000", Q: "quay"}, ops.CodeNotFound)
 }

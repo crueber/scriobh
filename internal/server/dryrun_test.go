@@ -188,7 +188,7 @@ func (f *dryFixture) fixtures(t *testing.T) map[string]drive {
 		"key.revoke":            {"/api/v1/keys/" + f.keyID + "/revoke", "", true},
 		"doc.lease":             {"/api/v1/docs/" + f.doc + "/lease", `{"tab_id":"t1"}`, false},
 	}
-	for k, v := range f.compendiumFixtures(t) {
+	for k, v := range f.canonFixtures(t) {
 		base[k] = v
 	}
 	for k, v := range f.researchFixtures(t) {
@@ -214,36 +214,36 @@ func (f *dryFixture) fixtures(t *testing.T) map[string]drive {
 
 // noPreview lists the ops that must refuse a dry run, with the reason.
 var noPreview = map[string]string{
-	"doc.lease":                 "in-memory lease",
-	"mirror.rebuild":            "writes the mirror",
-	"mirror.compendium.rebuild": "writes the mirror",
-	"backup.create":             "writes an archive",
-	"key.create":                "returns a secret",
-	"share.create":              "returns a secret",
-	"site.publish":              "writes a folder on the server",
+	"doc.lease":            "in-memory lease",
+	"mirror.rebuild":       "writes the mirror",
+	"mirror.canon.rebuild": "writes the mirror",
+	"backup.create":        "writes an archive",
+	"key.create":           "returns a secret",
+	"share.create":         "returns a secret",
+	"site.publish":         "writes a folder on the server",
 
 	"ai.run":                     "spends money",
 	"ai.chat.send":               "spends money",
 	"ai.provider.test":           "connects to a provider",
 	"ai.provider.models.refresh": "connects to a provider",
 
-	"webhook.create":               "returns a secret",
-	"webhook.rotate_secret":        "returns a secret",
-	"webhook.test":                 "sends a request to the receiver",
-	"mail.config.set":              "stores a sealed password and switches mail on or off",
-	"ai.provider.create":           "takes a typed key: a secret input is never previewed",
-	"ai.provider.update":           "takes a typed key: a secret input is never previewed",
-	"share.update":                 "may take a typed passphrase: a secret input is never previewed",
-	"mail.config.test":             "sends a message through the relay",
-	"kindle.preview":               "compiles an edition and keeps a one-time token",
-	"kindle.send":                  "queues a message that carries the manuscript out of the instance",
-	"project.member.add":           "would say whose address it is",
-	"compendium.member.add":        "would say whose address it is",
-	"search.semantic":              "sends the question to the embedding endpoint (a GET: its handler must not run in a dry run)",
-	"pandoc.config.set":            "runs the Pandoc program to check it",
-	"pandoc.config.test":           "runs the Pandoc program",
-	"project.attachment.upload":    "writes a file",
-	"compendium.attachment.upload": "writes a file",
+	"webhook.create":            "returns a secret",
+	"webhook.rotate_secret":     "returns a secret",
+	"webhook.test":              "sends a request to the receiver",
+	"mail.config.set":           "stores a sealed password and switches mail on or off",
+	"ai.provider.create":        "takes a typed key: a secret input is never previewed",
+	"ai.provider.update":        "takes a typed key: a secret input is never previewed",
+	"share.update":              "may take a typed passphrase: a secret input is never previewed",
+	"mail.config.test":          "sends a message through the relay",
+	"kindle.preview":            "compiles an edition and keeps a one-time token",
+	"kindle.send":               "queues a message that carries the manuscript out of the instance",
+	"project.member.add":        "would say whose address it is",
+	"canon.member.add":          "would say whose address it is",
+	"search.semantic":           "sends the question to the embedding endpoint (a GET: its handler must not run in a dry run)",
+	"pandoc.config.set":         "runs the Pandoc program to check it",
+	"pandoc.config.test":        "runs the Pandoc program",
+	"project.attachment.upload": "writes a file",
+	"canon.attachment.upload":   "writes a file",
 }
 
 // TestDryRunSweep drives every op through the real REST route with a dry-run

@@ -3,7 +3,7 @@ package timeline_test
 import (
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/domain/timeline"
 	"github.com/crueber/scriobh/internal/ops"
@@ -105,9 +105,9 @@ func TestNarrativeOrderIsPerBook(t *testing.T) {
 	if o := get(x.pid); o.Events[0] != b.ID || o.Events[1] != a.ID || o.Events[2] != c.ID {
 		t.Errorf("partial order: %+v", o.Events)
 	}
-	// Another book on the same Compendium has its own order.
+	// Another book on the same Canon has its own order.
 	other := x.call(x.owner, "project.create", projects.CreateIn{Title: "Sequel"}).(projects.Item).Item.ID
-	x.call(x.owner, "project.compendium.set", compendiums.SetIn{ID: other, CompendiumID: x.cid})
+	x.call(x.owner, "project.canon.set", canons.SetIn{ID: other, CanonID: x.cid})
 	if o := get(other); len(o.Explicit) != 0 {
 		t.Errorf("the sequel inherited the first book's order: %+v", o)
 	}
@@ -127,14 +127,14 @@ func TestNarrativeOrderIsPerBook(t *testing.T) {
 	x.expect(x.owner, "timeline.order.set", timeline.OrderSetIn{ID: x.pid}, ops.CodeInvalid)
 	x.expect(x.owner, "timeline.order.set", timeline.OrderSetIn{ID: x.pid, Reset: true, EventIDs: []string{a.ID}}, ops.CodeInvalid)
 	x.expect(x.owner, "timeline.order.set", timeline.OrderSetIn{ID: x.pid, EventIDs: []string{a.ID, a.ID}}, ops.CodeInvalid)
-	oc := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Elsewhere"}).(compendiums.Item).Item.ID
+	oc := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Elsewhere"}).(canons.Item).Item.ID
 	oe := x.call(x.owner, "timeline.event.create", timeline.CreateIn{ID: oc, Title: "Far away"}).(timeline.EventItem).Item
 	real := x.expect(x.owner, "timeline.order.set", timeline.OrderSetIn{ID: x.pid, EventIDs: []string{oe.ID}}, ops.CodeNotFound)
 	fake := x.expect(x.owner, "timeline.order.set", timeline.OrderSetIn{ID: x.pid, EventIDs: []string{"tle_00000000000000000000000000"}}, ops.CodeNotFound)
 	if real.Message != fake.Message {
 		t.Errorf("%q vs %q", real.Message, fake.Message)
 	}
-	// An editor not on the Compendium cannot set an order (the events are not theirs to see).
+	// An editor not on the Canon cannot set an order (the events are not theirs to see).
 	x.projectMember(x.editor, ops.ProjectEditor)
 	x.expect(x.editor, "timeline.order.set", timeline.OrderSetIn{ID: x.pid, EventIDs: []string{a.ID}}, ops.CodeNotFound)
 	// Trashing an event drops it from the order, and restoring brings its place back.
@@ -149,17 +149,17 @@ func TestNarrativeOrderIsPerBook(t *testing.T) {
 	}
 }
 
-func TestViewWithAReferencedCompendium(t *testing.T) {
+func TestViewWithAReferencedCanon(t *testing.T) {
 	x := newH(t)
 	x.ev("Mine", "2000", "", "")
-	world := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Shared world"}).(compendiums.Item).Item.ID
+	world := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Shared world"}).(canons.Item).Item.ID
 	x.call(x.owner, "timeline.event.create", timeline.CreateIn{ID: world, Title: "Long ago", StoryDate: "-0100"})
-	x.call(x.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: x.pid, CompendiumID: world})
+	x.call(x.owner, "project.canon.ref.add", canons.RefAddIn{ID: x.pid, CanonID: world})
 	v := x.view(x.owner)
-	eq(t, "story order across Compendiums", keys(v, v.Story), []string{"Long ago", "Mine"})
+	eq(t, "story order across Canons", keys(v, v.Story), []string{"Long ago", "Mine"})
 	// A reader of the project and of the primary only, not of the referenced one, does not see its events.
 	x.projectMember(x.reader, ops.ProjectReader)
-	x.compendiumMember(x.reader, "reader")
+	x.canonMember(x.reader, "reader")
 	v = x.view(x.reader)
 	eq(t, "what a partial reader sees", keys(v, v.Story), []string{"Mine"})
 	if !v.Hidden {
@@ -168,14 +168,14 @@ func TestViewWithAReferencedCompendium(t *testing.T) {
 }
 
 // Setting a book's order must not touch the positions of events the caller
-// cannot read: someone who sees only the primary Compendium's events keeps the
+// cannot read: someone who sees only the primary Canon's events keeps the
 // owner's positions for the rest, on set and on reset.
 func TestSettingTheOrderLeavesUnreadableEventsWhereTheyAre(t *testing.T) {
 	x := newH(t)
 	mine := x.ev("Mine", "2000", "", "")
-	other := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Secret world"}).(compendiums.Item).Item.ID
+	other := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Secret world"}).(canons.Item).Item.ID
 	hidden := x.call(x.owner, "timeline.event.create", timeline.CreateIn{ID: other, Title: "Hidden", StoryDate: "1000"}).(timeline.EventItem).Item
-	x.call(x.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: x.pid, CompendiumID: other})
+	x.call(x.owner, "project.canon.ref.add", canons.RefAddIn{ID: x.pid, CanonID: other})
 	x.call(x.owner, "timeline.order.set", timeline.OrderSetIn{ID: x.pid, EventIDs: []string{hidden.ID, mine.ID}})
 	pos := func(id string) float64 {
 		var p float64
@@ -186,7 +186,7 @@ func TestSettingTheOrderLeavesUnreadableEventsWhereTheyAre(t *testing.T) {
 	}
 	before := pos(hidden.ID)
 	x.projectMember(x.editor, "editor")
-	x.compendiumMember(x.editor, "editor")
+	x.canonMember(x.editor, "editor")
 	x.call(x.editor, "timeline.order.set", timeline.OrderSetIn{ID: x.pid, EventIDs: []string{mine.ID}})
 	if got := pos(hidden.ID); got != before {
 		t.Errorf("an event the editor cannot read moved from %v to %v", before, got)

@@ -1,0 +1,94 @@
+/* The quiet pages (I4, family 3): the entry and desktop pages, opted in by the body class door. The bar keeps the wordmark
+   and, when signed in, the account button (Sign out is there); the page is one column. */
+body.door .topbar { padding: 0 28px; }
+body.door .topbar > :not(.wordmark, .topbar-right), body.door .topbar-right > :not(.avatar-btn), body.door .tabbar { display: none; }
+body.door .wordmark { font: 500 22px/1 var(--font-prose); letter-spacing: -.01em; }
+body.door .signed-in .shell, body.door.signed-in .shell { padding-bottom: 0; }
+body.door .main { max-width: 580px; margin: 0 auto; padding: 14vh 24px 80px; }
+body.door .main:has(.wide) { max-width: 700px; padding-top: 9vh; }
+.share-body .gone { max-width: 580px; margin: 0 auto; padding: 14vh 24px 80px; }
+.door :is(.notice, .landing, .form-page) { max-width: none; margin: 0; padding: 0; }
+
+/* ---- the words of a quiet page ---- */
+:is(.door .main, .gone) .caps { display: block; margin-bottom: 14px; }
+:is(.door .main, .gone) h1 { margin: 0; font: 400 38px/1.12 var(--font-prose); letter-spacing: -.014em; font-variation-settings: "opsz" 56; overflow-wrap: anywhere; }
+:is(.door .main, .gone) .lede { max-width: 34em; margin-top: 16px; font-size: 18px; line-height: 1.5; color: var(--fg); }
+.door .main .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 28px 0 0; }
+.door .main .fine { max-width: 46em; margin-top: 22px; font: 400 12.5px/1.5 var(--font-ui); color: var(--fg-2); }
+.door .main .fine.wait { color: var(--fg); }
+.door .main .f + .fine { margin-top: 4px; }
+.door .main .plain { max-width: 36em; margin-top: 14px; font-size: 17px; color: var(--fg-2); }
+.door .main .dx-status + .plain { margin-top: 30px; color: var(--fg); }
+.door .main .big { min-height: 42px; padding: 0 22px; font-size: 14px; }
+.door .main .btn.quiet { color: var(--fg-2); }
+.door .main .qlink { color: var(--fg-2); border-bottom: 1px solid var(--muted); font: 400 12.5px/1.4 var(--font-ui); }
+.door .main .qlink:hover { color: var(--fg); }
+.door .notice .form, .door .form-page .form { gap: 0; margin-top: 28px; }
+.door .form-page .form { margin-top: 0; }
+.door .form-page .lede + .f { margin-top: 22px; }
+.door .main .err { max-width: 46em; margin: 0 0 14px; font: 400 12px/1.5 var(--font-ui); color: var(--danger); }
+.door .main .f > .err { margin: 7px 0 0; }
+.door .notice > .err { margin-top: 18px; }
+
+/* who is signed in (claim) */
+.door .who { display: flex; align-items: center; gap: 14px; margin: 22px 0 0; padding: 14px 0; border-block: 1px solid var(--line); font-size: 16.5px; }
+.door .who strong { font-weight: 400; }
+.door .who small { display: block; margin-top: 2px; font: 400 12px/1.4 var(--font-ui); color: var(--fg-2); overflow-wrap: anywhere; }
+.door .who .pt { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--b4); color: var(--bt); font: 500 17px/1 var(--font-prose); }
+
+/* a row of small spines under the sign-in: the shelf, quietly */
+.spines { display: flex; align-items: flex-end; gap: 7px; height: 72px; margin-top: 64px; }
+.spines i { display: block; width: 15px; border-radius: 1px; }
+.spines i:nth-child(1) { height: 72px; } .spines i:nth-child(2) { height: 58px; } .spines i:nth-child(3) { height: 66px; }
+.spines i:nth-child(4) { height: 50px; } .spines i:nth-child(5) { height: 62px; } .spines i:nth-child(6) { height: 44px; }
+
+/* the window's browser sign-in: the wait, the result, the trouble */
+.door .dx-status { margin: 26px 0 0; gap: 14px; }
+.statusline { display: flex; align-items: center; gap: 12px; font-size: 18px; }
+.statusline .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg-2); }
+.line { max-width: 46em; margin: 0 0 12px; padding-inline-start: 14px; border-inline-start: 2px solid var(--accent); font-size: 16.5px; line-height: 1.5; color: var(--fg); }
+.line.warn { border-color: var(--warn); }
+.line.bad { border-color: var(--danger); }
+.door .dx-status .line { margin: 0; }
+
+/* ---- the desktop's own pages inside the usual bar (identity, a model on this computer) ---- */
+.desk { max-width: 760px; margin: 0 auto; padding: 38px 28px 80px; }
+.desk h1 { margin: 0; font: 400 34px/1.1 var(--font-prose); letter-spacing: -.012em; }
+.desk .caps { display: block; margin-bottom: 10px; }
+.desk .lede { max-width: 40em; margin-top: 12px; font-size: 17px; line-height: 1.5; color: var(--fg-2); }
+.desk > section { margin-top: 38px; padding-top: 26px; border-top: 1px solid var(--line); }
+.desk h2 { margin: 0 0 10px; font: 400 23px/1.2 var(--font-prose); letter-spacing: -.008em; }
+.desk p { max-width: 46em; font: 400 17px/1.5 var(--font-prose); }
+.desk section > form { margin-top: 14px; }
+.desk .fine { margin: 8px 0 0; font: 400 12.5px/1.55 var(--font-ui); color: var(--fg-2); }
+.desk .line { margin-top: 18px; }
+.desk .form { gap: 0; margin-top: 22px; }
+.desk .acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
+.desk .in { max-width: 560px; }
+.desk .check { margin: 0 0 22px; gap: 12px; font-size: 16.5px; }
+.desk .check span { line-height: 1.4; }
+.desk .help code, .desk .fine code { overflow-wrap: anywhere; }
+.kv { margin: 0; border-top: 1px solid var(--line); }
+.kv > div { display: flex; gap: 18px; padding: 9px 0; border-bottom: 1px solid var(--line); font: 400 16px/1.45 var(--font-prose); }
+.kv dt { flex: none; width: 150px; padding-top: 4px; font: 500 11px/1.3 var(--font-ui); letter-spacing: .13em; text-transform: uppercase; color: var(--fg-2); }
+.kv dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.codeline { padding: 2px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface-2); font: 400 13px/1.4 var(--font-mono); color: var(--fg); overflow-wrap: anywhere; }
+.stepsol { margin: 18px 0 0; padding: 0; list-style: none; counter-reset: st; }
+.stepsol > li { position: relative; padding: 0 0 26px 44px; counter-increment: st; }
+.stepsol > li::before { content: counter(st); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--muted); border-radius: 50%; font: 400 12px/1 var(--font-ui); color: var(--fg-2); }
+.stepsol > li.done::before { content: ""; background: var(--accent); border-color: var(--accent); }
+.stepsol > li > p { margin: 0 0 10px; font-size: 17px; }
+.modelrows { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.desk .modelrows form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.modelrows .lm-name { flex: 1 1 12ch; min-width: 0; overflow-wrap: anywhere; font: 400 14.5px/1.4 var(--font-mono); }
+.modelrows .btn { margin-inline-start: auto; }
+
+@media (max-width: 760px) {
+  body.door .topbar { padding: 0 20px; }
+  .door .main .btn { min-height: 44px; }
+  body.door .main, .share-body .gone { padding: 8vh 22px 60px; }
+  :is(.door .main, .gone) h1 { font-size: 31px; }
+  .desk { padding: 26px 18px 60px; }
+  .kv > div { flex-direction: column; gap: 2px; }
+  .kv dt { width: auto; padding-top: 0; }
+}

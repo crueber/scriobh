@@ -83,8 +83,8 @@ async function stills() {
     await go(page, `/p/${slug}/outline`);
     await shot(page, "outline", scheme);
 
-    await go(page, `/c/${demo.bible.slug}/entities`);
-    await shot(page, "compendium", scheme);
+    await go(page, `/c/${demo.canon.slug}/entities`);
+    await shot(page, "canon", scheme);
 
     await go(page, `/p/${slug}/read/${demo.ids["Isak"]}`);
     await page.waitForSelector("mark.rv-mark");
@@ -223,7 +223,7 @@ async function video() {
 
   log("outline");
   await caption("The outline: synopses, status and word targets");
-  await click(page.getByRole("link", { name: "Outline", exact: true }).first(), { after: 1200 });
+  await click(page.getByRole("link", { name: "Arrange", exact: true }).first(), { after: 1200 });
   await page.waitForSelector(".orow-syn, [id^=o-]");
   await sleep(1400);
   await scroll(520, 2400);

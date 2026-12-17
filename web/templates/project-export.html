@@ -1,9 +1,17 @@
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/finish.css"}}">{{end}}
 {{define "crumb"}}
-<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a></nav>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.P.Slug}}">{{.Data.P.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "fin.exp.title"}}</span></nav>
 {{end}}
+{{define "tab-write"}}{{template "ptab-phone" ptabs .Data.P.Slug "" "compile" .Data.P.Role}}{{end}}
+{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.P.Slug "" "compile" .Data.P.Role))}}{{end}}
+{{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.P.Slug "" "compile" .Data.P.Role}}{{end}}
 {{define "content"}}
-<section class="form-page" aria-labelledby="dialog-title">
-  <h1 class="sr-only">Export a project</h1>
-  {{template "project-export" .Data}}
-</section>
+{{with .Data}}
+<div class="settings fin xp">
+  <div class="fin-head"><div><span class="caps">{{$.T "fin.caps"}}</span><h1 id="dialog-title">{{$.T "fin.exp.title"}}</h1><p class="sub">{{.P.Title}}. {{$.T "fin.exp.sub"}}</p></div></div>
+  {{template "finish-words" (dict "P" $ "Slug" .P.Slug "At" "export" "Role" .P.Role)}}
+  {{template "project-export" .}}
+  <p class="fine">{{$.T "fin.exp.server"}}</p>
+</div>
+{{end}}
 {{end}}

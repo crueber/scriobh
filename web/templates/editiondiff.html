@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/git.css"}}"><link rel="stylesheet" href="{{asset "css/editions.css"}}">{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/finish.css"}}">{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="{{$.T "git.crumb"}}"><a href="/">{{template "icon" "chevron-left"}}<span>{{$.T "git.library"}}</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/editions">{{$.T "editions.title"}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{if .Data.Compare}}{{$.T "editions.diff.compare_crumb"}}{{else}}{{$.T "editions.diff.crumb"}}{{end}}</span></nav>
 {{end}}
@@ -7,9 +7,10 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "editions" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings git edn dfx">
-  <h1 id="dfx-top" tabindex="-1">{{if .Compare}}{{$.T "editions.diff.compare_title"}}{{else}}{{$.T "editions.diff.title"}}{{end}}</h1>
-  <p class="sub">{{if .FirstLabel}}{{$.T "editions.diff.sub_compare" "project" .Project.Title "label" .FirstLabel}}{{else if .EditionName}}{{$.T "editions.diff.sub_project" "project" .Project.Title "label" .EditionName}}{{else}}{{.Project.Title}}{{end}}</p>
+<div class="settings fin edn dfx">
+  <div class="fin-head"><div><span class="caps">{{$.T "fin.caps"}}</span><h1 id="dfx-top" tabindex="-1">{{if .Compare}}{{$.T "editions.diff.compare_title"}}{{else}}{{$.T "editions.diff.title"}}{{end}}</h1>
+  <p class="sub">{{if .FirstLabel}}{{$.T "editions.diff.sub_compare" "project" .Project.Title "label" .FirstLabel}}{{else if .EditionName}}{{$.T "editions.diff.sub_project" "project" .Project.Title "label" .EditionName}}{{else}}{{.Project.Title}}{{end}}</p></div></div>
+  {{template "finish-words" (dict "P" $ "Slug" .Slug "At" "editions" "Role" .Project.Role)}}
   {{if not .FlashAt}}{{template "dfflash" (dict "D" $d "P" $)}}{{end}}
 
   {{with .Picker}}
@@ -40,11 +41,11 @@
   {{if not $d.Step}}
   <section aria-labelledby="dfx-sum">
     <h2 id="dfx-sum">{{$.T "editions.diff.summary_h"}}</h2>
-    <dl class="facts git-facts edn-facts">
-      <div><dt>{{if $d.Compare}}{{$.T "editions.diff.first"}}{{else}}{{$.T "editions.diff.in_edition"}}{{end}}</dt><dd class="wrap"><bdi>{{.Base.Label}}</bdi>{{if .Base.Project}}<span class="fine dfx-line"><bdi>{{.Base.Project}}</bdi></span>{{end}}<span class="fine dfx-line">{{$.T "editions.diff.words_n" "n" (num .Base.Words)}}</span><span class="fine dfx-line">{{$.T (printf "editions.diff.source_%s" .Base.Source)}}</span></dd></div>
-      <div><dt>{{if $d.Compare}}{{$.T "editions.diff.second"}}{{else}}{{$.T "editions.diff.current"}}{{end}}</dt><dd class="wrap">{{if $d.Compare}}<bdi>{{.Head.Label}}</bdi>{{if .Head.Project}}<span class="fine dfx-line"><bdi>{{.Head.Project}}</bdi></span>{{end}}{{else}}<bdi>{{.Head.Project}}</bdi>{{end}}<span class="fine dfx-line">{{$.T "editions.diff.words_n" "n" (num .Head.Words)}}</span>{{if $d.Compare}}<span class="fine dfx-line">{{$.T (printf "editions.diff.source_%s" .Head.Source)}}</span>{{end}}</dd></div>
-      <div><dt>{{$.T "editions.diff.words_added"}}</dt><dd>{{num .Summary.WordsAdded}}</dd></div>
-      <div><dt>{{$.T "editions.diff.words_removed"}}</dt><dd>{{num .Summary.WordsRemoved}}</dd></div>
+    <dl class="facts edn-facts">
+      <dt>{{if $d.Compare}}{{$.T "editions.diff.first"}}{{else}}{{$.T "editions.diff.in_edition"}}{{end}}</dt><dd class="wrap"><bdi>{{.Base.Label}}</bdi>{{if .Base.Project}}<span class="fine dfx-line"><bdi>{{.Base.Project}}</bdi></span>{{end}}<span class="fine dfx-line">{{$.T "editions.diff.words_n" "n" (num .Base.Words)}}</span><span class="fine dfx-line">{{$.T (printf "editions.diff.source_%s" .Base.Source)}}</span></dd>
+      <dt>{{if $d.Compare}}{{$.T "editions.diff.second"}}{{else}}{{$.T "editions.diff.current"}}{{end}}</dt><dd class="wrap">{{if $d.Compare}}<bdi>{{.Head.Label}}</bdi>{{if .Head.Project}}<span class="fine dfx-line"><bdi>{{.Head.Project}}</bdi></span>{{end}}{{else}}<bdi>{{.Head.Project}}</bdi>{{end}}<span class="fine dfx-line">{{$.T "editions.diff.words_n" "n" (num .Head.Words)}}</span>{{if $d.Compare}}<span class="fine dfx-line">{{$.T (printf "editions.diff.source_%s" .Head.Source)}}</span>{{end}}</dd>
+      <dt>{{$.T "editions.diff.words_added"}}</dt><dd>{{num .Summary.WordsAdded}}</dd>
+      <dt>{{$.T "editions.diff.words_removed"}}</dt><dd>{{num .Summary.WordsRemoved}}</dd>
     </dl>
     <p class="fine">{{$.T "editions.diff.summary" "edited" .Summary.Edited "added" .Summary.Added "removed" .Summary.Removed "moved" .Summary.Moved "split" .Summary.Split "merged" .Summary.Merged "unchanged" .Summary.Unchanged}}</p>
     <p class="fine">{{$.T "editions.diff.no_net"}}</p>
@@ -53,7 +54,7 @@
     {{if .Partial}}<p class="notice-line" role="note"><strong>{{$.T "editions.diff.partial"}}</strong> {{$.T "editions.diff.partial_d" "n" .Summary.Uncounted}}</p>{{end}}
     {{range .Notices}}<p class="notice-line" role="note">{{.}}</p>{{end}}
     {{if not $d.CanText}}<p class="notice-line" role="note">{{$.T "editions.diff.text_for_editors"}} {{$.T "editions.diff.readers_note"}}</p>{{end}}
-    <details class="more"><summary>{{$.T "editions.diff.guess_h"}}</summary>
+    <details class="fold"><summary>{{$.T "editions.diff.guess_h"}}</summary>
       <p class="fine">{{$.T "editions.diff.guess_a"}}</p>
       <p class="fine">{{$.T "editions.diff.guess_b"}}</p>
     </details>
@@ -65,7 +66,7 @@
     <ol class="dfs-list" aria-labelledby="dfx-steps">
       {{range $d.Steps}}{{template "dfstep" (dict "S" . "D" $d "P" $)}}{{end}}
     </ol>
-    {{if $d.Quiet}}<details class="more"><summary>{{$.T "editions.diff.unchanged_h" "n" (len $d.Quiet)}}</summary>
+    {{if $d.Quiet}}<details class="fold"><summary>{{$.T "editions.diff.unchanged_h" "n" (len $d.Quiet)}}</summary>
       <ol class="dfs-list">{{range $d.Quiet}}{{template "dfstep" (dict "S" . "D" $d "P" $)}}{{end}}</ol></details>{{end}}
     {{if $d.Hidden}}<p class="fine">{{$.T "editions.diff.hidden" "n" $d.Hidden}}</p>{{end}}
   </section>

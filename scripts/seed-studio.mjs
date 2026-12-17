@@ -9,7 +9,9 @@ import { join } from "node:path";
 import { repo } from "./harness.mjs";
 
 // The calendar day n days ago in this process's zone: the day the browser's zone shows the person (the app counts days in the person's own zone since v2.4.0), not the UTC day.
-export const dayAgo = (n) => { const d = new Date(Date.now() - n * 864e5); const p = (v) => String(v).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+// Counted in calendar days, not in 24-hour steps: across a change of clocks (the first of November, say) n times 24 hours
+// can land on the same day twice, or skip one, late in the evening.
+export const dayAgo = (n) => { const t = new Date(); const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - n); const p = (v) => String(v).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
 // rows: [{ ago, words, net?, minutes?, hour?, target?, hit? }]: a day `ago` days before today (UTC, the profile's default zone).
 export function seedDays(dataDir, userId, projectId, rows) {

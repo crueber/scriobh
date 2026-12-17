@@ -106,8 +106,8 @@ func accessCell(a ops.Auth) string {
 		who = "instance admin"
 	case ops.AuthProject:
 		who = "project " + a.Role
-	case ops.AuthCompendium:
-		who = "compendium " + a.Role
+	case ops.AuthCanon:
+		who = "canon " + a.Role
 	default:
 		who = string(a.Kind)
 	}

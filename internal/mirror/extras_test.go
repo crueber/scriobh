@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/domain/attachments"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/coverlayout"
 	"github.com/crueber/scriobh/internal/domain/research"
 	"github.com/crueber/scriobh/internal/mirror"
@@ -44,7 +44,7 @@ func (e *env) upload(pid, name string, seed int) attachments.Attachment {
 }
 
 func (e *env) cupload(cid, name string, seed int) attachments.Attachment {
-	return e.uploadTo("compendium.attachment.upload", cid, name, seed)
+	return e.uploadTo("canon.attachment.upload", cid, name, seed)
 }
 
 func files(t *testing.T, root string) map[string]string {
@@ -188,15 +188,15 @@ func keys(m map[string]string) []string {
 	return out
 }
 
-// The research of a project's Compendium is projected into the project's
-// compendium/ folder, and a standalone Compendium has research/ and
+// The research of a project's Canon is projected into the project's
+// canon/ folder, and a standalone Canon has research/ and
 // attachments/ of its own.
-func TestCompendiumResearchIsProjected(t *testing.T) {
+func TestCanonResearchIsProjected(t *testing.T) {
 	e := newEnv(t)
 	e.start()
-	cid := e.compendium("Salt Bible")
+	cid := e.canon("Salt Bible")
 	att := e.cupload(cid, "chart.png", 4)
-	note := e.call(e.owner, "compendium.research.create", research.CreateIn{ID: cid, Title: "Tide tables", Body: "High at six. ![c](" + att.URL + ")", Tags: []string{"sea"}}).(research.Item).Item
+	note := e.call(e.owner, "canon.research.create", research.CreateIn{ID: cid, Title: "Tide tables", Body: "High at six. ![c](" + att.URL + ")", Tags: []string{"sea"}}).(research.Item).Item
 	e.settleAll()
 	root := e.cmpRoot(cid)
 	got := files(t, root)
@@ -208,23 +208,23 @@ func TestCompendiumResearchIsProjected(t *testing.T) {
 	}
 	// A project takes it as its primary: the standalone folder goes, the project shows the research.
 	pid := e.project("Uses it")
-	e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	e.call(e.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	e.settleAll()
 	pgot := files(t, e.root(pid))
-	pn, pc := find(pgot, "compendium/research/salt-bible--", ".md")
+	pn, pc := find(pgot, "canon/research/salt-bible--", ".md")
 	if pn == "" || !strings.Contains(pc, "High at six.") {
 		t.Fatalf("the project's projection of the research: %v", keys(pgot))
 	}
-	// An edit to the Compendium's note reaches the project's folder.
+	// An edit to the Canon's note reaches the project's folder.
 	b := "High at seven."
-	e.call(e.owner, "compendium.research.update", research.UpdateIn{ID: cid, NoteID: note.ID, BaseRevision: note.Revision, Body: &b})
+	e.call(e.owner, "canon.research.update", research.UpdateIn{ID: cid, NoteID: note.ID, BaseRevision: note.Revision, Body: &b})
 	e.settleAll()
-	if _, c := find(files(t, e.root(pid)), "compendium/research/salt-bible--", ".md"); !strings.Contains(c, "High at seven.") {
+	if _, c := find(files(t, e.root(pid)), "canon/research/salt-bible--", ".md"); !strings.Contains(c, "High at seven.") {
 		t.Errorf("an edit did not reach the project's projection:\n%s", c)
 	}
 	// A restart with nothing changed writes nothing: the fingerprint taken for one
 	// project at flush time is the one taken for every project at start-up, the
-	// research of the Compendiums it uses included.
+	// research of the Canons it uses included.
 	fs2 := &countFS{}
 	m2, stop := e.bootMirror(fs2)
 	if n := fs2.writes(); n != 0 {
@@ -232,7 +232,7 @@ func TestCompendiumResearchIsProjected(t *testing.T) {
 	}
 	_ = m2
 	stop()
-	// A project that does not use the Compendium gets none of it.
+	// A project that does not use the Canon gets none of it.
 	other := e.project("Unrelated")
 	e.settleAll()
 	for k := range files(t, e.root(other)) {
@@ -248,7 +248,7 @@ func TestScratchpadIsNotMirrored(t *testing.T) {
 	e := newEnv(t)
 	e.start()
 	pid := e.project("Private pad")
-	cid := e.compendium("Private bible")
+	cid := e.canon("Private bible")
 	e.doc(pid, "Chapter", "chapter", "text\n")
 	e.settleAll()
 	cursor := e.m.Cursor()
@@ -257,7 +257,7 @@ func TestScratchpadIsNotMirrored(t *testing.T) {
 		in   any
 	}{
 		{"project.scratch.set", research.ScratchSetIn{ID: pid, Content: "MY SECRET PLOT TWIST"}},
-		{"compendium.scratch.set", research.ScratchSetIn{ID: cid, Content: "MY SECRET BIBLE TWIST"}},
+		{"canon.scratch.set", research.ScratchSetIn{ID: cid, Content: "MY SECRET BIBLE TWIST"}},
 	} {
 		e.call(e.owner, op.name, op.in)
 	}

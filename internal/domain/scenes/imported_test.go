@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/scenes"
@@ -14,7 +14,7 @@ import (
 
 func TestLinkImportedTrustsNothingUnchecked(t *testing.T) {
 	x := newH(t)
-	other := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Elsewhere"}).(compendiums.Item).Item.ID
+	other := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Elsewhere"}).(canons.Item).Item.ID
 	alien := x.call(x.owner, "entity.create", entities.CreateIn{ID: other, Kind: "character", Name: "Alien"}).(entities.Item).Item.ID
 	a, b, c, d := x.scene("A", "a"), x.scene("B", "b"), x.scene("C", "c"), x.scene("D", "d")
 	run := func(user ops.Principal, refs ...scenes.ImportedRef) {
@@ -53,6 +53,6 @@ func TestLinkImportedTrustsNothingUnchecked(t *testing.T) {
 	x.projectMember(x.editor, ops.ProjectEditor)
 	run(x.editor, scenes.ImportedRef{DocumentID: a.ID, Field: "pov", EntityID: x.maire, Text: "Máire Ní Bhriain"})
 	if it := x.item(x.owner, a.ID); it.PovEntity != nil {
-		t.Errorf("an importer outside the Compendium linked %+v", it.PovEntity)
+		t.Errorf("an importer outside the Canon linked %+v", it.PovEntity)
 	}
 }

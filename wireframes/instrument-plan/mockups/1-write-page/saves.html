@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The nine save states · The Gauge · The Long Slack · Scríobh</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="write">
+<div class="specs">
+<h1>The nine save states</h1>
+<p class="lead">One dot, top right, and its words (they appear in the edge bar: “Saved 19:42”, “Offline, kept here”). A trouble state also puts one line above the page, never on it, with its action in words. The dot is drawn here with the word it carries, as the edge bar would say it.</p>
+<section class="spec"><div class="cap"><span class="caps"><b>W17</b> &middot; Saved</span><small>no line; the dot is the whole answer</small></div>
+  <div class="frame"><div class="blank"></div><span class="saved"><span class="dot "></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Saved 19:42</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning<span class="caret"></span></div></div></div></section>
+<section class="spec"><div class="cap"><span class="caps"><b>W18</b> &middot; Saving</span><small>a ring, after 300 ms</small></div>
+  <div class="frame"><div class="blank"></div><span class="saved"><span class="dot pending"></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Saving…</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning<span class="caret"></span></div></div></div></section>
+<section class="spec"><div class="cap"><span class="caps"><b>W19</b> &middot; Offline</span><small>dashed ring</small></div>
+  <div class="frame"><div class="notice "><span class="mk"></span><span>Offline. Your text is kept here and will save when the connection returns.</span><span class="acts"><a href="#">Retry now</a></span></div><span class="saved"><span class="dot off"></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Offline, kept here</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning<span class="caret"></span></div></div></div></section>
+<section class="spec"><div class="cap"><span class="caps"><b>W20</b> &middot; Signed out</span><small>dashed ring, in danger</small></div>
+  <div class="frame"><div class="notice warn"><span class="mk"></span><span>Signed out. Your text is kept here. Sign in in another tab and it will save when you return.</span><span class="acts"><a href="#" class="go">Sign in</a><a href="#">Retry now</a></span></div><span class="saved"><span class="dot off bad"></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Signed out</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning<span class="caret"></span></div></div></div></section>
+<section class="spec"><div class="cap"><span class="caps"><b>W21</b> &middot; Paused</span><small>ring, in warning</small></div>
+  <div class="frame"><div class="notice warn"><span class="mk"></span><span>Too many saves at once. Your text is kept here. Trying again in 12 seconds.</span></div><span class="saved"><span class="dot warn"></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Paused</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning<span class="caret"></span></div></div></div></section>
+<section class="spec"><div class="cap"><span class="caps"><b>W22</b> &middot; Not saved</span><small>solid, in danger</small></div>
+  <div class="frame"><div class="notice bad"><span class="mk"></span><span>Could not save. Your text is still here. Trying again in 8 seconds.</span><span class="acts"><a href="#" class="go">Try again now</a></span></div><span class="saved"><span class="dot fail"></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Not saved</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning<span class="caret"></span></div></div></div></section>
+<section class="spec"><div class="cap"><span class="caps"><b>W23</b> &middot; Too large</span><small>solid, in danger</small></div>
+  <div class="frame"><div class="notice bad"><span class="mk"></span><span>This chapter is over the 2 MiB limit, so it cannot be saved. Your text is kept in this browser. Split the chapter in two.</span><span class="acts"><a href="#" class="go">Split chapter here</a></span></div><span class="saved"><span class="dot fail"></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Too large</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning<span class="caret"></span></div></div></div></section>
+<section class="spec"><div class="cap"><span class="caps"><b>W26</b> &middot; Conflict</span><small>solid, in danger</small></div>
+  <div class="frame"><div class="notice bad"><span class="mk"></span><span>This chapter changed somewhere else since you opened it. Your text is kept, and a copy is stored on the server. Choose which version to keep.</span><span class="acts"><a href="#" class="go">Keep mine</a><a href="#">Keep theirs</a><a href="#">Compare</a></span></div><span class="saved"><span class="dot fail"></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Conflict</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning<span class="caret"></span></div></div></div></section>
+<section class="spec"><div class="cap"><span class="caps"><b>W32</b> &middot; Locked, read only</span><small>solid, quiet ink</small></div>
+  <div class="frame"><div class="notice "><span class="mk"></span><span>Read only. This chapter is open for writing in another tab. Write here instead?</span><span class="acts"><a href="#" class="go">Write here instead</a></span></div><span class="saved"><span class="dot quiet"></span></span>
+    <div class="peek"><span class="says">Edge bar says: <b>Read only</b></span><span class="caps">Part One: Slack Water &middot; Chapter 1</span><div class="tt" style="margin-top:6px">The Gauge</div><div class="tx">The gauge at Skerrow Quay was a post of black oak with brass numbers screwed to it, and Wenna Harrow read it every morning</div></div></div></section>
+</div>
+</body>
+</html>

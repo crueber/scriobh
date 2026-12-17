@@ -75,7 +75,7 @@ func permanentSchema() ops.Schema {
 		ops.OpSchema{Name: "thing.delete", Method: "DELETE", Path: "/api/v1/things/{id}", Desc: "Delete a thing for good.", Scope: "write", Permanent: true,
 			Auth: ops.Auth{Kind: ops.AuthProject, Role: "editor"}, Input: schemaOf(map[string]any{"id": str}, "id")},
 		ops.OpSchema{Name: "thing.merge", Method: "POST", Path: "/api/v1/things/{id}/merge", Desc: "Merge a thing away.", Scope: "write", Permanent: true,
-			Auth: ops.Auth{Kind: ops.AuthCompendium, Role: "editor"}, Input: schemaOf(map[string]any{"id": str}, "id")})
+			Auth: ops.Auth{Kind: ops.AuthCanon, Role: "editor"}, Input: schemaOf(map[string]any{"id": str}, "id")})
 	return sc
 }
 
@@ -116,7 +116,7 @@ func TestPermanentToolsAreOptIn(t *testing.T) {
 		{"allowed, asked, write key", on, write, ask, "thing_delete,thing_merge"},
 		{"allowed, asked, admin key", on, admin, ask, "thing_delete,thing_merge"},
 		{"allowed, asked, pinned to a project", on, mcp.Identity{KeyID: "k", Scope: "write", ProjectID: "prj_1"}, ask, "thing_delete,thing_merge"},
-		{"allowed, asked, pinned to a compendium", on, mcp.Identity{KeyID: "k", Scope: "write", CompendiumID: "cmp_1"}, ask, "thing_merge"},
+		{"allowed, asked, pinned to a canon", on, mcp.Identity{KeyID: "k", Scope: "write", CanonID: "cmp_1"}, ask, "thing_merge"},
 		{"allowed, asked, but read-only requested", on, write, mcp.Filters{Permanent: true, ReadOnly: true}, ""},
 	}
 	for _, c := range cases {
@@ -153,7 +153,7 @@ func TestTheCatalogKeepsItsPromises(t *testing.T) {
 		case o.Permanent && isTool && !tl.Annotations.Destructive:
 			t.Errorf("%s is permanent and its tool is not destructive", o.Name)
 		case strings.HasSuffix(o.Name, ".purge") && isTool:
-			t.Errorf("%s purges a whole project or Compendium and is a tool", o.Name)
+			t.Errorf("%s purges a whole project or Canon and is a tool", o.Name)
 		}
 	}
 	for _, n := range []string{"stash_delete", "revision_prune", "entity_merge", "comment_delete", "entity_field_remove", "project_tag_merge", "project_attachment_delete"} {

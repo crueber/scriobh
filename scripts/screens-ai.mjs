@@ -90,7 +90,7 @@ for (const [tag, opts, scheme] of sizes) {
   await page.locator("#ai-pop").getByRole("button", { name: /^Reject/ }).click();
   await page.locator("#ai-pop").waitFor({ state: "detached" });
   // 5. The Lab: marks in the text and the list.
-  await page.evaluate(() => window.scriobh.inspector.open("lab", true));
+  await kit.revising(page, "lab");
   await page.locator("#ipanel-lab .lab").waitFor();
   await page.getByRole("button", { name: "Check this chapter" }).click();
   await page.waitForSelector("#ipanel-lab .ai-rv", { timeout: 15000 });

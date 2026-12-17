@@ -22,8 +22,17 @@ const project = async (title, extra = {}) => {
 };
 const list = async (state = "active") => (await api(main, "GET", `/api/v1/projects?state=${state}`)).json.items;
 const body = async (ctx, id) => (await api(ctx, "GET", `/api/v1/docs/${id}`)).json.item.content.replace(/\n$/, "");
-const tile = (page, title) => page.locator("#shelf-wrap .tile", { has: page.locator(".tile-title", { hasText: new RegExp(`^${title}$`) }) });
-const titles = (page) => page.locator("#shelf-wrap .tile .tile-title").allInnerTexts();
+// The shelf: the book you were in faces out, the others stand as spines (.book .t); in the Archived and Trash views a book is a row (.book-title).
+const titles = (page) => page.locator("#shelf-wrap .bshelf > .book:not(.new) .t, #shelf-wrap .rows .book-title").allInnerTexts();
+const spines = (page) => page.locator("#shelf-wrap .bshelf > .book:not(.new):not(.face) .t").allInnerTexts();
+// A book's menu is where it is pinned (Pin to the front, Unpin from the front).
+const pinVia = async (page, title, word) => {
+  await page.getByRole("link", { name: `Actions for ${title}` }).click();
+  await page.locator("dialog#dialog[open]").waitFor();
+  await sleep(300); // a button pressed within htmx's 20 ms settle gap submits the plain form instead
+  await page.getByRole("button", { name: word }).click();
+  await page.locator("dialog#dialog[open]").waitFor({ state: "detached" });
+};
 
 await kit.test("library: continue where I left off, pin, archive and undo, trash, restore, purge", async () => {
   kit.allowed = [/status of 404/];
@@ -34,22 +43,24 @@ await kit.test("library: continue where I left off, pin, archive and undo, trash
   await pg.waitForSelector(".scriobh-prose");
   await waitFor(async () => (await list()).find((p) => p.title === "Alpha").last_document_id === a.doc, "project.open to record the document");
   await pg.goto(`${base()}/`);
-  const cont = pg.locator(".continue");
-  ok(await cont.isVisible(), "no Continue card");
-  ok((await cont.innerText()).includes("Alpha"), "the Continue card is not Alpha: " + (await cont.innerText()));
-  await cont.click();
+  const cont = pg.locator(".under .cont");
+  ok(await cont.isVisible(), "no Continue line");
+  ok((await cont.innerText()).includes("Alpha"), "the Continue line is not Alpha: " + (await cont.innerText()));
+  ok(await pg.locator(".bshelf > .book.face .t", { hasText: "Alpha" }).isVisible(), "the book you were in is not face out");
+  await cont.locator("a").click();
   await pg.waitForURL(new RegExp(`/p/${a.slug}/d/${a.doc}$`));
   await pg.goto(`${base()}/`);
 
   // Pin: Gamma moves to the front.
-  await pg.getByRole("button", { name: "Pin Gamma" }).click();
-  await waitFor(async () => (await titles(pg))[0] === "Gamma", "the pinned project to come first");
-  eq(await pg.getByRole("button", { name: "Unpin Gamma" }).getAttribute("aria-pressed"), "true", "pin state");
+  await pinVia(pg, "Gamma", "Pin to the front");
+  await waitFor(async () => (await spines(pg))[0] === "Gamma", "the pinned project to come first");
+  await pg.locator(".bshelf > .book.is-pinned .pin").first().waitFor({ state: "attached" });
+  ok((await pg.locator(".under .pinned").innerText()).includes("Gamma"), "the line under the shelf names the pinned book");
   await sleep(150); // htmx settles a redrawn shelf for 20 ms; a link pressed inside that gap would navigate instead
 
-  // Progress: a project with a goal shows a progress bar.
-  eq(await tile(pg, "Alpha").locator("progress").count(), 1, "a progress bar for a project with a word goal");
-  eq(await tile(pg, "Beta").locator("progress").count(), 0, "no bar without a goal");
+  // No book carries a count, a goal or a bar (DESIGN.md, "One count").
+  eq(await pg.locator("#shelf-wrap progress").count(), 0, "a progress bar on the shelf");
+  ok(!/\d+ (of|words)/.test(await pg.locator(".bshelf").innerText()), "a word count on the shelf");
 
   // Archive by keyboard, then Undo from the toast.
   await pg.getByRole("link", { name: "Actions for Beta" }).focus();
@@ -97,14 +108,16 @@ await kit.test("library: continue where I left off, pin, archive and undo, trash
   await waitFor(async () => (await pg.locator("body").innerText()).includes("The trash is empty."), "the trash empty state");
 });
 
-await kit.test("library without JavaScript: pin posts a form and comes back", async () => {
+await kit.test("library without JavaScript: the menu is a page, and pin posts a form and comes back", async () => {
   const ctx = await kit.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } });
   await ctx.addCookies(await main.cookies());
   const page = await ctx.newPage();
   await page.goto(`${base()}/`);
-  await page.getByRole("button", { name: "Unpin Gamma" }).click();
+  await page.getByRole("link", { name: "Actions for Gamma" }).click();
+  await page.getByRole("button", { name: "Unpin from the front" }).click();
   await page.waitForURL(`${base()}/`);
-  await page.getByRole("button", { name: "Pin Gamma" }).waitFor();
+  await page.getByRole("link", { name: "Actions for Gamma" }).click();
+  await page.getByRole("button", { name: "Pin to the front" }).waitFor();
   await ctx.close();
 });
 
@@ -130,7 +143,7 @@ await kit.test("library at 390 px: no sideways scroll, targets reachable, empty 
 
 await kit.test("settings: theme before first paint, reduced motion, writing prefs, profile, sessions", async () => {
   kit.allowed = [/status of 401/, /status of 422/];
-  await pg.goto(`${base()}/settings`);
+  await pg.goto(`${base()}/settings/appearance`);
   // The choice shows at once (no save), and the saved choice is rendered by the server on <html>.
   await pg.selectOption("#sf-theme", "dark");
   eq(await pg.locator("html").getAttribute("data-theme"), "dark", "live preview of the theme");
@@ -138,36 +151,40 @@ await kit.test("settings: theme before first paint, reduced motion, writing pref
   await pg.selectOption("#sf-editor_size", "22");
   await pg.selectOption("#sf-editor_measure", "60");
   await pg.selectOption("#sf-editor_font", "sans");
+  await pg.getByRole("button", { name: "Save", exact: true }).click();
+  await pg.waitForURL(/saved=prefs/);
+  ok(await pg.getByText("Saved", { exact: true }).isVisible(), "no confirmation");
+  await pg.goto(`${base()}/settings/writing`);
   await pg.selectOption("#sf-autosave_ms", "1000");
   await pg.locator("#ck-show_word_count").uncheck();
-  await pg.getByRole("button", { name: "Save settings" }).click();
-  await pg.waitForURL(/saved=prefs/);
-  ok(await pg.getByText("Settings saved.").isVisible(), "no confirmation");
+  await pg.getByRole("button", { name: "Save", exact: true }).click();
+  await pg.waitForURL(/\/settings\/writing\?saved=prefs/);
+  ok(await pg.getByText("Saved", { exact: true }).isVisible(), "no confirmation");
   // Served with the attributes: check the raw HTML, before any script could have run.
-  const raw = await (await main.request.get(`${base()}/settings`)).text();
+  const raw = await (await main.request.get(`${base()}/settings/appearance`)).text();
   ok(/<html[^>]*data-theme="dark"[^>]*data-motion="reduce"/.test(raw), "the theme and motion are not in the served <html>: " + raw.slice(0, 200));
   const bg = await pg.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  ok(bg === "rgb(19, 19, 17)", "dark theme background " + bg);
+  ok(bg === "rgb(27, 24, 20)", "dark theme background " + bg);
   const dur = await pg.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".btn")).transitionDuration));
   ok(dur < 0.001, "reduced motion left a transition of " + dur + " s");
   // The writing view takes the font, size, line length and autosave.
   const p = await project("Prefs book");
   await pg.goto(`${base()}/p/${p.slug}`);
   await pg.waitForSelector(".scriobh-prose");
-  const m = await pg.evaluate(() => ({ size: getComputedStyle(document.querySelector(".scriobh-prose")).fontSize, font: getComputedStyle(document.querySelector(".scriobh-prose")).fontFamily, counts: document.querySelector("#st-counts").getAttribute("aria-pressed"), auto: document.querySelector("#write").dataset.autosave }));
+  const m = await pg.evaluate(() => ({ size: getComputedStyle(document.querySelector(".scriobh-prose")).fontSize, font: getComputedStyle(document.querySelector(".scriobh-prose")).fontFamily, counts: document.querySelector("#st-counts").hidden, auto: document.querySelector("#write").dataset.autosave }));
   eq(m.size, "22px", "editor font size");
   ok(/Instrument Sans/.test(m.font), "editor font " + m.font);
-  eq(m.counts, "false", "word counts off by default");
+  eq(m.counts, true, "word counts are turned off, yet the bar shows the count"); // since Instrument I2 the bar's one count is the only count on the page
   eq(m.auto, "1000", "autosave interval");
   // Profile.
   await pg.goto(`${base()}/settings`);
   await pg.fill("#pf-name", "Máire Nolan");
-  await pg.getByRole("button", { name: "Save profile" }).click();
+  await pg.getByRole("button", { name: "Save", exact: true }).click();
   await pg.waitForURL(/saved=profile/);
   ok(await pg.getByRole("button", { name: /Account, Máire Nolan/ }).count() > 0, "the account button does not show the new name");
   await pg.fill("#pf-name", "   ");
   await pg.evaluate(() => document.querySelector("#pf-name").removeAttribute("required"));
-  await pg.getByRole("button", { name: "Save profile" }).click();
+  await pg.getByRole("button", { name: "Save", exact: true }).click();
   await pg.getByText("Give yourself a name.").waitFor();
   // Sessions: a second device appears, and can be signed out from here.
   const other = await kit.signedIn({ viewport: { width: 800, height: 600 } });
@@ -346,7 +363,8 @@ await kit.test("search: a project and every project; highlighted, escaped, opens
   await api(main, "PATCH", `/api/v1/docs/${p.doc}`, { base_revision: 1, title: "The Harbour", content: "The harbour was a bowl of <script>window.hacked=1</script> black mud, and the gulls argued.\n" });
   await api(main, "POST", `/api/v1/projects/${p.id}/docs`, { title: "Elsewhere", content: "Nothing here but weather.\n" });
   await pg.goto(`${base()}/`);
-  await pg.locator("#lib-q").fill("harb");
+  await pg.goto(`${base()}/search`);
+  await pg.locator("#search-q").fill("harb");
   await pg.keyboard.press("Enter");
   await pg.waitForURL(/\/search\?q=harb/);
   const group = pg.locator(".result-group", { hasText: "Search book" });
@@ -456,7 +474,7 @@ await kit.test("split chapter here: in one go from the rich editor (the palette)
   ok(after.every((d) => d.word_count < 25000), "both halves are under the limit: " + after.map((d) => d.word_count));
 });
 
-await kit.test("palette: add chapter and sign out from the keyboard; the status bar switch is a saved setting", async () => {
+await kit.test("palette: add chapter and sign out from the keyboard; the bar's count follows the account's setting", async () => {
   const p = await project("Palette actions");
   await pg.goto(`${base()}/p/${p.slug}`);
   await pg.waitForSelector(".scriobh-prose");
@@ -466,14 +484,19 @@ await kit.test("palette: add chapter and sign out from the keyboard; the status 
   await pg.keyboard.press("Enter");
   await pg.waitForURL(/\?new=1|\/d\//, { timeout: 10000 });
   eq((await api(main, "GET", `/api/v1/projects/${p.id}/docs`)).json.items.length, 2, "the palette added a chapter");
-  // The word-count switch in the status bar is the account's setting, not a browser leftover.
+  // The bar's count follows the account's setting. The status bar's own switch went with the status bar (Instrument I2, F-460):
+  // the step that pressed it is now one that turns the setting off and on.
   await pg.waitForSelector(".scriobh-prose");
-  await pg.locator("#st-counts").click();
-  await waitFor(async () => (await api(main, "GET", "/api/v1/me/prefs")).json.items.show_word_count === "false", "the switch to be saved to the account");
+  await api(main, "PUT", "/api/v1/me/prefs", { items: { show_word_count: "false" } });
+  await pg.reload({ waitUntil: "load" });
+  await pg.waitForSelector(".scriobh-prose");
+  ok(await pg.locator("#st-counts").isHidden(), "the count is on the bar with counts turned off");
   await api(main, "PUT", "/api/v1/me/prefs", { items: { show_word_count: "true" } });
   await pg.reload({ waitUntil: "load" });
   await pg.waitForSelector(".scriobh-prose");
-  eq(await pg.locator("#st-counts").getAttribute("aria-pressed"), "true", "Settings win over an earlier click");
+  await pg.locator("#st-counts").click();
+  await waitFor(() => pg.locator("#count-menu:popover-open").count(), "the count to open its menu", 3000);
+  await pg.keyboard.press("Escape");
   // Sign out through the palette (and sign back in for the steps after).
   await pg.keyboard.press(`${MOD}+Shift+p`);
   await pg.locator("#palette-input").fill("sign out");
@@ -487,12 +510,17 @@ await kit.test("review 2: focus after a shelf redraw, Undo by keyboard, dialogs 
   await project("Focus two");
   await pg.goto(`${base()}/`);
   const active = () => pg.evaluate(() => { const a = document.activeElement; return a ? (a.getAttribute("aria-label") || a.textContent || a.id || a.tagName).trim().slice(0, 40) : ""; });
-  // Pin by keyboard: focus comes back to the (redrawn) pin button of the same project.
-  await pg.getByRole("button", { name: "Pin Focus two" }).focus();
+  // Pin by keyboard, from the book's menu: the dialog closes and the redrawn shelf keeps focus on a control, not on the page.
+  await pg.getByRole("link", { name: "Actions for Focus two" }).focus();
   await pg.keyboard.press("Enter");
-  await waitFor(async () => (await active()) === "Unpin Focus two", "focus on the same control after a pin");
+  await pg.locator("dialog#dialog[open]").waitFor();
+  await sleep(300);
+  await pg.getByRole("button", { name: "Pin to the front" }).focus();
   await pg.keyboard.press("Enter");
-  await waitFor(async () => (await active()) === "Pin Focus two", "and after the unpin");
+  await pg.locator("dialog#dialog[open]").waitFor({ state: "detached" });
+  await waitFor(async () => (await spines(pg))[0] === "Focus two", "the pinned book to come first");
+  await sleep(300);
+  ok((await active()) !== "BODY" && (await active()) !== "", "focus is lost after a pin: " + (await active()));
   // Archive from the keyboard: the dialog closes, the toast's Undo has focus and works.
   await pg.getByRole("link", { name: "Actions for Focus one" }).focus();
   await pg.keyboard.press("Enter");
@@ -551,8 +579,10 @@ await kit.test("review 3: palette ids are unique however often it opens; Tab ski
   // Matching is contiguous or by word starts; scattered letters never match a long title.
   await input.fill("bnal");
   eq(await pg.locator("#palette-list [role=option]", { hasText: "Brand new after load" }).count(), 0, "scattered letters matched a long title");
-  await input.fill("ids bo");
-  ok((await pg.locator("#palette-list [role=option]").count()) >= 1, "word starts do not match");
+  // Each typed word begins a word of the title. The open book is not in "Other books" (its own chapters are in the list), so the
+  // title searched is the archived one made above.
+  await input.fill("bra af");
+  ok((await pg.locator("#palette-list [role=option]", { hasText: "Brand new after load" }).count()) === 1, "word starts do not match");
   await pg.keyboard.press("Escape");
 });
 
@@ -645,21 +675,21 @@ await kit.test("compile can be found: the card's menu, the palette by export or 
   await pg.locator("#palette-input").fill("docx");
   await pg.keyboard.press("Enter");
   await pg.waitForURL(new RegExp(`/p/${p.slug}/compile$`));
-  // The top tabs: Compile is there, and the bar does not have to scroll to reach it, on the outline at 1280 and 1024 and on the
-  // writing view at 1280 and 1440 (where a Focus label once cut Compile off). (The writing view at 1024 already overflowed before Compile; docs/OPEN-QUESTIONS.md says so.)
+  // The top tabs: Finish (Compile's page) is there, and the bar does not have to scroll to reach it, on the outline at 1280 and 1024 and on the
+  // writing view at 1280 and 1440 (where a Focus label once cut Compile off). (The writing view at 1024 is measured by e2e-bar.)
   const tabs = pg.locator("nav.ptabs");
   for (const [w, path] of [[1280, "outline"], [1024, "outline"], [1280, "write"], [1440, "write"]]) {
     await pg.setViewportSize({ width: w, height: 800 });
     await pg.goto(`${base()}/p/${p.slug}${path === "write" ? "" : "/outline"}`);
     await pg.waitForSelector("nav.ptabs");
-    ok(await tabs.getByRole("link", { name: "Compile", exact: true }).isVisible(), `the Compile tab shows at ${w} on ${path}`);
+    ok(await tabs.getByRole("link", { name: "Finish", exact: true }).isVisible(), `the Finish tab shows at ${w} on ${path}`);
     const fit = await tabs.evaluate((n) => n.scrollWidth <= n.clientWidth + 1);
     ok(fit, `the top tabs fit at ${w} on ${path} without scrolling`);
     if (path === "write") {
-      // The writing header keeps Saved and the Compendium button at 1280; the chapter's name is what gives way.
+      // The writing header keeps Saved and the Canon button at 1280; the chapter's name is what gives way.
       await pg.waitForFunction(() => { const s = document.getElementById("save-state"); return s && !s.hidden; }, null, { timeout: 15000 });
       ok(await pg.locator("#save-state").isVisible(), `Saved shows in the writing header at ${w}`);
-      ok(await pg.locator("#comp-open").isVisible(), `the Compendium button shows in the writing header at ${w}`);
+      ok(await pg.locator("#canon-open").isVisible(), `the Canon button shows in the writing header at ${w}`);
     }
   }
   // At 390 px the top tabs are not shown: Compile is under More, and not in the bottom bar.
@@ -667,9 +697,9 @@ await kit.test("compile can be found: the card's menu, the palette by export or 
   await pg.goto(`${base()}/p/${p.slug}/outline`);
   await pg.waitForSelector(".tabbar");
   ok(!(await tabs.isVisible()), "no top tabs at 390");
-  eq(await pg.locator(".tabbar a.tab", { hasText: "Compile" }).count(), 0, "no Compile in the bottom bar at 390");
+  eq(await pg.locator(".tabbar a.tab", { hasText: "Finish" }).count(), 0, "no Finish in the bottom bar at 390");
   await pg.locator(".tabbar").getByRole("button", { name: "More" }).click();
-  ok(await pg.locator("#account a.menu-item", { hasText: "Compile" }).isVisible(), "Compile is under More at 390");
+  ok(await pg.locator("#account a.menu-item", { hasText: "Finish" }).isVisible(), "Finish is under More at 390");
   await pg.setViewportSize({ width: 1000, height: 700 });
 });
 

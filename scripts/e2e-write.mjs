@@ -15,7 +15,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { build, findChromium, rm, signIn, startServer, tempDir } from "./harness.mjs";
-import { armOk } from "./e2e-kit.mjs";
+import { armOk, pinEdges, railOpen } from "./e2e-kit.mjs";
 
 const args = process.argv.slice(2);
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : "";
@@ -72,6 +72,7 @@ const initScript = () => {
 async function newContext(opts = {}) {
   const ctx = await browser.newContext({ serviceWorkers: "block", ...opts });
   await ctx.addInitScript(initScript);
+  await ctx.addInitScript(pinEdges); // the bars stay in, as in e2e-kit
   return ctx;
 }
 async function newSignedIn(opts = {}, who) {
@@ -623,6 +624,7 @@ await test("tree: keyboard reorder, indent, outdent, rename, trash and undo", as
 await test("tree: pointer drag moves a document, with an insertion indicator", async () => {
   const { p, ids } = await treeSetup(["Two", "Three", "Four"]);
   await open(pg, p, ids.One);
+  await railOpen(pg); // at rest the rows are marks; pointed at, the rail opens and stays open while the drag is in it (Instrument I2)
   const from = await rowFor(pg, "Four");
   const to = await rowFor(pg, "One");
   const fb = await from.boundingBox(), tb = await to.boundingBox();
@@ -652,6 +654,7 @@ await test("tree: add chapter, scene and part; creating focuses the title", asyn
   const { p, ids } = await treeSetup([]);
   await open(pg, p, ids.One);
   await (await rowFor(pg, "One")).focus();
+  await railOpen(pg); // the add button is in the rail's open contents (Instrument I2)
   await pg.locator("#add-btn").click();
   await pg.getByRole("menuitem", { name: "Add scene" }).click();
   await pg.waitForURL(/\?new=1|\/d\//);
@@ -662,6 +665,7 @@ await test("tree: add chapter, scene and part; creating focuses the title", asyn
   await pg.keyboard.press("Enter");
   await waitSaved(pg);
   await waitFor(async () => (await serverOrder(p)).join("|") === "One|-A scene", "a scene lands inside the chapter");
+  await railOpen(pg);
   await pg.locator("#add-btn").click();
   await pg.getByRole("menuitem", { name: "Add part" }).click();
   await pg.waitForSelector(".scriobh-prose");
@@ -698,7 +702,7 @@ await test("tree: word counts shown equal the server's", async () => {
   await csp(pg, "main");
 });
 
-await test("prev/next, jump list and Alt+PageDown flush before navigating", async () => {
+await test("prev/next, the switcher and Alt+PageDown flush before navigating", async () => {
   const { p, ids } = await treeSetup(["Two", "Three"]);
   await open(pg, p, ids.One);
   await typeText(pg, "Typed then navigated at once.");
@@ -706,8 +710,8 @@ await test("prev/next, jump list and Alt+PageDown flush before navigating", asyn
   await pg.waitForURL(new RegExp(`/d/${ids.Two}$`));
   eq((await body(main, ids.One)), "Typed then navigated at once.", "text saved before leaving");
   await pg.waitForSelector(".scriobh-prose");
-  await pg.locator("#jump-open").click();
-  await pg.locator("#jump-input").fill("thr");
+  await pg.keyboard.press(`${MOD}+o`); // the switcher (the jump-to-chapter dialog went in Instrument I2)
+  await pg.locator("#palette-input").fill("thr");
   await pg.keyboard.press("Enter");
   await pg.waitForURL(new RegExp(`/d/${ids.Three}$`));
   await pg.getByRole("link", { name: /Previous/ }).click();
@@ -841,7 +845,7 @@ await test("row menu (the touch route): indent, move to, trash, on a phone", asy
   const page = await ctx.newPage();
   watch(page, "phone menu");
   await open(page, p, ids.One);
-  await page.locator("#tree-toggle").tap();
+  await page.locator("#save-state").tap(); await page.locator("#tree-toggle").tap(); // the strip's Chapters (DESIGN.md "The phone")
   const moreOf = (t) => page.locator("#tree .tree-row", { has: page.locator(".tree-title", { hasText: new RegExp(`^${t}$`) }) }).locator(".tree-more");
   await moreOf("Two").tap();
   await page.locator("#row-menu").waitFor({ state: "visible" });
@@ -1053,10 +1057,10 @@ await test("review: a slow tree answer does not take focus from the editor; the 
   eq(await pg.evaluate(() => document.activeElement.classList.contains("scriobh-prose")), true, "focus stayed in the editor");
   await waitFor(async () => (await serverOrder(p)).join("|") === "One|Three|Two", "the move");
   await pg.unroute("**/ui/docs/*/move");
-  // Previous, next, the position and the jump list were rebuilt from the tree.
-  await waitFor(async () => (await pg.locator("#jump-list li .j-title").allInnerTexts()).join("|") === "One|Three|Two", "the jump list to follow the tree");
+  // Previous, next and the switcher's chapters follow the tree.
+  await waitFor(() => pg.evaluate(() => window.scriobh.tree.chapters().map((c) => c.label).join("|") === "One|Three|Two"), "the switcher's chapters to follow the tree");
   eq(await pg.locator("#write").getAttribute("data-next"), `/p/${p.slug}/d/${ids.Three}`, "data-next");
-  ok((await pg.locator("#st-pos").innerText()).startsWith("Document 1 of 3"), "position: " + (await pg.locator("#st-pos").innerText()));
+  // "Document 1 of 3" left with the status bar (Instrument I2); the rail's current mark is the position now
   await waitSaved(pg);
 });
 
@@ -1140,14 +1144,13 @@ if (!noPhone) await test("phone 390x844, 4x CPU: typing latency, drawer, sheet, 
   // The drawer, the chapter sheet and the formatting bar.
   ok(await page.locator("#fmtbar").isVisible(), "formatting bar visible on a phone");
   const box = await page.locator("#fmtbar").boundingBox();
-  ok(box.height >= 44 && box.y + box.height <= 844 - 56 + 1, `formatting bar geometry ${JSON.stringify(box)}`);
-  // The buttons the bar shows (the strip is behind Aa on a phone, U11.3: closed, Undo, Redo and Aa; open, all of them), 44 px each way.
+  ok(box.height >= 44 && Math.abs(box.y + box.height - 844) <= 1, `formatting bar at the foot of the screen, with no tab bar under it on the writing page: ${JSON.stringify(box)}`);
+  // The buttons the bar shows (the whole row, with no Aa, on a phone), 44 px each way.
   const smallShown = () => page.locator("#fmtbar .tb").evaluateAll((bs) => bs.filter((b) => b.getClientRects().length > 0).filter((b) => b.getBoundingClientRect().width < 43.5 || b.getBoundingClientRect().height < 43.5).length);
   eq(await smallShown(), 0, "touch targets below 44 px in the formatting bar");
-  await page.locator("#fmt-aa").tap();
-  eq(await smallShown(), 0, "touch targets below 44 px in the formatting bar with Aa open");
-  await page.locator("#fmt-aa").tap();
-  await page.locator("#tree-toggle").tap();
+  eq(await page.locator("#fmt-aa").count(), 0, "there is no Aa button");
+  ok((await page.locator("#fmtbar .tb").evaluateAll((bs) => bs.filter((b) => b.getClientRects().length > 0).length)) >= 15, "every group of the row shows without a tap");
+  await page.locator("#save-state").tap(); await page.locator("#tree-toggle").tap(); // the strip's Chapters (DESIGN.md "The phone")
   await waitFor(async () => (await page.locator("#rail").evaluate((r) => r.classList.contains("is-open"))), "drawer to open");
   ok(await page.locator("#tree-filter").isVisible(), "search field at the top of the drawer");
   await page.locator("#tree-filter").fill("zzz");
@@ -1155,12 +1158,8 @@ if (!noPhone) await test("phone 390x844, 4x CPU: typing latency, drawer, sheet, 
   await page.locator("#tree-filter").fill("");
   await page.keyboard.press("Escape");
   await waitFor(async () => !(await page.locator("#rail").evaluate((r) => r.classList.contains("is-open"))), "drawer to close");
-  eq(await page.evaluate(() => document.activeElement.id), "tree-toggle", "focus returns to the opener");
-  await page.locator("#jump-open").tap();
-  ok(await page.locator("#jump").evaluate((d) => d.open), "chapter sheet opens");
-  const sheet = await page.locator("#jump").boundingBox();
-  ok(Math.abs(sheet.y + sheet.height - 844) < 2, `the sheet is a bottom sheet: ${JSON.stringify(sheet)}`);
-  await page.keyboard.press("Escape");
+  eq(await page.evaluate(() => document.activeElement.id), "save-state", "focus returns to the dot (the strip that held Chapters has closed)");
+  // (the chapter sheet went in Instrument I2: the strip's Chapters, above, is how a phone finds a chapter)
   // Typing 2,000 characters.
   await page.locator(".scriobh-prose").tap();
   const sentence = "The tide had gone out and taken the light with it, and the boats lay over on their sides. ";

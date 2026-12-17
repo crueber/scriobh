@@ -279,7 +279,7 @@ func (s *Service) readSnapshot(projectID string, includeNotes, includeCover bool
 			return nil, &Error{Code: CodeInternal, Message: "The mirror's project.json lists a document that cannot be read; run a mirror rebuild.", cause: err}
 		}
 		if !pushable(d.Path) {
-			// The message does not name the path: it can belong to the bible, which a
+			// The message does not name the path: it can belong to the Canon, which a
 			// person reading this error may not be allowed to see. The log has it.
 			s.log.Warn("git: the mirror lists a file that is not pushed", "project", projectID, "path", shorten(d.Path))
 			return nil, gerr(CodeInternal, "The mirror lists a file that is not pushed. Run a mirror rebuild; if it persists, the server log names it.")

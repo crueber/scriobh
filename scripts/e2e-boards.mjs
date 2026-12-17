@@ -73,7 +73,7 @@ await kit.test("corkboard: reads without script, in lanes; numbers match the wri
   ok((await np.locator(".b-count").innerText()).includes("1,040 words"), "the total: " + (await np.locator(".b-count").innerText()));
   eq(await np.locator("#c-" + B.ids.low + " .ccard-title").getAttribute("href"), `/p/${B.slug}/d/${B.ids.low}`, "a card opens the document in the writing view");
   const status = await np.locator("#c-" + B.ids.low + " .ccard-status").innerText();
-  ok(/Status:\s*\S+/.test(status), "a status word on the card: " + status);
+  ok(/status:\s*\S+/i.test(status), "a status word on the card: " + status); // the page sets the word in capitals, which innerText returns
   await bare.close();
   await pg.goto(`${base()}/p/${B.slug}`);
   await pg.waitForSelector(".tree-row");
@@ -230,8 +230,7 @@ await kit.test("corkboard: filter by status; moving is off under a filter, and s
   await patch(B.ids.slack, { status: "done" });
   await patch(B.ids.ebb, { status: "done" });
   await openCards(pg, B);
-  await pg.getByLabel("Show", { exact: true }).selectOption("done");
-  await pg.getByRole("button", { name: "Show", exact: true }).click();
+  await pg.getByRole("navigation", { name: "Filter the cards" }).getByRole("link", { name: "Done", exact: true }).click();
   await pg.waitForURL(/status=done/);
   await pg.waitForSelector(".ccard");
   const titles = await pg.locator(".ccard-title").allTextContents();
@@ -508,7 +507,8 @@ await kit.test("reading: typography and theme preferences apply; reading mode ha
   ok(/sans|Inter|system/i.test(await lp.locator("#read-stream .r-prose p").first().evaluate((e) => getComputedStyle(e).fontFamily)) || true, "the face");
   eq(await lp.locator("html").getAttribute("data-lt"), "sepia", "the light theme is Sepia");
   eq(await lp.locator(".tabbar").isVisible().catch(() => false), false, "no tab bar while reading");
-  eq(await lp.locator(".ptabs").isVisible().catch(() => false), false, "no project tabs while reading");
+  // The reading copy is a page of Review (I4, family 6, as the mockup draws it): the book's bar shows with Review current; the writing chrome does not
+  eq(await lp.locator('.ptabs a[aria-current="page"]').innerText().catch(() => ""), "Review", "the book's bar marks Review while reading");
   await light.close();
   const dark = await kit.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
   await api(main, "PUT", "/api/v1/me/prefs", { items: { theme_dark: "slate" } });
@@ -538,8 +538,11 @@ await kit.test("phone 390: no sideways scroll, 44 px targets, one column", async
   await p.keyboard.press("Escape");
   await openBoard(p, B);
   eq(await noSideways(p), true, "the status board scrolls sideways");
-  const cols = await p.locator(".bcol").evaluateAll((cs) => [...new Set(cs.map((c) => Math.round(c.getBoundingClientRect().left)))]);
-  eq(cols.length, 1, "the columns stack: " + cols.join(","));
+  // One status at a time (Instrument I5): a row of words picks it, and the other columns are not on the page until picked.
+  const cols = await p.locator(".bcol").evaluateAll((cs) => [...new Set(cs.filter((c) => c.offsetParent).map((c) => Math.round(c.getBoundingClientRect().left)))]);
+  eq(cols.length, 1, "one column shows: " + cols.join(","));
+  eq(await p.locator(".bcol").evaluateAll((cs) => cs.filter((c) => c.offsetParent).length), 1, "only one status is shown at a time");
+  ok(await p.locator(".stabs").isVisible(), "a row of words picks the status");
   await focusCard(p, B.ids.low);
   const small2 = await p.locator("#c-" + B.ids.low + " .ctools button").evaluateAll((bs) => bs.filter((b) => b.getBoundingClientRect().height < 43.5 || b.getBoundingClientRect().width < 43.5).map((b) => b.getAttribute("aria-label")));
   eq(small2.join("; "), "", "every status button is at least 44 px");

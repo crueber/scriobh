@@ -27,6 +27,8 @@ type Row struct {
 	ID    string
 	Words string
 	Alts  []Alt
+	// Tap is true for a row with no key (the dot): the window draws the word for a tap where the caps would be.
+	Tap bool
 }
 
 // Section is a group of rows, with its heading. Here is true for the sections that are about the page the person is on.
@@ -89,7 +91,7 @@ func Build(t Translator, scope string, ai, edit bool) []Section {
 			if e.Group != g.ID || (e.Needs == "ai" && !ai) || (e.Needs == "edit" && !edit) {
 				continue
 			}
-			row := Row{ID: e.ID, Words: t("kb." + e.ID)}
+			row := Row{ID: e.ID, Words: t("kb." + e.ID), Tap: e.Tap}
 			for _, k := range e.Keys {
 				row.Alts = append(row.Alts, Alt{Caps: Caps(t, k)})
 			}

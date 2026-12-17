@@ -361,7 +361,7 @@ func TestPicturesGoWhenTheImportFailsPartWay(t *testing.T) {
 	}
 }
 
-func TestSheetsBecomeEntitiesOfTheProjectsCompendium(t *testing.T) {
+func TestSheetsBecomeEntitiesOfTheProjectsCanon(t *testing.T) {
 	e := newEnv(t)
 	z := zipDir(t, filepath.Join(fx, "Tiny.scriv"))
 	pv := e.previewConv(imports.PreviewIn{Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities})
@@ -369,13 +369,13 @@ func TestSheetsBecomeEntitiesOfTheProjectsCompendium(t *testing.T) {
 		t.Fatalf("%d sheets in the preview", pv.Sheets)
 	}
 	out := e.applyConv(pv, imports.ApplyIn{Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities})
-	if out.Entities != 2 || out.CompendiumID == "" {
-		t.Fatalf("entities %d, compendium %q, warnings %v", out.Entities, out.CompendiumID, out.Warnings)
+	if out.Entities != 2 || out.CanonID == "" {
+		t.Fatalf("entities %d, canon %q, warnings %v", out.Entities, out.CanonID, out.Warnings)
 	}
-	if n := e.count(`SELECT count(*) FROM projects WHERE id = ? AND compendium_id = ?`, out.ProjectID, out.CompendiumID); n != 1 {
-		t.Fatal("the Compendium is not the project's primary")
+	if n := e.count(`SELECT count(*) FROM projects WHERE id = ? AND canon_id = ?`, out.ProjectID, out.CanonID); n != 1 {
+		t.Fatal("the Canon is not the project's primary")
 	}
-	if n := e.count(`SELECT count(*) FROM entities WHERE compendium_id = ? AND ((name = 'Mara' AND kind = 'character') OR (name = 'Saltmouth' AND kind = 'place'))`, out.CompendiumID); n != 2 {
+	if n := e.count(`SELECT count(*) FROM entities WHERE canon_id = ? AND ((name = 'Mara' AND kind = 'character') OR (name = 'Saltmouth' AND kind = 'place'))`, out.CanonID); n != 2 {
 		t.Fatalf("the entities are not there (%d)", n)
 	}
 	if n := e.count(`SELECT count(*) FROM research_notes WHERE project_id = ? AND title IN ('Mara','Saltmouth')`, out.ProjectID); n != 0 {
@@ -385,42 +385,42 @@ func TestSheetsBecomeEntitiesOfTheProjectsCompendium(t *testing.T) {
 		t.Errorf("an ordinary research note was lost")
 	}
 
-	// Adding to a project whose Compendium already has Mara: Mara stays a note.
+	// Adding to a project whose Canon already has Mara: Mara stays a note.
 	ap := e.must(e.w, "import.append_preview", imports.AppendPreviewIn{ProjectID: out.ProjectID, Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities}).(imports.PreviewOut)
 	ao := e.must(e.w, "import.append", imports.AppendIn{ProjectID: out.ProjectID, Token: ap.Token, Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities}).(imports.ApplyOut)
 	if ao.Entities != 0 || e.count(`SELECT count(*) FROM research_notes WHERE project_id = ? AND title = 'Mara'`, out.ProjectID) != 1 {
-		t.Errorf("a name the Compendium has: entities %d, warnings %v", ao.Entities, ao.Warnings)
+		t.Errorf("a name the Canon has: entities %d, warnings %v", ao.Entities, ao.Warnings)
 	}
 
-	// A project with no primary Compendium keeps them as notes, and says so.
+	// A project with no primary Canon keeps them as notes, and says so.
 	bid := e.must(e.w, "project.create", projects.CreateIn{Title: "Bare"}).(projects.Item).Item.ID
 	bp := e.must(e.w, "import.append_preview", imports.AppendPreviewIn{ProjectID: bid, Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities}).(imports.PreviewOut)
 	bo := e.must(e.w, "import.append", imports.AppendIn{ProjectID: bid, Token: bp.Token, Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities}).(imports.ApplyOut)
-	if bo.Entities != 0 || !strings.Contains(strings.Join(bo.Warnings, " "), "no primary Compendium") {
+	if bo.Entities != 0 || !strings.Contains(strings.Join(bo.Warnings, " "), "no primary Canon") {
 		t.Errorf("no primary: entities %d, warnings %v", bo.Entities, bo.Warnings)
 	}
 
-	// An editor of the project who may only read its Compendium: notes.
+	// An editor of the project who may only read its Canon: notes.
 	ed := e.user("editor", ops.RoleWriter)
 	now := db.Now()
 	if err := e.d.WithTx(context.Background(), func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO project_members(project_id, user_id, role, created_at) VALUES (?,?,?,?)`, out.ProjectID, ed.UserID, "editor", now); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO compendium_members(compendium_id, user_id, role, created_at) VALUES (?,?,?,?)`, out.CompendiumID, ed.UserID, "reader", now)
+		_, err := tx.Exec(`INSERT INTO canon_members(canon_id, user_id, role, created_at) VALUES (?,?,?,?)`, out.CanonID, ed.UserID, "reader", now)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	before := e.count(`SELECT count(*) FROM entities WHERE compendium_id = ?`, out.CompendiumID)
+	before := e.count(`SELECT count(*) FROM entities WHERE canon_id = ?`, out.CanonID)
 	ep := e.must(ed, "import.append_preview", imports.AppendPreviewIn{ProjectID: out.ProjectID, Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities}).(imports.PreviewOut)
 	eo := e.must(ed, "import.append", imports.AppendIn{ProjectID: out.ProjectID, Token: ep.Token, Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities}).(imports.ApplyOut)
-	if eo.Entities != 0 || e.count(`SELECT count(*) FROM entities WHERE compendium_id = ?`, out.CompendiumID) != before {
-		t.Errorf("a reader of the Compendium wrote to it: %v", eo.Warnings)
+	if eo.Entities != 0 || e.count(`SELECT count(*) FROM entities WHERE canon_id = ?`, out.CanonID) != before {
+		t.Errorf("a reader of the Canon wrote to it: %v", eo.Warnings)
 	}
 }
 
-// A key pinned to one project cannot reach a new project's Compendium through
+// A key pinned to one project cannot reach a new project's Canon through
 // an import, nor another project's.
 func TestPinnedKeyCannotWriteEntitiesElsewhere(t *testing.T) {
 	e := newEnv(t)
@@ -429,14 +429,14 @@ func TestPinnedKeyCannotWriteEntitiesElsewhere(t *testing.T) {
 	key := ops.Principal{UserID: e.w.UserID, Role: e.w.Role, Via: "apikey", Scope: "write", ProjectID: mine, KeyID: "key_test"}
 	pv := e.previewConv(imports.PreviewIn{Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities})
 	if _, err := e.call(key, "import.apply", imports.ApplyIn{Token: pv.Token, Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities}); err == nil || ops.AsError(err).Code == ops.CodeConflict {
-		t.Errorf("a pinned key made a new project (and its Compendium): %v", err)
+		t.Errorf("a pinned key made a new project (and its Canon): %v", err)
 	}
 	other := e.must(e.w, "project.create", projects.CreateIn{Title: "Other"}).(projects.Item).Item.ID
 	if _, err := e.call(key, "import.append_preview", imports.AppendPreviewIn{ProjectID: other, Name: "Tiny.scriv.zip", Zip: z, ScrivSheets: imports.SheetsEntities}); ops.AsError(err).Code != ops.CodeNotFound {
 		t.Errorf("a pinned key reached another project: %v", err)
 	}
-	if n := e.count(`SELECT count(*) FROM compendiums`); n != 0 {
-		t.Errorf("%d Compendiums made", n)
+	if n := e.count(`SELECT count(*) FROM canons`); n != 0 {
+		t.Errorf("%d Canons made", n)
 	}
 }
 

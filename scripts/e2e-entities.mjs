@@ -15,22 +15,25 @@ const { ctx: main, page: pg } = await kit.signedIn();
 kit.main = pg;
 const rd = await kit.signedIn({}, "reader@dev.scriobh"); // signs in first, so the owner can add them by email
 
-const comp = (await api(main, "POST", "/api/v1/compendiums", { name: "Salt Bible" })).json.item;
+const comp = (await api(main, "POST", "/api/v1/canons", { name: "Salt Bible" })).json.item;
 const cu = (p = "") => `${base()}/c/${comp.slug}${p}`;
-ok((await api(main, "POST", `/api/v1/compendiums/${comp.id}/members`, { email: "reader@dev.scriobh", role: "reader" })).status < 300, "adding the reader");
+ok((await api(main, "POST", `/api/v1/canons/${comp.id}/members`, { email: "reader@dev.scriobh", role: "reader" })).status < 300, "adding the reader");
 const proj = (await api(main, "POST", "/api/v1/projects", { title: "The Salt Road", kind: "novel" })).json.item;
-ok((await api(main, "PUT", `/api/v1/projects/${proj.id}/compendium`, { compendium_id: comp.id })).status < 300, "setting the primary Compendium");
-const mk = async (kind, name, extra = {}) => (await api(main, "POST", `/api/v1/compendiums/${comp.id}/entities`, { kind, name, ...extra })).json.item;
+ok((await api(main, "PUT", `/api/v1/projects/${proj.id}/canon`, { canon_id: comp.id })).status < 300, "setting the primary Canon");
+const mk = async (kind, name, extra = {}) => (await api(main, "POST", `/api/v1/canons/${comp.id}/entities`, { kind, name, ...extra })).json.item;
 const getE = async (id) => (await api(main, "GET", `/api/v1/entities/${id}`)).json.item;
 const idOf = (url) => /\/e\/(ent_\w+)/.exec(url)[1];
 let maire, quay;
 
 await kit.test("entities: the empty list invites the first one, and the keyboard adds it", async () => {
-  await pg.goto(cu("/entities"));
-  await pg.getByRole("heading", { name: "Entities", exact: true }).waitFor();
+  // Arriving from the book's own bar: its word for the Canon opens the cast, under the book's bar with Characters & places current.
+  await pg.goto(`${base()}/p/${proj.slug}/canon/open`);
+  await pg.waitForURL(/\/c\/[^/]+\/entities/);
+  await pg.getByRole("heading", { name: "Everyone", exact: true }).waitFor();
   const body = await pg.locator("body").innerText();
-  ok(body.includes("No entities yet"), "no invitation");
-  eq(await pg.locator(".ptabs a[aria-current=page]").innerText(), "Entities", "the current Compendium tab");
+  ok(body.includes("Nobody is in this Canon yet"), "no invitation");
+  eq(await pg.locator(".ptabs a[aria-current=page]").innerText(), "Characters & places", "the current word of the book's bar");
+  ok((await pg.locator("nav.words a", { hasText: "Timeline" }).count()) === 1, "the Canon's own words in the page");
   let found = false;
   for (let i = 0; i < 60 && !found; i++) {
     await pg.keyboard.press("Tab");
@@ -41,7 +44,8 @@ await kit.test("entities: the empty list invites the first one, and the keyboard
   await pg.keyboard.press("Enter");
   await pg.getByText("The entity is added.").waitFor();
   maire = idOf(pg.url());
-  eq(await pg.locator("h1").innerText(), "Máire Nolan", "the sheet's heading");
+  eq(await pg.locator("h1").innerText(), "Máire Nolan", "the entry's heading");
+  ok((await pg.locator("#sheet").getAttribute("class")).includes("entry"), "the entry page");
   eq((await getE(maire)).kind, "character", "the default kind");
 });
 
@@ -66,15 +70,18 @@ await kit.test("entities: custom fields are defined on their own page and appear
   ok(/type cannot change/i.test(err), "the refusal: " + err);
   eq(await pg.locator("#nf-key").inputValue(), "fare", "the typed key is kept");
   // On the sheet.
-  await pg.goto(cu("/e/" + maire));
+  await pg.goto(cu("/e/" + maire + "?edit=1"));
   // an empty field is a quiet slot in its place and takes the words as it is; with more than eight empty the rest wait behind one row
   if (!(await pg.locator("#ef-fare").isVisible())) await pg.getByText(/Show \d+ more fields/).click();
   await pg.locator("#ef-fare").fill("34");
   await pg.getByRole("button", { name: "Save", exact: true }).click();
   await pg.getByText("Saved.", { exact: true }).waitFor();
-  eq(await pg.locator("#ef-fare").inputValue(), "34", "the value after saving");
+  // Saving returns to the page, where the value reads as a fact.
+  ok((await pg.locator("#fields").innerText()).includes("34"), "the value after saving");
   eq((await getE(maire)).fields.fare, "34", "the stored value");
   // A value of the wrong type is explained and kept in its box.
+  await pg.getByRole("link", { name: "Edit", exact: true }).click();
+  await pg.locator("#ef-fare").waitFor();
   await pg.locator("#ef-fare").fill("a lot");
   await pg.getByRole("button", { name: "Save", exact: true }).click();
   await pg.locator("#ent-error").waitFor();
@@ -83,7 +90,7 @@ await kit.test("entities: custom fields are defined on their own page and appear
 });
 
 await kit.test("entities: the sheet, by keyboard alone, to a saved summary", async () => {
-  await pg.goto(cu("/e/" + maire));
+  await pg.goto(cu("/e/" + maire + "?edit=1"));
   let found = false;
   for (let i = 0; i < 80 && !found; i++) {
     await pg.keyboard.press("Tab");
@@ -105,7 +112,7 @@ await kit.test("entities: the sheet, by keyboard alone, to a saved summary", asy
 await kit.test("entities: an alias, and the message when another entity already uses the word", async () => {
   kit.allowed.push(/status of 422/); // the refusals this step provokes are answered 422
   quay = (await mk("place", "Salt Quay", { summary: "Where the road meets the water." })).id;
-  await pg.goto(cu("/e/" + maire));
+  await pg.goto(cu("/e/" + maire + "?edit=1"));
   await pg.locator("#ea-alias").fill("Mam");
   await pg.getByRole("button", { name: "Add the name" }).click();
   await pg.getByText("Another name added.").waitFor();
@@ -124,7 +131,7 @@ await kit.test("entities: an alias, and the message when another entity already 
 
 await kit.test("entities: a relationship reads from each side", async () => {
   kit.allowed.push(/status of 422/); // the refusals this step provokes are answered 422
-  await pg.goto(cu("/e/" + maire));
+  await pg.goto(cu("/e/" + maire + "?edit=1"));
   await pg.getByText("Add a relationship", { exact: true }).click();
   await pg.locator("#er-other").fill("Salt Quay");
   await pg.locator("#er-label").fill("keeps the ferry at");
@@ -137,11 +144,11 @@ await kit.test("entities: a relationship reads from each side", async () => {
   const t2 = await pg.locator("#relations").innerText();
   ok(t2.includes("ferry kept by") && t2.includes("Máire Nolan") && t2.includes("from the other"), "the other side: " + t2);
   // A name that is not here is explained.
-  await pg.goto(cu("/e/" + maire));
+  await pg.goto(cu("/e/" + maire + "?edit=1"));
   await pg.getByText("Add a relationship", { exact: true }).click();
   await pg.locator("#er-other").fill("Nobody at all");
   await pg.getByRole("button", { name: "Add the relationship" }).click();
-  ok((await pg.locator("#ent-error").innerText()).includes("No entity in this Compendium has that name"), "no explanation for an unknown name");
+  ok((await pg.locator("#ent-error").innerText()).includes("No entity in this Canon has that name"), "no explanation for an unknown name");
 });
 
 await kit.test("entities: search finds an entity by an alias and says where it matched", async () => {
@@ -156,14 +163,14 @@ await kit.test("entities: search finds an entity by an alias and says where it m
   await pg.keyboard.press("Enter");
   await pg.waitForURL(/q=zzzz/);
   ok((await pg.locator("#ent-list").innerText()).includes("Nothing matches"), "no honest empty state for a search");
-  await pg.getByRole("link", { name: "Places" }).click();
+  await pg.getByRole("link", { name: "Places", exact: true }).click();
   await pg.waitForURL(/kind=place/);
   await pg.getByRole("link", { name: "Clear" }).click();
   ok((await pg.locator("#ent-list").innerText()).includes("Salt Quay"), "the kind filter lost the place");
 });
 
 await kit.test("entities: the Markdown preview is rendered by the server, and hidden again", async () => {
-  await pg.goto(cu("/e/" + maire));
+  await pg.goto(cu("/e/" + maire + "?edit=1"));
   const btn = pg.getByRole("button", { name: "Preview" });
   await btn.waitFor();
   await pg.locator("#es-body").fill("She knows **every** tide.\n\n<script>alert(1)</script>");
@@ -179,7 +186,7 @@ await kit.test("entities: the Markdown preview is rendered by the server, and hi
 
 await kit.test("entities: a stale save keeps the person's text and offers Keep mine and Use theirs", async () => {
   kit.allowed.push(/status of 422/); // the refusals this step provokes are answered 422
-  await pg.goto(cu("/e/" + maire));
+  await pg.goto(cu("/e/" + maire + "?edit=1"));
   const r1 = await api(main, "PATCH", `/api/v1/entities/${maire}`, { summary: "Changed by someone else." });
   ok(r1.status === 200, "the other change: " + r1.status);
   await pg.locator("#es-summary").fill("My careful summary");
@@ -195,20 +202,20 @@ await kit.test("entities: a stale save keeps the person's text and offers Keep m
   eq((await getE(maire)).summary, "My careful summary", "Keep mine did not save");
 });
 
-await kit.test("entities: a project's override is its own, and clearing returns the Compendium's", async () => {
+await kit.test("entities: a project's override is its own, and clearing returns the Canon's", async () => {
   await pg.goto(`${base()}/p/${proj.slug}/entities`);
-  await pg.getByRole("heading", { name: "Entities", exact: true }).waitFor();
+  await pg.getByRole("heading", { name: "Everyone", exact: true }).waitFor();
   const list = await pg.locator("#ent-list").innerText();
-  ok(list.includes("Máire Nolan") && list.includes("Primary Compendium"), "the project's list: " + list);
+  ok(list.includes("Máire Nolan") && list.includes("Primary Canon"), "the project's list: " + list);
   await pg.getByRole("link", { name: "Máire Nolan" }).click();
   await pg.locator("#ov-name").fill("Mairín");
   await pg.locator("#ov-notes").fill("Older in this book.");
   await pg.getByRole("button", { name: /Save this book/ }).click();
   await pg.getByText("override is saved").waitFor();
   eq(await pg.locator("h1").innerText(), "Mairín", "the book's name");
-  eq((await getE(maire)).name, "Máire Nolan", "an override changed the Compendium");
+  eq((await getE(maire)).name, "Máire Nolan", "an override changed the Canon");
   await pg.goto(`${base()}/p/${proj.slug}/entities`);
-  ok((await pg.locator("#ent-list").innerText()).includes("This book changes it"), "the list does not mark the override");
+  ok((await pg.locator("#ent-list").innerText()).includes("This book\u2019s version"), "the list does not mark the override");
   await pg.getByRole("link", { name: "Mairín" }).click();
   await pg.getByRole("button", { name: /Clear this book/ }).click();
   await pg.getByText("The override is cleared").waitFor();
@@ -233,7 +240,7 @@ await kit.test("entities: merge shows the plan first, asks about each difference
   await pg.getByRole("button", { name: /^Merge Maire into/ }).click();
   await pg.getByText("The merge is done").waitFor();
   eq(idOf(pg.url()), maire, "the survivor");
-  eq(await pg.locator("#ef-fare").inputValue(), "35", "the chosen field value");
+  ok((await pg.locator("#fields").innerText()).includes("35"), "the chosen field value");
   await pg.goto(cu("/e/" + dup.id));
   await pg.getByText("was merged into this one").waitFor();
   eq(idOf(pg.url()), maire, "the old address led to the survivor");
@@ -275,7 +282,7 @@ await kit.test("entities: a live change refreshes the list without touching a fo
   await waitFor(async () => (await pg.locator("#ent-list").innerText()).includes("Salt Flats"), "my own event to refresh the list");
   eq(await pg.locator("#ea-name").inputValue(), "half typed", "the form being typed in was touched by my own event");
   // On a sheet.
-  await pg.goto(cu("/e/" + maire));
+  await pg.goto(cu("/e/" + maire + "?edit=1"));
   await pg.locator("#es-summary").fill("typing now");
   await fire("entity.updated");
   await pg.locator("#ent-changed button").waitFor();
@@ -294,7 +301,7 @@ await kit.test("entities: at 390 px nothing scrolls sideways, controls are 44 px
     await p.locator(ready).waitFor();
     const m = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
     ok(m.sw <= m.iw, `${path} scrolls sideways: ${m.sw} > ${m.iw}`);
-    const small = await p.evaluate(() => [...document.querySelectorAll(".ents .btn, .ents input:not([type=hidden]):not([type=radio]):not([type=checkbox]), .ents select, .ents textarea, .ents summary, .ent-kinds a, .ents .radio, .ents .check, .ent-name a")]
+    const small = await p.evaluate(() => [...document.querySelectorAll(".cast .btn, .cast input:not([type=hidden]):not([type=radio]):not([type=checkbox]), .cast select, .cast textarea, .cast summary, .kinds a, .twoway a, .cast .radio, .cast .check, .ctile, .crow .x a")]
       .filter((e) => e.offsetParent !== null)
       .map((e) => ({ t: e.tagName + "." + e.className + " " + (e.textContent || e.name || "").trim().slice(0, 24), h: e.getBoundingClientRect().height }))
       .filter((x) => x.h < 43.5).map((x) => `${x.t}:${Math.round(x.h)}`));

@@ -1,9 +1,9 @@
-// Package attachments is the files a project or a Compendium keeps: images,
+// Package attachments is the files a project or a Canon keeps: images,
 // PDFs and text, content-addressed on disk, deduplicated per owner, counted
 // against quotas, and served only through an authorized route.
 //
 // Every op is registered twice, once under a project (project.attachment.*) and
-// once under a Compendium (compendium.attachment.*), because an op declares one
+// once under a Canon (canon.attachment.*), because an op declares one
 // kind of authorization. Both registrations share these handlers, which scope
 // every query by the owner the registry already authorized, so an attachment id
 // from another owner is simply not found.
@@ -43,7 +43,7 @@ import (
 type Limits struct {
 	MaxBytes      int64 // the largest file
 	UserBytes     int64 // what one person may have uploaded
-	OwnerBytes    int64 // what one project or Compendium may hold
+	OwnerBytes    int64 // what one project or Canon may hold
 	InstanceBytes int64 // the whole instance
 	// MaxInFlight is how many uploads one person may have being received at once;
 	// 0 means no cap.
@@ -113,7 +113,7 @@ func quotaWho(scope, kind string) string {
 }
 
 // DefaultLimits are the defaults of the configuration: 25 MB a file, 2 GB a
-// person, 1 GB a project or Compendium, no instance cap.
+// person, 1 GB a project or Canon, no instance cap.
 var DefaultLimits = Limits{MaxBytes: 25 << 20, UserBytes: 2 << 30, OwnerBytes: 1 << 30}
 
 const (
@@ -129,7 +129,7 @@ const (
 // url (a signed-in browser) or the download op (an API key).
 type Attachment struct {
 	ID        string `json:"id"`
-	OwnerKind string `json:"owner_kind" enum:"project,compendium"`
+	OwnerKind string `json:"owner_kind" enum:"project,canon"`
 	OwnerID   string `json:"owner_id"`
 	Filename  string `json:"filename" desc:"Display name only; never a path."`
 	Alt       string `json:"alt" desc:"Alt text for an image, a description for anything else."`
@@ -153,37 +153,37 @@ type Item struct {
 	Duplicate bool `json:"duplicate,omitempty"`
 }
 
-// OwnerIn names an owner: a project for the project.* ops and a Compendium for
-// the compendium.* ones, the same field in both.
+// OwnerIn names an owner: a project for the project.* ops and a Canon for
+// the canon.* ones, the same field in both.
 type OwnerIn struct {
-	ID string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 }
 
-// ProjectRef and CompendiumRef let the registry authorize by membership.
-func (in OwnerIn) ProjectRef() string    { return in.ID }
-func (in OwnerIn) CompendiumRef() string { return in.ID }
+// ProjectRef and CanonRef let the registry authorize by membership.
+func (in OwnerIn) ProjectRef() string { return in.ID }
+func (in OwnerIn) CanonRef() string   { return in.ID }
 
 // UploadIn is an upload. The file itself is the request body (the CLI sends it
 // with --file @path); these are its metadata.
 type UploadIn struct {
-	ID       string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID       string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	Filename string `query:"filename" desc:"A name for the file, for display and download. The type is decided from the contents, and a name that contradicts them is refused."`
 	Alt      string `query:"alt" desc:"Alt text for an image, or a short description."`
 }
 
-func (in UploadIn) ProjectRef() string    { return in.ID }
-func (in UploadIn) CompendiumRef() string { return in.ID }
+func (in UploadIn) ProjectRef() string { return in.ID }
+func (in UploadIn) CanonRef() string   { return in.ID }
 
 // ListIn lists an owner's attachments, newest first.
 type ListIn struct {
-	ID     string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID     string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	Kind   string `query:"kind" enum:"image,pdf,text" desc:"Only this kind."`
 	Limit  int    `query:"limit" desc:"Results per page: 1 to 500, default 100."`
 	Cursor string `query:"cursor" desc:"next_cursor from the previous page."`
 }
 
-func (in ListIn) ProjectRef() string    { return in.ID }
-func (in ListIn) CompendiumRef() string { return in.ID }
+func (in ListIn) ProjectRef() string { return in.ID }
+func (in ListIn) CanonRef() string   { return in.ID }
 
 // ListOut is a page of attachments.
 type ListOut struct {
@@ -193,33 +193,33 @@ type ListOut struct {
 
 // AttIn names one attachment of an owner.
 type AttIn struct {
-	ID    string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID    string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	AttID string `path:"att_id" json:"-" desc:"Attachment id."`
 }
 
-func (in AttIn) ProjectRef() string    { return in.ID }
-func (in AttIn) CompendiumRef() string { return in.ID }
+func (in AttIn) ProjectRef() string { return in.ID }
+func (in AttIn) CanonRef() string   { return in.ID }
 
 // UpdateIn changes an attachment's name or alt text. The bytes never change.
 type UpdateIn struct {
-	ID       string  `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID       string  `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	AttID    string  `path:"att_id" json:"-" desc:"Attachment id."`
 	Alt      *string `json:"alt,omitempty"`
 	Filename *string `json:"filename,omitempty" desc:"Display name; the extension follows the detected type."`
 }
 
-func (in UpdateIn) ProjectRef() string    { return in.ID }
-func (in UpdateIn) CompendiumRef() string { return in.ID }
+func (in UpdateIn) ProjectRef() string { return in.ID }
+func (in UpdateIn) CanonRef() string   { return in.ID }
 
 // DeleteIn deletes an attachment.
 type DeleteIn struct {
-	ID    string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID    string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	AttID string `path:"att_id" json:"-" desc:"Attachment id."`
 	Force bool   `query:"force" desc:"Delete even though documents or notes still link to it; their images will show as broken."`
 }
 
-func (in DeleteIn) ProjectRef() string    { return in.ID }
-func (in DeleteIn) CompendiumRef() string { return in.ID }
+func (in DeleteIn) ProjectRef() string { return in.ID }
+func (in DeleteIn) CanonRef() string   { return in.ID }
 
 // DeleteOut says what a delete did.
 type DeleteOut struct {
@@ -289,7 +289,7 @@ func Register(r *ops.Registry, l Limits) {
 		env.SetService(ServiceLimits, l)
 		hooksOf(env) // the hooks that were added before this ran are kept
 		env.AddPurgeHook(purgeOwner(env.DataDir, OwnerProject))
-		env.AddCompendiumPurgeHook(purgeOwner(env.DataDir, OwnerCompendium))
+		env.AddCanonPurgeHook(purgeOwner(env.DataDir, OwnerCanon))
 	}
 	// A body of the largest file plus a little for a multipart-free request.
 	maxBody := l.MaxBytes + 1<<10
@@ -300,11 +300,11 @@ func Register(r *ops.Registry, l Limits) {
 			prefix, base = "project.attachment.", "/api/v1/projects/{id}/attachments"
 			auth = ops.RequireProject
 		} else {
-			prefix, base = "compendium.attachment.", "/api/v1/compendiums/{id}/attachments"
-			auth = ops.RequireCompendium
+			prefix, base = "canon.attachment.", "/api/v1/canons/{id}/attachments"
+			auth = ops.RequireCanon
 		}
 		editor, reader := auth("editor"), auth("reader")
-		what := map[string]string{OwnerProject: "a project", OwnerCompendium: "a Compendium"}[kind]
+		what := map[string]string{OwnerProject: "a project", OwnerCanon: "a Canon"}[kind]
 		ops.Register(r, ops.Op{Name: prefix + "upload", Method: "POST", Path: base, Status: 201, RawBody: true, MaxBody: maxBody, NoDryRun: true, Auth: editor,
 			Desc: "Upload a file to " + what + ". The request body is the file itself (the CLI: --file @path); the name and alt text are query parameters. " +
 				"Images (PNG, JPEG, GIF, WebP), PDF, plain text and Markdown are kept; the type is decided from the bytes, SVG and anything executable are refused. " +
@@ -334,7 +334,7 @@ func Register(r *ops.Registry, l Limits) {
 			func(c *ops.Ctx, in OwnerIn) (UsageOut, error) { return usage(c, l, kind, in) })
 	}
 	reg(OwnerProject)
-	reg(OwnerCompendium)
+	reg(OwnerCanon)
 	ops.Register(r, ops.Op{Name: "attachment.usage", Method: "GET", Path: "/api/v1/files/usage", Auth: ops.Authenticated(),
 		Desc: "What you have uploaded in all, the largest file allowed, and (for administrators) the instance's total."},
 		func(c *ops.Ctx, _ MyUsageIn) (MyUsageOut, error) { return myUsage(c, l) })
@@ -348,8 +348,8 @@ type row struct {
 }
 
 func ownerCol(kind string) string {
-	if kind == OwnerCompendium {
-		return "compendium_id"
+	if kind == OwnerCanon {
+		return "canon_id"
 	}
 	return "project_id"
 }
@@ -537,15 +537,15 @@ func upload(c *ops.Ctx, l Limits, kind string, in UploadIn) (Item, error) {
 		moved, placed = true, true
 		id = db.NewID("att")
 		now := db.Now()
-		var project, compendium any
+		var project, canon any
 		if kind == OwnerProject {
 			project = in.ID
 		} else {
-			compendium = in.ID
+			canon = in.ID
 		}
-		if _, err := tx.Exec(`INSERT INTO attachments(id, project_id, compendium_id, sha256, bytes, mime, ext, kind, filename, alt, width, height, created_by, created_at, updated_at)
+		if _, err := tx.Exec(`INSERT INTO attachments(id, project_id, canon_id, sha256, bytes, mime, ext, kind, filename, alt, width, height, created_by, created_at, updated_at)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			id, project, compendium, sha, n, k.Mime, k.Ext, k.Kind, name, alt, width, height, nullIfEmpty(c.P.UserID), now, now); err != nil {
+			id, project, canon, sha, n, k.Mime, k.Ext, k.Kind, name, alt, width, height, nullIfEmpty(c.P.UserID), now, now); err != nil {
 			return err
 		}
 		r, err := load(c, tx, kind, in.ID, id)
@@ -576,7 +576,7 @@ func setOwner(ev *ops.Event, kind, id string) {
 	if kind == OwnerProject {
 		ev.ProjectID = id
 	} else {
-		ev.CompendiumID = id
+		ev.CanonID = id
 	}
 }
 
@@ -767,7 +767,7 @@ func refs(c *ops.Ctx, kind string, in AttIn) (RefsOut, error) {
 // there another way (a bulk import, a body written before the attachment
 // existed, an entity's body, a record lost) has no row. So the owner's text is
 // searched for the id as well: documents and research notes, and for a
-// Compendium its entities too. The search is a substring match on one id, bounded
+// Canon its entities too. The search is a substring match on one id, bounded
 // to 500 hits, and runs only for a delete or a listing of uses.
 func allRefs(ctx context.Context, q queryer, kind, owner, id string) ([]Ref, error) {
 	const limit = 500
@@ -829,8 +829,8 @@ func allRefs(ctx context.Context, q queryer, kind, owner, id string) ([]Ref, err
 	if err := scan(`SELECT id, title, deleted_at IS NOT NULL FROM research_notes WHERE `+col+` = ? AND body LIKE ? ESCAPE '\' LIMIT 500`, RefResearch, owner, pat); err != nil {
 		return nil, err
 	}
-	if kind == OwnerCompendium {
-		if err := scan(`SELECT id, name, trashed_at IS NOT NULL FROM entities WHERE compendium_id = ? AND (body LIKE ? ESCAPE '\' OR summary LIKE ? ESCAPE '\') LIMIT 500`, "entity", owner, pat, pat); err != nil {
+	if kind == OwnerCanon {
+		if err := scan(`SELECT id, name, trashed_at IS NOT NULL FROM entities WHERE canon_id = ? AND (body LIKE ? ESCAPE '\' OR summary LIKE ? ESCAPE '\') LIMIT 500`, "entity", owner, pat, pat); err != nil {
 			return nil, err
 		}
 	}
@@ -855,13 +855,13 @@ func Open(ctx context.Context, env *ops.Env, kind, owner, id string) (Attachment
 // files by id alone. ok is false for an unknown id.
 func Locate(ctx context.Context, d *db.DB, id string) (kind, owner string, ok bool) {
 	var p, cm sql.NullString
-	if err := d.Read().QueryRowContext(ctx, `SELECT project_id, compendium_id FROM attachments WHERE id = ?`, id).Scan(&p, &cm); err != nil {
+	if err := d.Read().QueryRowContext(ctx, `SELECT project_id, canon_id FROM attachments WHERE id = ?`, id).Scan(&p, &cm); err != nil {
 		return "", "", false
 	}
 	if p.Valid {
 		return OwnerProject, p.String, true
 	}
-	return OwnerCompendium, cm.String, true
+	return OwnerCanon, cm.String, true
 }
 
 func download(c *ops.Ctx, kind string, in AttIn) (FileOut, error) {

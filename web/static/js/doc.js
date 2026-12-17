@@ -100,7 +100,7 @@
   // ---- elements -----------------------------------------------------------------
   var plain = $("#doc-plain"), editorEl = $("#editor"), titleEl = $("#doc-title"), titleGrow = $("#title-grow");
   var titleStatic = $("#title-static"), titleError = $("#title-error"), paper = $("#paper");
-  var stateEl = $("#save-state"), wordEl = $("#save-word"), live = $("#live"), notices = $("#notices");
+  var stateEl = $("#save-state"), wordEl = $("#save-word"), timeEl = $("#save-time"), live = $("#live"), notices = $("#notices");
   var fmtbar = $("#fmtbar");
   var initialMd = plain ? plain.textContent : "";
 
@@ -141,12 +141,16 @@
     state = s;
     stateEl.dataset.state = s;
     wordEl.textContent = LABEL[s] || s;
+    stamp(s === "saved" && new Date());
     if (s !== "saving" && s !== announced) {
       var prev = announced;
       announced = s;
       if (s !== "saved" || prev !== "saved") announce(message || (s === "saved" ? "Saved" : LABEL[s]));
     }
   }
+  // "Saved 19:42": the time of the last save beside the word, only while it says Saved (DESIGN.md, "The writing page").
+  // A chapter last saved on another day shows that day ("Saved 12 Dec"), never a bare time that reads as today.
+  function stamp(t) { if (timeEl) timeEl.textContent = !t || isNaN(t) ? "" : t.toDateString() === new Date().toDateString() ? t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.toLocaleDateString([], { day: "numeric", month: "short" }); }
   function bar(id, kind, message, actions) {
     var b = $("#nb-" + id, notices);
     if (!b) { b = el("div", "notice-bar"); b.id = "nb-" + id; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Notice"); notices.appendChild(b); }
@@ -163,11 +167,11 @@
     return b;
   }
   function unbar(id) { var b = $("#nb-" + id, notices); if (b) { b.remove(); margins(); } }
-  // The caret must stay clear of the fixed bars: header and toolbar above; status, formatting bar and notices below.
+  // The caret stays clear of the fixed bars: from 1024 px the bar, the toolbar and the notices above; below it the notices sit low.
   function margins() {
     if (!ed) return;
-    var mobile = win.matchMedia("(max-width: 1023px)").matches, nb = notices.getBoundingClientRect().height;
-    ed.view.setProps({ scrollMargin: { top: mobile ? 72 : 110, bottom: (mobile ? 150 : 90) + Math.round(nb), left: 0, right: 0 }, scrollThreshold: { top: 0, bottom: 0, left: 0, right: 0 } });
+    var mobile = win.matchMedia("(max-width: 1023px)").matches, nb = Math.round(notices.getBoundingClientRect().height);
+    ed.view.setProps({ scrollMargin: { top: mobile ? 72 : 110 + nb, bottom: mobile ? 150 + nb : 90, left: 0, right: 0 }, scrollThreshold: { top: 0, bottom: 0, left: 0, right: 0 } });
   }
   function clearNet() { ["net", "signedout", "toolarge"].forEach(unbar); }
 
@@ -310,6 +314,7 @@
     ed.alts.setComment(altLine(md));
     ed.alts.settle(ver); // the version that was stored; anything typed after it is still to be saved
     syncAfterSave(res);
+    counts(md); // quiet edits send no onChange
   }
   function syncAfterSave(item) {
     root.dataset.words = item.word_count;
@@ -558,7 +563,7 @@
       if (needs() || inflight) { want = want || { md: localMd(), version: null }; pump(); } else lockUI();
     });
   }
-  function startRenewal() { clearInterval(leaseTimer); leaseTimer = setInterval(renew, 45000); }
+  function startRenewal() { clearInterval(leaseTimer); leaseTimer = setInterval(renew, 10000); }
 
   // ---- editor change, counts ---------------------------------------------------------------------
   function onChange(md, info) {
@@ -568,9 +573,9 @@
     counts(md);
   }
   function chars(md) { return md.length - (md.match(/[\uD800-\uDBFF]/g) || []).length; }
-  var showCounts = D.counts !== "false"; // the person's setting; the status bar switch writes it back
+  var showCounts = D.counts !== "false"; // the person's setting (Settings)
   function counts(md) {
-    var n = ed.mode() === "source" ? (md || ed.getMarkdown()).split(/\s+/).filter(function (t) { return /[\p{L}\p{N}]/u.test(t); }).length : ed.wordCount();
+    var n = ed.mode() === "source" ? markdown.countWords(markdown.parse(md || ed.getMarkdown())) : ed.wordCount();
     lastWords = n;
     renderCounts(n, md);
     clearTimeout(wordsTimer);
@@ -602,20 +607,11 @@
   }
 
   // ---- toolbar ------------------------------------------------------------------------------------------
-  // The formatting bar's own code is js/format.js (it has no budget to share with the save loop); the counts switch stays.
+  // The formatting bar's own code is js/format.js (it has no budget to share with the save loop). The count opens its menu (I2d).
   var tl = function (f) { if (S.tools) S.tools[f](); };
   function wireCounts() {
     if (fmtbar) fmtbar.hidden = false;
-    if (cbtn) {
-      cbtn.hidden = false;
-      cbtn.setAttribute("aria-pressed", String(showCounts));
-      cbtn.addEventListener("click", function () {
-        showCounts = !showCounts;
-        api("PUT", "/api/v1/me/prefs", { items: { show_word_count: String(showCounts) } }).catch(function () {});
-        cbtn.setAttribute("aria-pressed", String(showCounts));
-        renderCounts(lastWords, ed.getMarkdown());
-      });
-    }
+    if (cbtn) cbtn.hidden = !showCounts;
   }
 
   // ---- the title field ------------------------------------------------------------------------------------
@@ -662,12 +658,16 @@
     e.preventDefault();
     go(a.href);
   });
+  // The chapter before or after, in reading order (F-1500): Mod+Alt+Up and Mod+Alt+Down, and the older Alt+PageUp and Alt+PageDown.
+  function chapter(e, way) {
+    var to = root.dataset[way];
+    if (to) { e.preventDefault(); go(to); }
+  }
   doc.addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); flushAll(); }
-    else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "PageUp" || e.key === "PageDown")) {
-      var to = root.dataset[e.key === "PageUp" ? "prev" : "next"];
-      if (to) { e.preventDefault(); go(to); }
-    }
+    else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "PageUp" || e.key === "PageDown")) chapter(e, e.key === "PageUp" ? "prev" : "next");
+    else if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key === "ArrowUp") chapter(e, "prev");
+    else if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key === "ArrowDown") chapter(e, "next");
   });
   win.addEventListener("beforeunload", function (e) {
     if (gated || !unsaved()) return; // a locked page's text is in the draft: leaving it must not ask
@@ -676,7 +676,7 @@
   });
   win.addEventListener("pagehide", function () {
     if (needs()) writeDraft();
-    // A closing tab frees the chapter at once instead of holding it for 90 seconds.
+    // A closing tab frees the chapter at once instead of holding it for 30 seconds.
     if (!locked && writable) {
       try { fetch(docPath + "/lease", { method: "POST", keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf }, body: JSON.stringify({ tab_id: tab, release: true }) }); } catch (e) { /* the lease expires by itself */ }
     }
@@ -732,6 +732,7 @@
     plain.remove();
     editorEl.hidden = false;
     stateEl.hidden = false;
+    stamp(state === "saved" && cfg.updated && new Date(cfg.updated));
     wireTitle();
     wireCounts();
     counts(initialMd);
@@ -758,9 +759,11 @@
     });
   }
 
+  // Runs once the lease is taken, which is a round trip after the page loads. Typing in that time has already moved an earlier
+  // session's draft aside and begun this session's own (writeDraft sets heldMoved), and that one is not an earlier session's:
+  // holding it too would offer, on the next visit, text that is saved (or was split off) as if it were lost.
   function offerDraft() {
-    heldMoved = true;
-    holdOnLoad();
+    if (!heldMoved) { heldMoved = true; holdOnLoad(); }
     showHeld();
   }
   // The bar for the newest held copy. Drawn from the list as it is: a Discard shows the next one without touching what the page

@@ -351,7 +351,7 @@ The feature list has been received in full and preserved in [WRITEON.md](WRITEON
 | Save / open | Already the document model | Local files in the desktop build |
 | One-click post to X | No | Public social posting is out of scope |
 | The LinkedIn joke | No | The absence of LinkedIn is the joke |
-| Dark UI | Themes, not a separate mode | Paper / Ink / Slate / Sepia / Moss |
+| Dark UI | Themes, not a separate mode | Paper / Ink / Slate / Sepia / Moss / High contrast |
 | Keyboard shortcuts for panels | Yes, in the command palette and `?` | |
 
 ### What this changes in the AI design

@@ -7,7 +7,7 @@ import (
 )
 
 // researchFixtures drives the research, tag, scratchpad and attachment ops
-// through the dry-run sweep, for a project and for a Compendium. Every one is a
+// through the dry-run sweep, for a project and for a Canon. Every one is a
 // preview that changes no row and no file, except the uploads, which write a
 // file and so must refuse a preview (noPreview lists them).
 func (f *dryFixture) researchFixtures(t *testing.T) map[string]drive {
@@ -21,13 +21,13 @@ func (f *dryFixture) researchFixtures(t *testing.T) map[string]drive {
 		return rec.Body.Bytes()
 	}
 	t.Cleanup(func() { sweepChildren = map[string]string{} })
-	cmp := idOf(t, post("/api/v1/compendiums", `{"name":"Dry Research Bible"}`))
+	cmp := idOf(t, post("/api/v1/canons", `{"name":"Dry Research Bible"}`))
 	out := map[string]drive{}
 	for _, o := range []struct{ prefix, base string }{
 		{"project", "/api/v1/projects/" + f.project},
-		{"compendium", "/api/v1/compendiums/" + cmp},
+		{"canon", "/api/v1/canons/" + cmp},
 	} {
-		f.srv.sweepFixtures(t, f.owner, o.prefix, map[string]string{"project": f.project, "compendium": cmp}[o.prefix])
+		f.srv.sweepFixtures(t, f.owner, o.prefix, map[string]string{"project": f.project, "canon": cmp}[o.prefix])
 		ch := sweepChildren
 		folder := idOf(t, post(o.base+"/research", `{"title":"A folder","kind":"folder"}`))
 		spare := idOf(t, post(o.base+"/research", `{"title":"Spare note","body":"Words."}`))

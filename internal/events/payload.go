@@ -19,7 +19,7 @@ import (
 var payloadKeys = map[string]bool{
 	// ids
 	"revision_id": true, "new_id": true, "entity_id": true, "to_entity_id": true, "source_id": true, "target_id": true, "change_id": true,
-	"compendium_id": true, "target_compendium_id": true, "previous": true, "project_id": true,
+	"canon_id": true, "target_canon_id": true, "previous": true, "project_id": true,
 	"note_id": true, "tag_id": true, "attachment_id": true, "parent_id": true, "event_id": true,
 	// review: ids only, never a comment's text
 	"comment_id": true, "thread_id": true, "suggestion_id": true, "share_id": true,

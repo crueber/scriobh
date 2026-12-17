@@ -81,6 +81,9 @@ type commitOpts struct {
 	// Keep: variant wordings or text are lost by this write, so the previous text
 	// is recorded as a revision whatever the autosave throttle says.
 	Keep string
+	// Run: this write is one step of a run (cycling through wordings). Its revision replaces the previous step's, so the run
+	// leaves one version (revisions.RecordRun); the note must start with this prefix.
+	Run string
 }
 
 type committed struct {
@@ -132,8 +135,15 @@ func commit(c *ops.Ctx, tx *sql.Tx, id string, h head, content, now string, o co
 	}
 	out := committed{Revision: h.Revision + 1, Words: words, Hash: hash}
 	if o.Reason != "" {
-		rid, err := revisions.Record(tx, revisions.RecordIn{DocumentID: id, Revision: out.Revision, Content: content, Words: words,
-			AuthorID: c.P.UserID, Reason: o.Reason, Note: o.Note, Now: now})
+		in := revisions.RecordIn{DocumentID: id, Revision: out.Revision, Content: content, Words: words,
+			AuthorID: c.P.UserID, Reason: o.Reason, Note: o.Note, Now: now}
+		var rid string
+		var err error
+		if o.Run != "" {
+			rid, err = revisions.RecordRun(tx, in, h.state(id), o.Run)
+		} else {
+			rid, err = revisions.Record(tx, in)
+		}
 		if err != nil {
 			return committed{}, err
 		}

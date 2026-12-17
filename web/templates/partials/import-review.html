@@ -45,16 +45,8 @@
     {{if .Hidden}}<p class="imp-note">{{$.T "import.note_prefix"}} {{if eq .Hidden 1}}{{.T "import.hidden_one" "n" (num .Hidden)}}{{else}}{{.T "import.hidden_many" "n" (num .Hidden)}}{{end}}</p>{{end}}
   </div>
   {{if .Cut}}{{template "imp-cut" .}}{{end}}
-  <div class="imp-book">{{template "imp-panels" .}}</div>
-  {{template "imp-opts" .}}
-  {{if not .Into}}<div class="imp-fields">
-    <button type="submit" class="sr-only" form="imp-applyform" formaction="{{.Act}}/update" name="act" value="project" tabindex="-1" aria-hidden="true">{{.T "import.save_project"}}</button>
-    {{/* The first submit button of the apply form in tree order is the one a browser presses for Enter in a field: here it saves the project fields, so Enter with no script does not import. */}}
-    <div class="field"><label for="imp-t">{{.T "import.f_project_title"}}</label><input id="imp-t" name="title" form="imp-applyform" type="text" maxlength="200" value="{{.Title}}" {{template "imp-proj-attrs" .}}></div>
-    <div class="field"><label for="imp-k">{{.T "import.f_project_kind"}}</label><select id="imp-k" name="kind" form="imp-applyform" {{template "imp-proj-attrs" .}}>{{range .ProjectKinds}}<option value="{{.Value}}"{{if eq .Value $.ProjKind}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-    <div class="field"><label for="imp-a">{{.T "import.f_project_author"}}</label><input id="imp-a" name="author" form="imp-applyform" type="text" maxlength="200" value="{{.Author}}" {{template "imp-proj-attrs" .}}></div>
-    <span id="imp-pf" hidden><input type="hidden" name="act" value="project"><input type="hidden" name="rev" value="{{.Rev}}"></span>
-  </div>{{end}}
+  <div class="imp-cols">
+  <div class="imp-main">
   <div class="imp-map">{{if .MapN}}<h3>{{.T "import.map_h"}}</h3><p class="fine">{{.T "import.map_help"}}</p>{{end}}</div>
   <ul class="imp-tree" id="imp-tree" aria-label="{{.T "import.tree_label"}}">{{template "imp-rows" .}}</ul>
   {{if .Left}}<div class="imp-left"><details open><summary>{{.T "import.left_h" "n" (len .Left)}}</summary><ul>{{range .Left}}<li><span>{{.Text}}</span>
@@ -67,12 +59,26 @@
     {{range .Skipped.Reasons}}<li>{{.K}}: {{.V}}</li>{{end}}
     {{range .Skipped.List}}<li><span>{{.Path}}</span><span class="why">{{.Reason}}</span></li>{{end}}
     {{if .Skipped.More}}<li>{{$.T "import.and_more_files" "n" (num .Skipped.More)}}</li>{{end}}</ul></details></div>{{end}}
+  </div>
+  <aside class="imp-side" aria-label="The book, how it was cut and the import">
+  {{if not .Into}}<div class="imp-fields">
+    <button type="submit" class="sr-only" form="imp-applyform" formaction="{{.Act}}/update" name="act" value="project" tabindex="-1" aria-hidden="true">{{.T "import.save_project"}}</button>
+    {{/* The first submit button of the apply form in tree order is the one a browser presses for Enter in a field: here it saves the project fields, so Enter with no script does not import. */}}
+    <div class="f"><label for="imp-t">{{.T "import.f_project_title"}}</label><input id="imp-t" name="title" form="imp-applyform" type="text" maxlength="200" value="{{.Title}}" {{template "imp-proj-attrs" .}}></div>
+    <div class="f"><label for="imp-k">{{.T "import.f_project_kind"}}</label><select id="imp-k" name="kind" form="imp-applyform" {{template "imp-proj-attrs" .}}>{{range .ProjectKinds}}<option value="{{.Value}}"{{if eq .Value $.ProjKind}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+    <div class="f"><label for="imp-a">{{.T "import.f_project_author"}}</label><input id="imp-a" name="author" form="imp-applyform" type="text" maxlength="200" value="{{.Author}}" {{template "imp-proj-attrs" .}}></div>
+    <span id="imp-pf" hidden><input type="hidden" name="act" value="project"><input type="hidden" name="rev" value="{{.Rev}}"></span>
+  </div>{{end}}
+  <div class="imp-book">{{template "imp-panels" .}}</div>
+  {{template "imp-opts" .}}
   {{if and .Cut .ReadOnlyN}}{{template "imp-ack" .}}{{end}}
   <form class="imp-go" id="imp-applyform" method="post" action="{{.Act}}/apply" hx-post="{{.Act}}/apply" hx-target="#imp-review" hx-swap="outerHTML" hx-push-url="false" hx-disabled-elt="find button">
     {{template "imp-h" (dict "V" . "Key" "")}}<input type="hidden" name="token" value="{{.Token}}">
     <button class="btn solid" type="submit" data-go{{if or (not .Docs) (and .Cut .ReadOnlyN (not .AckBig))}} disabled{{end}}>{{if .Into}}{{.T "import.add"}}{{else}}{{.T "import.import"}}{{end}} {{num .Docs}} {{plural .Docs "document" "documents"}}</button>
   </form>
   <form class="imp-discard" {{template "imp-discard-attrs" .}}>{{template "imp-h" (dict "V" . "Key" "")}}{{if eq .Kind "git"}}<input type="hidden" name="to" value="git">{{end}}<button class="btn quiet" type="submit">{{.T "import.discard"}}</button></form>
+  </aside>
+  </div>
 {{end}}
 
 {{define "imp-proj-attrs"}}hx-post="{{.Act}}/update" hx-trigger="change" hx-swap="none" hx-include="#imp-t,#imp-k,#imp-a,#imp-pf"{{end}}
@@ -155,25 +161,25 @@
     <p class="fine">{{.T "import.epub_again"}}</p>
     {{end}}
     {{if $o.Scriv}}
-    <div class="field"><label for="imp-sr">{{.T "import.o_scriv_research"}}</label><select id="imp-sr" name="opt.scrivener_research"><option value="notes"{{if eq $o.ScrivResearch "notes"}} selected{{end}}>{{.T "import.o_scriv_research_notes"}}</option><option value="skip"{{if eq $o.ScrivResearch "skip"}} selected{{end}}>{{.T "import.o_scriv_research_skip"}}</option></select></div>
-    <div class="field"><label for="imp-sn">{{.T "import.o_scriv_notes"}}</label><select id="imp-sn" name="opt.scrivener_notes"><option value="private"{{if eq $o.ScrivNotes "private"}} selected{{end}}>{{.T "import.o_scriv_notes_private"}}</option><option value="skip"{{if eq $o.ScrivNotes "skip"}} selected{{end}}>{{.T "import.o_scriv_notes_skip"}}</option></select></div>
-    <div class="field"><label for="imp-ss">{{.T "import.o_scriv_sheets"}}</label><select id="imp-ss" name="opt.scrivener_sheets" aria-describedby="imp-ss-h"><option value="notes"{{if eq $o.ScrivSheets "notes"}} selected{{end}}>{{.T "import.o_scriv_sheets_notes"}}</option><option value="entities"{{if eq $o.ScrivSheets "entities"}} selected{{end}}>{{.T "import.o_scriv_sheets_entities"}}</option></select></div>
+    <div class="f"><label for="imp-sr">{{.T "import.o_scriv_research"}}</label><select id="imp-sr" name="opt.scrivener_research"><option value="notes"{{if eq $o.ScrivResearch "notes"}} selected{{end}}>{{.T "import.o_scriv_research_notes"}}</option><option value="skip"{{if eq $o.ScrivResearch "skip"}} selected{{end}}>{{.T "import.o_scriv_research_skip"}}</option></select></div>
+    <div class="f"><label for="imp-sn">{{.T "import.o_scriv_notes"}}</label><select id="imp-sn" name="opt.scrivener_notes"><option value="private"{{if eq $o.ScrivNotes "private"}} selected{{end}}>{{.T "import.o_scriv_notes_private"}}</option><option value="skip"{{if eq $o.ScrivNotes "skip"}} selected{{end}}>{{.T "import.o_scriv_notes_skip"}}</option></select></div>
+    <div class="f"><label for="imp-ss">{{.T "import.o_scriv_sheets"}}</label><select id="imp-ss" name="opt.scrivener_sheets" aria-describedby="imp-ss-h"><option value="notes"{{if eq $o.ScrivSheets "notes"}} selected{{end}}>{{.T "import.o_scriv_sheets_notes"}}</option><option value="entities"{{if eq $o.ScrivSheets "entities"}} selected{{end}}>{{.T "import.o_scriv_sheets_entities"}}</option></select></div>
     <p class="fine" id="imp-ss-h">{{if .Into}}{{.T "import.o_scriv_sheets_into"}}{{else}}{{.T "import.o_scriv_sheets_new"}}{{end}}</p>
     {{end}}
     {{if $o.WP}}
-    <div class="field"><label for="imp-wps">{{.T "import.o_wp_status"}}</label><select id="imp-wps" name="opt.wp_status"><option value="published"{{if eq $o.WPStatus "published"}} selected{{end}}>{{.T "import.o_wp_published"}}</option><option value="all"{{if eq $o.WPStatus "all"}} selected{{end}}>{{.T "import.o_wp_all"}}</option></select></div>
-    <div class="field"><label for="imp-wpt">{{.T "import.o_wp_types"}}</label><select id="imp-wpt" name="opt.wp_types"><option value="posts"{{if eq $o.WPTypes "posts"}} selected{{end}}>{{.T "import.o_posts"}}</option><option value="pages"{{if eq $o.WPTypes "pages"}} selected{{end}}>{{.T "import.o_pages"}}</option><option value="both"{{if eq $o.WPTypes "both"}} selected{{end}}>{{.T "import.o_both_pages_part"}}</option></select></div>
+    <div class="f"><label for="imp-wps">{{.T "import.o_wp_status"}}</label><select id="imp-wps" name="opt.wp_status"><option value="published"{{if eq $o.WPStatus "published"}} selected{{end}}>{{.T "import.o_wp_published"}}</option><option value="all"{{if eq $o.WPStatus "all"}} selected{{end}}>{{.T "import.o_wp_all"}}</option></select></div>
+    <div class="f"><label for="imp-wpt">{{.T "import.o_wp_types"}}</label><select id="imp-wpt" name="opt.wp_types"><option value="posts"{{if eq $o.WPTypes "posts"}} selected{{end}}>{{.T "import.o_posts"}}</option><option value="pages"{{if eq $o.WPTypes "pages"}} selected{{end}}>{{.T "import.o_pages"}}</option><option value="both"{{if eq $o.WPTypes "both"}} selected{{end}}>{{.T "import.o_both_pages_part"}}</option></select></div>
     {{end}}
     {{if $o.Ghost}}
-    <div class="field"><label for="imp-ghs">{{.T "import.o_wp_status"}}</label><select id="imp-ghs" name="opt.ghost_status"><option value="published"{{if eq $o.GhostStatus "published"}} selected{{end}}>{{.T "import.o_wp_published"}}</option><option value="all"{{if eq $o.GhostStatus "all"}} selected{{end}}>{{.T "import.o_ghost_all"}}</option></select></div>
-    <div class="field"><label for="imp-ght">{{.T "import.o_wp_types"}}</label><select id="imp-ght" name="opt.ghost_types"><option value="posts"{{if eq $o.GhostTypes "posts"}} selected{{end}}>{{.T "import.o_posts"}}</option><option value="pages"{{if eq $o.GhostTypes "pages"}} selected{{end}}>{{.T "import.o_pages"}}</option><option value="both"{{if eq $o.GhostTypes "both"}} selected{{end}}>{{.T "import.o_both"}}</option></select></div>
+    <div class="f"><label for="imp-ghs">{{.T "import.o_wp_status"}}</label><select id="imp-ghs" name="opt.ghost_status"><option value="published"{{if eq $o.GhostStatus "published"}} selected{{end}}>{{.T "import.o_wp_published"}}</option><option value="all"{{if eq $o.GhostStatus "all"}} selected{{end}}>{{.T "import.o_ghost_all"}}</option></select></div>
+    <div class="f"><label for="imp-ght">{{.T "import.o_wp_types"}}</label><select id="imp-ght" name="opt.ghost_types"><option value="posts"{{if eq $o.GhostTypes "posts"}} selected{{end}}>{{.T "import.o_posts"}}</option><option value="pages"{{if eq $o.GhostTypes "pages"}} selected{{end}}>{{.T "import.o_pages"}}</option><option value="both"{{if eq $o.GhostTypes "both"}} selected{{end}}>{{.T "import.o_both"}}</option></select></div>
     {{end}}
     {{if $o.Pandoc}}
-    <div class="field"><label for="imp-pdf">{{.T "pandoc.import_format"}}</label><select id="imp-pdf" name="opt.pandoc_format">{{range $o.PandocFormats}}<option value="{{.Key}}"{{if eq .Key $o.PandocFormat}} selected{{end}}>{{.Text}}</option>{{end}}</select></div>
-    <div class="field"><label for="imp-pdh">{{.T "pandoc.import_headings"}}</label><select id="imp-pdh" name="opt.docx_headings"><option value="chapters"{{if eq $o.Headings "chapters"}} selected{{end}}>{{.T "pandoc.import_chapters"}}</option><option value="parts"{{if eq $o.Headings "parts"}} selected{{end}}>{{.T "pandoc.import_parts"}}</option></select></div>
+    <div class="f"><label for="imp-pdf">{{.T "pandoc.import_format"}}</label><select id="imp-pdf" name="opt.pandoc_format">{{range $o.PandocFormats}}<option value="{{.Key}}"{{if eq .Key $o.PandocFormat}} selected{{end}}>{{.Text}}</option>{{end}}</select></div>
+    <div class="f"><label for="imp-pdh">{{.T "pandoc.import_headings"}}</label><select id="imp-pdh" name="opt.docx_headings"><option value="chapters"{{if eq $o.Headings "chapters"}} selected{{end}}>{{.T "pandoc.import_chapters"}}</option><option value="parts"{{if eq $o.Headings "parts"}} selected{{end}}>{{.T "pandoc.import_parts"}}</option></select></div>
     {{end}}
     {{if or $o.Scriv $o.WP $o.Ghost $o.Pandoc}}
-    <div class="field"><label for="imp-sp">{{.T "import.o_pictures"}}</label><select id="imp-sp" name="opt.pictures"><option value="import"{{if eq $o.Pictures "import"}} selected{{end}}>{{.T "import.o_pictures_import"}}</option><option value="skip"{{if eq $o.Pictures "skip"}} selected{{end}}>{{.T "import.o_pictures_skip"}}</option></select></div>
+    <div class="f"><label for="imp-sp">{{.T "import.o_pictures"}}</label><select id="imp-sp" name="opt.pictures"><option value="import"{{if eq $o.Pictures "import"}} selected{{end}}>{{.T "import.o_pictures_import"}}</option><option value="skip"{{if eq $o.Pictures "skip"}} selected{{end}}>{{.T "import.o_pictures_skip"}}</option></select></div>
     {{end}}
     {{if $o.HasObsidian}}<input type="hidden" name="opt.layout" value="auto"><label class="check" for="imp-obs"><input id="imp-obs" type="checkbox" name="opt.layout" value="obsidian"{{if $o.Obsidian}} checked{{end}}><span>{{.T "import.o_obsidian"}}</span></label>{{end}}
     <input type="hidden" name="opt.split_scenes" value="none"><label class="check" for="imp-split"><input id="imp-split" type="checkbox" name="opt.split_scenes" value="h2"{{if $o.SplitScenes}} checked{{end}}><span>{{.T "import.o_split"}}</span></label>
@@ -196,7 +202,7 @@
     {{if ge $c.Lines 2}}<form class="imp-ctl imp-linesform" {{template "imp-form-attrs" .}}>{{template "imp-h" (dict "V" . "Key" "")}}<input type="hidden" name="act" value="lineall"><button class="btn small" id="imp-lines" type="submit"{{if eq .Focus "imp-lines"}} data-focus{{end}}>{{.N "import.lines_all" $c.Lines}}</button></form>{{end}}
     <details class="imp-pat"{{if or $c.Pat.Has $c.Pat.Typed $c.Pat.Text}} open{{end}}><summary id="imp-pat-sum">{{.T "import.pat_h"}}</summary>
       <form class="imp-ctl imp-patform" {{template "imp-form-attrs" .}}>{{template "imp-h" (dict "V" . "Key" "")}}<input type="hidden" name="act" value="pattern">
-        <div class="field"><label for="imp-pat">{{.T "import.pat_label"}}</label><input id="imp-pat" name="opt.docx_split_pattern" type="text" maxlength="200" value="{{$c.Pat.Text}}" autocomplete="off" spellcheck="false" aria-describedby="imp-pat-hint"><span class="hint" id="imp-pat-hint">{{.T "import.pat_hint"}}</span></div>
+        <div class="f"><label for="imp-pat">{{.T "import.pat_label"}}</label><input id="imp-pat" name="opt.docx_split_pattern" type="text" maxlength="200" value="{{$c.Pat.Text}}" autocomplete="off" spellcheck="false" aria-describedby="imp-pat-hint"><span class="hint" id="imp-pat-hint">{{.T "import.pat_hint"}}</span></div>
         <fieldset class="rg-src imp-radios"><legend>{{.T "import.pat_how"}}</legend>
           <label class="check" for="imp-pat-starts"><input id="imp-pat-starts" type="radio" name="opt.docx_split_match" value="starts"{{if not $c.Pat.Regex}} checked{{end}}><span>{{.T "import.pat_starts"}}</span></label>
           <label class="check" for="imp-pat-regex"><input id="imp-pat-regex" type="radio" name="opt.docx_split_match" value="regex"{{if $c.Pat.Regex}} checked{{end}}><span>{{.T "import.pat_regex"}}</span></label>
@@ -236,8 +242,8 @@
   {{with .Book}}<h3>{{$.T "import.book_h"}}</h3>
     <dl class="imp-dl">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>
     <p class="imp-line">{{.Cut}}</p><p class="imp-line">{{.Cover}}</p>
-    {{if .UseCover}}<div class="field"><label class="check" for="imp-usecover"><input id="imp-usecover" type="checkbox" name="use_cover" value="true" form="imp-applyform" aria-describedby="imp-usecover-h"><span>{{$.T "import.use_cover"}}</span></label><span class="hint" id="imp-usecover-h">{{$.T "import.use_cover_h"}}</span></div>{{else if .UseCoverNote}}<p class="imp-line">{{.UseCoverNote}}</p>{{end}}
-    <div class="field"><label for="imp-label">{{$.T "import.label"}}</label><input id="imp-label" name="edition_label" form="imp-applyform" type="text" maxlength="200" value="{{.Label}}" aria-describedby="imp-label-h"><span class="hint" id="imp-label-h">{{$.T "import.label_hint"}}</span></div>
+    {{if .UseCover}}<div class="f"><label class="check" for="imp-usecover"><input id="imp-usecover" type="checkbox" name="use_cover" value="true" form="imp-applyform" aria-describedby="imp-usecover-h"><span>{{$.T "import.use_cover"}}</span></label><span class="hint" id="imp-usecover-h">{{$.T "import.use_cover_h"}}</span></div>{{else if .UseCoverNote}}<p class="imp-line">{{.UseCoverNote}}</p>{{end}}
+    <div class="f"><label for="imp-label">{{$.T "import.label"}}</label><input id="imp-label" name="edition_label" form="imp-applyform" type="text" maxlength="200" value="{{.Label}}" aria-describedby="imp-label-h"><span class="hint" id="imp-label-h">{{$.T "import.label_hint"}}</span></div>
     <details class="imp-files"><summary>{{$.T "import.files_h" "n" (num .FilesN)}}</summary><ul class="imp-filelist">{{range .Files}}<li><span class="imp-path">{{.Path}}</span><span class="why">{{.Why}}</span></li>{{end}}</ul>{{if .FilesMore}}<p class="fine">{{$.T "import.files_more" "n" (num .FilesMore)}}</p>{{end}}</details>
   {{end}}
   {{with .Pdf}}<h3>{{$.T "import.pdf_h"}}</h3>

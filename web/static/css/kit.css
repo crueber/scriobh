@@ -1,0 +1,28 @@
+/* Instrument's shared parts that a screen brings in when it first uses them (docs/DESIGN.md, "Parts"), so that no stylesheet carries rules
+   no page uses. The drawer's Characters & places word loads this one, with lookup.css. Tokens only, flat fills, nothing animates. */
+
+/* A portrait: a flat shape and an initial, nothing more. The shape says the kind (round a person, square a place, a leaf a thing, an arch
+   a group); the fill is the entry's own colour, or one of the book colours when it has none (the .avatar-N classes of app.css). The
+   entry's own colour is drawn as an SVG so that no style attribute is needed. Sizes: 24 (.sm, in a line), 30 (.md, in a list), 36 (the
+   default), 56 (.lg, an entry's head) and 64 (.xl, a page of its own). */
+.pt { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; background: var(--cover); color: var(--cover-fg); font: 500 17px/1 var(--font-prose); }
+.pt svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pt svg text { font-family: var(--font-prose); font-weight: 500; }
+.pt.sq { border-radius: 4px; }
+.pt.hex { border-radius: 4px 14px 4px 14px; }
+.pt.grp { border-radius: 50% 50% 4px 4px; }
+.pt.line { background: none; color: var(--fg-2); box-shadow: inset 0 0 0 1px var(--line); }
+.pt.sm { width: 24px; height: 24px; font-size: 12px; }
+.pt.md { width: 30px; height: 30px; font-size: 14px; }
+.pt.lg { width: 56px; height: 56px; font-size: 26px; }
+.pt.xl { width: 64px; height: 64px; font-size: 30px; }
+.pt.hex.sm { border-radius: 3px 9px 3px 9px; }
+.pt.hex.lg, .pt.hex.xl { border-radius: 6px 20px 6px 20px; }
+
+/* The shown-once panel: what is made once and can never be read again (a key, a link, a secret), with its Copy and the plain words that
+   say so. It is the one box on its screen that has an accent border. */
+.once { padding: var(--s-4) var(--s-5); border: 1px solid var(--accent); border-radius: var(--r-1); background: var(--surface); }
+.once > .eyebrow { color: var(--accent); }
+.once h2 { margin: 0 0 var(--s-2); font: 400 var(--text-xl)/var(--lh-lg) var(--font-prose); }
+.once p { margin: 0; max-width: 44em; color: var(--fg-2); font-size: var(--text-base); line-height: var(--lh-base); }
+.once .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); font-size: var(--text-sm); color: var(--fg-2); }

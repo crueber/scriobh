@@ -113,7 +113,7 @@ func Register(r *ops.Registry) {
 		Desc: "What would be published, without writing anything: the posts (newest first) and pages with their addresses, dates, reading time and excerpts, the documents left out and why, warnings (no excerpt, no date, an image with no description, a duplicate address, no base address), counts, and the input hash a build or publish of the same state would have. The response holds the start of each post's text, so it is never kept for idempotent replay.",
 		Auth: ed, SecretOutput: true}, heavy(preview))
 	ops.Register(r, ops.Op{Name: "site.build", Method: "POST", Path: "/api/v1/projects/{id}/site/build", Status: 200,
-		Desc: "Build the site and download it as a zip: HTML pages, listings, tag and category pages, RSS and Atom feeds and a sitemap (with a base address), a stylesheet and the images the posts use, with no script and nothing loaded from elsewhere. Private notes, ghosted text, alternatives, front matter, documents marked do not compile, notes, research, comments and the Compendium are never in it. Deterministic and recorded with a manifest of the documents and hashes; run site.preview first.",
+		Desc: "Build the site and download it as a zip: HTML pages, listings, tag and category pages, RSS and Atom feeds and a sitemap (with a base address), a stylesheet and the images the posts use, with no script and nothing loaded from elsewhere. Private notes, ghosted text, alternatives, front matter, documents marked do not compile, notes, research, comments and the Canon are never in it. Deterministic and recorded with a manifest of the documents and hashes; run site.preview first.",
 		Auth: ed}, heavy(build))
 	ops.Register(r, ops.Op{Name: "site.publish", Method: "POST", Path: "/api/v1/projects/{id}/site/publish", Status: 200, NoDryRun: true,
 		Desc: "Publish the site to the folder the server administrator configured (SCRIOBH_SITE_DIR, or SCRIOBH_SITE_PUBLISH=1 for the data directory's sites folder), for a web server to serve. The folder is never chosen by the request. It replaces the previous publish as a whole, touches only a folder it made (anything else there is refused, never deleted) and refuses links. Explicit: nothing is ever published automatically. Not previewable; use site.preview. Editor and above, browser session only: publishing makes text public, as a share link does, so an API key of any scope cannot do it.",
@@ -262,7 +262,7 @@ type DocItem struct {
 
 func docSet(c *ops.Ctx, in DocSetIn) (DocItem, error) {
 	var kind string
-	err := c.DB().Read().QueryRowContext(c, `SELECT kind FROM documents WHERE id = ? AND project_id = ? AND deleted_at IS NULL AND compendium_id IS NULL`, in.DocumentID, in.ProjectID).Scan(&kind)
+	err := c.DB().Read().QueryRowContext(c, `SELECT kind FROM documents WHERE id = ? AND project_id = ? AND deleted_at IS NULL AND canon_id IS NULL`, in.DocumentID, in.ProjectID).Scan(&kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DocItem{}, ops.NotFound("document")
 	}

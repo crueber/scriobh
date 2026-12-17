@@ -3,8 +3,8 @@
 // the sheet (the inspector) takes at most half the screen, the text above it stays visible and the sheet scrolls inside itself;
 // Escape, the close button and a tap on the text each leave the caret where the writer had it (or where they tapped), and the page
 // does not move; with the on-screen keyboard up (simulated through visualViewport) the caret line stays above the sheet;
-// the format strip sits behind one "Aa" button, Bold works from it, and the editor's selection is kept; "Saved" is a word
-// in the header, which is 52 px; and at 1280 px nothing of this changes.
+// the whole format row shows with no Aa button and scrolls sideways, Bold works from the docked pill, and the editor's selection is kept; the dot in
+// the corner is named by its state's word and is a 44 px target, with no header row; and at 1280 px nothing of this changes.
 // When UX11C_SHOTS names a folder, the states are saved there as PNG.
 //
 //   node scripts/e2e-ux11c.mjs [--only substring]
@@ -51,7 +51,7 @@ const open = async (w, { dark = false, touch = true, kb = false, h = 844 } = {})
   kit.watch(pg, `w${w}${touch ? " touch" : ""}${kb ? " kb" : ""}`);
   await pg.goto(`${kit.base()}/p/${book.slug}/d/${ch.id}`, { waitUntil: "load" });
   await waitFor(() => pg.evaluate(() => !!(window.scriobh && window.scriobh.write && window.scriobh.write.editor && window.scriobh.write.editor.view)), "the editor", 15000);
-  await waitFor(() => pg.evaluate(() => { const b = document.getElementById("insp-open"); return !!b && !b.hidden; }), "the Sidebar button", 8000);
+  await pg.locator("#save-state").waitFor({ state: "visible", timeout: 8000 }); // the dot: the phone's way to the strip and its Notes
   // js/phone.js arrives after the page's load event (data-ext), like js/revise.js; the steps press keys only once it has run.
   await waitFor(() => pg.evaluate(() => performance.getEntriesByType("resource").some((r) => /\/js\/phone\./.test(r.name))), "the phone script", 8000);
   await pg.waitForTimeout(250);
@@ -67,7 +67,8 @@ const waitClosed = (pg) => waitFor(async () => !(await sheetOpen(pg)), "the shee
 const waitOpen = (pg) => waitFor(() => sheetOpen(pg), "the sheet to open", 4000);
 const focusInEditor = (pg) => pg.evaluate(() => { const v = window.scriobh.write.editor.view; return v.dom.contains(document.activeElement); });
 const scrollY = (pg) => pg.evaluate(() => Math.round(window.scrollY));
-const tapSidebar = async (pg) => { await pg.locator("#insp-open").tap(); await waitOpen(pg); await pg.waitForTimeout(350); };
+// Notes on the strip raises the sheet (DESIGN.md "The phone"); below 1024 px there is no Sidebar button
+const tapSidebar = async (pg) => { await pg.locator("#save-state").tap(); await pg.locator("#pstrip .insp-open:not([data-panel])").tap(); await waitOpen(pg); await pg.waitForTimeout(350); };
 
 // ---- the sheet: height, the text above it, and its own scrolling ----------------------------------------------------------------
 await test("sheet at 390 by 844: at most half the screen, the text above it stays visible, and the sheet scrolls inside itself", async () => {
@@ -170,6 +171,7 @@ await test("sheet with the on-screen keyboard up (simulated): the caret line sta
   await sel(pg, await at(pg, 6));
   await tapSidebar(pg);
   // a field of the sheet takes the keyboard (the Details form), and the keyboard comes up above it
+  await pg.locator("#itab-details").click();
   await pg.locator("#insp-form input, #insp-form textarea").first().focus();
   await pg.evaluate(() => window.__setKb(330));
   await pg.waitForTimeout(400);
@@ -187,24 +189,26 @@ await test("sheet with the on-screen keyboard up (simulated): the caret line sta
   await ctx.close();
 });
 
-// ---- the Aa button ------------------------------------------------------------------------------------------------------------
+// ---- the dock: the whole formatting row, with no Aa -----------------------------------------------------------------------------
 for (const w of [390, 360]) {
-  await test(`format strip at ${w} px: one Aa button; Bold works from it and the selection is kept`, async () => {
+  await test(`format row at ${w} px: no Aa, every group shows and the row scrolls sideways; Bold works from it and the selection is kept`, async () => {
     const { ctx, pg } = await open(w);
     const visible = (sel2) => pg.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden").map((e) => e.dataset.cmd || e.id), sel2);
-    const aa = pg.locator("#fmt-aa");
-    ok((await aa.count()) === 1, "there is an Aa button");
-    ok(await aa.isVisible(), "the Aa button is visible");
-    const closed = await visible("#fmtbar .tb[data-cmd]");
-    eq(closed.sort().join(","), "redo,undo", "with the strip closed, only Undo and Redo show beside Aa");
+    eq(await pg.locator("#fmt-aa").count(), 0, "there is no Aa button");
+    eq(await pg.evaluate(() => document.getElementById("fmtbar").dataset.aa === undefined), true, "the bar has no data-aa state");
+    const groups = await pg.evaluate(() => [...document.querySelectorAll("#fmtbar .fmt-group")].map((g) => getComputedStyle(g).display));
+    ok(groups.length > 0 && groups.every((d) => d !== "none"), "every group of the row is displayed without a tap: " + groups.join(","));
+    const shown = await visible("#fmtbar .tb[data-cmd]");
+    ok(["undo", "redo", "bold", "italic", "strike", "h1", "h2", "h3", "revise"].every((c) => shown.includes(c)), "the row shows Undo, Redo, Bold and the rest: " + shown.join(","));
+    const row = await pg.evaluate(() => { const t = document.getElementById("fmt-track"); return { sw: t.scrollWidth, cw: t.clientWidth }; });
+    ok(row.sw > row.cw, `the row scrolls sideways (scrollWidth ${row.sw} > clientWidth ${row.cw})`);
+    const small = await pg.evaluate(() => [...document.querySelectorAll("#fmtbar .tb")].filter((b) => b.getClientRects().length > 0).filter((b) => b.getBoundingClientRect().width < 43.5 || b.getBoundingClientRect().height < 43.5).map((b) => b.dataset.cmd));
+    eq(small.length, 0, "every button of the row is a 44 px target: " + small.join(","));
     await sel(pg, await at(pg, 1, 0), await at(pg, 1, 8));
     const before = await selNow(pg);
-    await aa.tap();
-    eq(await aa.getAttribute("aria-expanded"), "true", "Aa says the strip is open");
-    const open2 = await visible("#fmtbar .tb[data-cmd]");
-    ok(open2.includes("bold"), "the strip shows Bold once Aa is tapped");
-    eq((await selNow(pg)).join(","), before.join(","), "tapping Aa keeps the selection");
-    await pg.locator('#fmtbar [data-cmd="bold"]').tap();
+    // With words selected the row gives way to the docked pill (js/selbar.js), which has B in the same place.
+    await waitFor(() => pg.evaluate(() => { const b = document.getElementById("selbar"); return !!b && !b.hidden; }), "the docked pill", 8000);
+    await pg.locator('#selbar [data-k="bold"]').tap();
     const marked = await pg.evaluate(([a, b]) => { const v = window.scriobh.write.editor.view; return v.state.doc.rangeHasMark(a, b, v.state.schema.marks.strong); }, before);
     ok(marked, "Bold made the selected words bold");
     eq((await selNow(pg)).join(","), before.join(","), "Bold keeps the selection");
@@ -215,43 +219,39 @@ for (const w of [390, 360]) {
   });
 }
 
-await test("format strip: Aa works from the keyboard (Enter opens it; the editor keeps focus)", async () => {
+await test("format row: from the keyboard, the Tab stop is the first enabled button, and every other button is reachable without a tap", async () => {
   const { ctx, pg } = await open(390); // a coarse pointer, as a phone has; the keys are a real keyboard
-  await sel(pg, await at(pg, 1, 0), await at(pg, 1, 4));
-  await pg.locator("#fmt-aa").focus();
-  await pg.keyboard.press("Enter");
-  eq(await pg.locator("#fmt-aa").getAttribute("aria-expanded"), "true", "Enter opens the strip");
-  ok(await pg.locator('#fmtbar [data-cmd="italic"]').isVisible(), "the italic button shows");
+  await sel(pg, await at(pg, 1, 2)); // a caret: the row stays, a selection would give way to the docked pill
+  const stop = await pg.evaluate(() => { const t = [...document.querySelectorAll("#fmtbar .tb")].filter((b) => b.tabIndex === 0 && !b.disabled); return t.map((b) => b.dataset.cmd); });
+  eq(stop.join(","), "bold", "the bar's one Tab stop is Bold, the first enabled button");
+  await pg.locator('#fmtbar [data-cmd="italic"]').focus();
+  ok(await pg.locator('#fmtbar [data-cmd="italic"]').isVisible(), "the italic button shows without a tap");
+  eq(await pg.evaluate(() => document.activeElement.dataset.cmd), "italic", "the italic button takes focus");
   await ctx.close();
 });
 
 // ---- Saved, and the header -------------------------------------------------------------------------------------------------------
 for (const w of [390, 360]) {
-  await test(`header at ${w} px: Saved is a word, and the header is one line of 52 px`, async () => {
+  await test(`the dot at ${w} px: no header row, the dot in the corner is named by its state's word and is a 44 px target over nothing`, async () => {
     const { ctx, pg } = await open(w, { dark: w === 360 });
-    const m = await pg.evaluate(() => {
-      const sw = document.getElementById("save-word"), r = sw.getBoundingClientRect(), cs = getComputedStyle(sw);
-      const top = document.querySelector(".topbar"), tr = top.getBoundingClientRect();
-      const others = [...top.querySelectorAll("a, button, .crumb-write, .topbar-right > *")].filter((e) => e !== sw && !sw.contains(e) && !e.contains(sw) && e.getClientRects().length > 0).map((e) => e.getBoundingClientRect());
-      const hit = others.some((o) => r.left < o.right - 1 && r.right > o.left + 1 && r.top < o.bottom - 1 && r.bottom > o.top + 1);
-      return { cut: sw.scrollWidth > sw.clientWidth + 1, text: sw.textContent, w: r.width, h: r.height, clip: cs.clipPath, pos: cs.position, shown: sw.getClientRects().length > 0, inside: r.right <= innerWidth && r.left >= 0, hit, header: tr.height, docW: document.documentElement.scrollWidth, winW: innerWidth, lines: Math.round(tr.height / Math.max(1, parseFloat(getComputedStyle(top).lineHeight) || 16)) };
+    const look = () => pg.evaluate(() => {
+      const d = document.getElementById("save-state"), r = d.getBoundingClientRect(), top = document.querySelector(".topbar").getBoundingClientRect();
+      const others = [...document.querySelectorAll("a, button")].filter((e) => e !== d && !d.contains(e) && e.checkVisibility() && getComputedStyle(e).visibility === "visible").map((e) => e.getBoundingClientRect());
+      return { word: document.getElementById("save-word").textContent, l: r.left, rt: r.right, w: r.width, h: r.height, barW: top.width, hit: others.some((o) => r.left < o.right - 1 && r.right > o.left + 1 && r.top < o.bottom - 1 && r.bottom > o.top + 1), docW: document.documentElement.scrollWidth, winW: innerWidth };
     });
-    console.log(`      header ${m.header} px at ${w}; Saved ${Math.round(m.w)}x${Math.round(m.h)} px, clip ${m.clip}, position ${m.pos}`);
-    eq(m.text, "Saved", "the save state's word");
-    ok(m.shown && m.w >= 30 && m.clip === "none" && m.pos !== "absolute" && !m.cut, `"Saved" is drawn as a word (${Math.round(m.w)} px wide, not clipped)`);
-    ok(m.inside && !m.hit, '"Saved" sits inside the header, over nothing');
-    eq(Math.round(m.header), 52, "the header height");
+    const m = await look();
+    console.log(`      the dot ${Math.round(m.w)}x${Math.round(m.h)} px at ${w}, the bar ${Math.round(m.barW)} px wide`);
+    eq(m.word, "Saved", "the save state's word");
+    const name = await pg.locator("#save-state").evaluate((e) => e.textContent.replace(/\s+/g, " ").trim());
+    ok(/Saved/.test(name), `the word names the dot (${name})`);
+    ok(m.w >= 44 && m.h >= 44 && m.rt <= m.winW && !m.hit, `the dot is a 44 px target in the corner, over nothing (${JSON.stringify(m)})`);
+    ok(m.barW <= 72, `no header row: the bar is only the dot's corner (${Math.round(m.barW)} px)`);
     ok(m.docW <= m.winW, "the page does not scroll sideways");
-    // The longest words the save state can say (js/doc.js LABEL) also stay on one line over nothing.
+    // The longest words the save state can say (js/doc.js LABEL) name the dot without widening anything.
     for (const word of ["Signed out", "Too large", "Not saved"]) {
-      const long = await pg.evaluate((word) => {
-        const sw = document.getElementById("save-word"), top = document.querySelector(".topbar");
-        sw.textContent = word;
-        const r = sw.getBoundingClientRect(), tr = top.getBoundingClientRect();
-        const others = [...top.querySelectorAll("a, button, .crumb-write, .topbar-right > *")].filter((e) => e !== sw && !sw.contains(e) && !e.contains(sw) && e.getClientRects().length > 0).map((e) => e.getBoundingClientRect());
-        return { h: tr.height, inside: r.right <= innerWidth && r.left >= 0, hit: others.some((o) => r.left < o.right - 1 && r.right > o.left + 1 && r.top < o.bottom - 1 && r.bottom > o.top + 1), w: r.width };
-      }, word);
-      ok(Math.round(long.h) === 52 && long.inside && !long.hit, `"${word}" (${Math.round(long.w)} px) keeps the header at 52 px and sits over nothing (header ${Math.round(long.h)} px)`);
+      await pg.evaluate((word) => { document.getElementById("save-word").textContent = word; }, word);
+      const long = await look();
+      ok(Math.abs(long.w - m.w) < 1 && long.docW <= long.winW && !long.hit, `"${word}" leaves the dot as it was and the page its width (${Math.round(long.w)} px)`);
     }
     await shot(pg, `header-${w}-light`);
     await ctx.close();
@@ -261,8 +261,7 @@ for (const w of [390, 360]) {
 // ---- desktop is unchanged ---------------------------------------------------------------------------------------------------------------
 await test("desktop at 1280 px: no Aa button, the whole format strip shows, Saved is a word, and Escape returns focus to the Sidebar button", async () => {
   const { ctx, pg } = await open(1280, { touch: false, h: 800 });
-  const aaShown = await pg.evaluate(() => { const a = document.getElementById("fmt-aa"); return !!a && a.getClientRects().length > 0; });
-  ok(!aaShown, "no Aa button on the desktop");
+  eq(await pg.locator("#fmt-aa").count(), 0, "no Aa button on the desktop");
   const tools = await pg.evaluate(() => [...document.querySelectorAll('#fmtbar .tb[data-cmd]')].filter((e) => e.getClientRects().length > 0).map((e) => e.dataset.cmd));
   ok(tools.includes("bold") && tools.includes("h2") && tools.includes("undo"), "the whole strip shows: " + tools.join(","));
   eq(await pg.evaluate(() => document.getElementById("save-word").textContent), "Saved", "the save word on the desktop");

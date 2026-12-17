@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/crueber/scriobh/internal/domain/attachments"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 )
 
 // ---- fixtures for the template lint (the rows are in web_test.go) --------------------------------
@@ -23,14 +23,14 @@ func attRowsFixture() []attRow {
 	return []attRow{attRowOf(img, utc), attRowOf(pdf, utc), attRowOf(txt, utc)}
 }
 
-func attPageFixture(compendium, edit, empty bool, kind string) attPageData {
+func attPageFixture(canon, edit, empty bool, kind string) attPageData {
 	o := newAttOwner("project", "prj_a", "p-a", "The Salt Road", edit, edit)
 	d := attPageData{Owner: o, Slug: o.Slug, CSRF: "tok_writer", Kind: kind, MaxAccept: "image/png",
 		Usage: attUsage{Used: "2.6 MB", Limit: "1.0 GB", Files: 3, Pct: 1, HasLimit: true, You: "1.2 MB", YouLimit: "2.0 GB", YouHasLimit: true, MaxFile: "25.0 MB", MaxFileBytes: 26214400}}
-	if compendium {
-		d.Owner = newAttOwner("compendium", "cmp_a", "the-salt-bible", "The Salt Road Bible", edit, edit)
+	if canon {
+		d.Owner = newAttOwner("canon", "cmp_a", "the-salt-bible", "The Salt Road Bible", edit, edit)
 		d.Slug = d.Owner.Slug
-		d.Compend = compendiums.Compendium{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible", Role: "owner"}
+		d.Canon = canons.Canon{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible", Role: "owner"}
 	} else {
 		d.Project = ownerFixture(fixtureProjects()[0])
 	}
@@ -48,7 +48,7 @@ func attFullFixture() attPageData {
 	return d
 }
 
-func attDetailFixture(compendium, edit, refused bool) attDetailData {
+func attDetailFixture(canon, edit, refused bool) attDetailData {
 	o := newAttOwner("project", "prj_a", "p-a", "The Salt Road", edit, edit)
 	d := attDetailData{Owner: o, Slug: o.Slug, CSRF: "tok_writer", Att: attRowsFixture()[0], Values: map[string]string{}, Saved: "Saved.",
 		Refs: []attRefRow{
@@ -58,11 +58,11 @@ func attDetailFixture(compendium, edit, refused bool) attDetailData {
 		d.Refused, d.Typed = true, "harbour"
 		d.Error, d.Field = "Documents or notes still link to this attachment.", "confirm"
 	}
-	if compendium {
-		d.Owner = newAttOwner("compendium", "cmp_a", "the-salt-bible", "The Salt Road Bible", edit, edit)
+	if canon {
+		d.Owner = newAttOwner("canon", "cmp_a", "the-salt-bible", "The Salt Road Bible", edit, edit)
 		d.Slug = d.Owner.Slug
 		d.Refs = nil
-		d.Compend = compendiums.Compendium{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible", Role: "owner"}
+		d.Canon = canons.Canon{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible", Role: "owner"}
 	} else {
 		d.Project = ownerFixture(fixtureProjects()[0])
 	}
@@ -269,53 +269,53 @@ func TestProjectAttachmentChanges(t *testing.T) {
 	}
 }
 
-// ---- a Compendium's pages: no project involved -------------------------------------------------------
+// ---- a Canon's pages: no project involved -------------------------------------------------------
 
-func TestCompendiumAttachmentPages(t *testing.T) {
+func TestCanonAttachmentPages(t *testing.T) {
 	f := newAttFixture(t, nil)
-	f.s.addCompendiumMember(t, f.cid, f.editor.userID, "editor")
-	f.s.addCompendiumMember(t, f.cid, f.reader.userID, "reader")
-	slug := slugOf(t, f, "compendiums", f.cid)
-	up := decodeAtt(t, f.uploadTo(f.owner, "/api/v1/compendiums/"+f.cid+"/attachments", "filename=portrait.png&alt=A%20portrait", pngBytes(t, 12, 12, 5), "image/png"))
+	f.s.addCanonMember(t, f.cid, f.editor.userID, "editor")
+	f.s.addCanonMember(t, f.cid, f.reader.userID, "reader")
+	slug := slugOf(t, f, "canons", f.cid)
+	up := decodeAtt(t, f.uploadTo(f.owner, "/api/v1/canons/"+f.cid+"/attachments", "filename=portrait.png&alt=A%20portrait", pngBytes(t, 12, 12, 5), "image/png"))
 	list, one := "/c/"+slug+"/files", "/c/"+slug+"/files/"+up.Item.ID
 
-	for _, p := range []string{list, one, "/ui/compendiums/" + f.cid + "/files/list"} {
+	for _, p := range []string{list, one, "/ui/canons/" + f.cid + "/files/list"} {
 		if rec := f.get(f.stranger, p); rec.Code != 404 {
 			t.Errorf("a stranger on %s: %d", p, rec.Code)
 		}
 	}
 	for _, who := range []caller{f.owner, f.editor} {
 		body := f.get(who, list).Body.String()
-		for _, need := range []string{`id="att-drop"`, "portrait.png", `data-attach="/api/v1/compendiums/` + f.cid + `/attachments"`} {
+		for _, need := range []string{`id="att-drop"`, "portrait.png", `data-attach="/api/v1/canons/` + f.cid + `/attachments"`} {
 			if !strings.Contains(body, need) {
-				t.Errorf("%s's Compendium list lacks %q", who.name, need)
+				t.Errorf("%s's Canon list lacks %q", who.name, need)
 			}
 		}
-		lint(t, who.name+" compendium list", body)
+		lint(t, who.name+" canon list", body)
 	}
 	rb := f.get(f.reader, list).Body.String()
 	if !strings.Contains(rb, "portrait.png") || strings.Contains(rb, `id="att-drop"`) {
-		t.Error("a Compendium reader's list offers uploading or hides the files")
+		t.Error("a Canon reader's list offers uploading or hides the files")
 	}
-	if rec := f.s.post(t, f.reader, "/ui/compendiums/"+f.cid+"/files/"+up.Item.ID+"/update", url.Values{"filename": {"x.png"}}, "", false); rec.Code != 403 {
-		t.Errorf("a Compendium reader renamed a file: %d", rec.Code)
+	if rec := f.s.post(t, f.reader, "/ui/canons/"+f.cid+"/files/"+up.Item.ID+"/update", url.Values{"filename": {"x.png"}}, "", false); rec.Code != 403 {
+		t.Errorf("a Canon reader renamed a file: %d", rec.Code)
 	}
-	if rec := f.s.post(t, f.editor, "/ui/compendiums/"+f.cid+"/files/"+up.Item.ID+"/update", url.Values{"filename": {"queen.png"}, "alt": {"The queen"}}, "", false); rec.Code != http.StatusSeeOther {
-		t.Errorf("a Compendium editor's rename: %d %s", rec.Code, rec.Body)
+	if rec := f.s.post(t, f.editor, "/ui/canons/"+f.cid+"/files/"+up.Item.ID+"/update", url.Values{"filename": {"queen.png"}, "alt": {"The queen"}}, "", false); rec.Code != http.StatusSeeOther {
+		t.Errorf("a Canon editor's rename: %d %s", rec.Code, rec.Body)
 	}
 	if body := f.get(f.owner, one).Body.String(); !strings.Contains(body, "queen.png") || !strings.Contains(body, "![The queen](/files/"+up.Item.ID+")") {
-		t.Error("the Compendium file page does not show the saved name")
+		t.Error("the Canon file page does not show the saved name")
 	}
-	// A project member who is not on the Compendium finds nothing, and a Compendium's file is not a project's.
+	// A project member who is not on the Canon finds nothing, and a Canon's file is not a project's.
 	pslug := slugOf(t, f, "projects", f.pid)
 	if rec := f.get(f.reader, "/p/"+pslug+"/files/"+up.Item.ID); rec.Code != 404 {
-		t.Errorf("a Compendium file through a project page: %d", rec.Code)
+		t.Errorf("a Canon file through a project page: %d", rec.Code)
 	}
-	if rec := f.s.post(t, f.stranger, "/ui/compendiums/"+f.cid+"/files/"+up.Item.ID+"/delete", url.Values{}, "", false); rec.Code != 404 {
-		t.Errorf("a stranger deleted a Compendium file: %d", rec.Code)
+	if rec := f.s.post(t, f.stranger, "/ui/canons/"+f.cid+"/files/"+up.Item.ID+"/delete", url.Values{}, "", false); rec.Code != 404 {
+		t.Errorf("a stranger deleted a Canon file: %d", rec.Code)
 	}
-	if rec := f.s.post(t, f.editor, "/ui/compendiums/"+f.cid+"/files/"+up.Item.ID+"/delete", url.Values{}, "", false); rec.Code != http.StatusSeeOther {
-		t.Errorf("a Compendium editor's delete: %d", rec.Code)
+	if rec := f.s.post(t, f.editor, "/ui/canons/"+f.cid+"/files/"+up.Item.ID+"/delete", url.Values{}, "", false); rec.Code != http.StatusSeeOther {
+		t.Errorf("a Canon editor's delete: %d", rec.Code)
 	}
 }
 

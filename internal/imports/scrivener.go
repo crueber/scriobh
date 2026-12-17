@@ -974,8 +974,8 @@ func (c *scrivConv) report(other int) {
 		}
 	}
 	if c.opt.scrivSheets == SheetsEntities {
-		r.warnN(cands, "%d research note(s) look like character or place sheets. They will be made entities of the project's primary Compendium, where their names are free; the rest stay research notes.", cands)
+		r.warnN(cands, "%d research note(s) look like character or place sheets. They will be made entities of the project's primary Canon, where their names are free; the rest stay research notes.", cands)
 	} else {
-		r.warnN(cands, "%d research note(s) look like character or place sheets. They will be imported as research notes; choose to make them entities, or make entities from them in the Compendium later.", cands)
+		r.warnN(cands, "%d research note(s) look like character or place sheets. They will be imported as research notes; choose to make them entities, or make entities from them in the Canon later.", cands)
 	}
 }

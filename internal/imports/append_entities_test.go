@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/mentions"
@@ -17,16 +17,16 @@ import (
 // Adding files to an existing project that has a bible: a manifest's entity
 // references are believed only when the entity is in the project's scope and
 // the importer may read it, a point of view must be a character, the mention
-// scan is queued, and an importer outside the Compendium links nothing.
+// scan is queued, and an importer outside the Canon links nothing.
 func TestAppendIntoAProjectWithABible(t *testing.T) {
 	e := newEnv(t)
-	cmp := e.must(e.w, "compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
+	cmp := e.must(e.w, "canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
 	elara := e.must(e.w, "entity.create", entities.CreateIn{ID: cmp, Kind: "character", Name: "Elara"}).(entities.Item).Item.ID
 	port := e.must(e.w, "entity.create", entities.CreateIn{ID: cmp, Kind: "place", Name: "Port Salt"}).(entities.Item).Item.ID
-	elsewhere := e.must(e.w, "compendium.create", compendiums.CreateIn{Name: "Elsewhere"}).(compendiums.Item).Item.ID
+	elsewhere := e.must(e.w, "canon.create", canons.CreateIn{Name: "Elsewhere"}).(canons.Item).Item.ID
 	alien := e.must(e.w, "entity.create", entities.CreateIn{ID: elsewhere, Kind: "character", Name: "Alien"}).(entities.Item).Item.ID
 	pid := e.must(e.w, "project.create", projects.CreateIn{Title: "Existing"}).(projects.Item).Item.ID
-	e.must(e.w, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cmp})
+	e.must(e.w, "project.canon.set", canons.SetIn{ID: pid, CanonID: cmp})
 
 	manifest := `{"schema_version":3,"project":{"title":"P"},"documents":[
 		{"path":"manuscript/01-a.md","kind":"scene","title":"In scope","status":"draft","pov":"Elara","pov_entity":{"id":"` + elara + `","name":"Elara"},"location":"Port Salt","location_entity":{"id":"` + port + `"}},
@@ -74,7 +74,7 @@ func TestAppendIntoAProjectWithABible(t *testing.T) {
 		t.Errorf("mention rows after the append: %d %v", rows, err)
 	}
 
-	// Someone who edits the project but is not on the Compendium links nothing.
+	// Someone who edits the project but is not on the Canon links nothing.
 	other := e.user("not-on-the-bible", "writer")
 	if err := e.d.WithTx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO project_members(project_id, user_id, role, created_at) VALUES (?,?,?,?)`, pid, other.UserID, "editor", db.Now())
@@ -91,7 +91,7 @@ func TestAppendIntoAProjectWithABible(t *testing.T) {
 		}
 	}
 	if linked != 0 {
-		t.Errorf("an editor outside the Compendium sees %d linked scenes", linked)
+		t.Errorf("an editor outside the Canon sees %d linked scenes", linked)
 	}
 	var rowsLinked int
 	if err := e.d.Read().QueryRow(`SELECT count(*) FROM documents WHERE project_id = ? AND title = 'In scope' AND pov_entity_id IS NOT NULL`, pid).Scan(&rowsLinked); err != nil || rowsLinked != 1 {

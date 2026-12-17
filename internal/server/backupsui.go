@@ -8,7 +8,7 @@ import (
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// The Backups section of Settings, for administrators. It lists what is in the data
+// The Backups word of Admin (/admin/backups), for administrators; it was a section of Settings until I4. It lists what is in the data
 // directory's backups folder, takes a backup now, and links each one to the download
 // route of the REST API (backup.download). Restoring is a command, not a button: it needs
 // the server stopped, so the page says how.
@@ -62,11 +62,25 @@ func (s *Server) backupsFor(r *http.Request) *backupsView {
 	return v
 }
 
-// uiBackupCreate is POST /ui/settings/backups: take a backup now.
+// adminBackupsPage is GET /admin/backups: the list, Back up now, and the notes on the secret key and on restoring.
+func (s *Server) adminBackupsPage(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminOnly(w, r); !ok {
+		return
+	}
+	d := s.adminBase(r, "backups")
+	d.Backups = s.backupsFor(r)
+	d.Flash = ""
+	if r.URL.Query().Get("saved") == "backup" {
+		d.Flash = "Backup taken."
+	}
+	s.adminRender(w, r, http.StatusOK, d, "Backups")
+}
+
+// uiBackupCreate is POST /ui/admin/backups: take a backup now.
 func (s *Server) uiBackupCreate(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.Reg.Call(r.Context(), s.principal(r), "backup.create", backup.CreateIn{}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings?saved=backup#backups", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/backups?saved=backup", http.StatusSeeOther)
 }

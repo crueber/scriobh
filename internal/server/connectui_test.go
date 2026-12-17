@@ -189,16 +189,16 @@ func TestTheWebhooksPageSaysWhenTheServerHasThemOff(t *testing.T) {
 
 func TestTheConnectPageDerivesItsAddressAndSaysWhenMCPIsOff(t *testing.T) {
 	w := newShareWorld(t, nil)
-	req := httptest.NewRequest("GET", "/settings/mcp?set=bible", nil)
+	req := httptest.NewRequest("GET", "/settings/mcp?set=canons", nil)
 	req.Host = "write.example.net:8443"
 	req.AddCookie(w.owner.cookie)
 	rec := httptest.NewRecorder()
 	w.s.Handler().ServeHTTP(rec, req)
 	body := html.UnescapeString(rec.Body.String())
-	if rec.Code != 200 || !strings.Contains(body, "http://write.example.net:8443/mcp?groups=bible") || strings.Contains(body, "readonly=1") {
+	if rec.Code != 200 || !strings.Contains(body, "http://write.example.net:8443/mcp?groups=canons") || strings.Contains(body, "readonly=1") {
 		t.Errorf("the address is not this request's with the chosen groups: %d", rec.Code)
 	}
-	for _, want := range []string{`"command": "scriobh-cli"`, "scriobh-cli mcp --groups bible", "Authorization: Bearer scr_", `<code>entity</code>`, `href="/settings#keys"`} {
+	for _, want := range []string{`"command": "scriobh-cli"`, "scriobh-cli mcp --groups canons", "Authorization: Bearer scr_", `<code>entity</code>`, `href="/settings/agents"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q", want)
 		}

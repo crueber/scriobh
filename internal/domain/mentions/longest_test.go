@@ -21,7 +21,7 @@ func TestTheLongestNameWinsOverAShorterOne(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := newBook(t)
-			cid := b.compendium(b.owner, "Guilds")
+			cid := b.canon(b.owner, "Guilds")
 			b.ent(b.owner, cid, "org", tc.guild)
 			b.ent(b.owner, cid, "org", tc.longer)
 			pid := b.project(b.owner, "Lamps", cid)

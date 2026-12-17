@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/domain/docref"
 	"github.com/crueber/scriobh/internal/domain/links"
 	"github.com/crueber/scriobh/internal/domain/vocab"
@@ -19,18 +19,18 @@ import (
 func Register(r *ops.Registry) {
 	ops.Register(r, ops.Op{Name: "mention.list", Method: "GET", Path: "/api/v1/docs/{id}/mentions",
 		Desc: "The entities a document mentions, with how many times each occurs (as a name, as an alias, as an explicit [[link]]), a snippet, and with spans=true the place of every occurrence for highlighting, as UTF-16 offsets over the text with line endings normalised to LF (the measure doc.split takes). " +
-			"Only entities the caller may read through a Compendium are returned; being on the project grants none of the Compendium, so a reader who is not on the Compendium gets an empty list with hidden: true. indexing is true while a rescan is owed, and the answer may be behind.",
+			"Only entities the caller may read through a Canon are returned; being on the project grants none of the Canon, so a reader who is not on the Canon gets an empty list with hidden: true. indexing is true while a rescan is owed, and the answer may be behind.",
 		Auth: docref.Via(ops.ProjectReader)}, list)
 	ops.Register(r, ops.Op{Name: "mention.by_entity", Method: "GET", Path: "/api/v1/projects/{id}/mentions",
 		Desc: "Where an entity appears in this book: the documents that mention it, in reading order, with the count in each and a snippet around the first. Manuscript text only (parts, chapters, scenes) unless all=true adds notes and front and back matter. " +
 			"entity is an id, or a name or alias among the entities the caller may read. Not found if the caller may not read it.",
 		Auth: ops.RequireProject(ops.ProjectReader)}, byEntity)
 	ops.Register(r, ops.Op{Name: "entity.first_appearance", Method: "GET", Path: "/api/v1/projects/{id}/first-appearance",
-		Desc: "The first document, in reading order, that mentions an entity, per project (a Compendium is shared, so first appearance is a fact about one book). With entity it answers for that one; without it, for every entity the caller may read, each with the document or null, and how many documents and mentions it has. Manuscript text only unless all=true.",
+		Desc: "The first document, in reading order, that mentions an entity, per project (a Canon is shared, so first appearance is a fact about one book). With entity it answers for that one; without it, for every entity the caller may read, each with the document or null, and how many documents and mentions it has. Manuscript text only unless all=true.",
 		Auth: ops.RequireProject(ops.ProjectReader)}, firstAppearance)
 	ops.Register(r, ops.Op{Name: "entity.appears_in", Method: "GET", Path: "/api/v1/entities/{id}/appears-in",
-		Desc: "Which books mention this entity: for each project the caller can open, how many documents and mentions, and the first appearance. Projects the caller cannot open are counted in hidden_projects, never named. A key pinned to a Compendium sees counts only.",
-		Auth: ops.RequireCompendiumVia(compaccess.Reader, resolveEntity)}, appearsIn)
+		Desc: "Which books mention this entity: for each project the caller can open, how many documents and mentions, and the first appearance. Projects the caller cannot open are counted in hidden_projects, never named. A key pinned to a Canon sees counts only.",
+		Auth: ops.RequireCanonVia(canonaccess.Reader, resolveEntity)}, appearsIn)
 	ops.Register(r, ops.Op{Name: "mention.rebuild", Method: "POST", Path: "/api/v1/projects/{id}/mentions/rebuild",
 		Desc: "Rebuild this project's mention index from its text. The index is derived and always safe to rebuild; it is kept current by every save and by the background scan that follows a change to the entities. With dry_run it only counts the documents it would read. Project owner.",
 		Auth: ops.RequireProject(ops.ProjectOwner)}, rebuild)
@@ -42,7 +42,7 @@ func resolveEntity(ctx context.Context, env *ops.Env, in any) (string, bool) {
 		return "", false
 	}
 	var cid sql.NullString
-	if err := env.DB.Read().QueryRowContext(ctx, `SELECT compendium_id FROM entities WHERE id = ?`, ref.EntityID()).Scan(&cid); err != nil {
+	if err := env.DB.Read().QueryRowContext(ctx, `SELECT canon_id FROM entities WHERE id = ?`, ref.EntityID()).Scan(&cid); err != nil {
 		return "", false
 	}
 	return cid.String, cid.Valid
@@ -95,7 +95,7 @@ type Mention struct {
 	Names     int           `json:"names" desc:"Of count, found as the entity's name."`
 	Aliases   int           `json:"aliases" desc:"Of count, found as an alias."`
 	Explicit  int           `json:"explicit" desc:"Occurrences of [[links]] that name the entity. A link that shows other words is only counted here."`
-	Ambiguous bool          `json:"ambiguous,omitempty" desc:"Another entity the caller can read answers to the same words; the one named here has precedence (primary Compendium, then references in the order added, then links)."`
+	Ambiguous bool          `json:"ambiguous,omitempty" desc:"Another entity the caller can read answers to the same words; the one named here has precedence (primary Canon, then references in the order added, then links)."`
 	Also      []vocab.Brief `json:"also,omitempty" desc:"The other readable entities the words could mean."`
 	Snippet   string        `json:"snippet,omitempty" desc:"Plain text around the first occurrence."`
 	Spans     []Span        `json:"spans,omitempty"`
@@ -104,7 +104,7 @@ type Mention struct {
 // ListOut lists a document's mentions in the order they first occur.
 type ListOut struct {
 	Items         []Mention `json:"items"`
-	Hidden        bool      `json:"hidden" desc:"Entities in this document are left out because the caller may not read their Compendium. They are not counted or named."`
+	Hidden        bool      `json:"hidden" desc:"Entities in this document are left out because the caller may not read their Canon. They are not counted or named."`
 	Indexing      bool      `json:"indexing" desc:"A rescan is owed: the entities changed since the index was built, so counts may be behind."`
 	SpansComplete bool      `json:"spans_complete" desc:"Only meaningful with spans=true: every occurrence was placed. False when some text could not be located (counts are still right), and always false without spans."`
 }
@@ -477,7 +477,7 @@ type AppearsIn struct {
 	ID string `path:"id" json:"-" desc:"Entity id."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in AppearsIn) EntityID() string { return in.ID }
 
 // ProjectAppearance is one book's view of an entity.
@@ -543,7 +543,7 @@ func appearsIn(c *ops.Ctx, in AppearsIn) (AppearsOut, error) {
 	for _, pid := range order {
 		role, ok := "", false
 		switch {
-		case c.P.CompendiumID != "": // a key pinned to a Compendium reaches no project
+		case c.P.CanonID != "": // a key pinned to a Canon reaches no project
 		case c.P.ProjectID != "" && c.P.ProjectID != pid: // nor a project pinned elsewhere
 		case c.Env.ProjectRole != nil:
 			role, ok = c.Env.ProjectRole(c, c.P.UserID, pid)

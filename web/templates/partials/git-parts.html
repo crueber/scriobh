@@ -26,7 +26,7 @@
 
 {{define "git-add"}}
 <ul class="presets" aria-label="{{$.Pg.T "git.add.where"}}">
-  {{range .Presets}}<li><a class="preset{{if eq .ID $.Preset.ID}} is-on{{end}}" href="/p/{{$.Slug}}/git?{{if $.Remote}}remote={{$.Remote.ID}}&amp;{{end}}preset={{.ID}}#add"{{if eq .ID $.Preset.ID}} aria-current="true"{{end}}>{{.Label}}</a></li>{{end}}
+  {{range .Presets}}<li><a class="preset{{if eq .ID $.Preset.ID}} is-on{{end}}" href="/p/{{$.Slug}}/git?{{if $.Remote}}remote={{$.Remote.ID}}&amp;{{end}}view=remotes&amp;preset={{.ID}}#add"{{if eq .ID $.Preset.ID}} aria-current="true"{{end}}>{{.Label}}</a></li>{{end}}
 </ul>
 {{if .Preset.Notes}}<p class="fine">{{.Preset.Notes}}</p>{{end}}
 {{template "git-form" .}}
@@ -184,13 +184,13 @@
   </form>
 </details>
 {{else}}
-<dl class="facts git-facts">
-  <div><dt>{{$.Pg.T "git.form.name"}}</dt><dd>{{$r.Name}}</dd></div>
-  <div><dt>{{$.Pg.T "git.facts.address"}}</dt><dd class="wrap">{{$r.URL}}</dd></div>
-  <div><dt>{{$.Pg.T "git.facts.branch"}}</dt><dd>{{$r.Branch}}</dd></div>
-  <div><dt>{{$.Pg.T "git.facts.folder"}}</dt><dd>{{if $r.PathPrefix}}{{$r.PathPrefix}}{{else}}{{$.Pg.T "git.facts.top"}}{{end}}</dd></div>
-  <div><dt>{{$.Pg.T "git.facts.when"}}</dt><dd>{{if eq $r.PushMode "on_save"}}{{$.Pg.T "git.facts.when_save"}}{{else if eq $r.PushMode "interval"}}{{$.Pg.T "git.facts.when_interval" "n" $r.IntervalMinutes}}{{else}}{{$.Pg.T "git.facts.when_manual"}}{{end}}</dd></div>
-  <div><dt>{{$.Pg.T "git.facts.notes"}}</dt><dd>{{if $r.IncludeNotes}}{{$.Pg.T "git.facts.notes_yes"}}{{else}}{{$.Pg.T "git.facts.notes_no"}}{{end}}</dd></div>
+<dl class="facts">
+  <dt>{{$.Pg.T "git.form.name"}}</dt><dd>{{$r.Name}}</dd>
+  <dt>{{$.Pg.T "git.facts.address"}}</dt><dd class="wrap">{{$r.URL}}</dd>
+  <dt>{{$.Pg.T "git.facts.branch"}}</dt><dd>{{$r.Branch}}</dd>
+  <dt>{{$.Pg.T "git.facts.folder"}}</dt><dd>{{if $r.PathPrefix}}{{$r.PathPrefix}}{{else}}{{$.Pg.T "git.facts.top"}}{{end}}</dd>
+  <dt>{{$.Pg.T "git.facts.when"}}</dt><dd>{{if eq $r.PushMode "on_save"}}{{$.Pg.T "git.facts.when_save"}}{{else if eq $r.PushMode "interval"}}{{$.Pg.T "git.facts.when_interval" "n" $r.IntervalMinutes}}{{else}}{{$.Pg.T "git.facts.when_manual"}}{{end}}</dd>
+  <dt>{{$.Pg.T "git.facts.notes"}}</dt><dd>{{if $r.IncludeNotes}}{{$.Pg.T "git.facts.notes_yes"}}{{else}}{{$.Pg.T "git.facts.notes_no"}}{{end}}</dd>
 </dl>
 <p class="fine">{{$.Pg.T "git.settings.owner_only"}}</p>
 {{end}}
@@ -198,11 +198,11 @@
 
 {{define "git-carries"}}{{$r := .Remote}}
 <p class="sub">{{if eq $r.Audience "public"}}{{$.Pg.T "git.audience.public.d"}}{{else}}{{$.Pg.T "git.audience.private.d"}}{{end}}</p>
-<dl class="facts git-facts">
-  <div><dt>{{$.Pg.T "git.remotes.audience"}}</dt><dd><strong>{{if eq $r.Audience "public"}}{{$.Pg.T "git.audience.public.h"}}{{else}}{{$.Pg.T "git.audience.private.h"}}{{end}}</strong></dd></div>
-  {{if eq $r.Audience "public"}}<div><dt>{{$.Pg.T "git.carries.done"}}</dt><dd>{{if $r.OnlyDone}}{{$.Pg.T "git.carries.done_yes"}}{{else}}{{$.Pg.T "git.carries.done_no"}}{{end}}</dd></div>
-  {{else}}<div><dt>{{$.Pg.T "git.facts.notes"}}</dt><dd>{{if $r.IncludeNotes}}{{$.Pg.T "git.facts.notes_yes"}}{{else}}{{$.Pg.T "git.facts.notes_no"}}{{end}}</dd></div>{{end}}
-  <div><dt>{{$.Pg.T "git.carries.cover"}}</dt><dd id="carries-cover-state">{{if $r.IncludeCover}}{{$.Pg.T "git.carries.cover_yes"}}{{else}}{{$.Pg.T "git.carries.cover_no"}}{{end}}</dd></div>
+<dl class="facts">
+  <dt>{{$.Pg.T "git.remotes.audience"}}</dt><dd><strong>{{if eq $r.Audience "public"}}{{$.Pg.T "git.audience.public.h"}}{{else}}{{$.Pg.T "git.audience.private.h"}}{{end}}</strong></dd>
+  {{if eq $r.Audience "public"}}<dt>{{$.Pg.T "git.carries.done"}}</dt><dd>{{if $r.OnlyDone}}{{$.Pg.T "git.carries.done_yes"}}{{else}}{{$.Pg.T "git.carries.done_no"}}{{end}}</dd>
+  {{else}}<dt>{{$.Pg.T "git.facts.notes"}}</dt><dd>{{if $r.IncludeNotes}}{{$.Pg.T "git.facts.notes_yes"}}{{else}}{{$.Pg.T "git.facts.notes_no"}}{{end}}</dd>{{end}}
+  <dt>{{$.Pg.T "git.carries.cover"}}</dt><dd id="carries-cover-state">{{if $r.IncludeCover}}{{$.Pg.T "git.carries.cover_yes"}}{{else}}{{$.Pg.T "git.carries.cover_no"}}{{end}}</dd>
 </dl>
 {{if .IsOwner}}
 <details class="more" id="carries-change"{{if or (eq .Field "audience") (eq .Field "confirm") (eq .Field "understood")}} open{{end}}>
@@ -257,11 +257,11 @@
 {{define "git-trigger"}}{{$r := .Remote}}{{$t := $r.Trigger}}
 <p class="sub">{{$.Pg.T "git.remotes.trigger_help"}}</p>
 {{if $t}}
-<dl class="facts git-facts">
-  <div><dt>{{$.Pg.T "git.remotes.trigger_url"}}</dt><dd class="wrap">{{$t.Origin}}{{if $t.HasPath}} <span class="fine">{{$.Pg.T "git.trigger.path_sealed"}}</span>{{end}}</dd></div>
-  <div><dt>{{$.Pg.T "git.trigger.status"}}</dt><dd>{{if $t.Enabled}}{{$.Pg.T "git.trigger.on"}}{{else if $r.RestorePaused}}{{$.Pg.T "git.remotes.trigger_paused"}}{{else}}{{$.Pg.T "git.trigger.off"}}{{end}}</dd></div>
-  <div><dt>{{$.Pg.T "git.remotes.trigger_secret"}}</dt><dd><code>{{$t.SecretHint}}</code></dd></div>
-  <div><dt>{{$.Pg.T "git.remotes.trigger_last"}}</dt><dd>{{if $t.LastStatus}}{{$t.LastStatus}}{{else}}{{$.Pg.T "git.trigger.never"}}{{end}}{{if $t.Pending}} <span class="fine">{{$.Pg.T "git.trigger.pending" "n" $t.Pending}}</span>{{end}}</dd></div>
+<dl class="facts">
+  <dt>{{$.Pg.T "git.remotes.trigger_url"}}</dt><dd class="wrap">{{$t.Origin}}{{if $t.HasPath}} <span class="fine">{{$.Pg.T "git.trigger.path_sealed"}}</span>{{end}}</dd>
+  <dt>{{$.Pg.T "git.trigger.status"}}</dt><dd>{{if $t.Enabled}}{{$.Pg.T "git.trigger.on"}}{{else if $r.RestorePaused}}{{$.Pg.T "git.remotes.trigger_paused"}}{{else}}{{$.Pg.T "git.trigger.off"}}{{end}}</dd>
+  <dt>{{$.Pg.T "git.remotes.trigger_secret"}}</dt><dd><code>{{$t.SecretHint}}</code></dd>
+  <dt>{{$.Pg.T "git.remotes.trigger_last"}}</dt><dd>{{if $t.LastStatus}}{{$t.LastStatus}}{{else}}{{$.Pg.T "git.trigger.never"}}{{end}}{{if $t.Pending}} <span class="fine">{{$.Pg.T "git.trigger.pending" "n" $t.Pending}}</span>{{end}}</dd>
 </dl>
 <div class="row-actions">
   <form method="post" action="/ui/projects/{{.Project.ID}}/git/trigger-test"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="remote_id" value="{{$r.ID}}"><button class="btn" type="submit"{{if not $t.Enabled}} disabled{{end}}>{{$.Pg.T "git.remotes.trigger_test"}}</button></form>

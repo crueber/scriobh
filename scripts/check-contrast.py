@@ -23,7 +23,12 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_GLOB = os.path.join(ROOT, "web", "static", "css", "*.css")
 
-ALIASES = {"light": "Paper", "dark": "Ink"}
+ALIASES = {"light": "Paper", "dark": "Ink", "contrast-light": "Contrast (light)", "contrast-dark": "Contrast (dark)"}
+
+# High contrast is one theme in both rows of the picker (data-lt="contrast" and data-dk="contrast"), told apart here by its scheme.
+# It holds every text pair to 7:1, secondary and muted text and links included, on every surface: a rule that is 4.5 elsewhere is 7 here.
+STRICT = {"contrast-light", "contrast-dark"}
+STRICT_MIN = 7.0
 
 # (label, foreground token, background token, minimum ratio, required)
 RULES = [
@@ -177,6 +182,18 @@ def ratio(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
+def shared_names(files):
+    """Theme ids that both a data-lt and a data-dk block use (High contrast): each is two themes, named by its scheme."""
+    seen = {"lt": set(), "dk": set()}
+    for f in files:
+        for m in re.finditer(r'\[data-(lt|dk)\s*=\s*"?([\w-]+)"?\]', strip_comments(open(f, encoding="utf-8").read())):
+            seen[m.group(1)].add(m.group(2))
+    return seen["lt"] & seen["dk"]
+
+
+SHARED = set()
+
+
 def theme_names(media, selector):
     """Names of the themes a selector list declares."""
     names = []
@@ -187,9 +204,10 @@ def theme_names(media, selector):
         if m:  # the Settings swatch takes a theme's tokens; Paper and Ink go by their scheme names
             names.append({"paper": "light", "ink": "dark"}.get(m.group(1), m.group(1)))
             continue
-        m = re.search(r'\[data-(?:lt|dk)\s*=\s*"?([\w-]+)"?\]', sel)
+        m = re.search(r'\[data-(lt|dk)\s*=\s*"?([\w-]+)"?\]', sel)
         if m:
-            names.append(m.group(1))
+            n = m.group(2)
+            names.append(n + ("-light" if m.group(1) == "lt" else "-dark") if n in SHARED else n)
             continue
         m = re.search(r'\[data-theme\s*=\s*"?([\w-]+)"?\]', sel)
         if m and ":not(" not in sel:
@@ -252,11 +270,26 @@ def lab_used_for_text(files):
     return bad
 
 
+def book_colours(files):
+    """The eight book colours (--b1 to --b8) and the title ink on them (--bt), light and dark, from the token blocks that declare them."""
+    found = {"light": {}, "dark": {}}
+    for f in files:
+        css = strip_comments(open(f, encoding="utf-8").read())
+        for media, sel, body in blocks(css):
+            d = decls(body)
+            if "--bt" not in d:
+                continue
+            scheme = "dark" if (media and "prefers-color-scheme: dark" in media) or '[data-theme="dark"]' in sel else "light"
+            found[scheme].update({k: v for k, v in d.items() if re.fullmatch(r"--b[1-8t]", k)})
+    return found
+
+
 def main(argv):
     files = argv or sorted(glob.glob(DEFAULT_GLOB))
     if not files:
         print("no stylesheet found", file=sys.stderr)
         return 2
+    SHARED.update(shared_names(files))
     raw, covers = load(files)
     themes, errors = resolve(raw)
     for need in ("light", "dark"):
@@ -287,10 +320,12 @@ def main(argv):
             if fc is None or bc is None:
                 errors.append(f"{label}: cannot read --{fg}: {fv} or --{bgt}: {bv}")
                 continue
+            if name in STRICT and fg in ("fg", "fg-2", "muted", "accent"):
+                minimum = max(minimum, STRICT_MIN)
             r = ratio(fc, bc)
             ok = r >= minimum
             fails += not ok
-            print(f"{label:<14}{rule:<28}{fg + ' on ' + bgt:<26}{r:>7.2f}{minimum:>6.1f}  {'ok' if ok else 'FAIL'}")
+            print(f"{label:<16}{rule:<28}{fg + ' on ' + bgt:<26}{r:>7.2f}{minimum:>6.1f}  {'ok' if ok else 'FAIL'}")
         for ta, tb, minimum in SEPARATION:
             av, bv = t.get("--" + ta), t.get("--" + tb)
             if av is None or bv is None:
@@ -303,7 +338,7 @@ def main(argv):
             d = distance(ac, bc2)
             ok = d >= minimum
             fails += not ok
-            print(f"{label:<14}{'separation':<28}{ta + ' from ' + tb:<26}{d:>7.1f}{minimum:>6.1f}  {'ok' if ok else 'FAIL'}")
+            print(f"{label:<16}{'separation':<28}{ta + ' from ' + tb:<26}{d:>7.1f}{minimum:>6.1f}  {'ok' if ok else 'FAIL'}")
         # Ghosted text in the editor: the text colour at the stylesheet's opacity over the page, as readable as any text.
         if GHOST_OPACITY is not None:
             fv = parse_color(t.get("--fg", ""), bg)
@@ -312,7 +347,7 @@ def main(argv):
                 r = ratio(eff, bg)
                 ok = r >= COVER_MIN
                 fails += not ok
-                print(f"{label:<14}{'ghosted text':<28}{'fg at ' + format(GHOST_OPACITY, '.2f'):<26}{r:>7.2f}{COVER_MIN:>6.1f}  {'ok' if ok else 'FAIL'}")
+                print(f"{label:<16}{'ghosted text':<28}{'fg at ' + format(GHOST_OPACITY, '.2f'):<26}{r:>7.2f}{COVER_MIN:>6.1f}  {'ok' if ok else 'FAIL'}")
         # Cover and avatar text: white (or whatever --cover-fg says) on every swatch.
         cf = parse_color(t.get("--cover-fg", ""))
         if cf is None:
@@ -326,9 +361,24 @@ def main(argv):
                 r = ratio(cf, cc)
                 ok = r >= COVER_MIN
                 fails += not ok
-                print(f"{label:<14}{'cover text':<28}{'cover-' + str(i) + ' ' + covers[i]:<26}{r:>7.2f}{COVER_MIN:>6.1f}  {'ok' if ok else 'FAIL'}")
+                print(f"{label:<16}{'cover text':<28}{'cover-' + str(i) + ' ' + covers[i]:<26}{r:>7.2f}{COVER_MIN:>6.1f}  {'ok' if ok else 'FAIL'}")
     if not covers:
         errors.append("no .cover-N colours found")
+    # Book colours (docs/DESIGN.md, "Book colours"): the title ink on each of the eight, in both schemes.
+    for scheme, toks in book_colours(files).items():
+        ink = parse_color(toks.get("--bt", ""))
+        if ink is None:
+            errors.append(f"{scheme}: --bt (the title ink on a book colour) is missing")
+            continue
+        for i in range(1, 9):
+            c = parse_color(toks.get(f"--b{i}", ""))
+            if c is None:
+                errors.append(f"{scheme}: --b{i} (a book colour) is missing")
+                continue
+            r = ratio(ink, c)
+            ok = r >= COVER_MIN
+            fails += not ok
+            print(f"{scheme:<14}{'book colour title':<28}{'b' + str(i) + ' ' + toks['--b' + str(i)]:<26}{r:>7.2f}{COVER_MIN:>6.1f}  {'ok' if ok else 'FAIL'}")
     print("-" * 90)
     for e in errors:
         print("error:", e)

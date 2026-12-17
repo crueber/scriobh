@@ -158,6 +158,25 @@ func TestUpdateHappyPathKeepsSlug(t *testing.T) {
 	}
 }
 
+// Book details (F-023) changes the kind and the colour after a book is made. Every kind create takes is taken, and so is every
+// colour of the palette, Heather and Peat among them.
+func TestUpdateKindAndEveryPaletteColour(t *testing.T) {
+	f := newFx(t)
+	for _, k := range projects.Kinds {
+		if p := f.item(f.owner, "project.update", projects.UpdateIn{ID: f.pid, Kind: s(k)}); p.Kind != k {
+			t.Errorf("kind %q was saved as %q", k, p.Kind)
+		}
+	}
+	if len(projects.CoverPalette) != 8 {
+		t.Fatalf("the library draws eight book colours, the palette has %d", len(projects.CoverPalette))
+	}
+	for _, c := range projects.CoverPalette {
+		if p := f.item(f.owner, "project.update", projects.UpdateIn{ID: f.pid, CoverColor: s(strings.ToLower(c))}); p.CoverColor != c {
+			t.Errorf("colour %s was saved as %s", c, p.CoverColor)
+		}
+	}
+}
+
 func TestUpdateNoChangeIsQuiet(t *testing.T) {
 	f := newFx(t)
 	before := f.item(f.owner, "project.get", projects.GetIn{ID: f.pid})
@@ -196,6 +215,8 @@ func TestUpdateValidation(t *testing.T) {
 		{"deadline not a day", projects.UpdateIn{Deadline: s("2027-02-30")}, "deadline"},
 		{"deadline wrong shape", projects.UpdateIn{Deadline: s("2027-3-1")}, "deadline"},
 		{"off palette", projects.UpdateIn{CoverColor: s("#123456")}, "cover_color"},
+		{"unknown kind", projects.UpdateIn{Kind: s("epic")}, "kind"},
+		{"empty kind", projects.UpdateIn{Kind: s("")}, "kind"},
 	}
 	for _, tc := range cases {
 		tc.in.ID = f.pid

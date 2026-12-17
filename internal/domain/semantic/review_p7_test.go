@@ -14,7 +14,7 @@ import (
 	lib "github.com/crueber/scriobh/internal/ai"
 	"github.com/crueber/scriobh/internal/db"
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projectgate"
@@ -304,8 +304,8 @@ func TestReviewRedactionPolicyIsHonouredByEmbeddings(t *testing.T) {
 	e := newEnv(t, semantic.Config{}, nil)
 	f := newFakeEmbed(t, "ollama")
 	pid := e.setup(f)
-	cid := e.call(e.owner, "compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
-	e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: e.project, CompendiumID: cid})
+	cid := e.call(e.owner, "canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
+	e.call(e.owner, "project.canon.set", canons.SetIn{ID: e.project, CanonID: cid})
 	e.call(e.owner, "entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: "Zephyrine Quillfeather"})
 	red := "entities"
 	e.call(e.owner, "ai.policy.set", aicore.PolicySetIn{ProjectID: e.project, Redaction: &red})

@@ -121,7 +121,7 @@ func (s *Server) pageGate(r *http.Request) error {
 	}
 	// A key pinned elsewhere is answered by the op layer with the 404 for what its pin does not reach: the gate must not
 	// name another project's title to it.
-	if p.CompendiumID != "" || (p.ProjectID != "" && p.ProjectID != id) {
+	if p.CanonID != "" || (p.ProjectID != "" && p.ProjectID != id) {
 		return nil
 	}
 	if _, member := env.ProjectMember(r.Context(), p.UserID, id); !member {

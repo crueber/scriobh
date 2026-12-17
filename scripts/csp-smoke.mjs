@@ -341,7 +341,7 @@ async function main() {
   // 3b. With the network cut, a submit says so inside the dialog and loses nothing.
   begin("offline submit keeps the form and says so", "none");
   {
-    const open = page.getByRole("link", { name: /new project/i }).first();
+    const open = page.getByRole("link", { name: /^new (book|project)$/i }).first(); // the shelf says New book (I4, family 3)
     await open.click();
     await page.locator("dialog#dialog[open]").waitFor({ timeout: 5000 }).catch(() => problem("the new-project dialog did not open"));
     // htmx opens the dialog on afterSwap, before it has processed the form that
@@ -397,7 +397,7 @@ async function main() {
     problem("no project slug to visit");
   }
 
-  // 5a. The import pages, and settings (which holds the administrators' Backups section).
+  // 5a. The import pages, and settings (each part is a page).
   await visit(page, origin, "/import", 200);
   await visit(page, origin, "/import/git", 200);
   if (m) await visit(page, origin, `/p/${m[1]}/import`, 200);
@@ -440,10 +440,10 @@ async function main() {
     await page.getByRole("button", { name: "Discard this import" }).click();
     await page.waitForURL(/\/import$/, { timeout: 10000 }).catch(() => problem("discard did not go back to the chooser"));
   }
-  await visit(page, origin, "/settings", 200);
+  for (const part of ["", "/appearance", "/writing", "/studio", "/mail", "/agents"]) await visit(page, origin, "/settings" + part, 200);
   if (m) await visit(page, origin, `/p/${m[1]}`, 200, "project page again, for the writing view");
 
-  // 5b. The writing view: type, see it saved, reload and find it, add a chapter, jump, and a foreign id.
+  // 5b. The writing view: type, see it saved, reload and find it, add a chapter, go to it, and a foreign id.
   if (m) {
     begin("writing view: type, save, reload", "none");
     const wait = (fn) => page.waitForFunction(fn, null, { timeout: 10000 });
@@ -458,7 +458,7 @@ async function main() {
     for (const f of await scanDOM(page)) problem(`live DOM has ${f}`);
     for (const v of await page.evaluate(() => window.__cspViolations ?? [])) problem(`securitypolicyviolation: ${v}`);
 
-    begin("writing view: add a chapter, jump list, source mode", "none");
+    begin("writing view: add a chapter, the switcher, source mode", "none");
     const first = page.url();
     await page.evaluate(async () => {
       // The mobile drawer and the desktop rail share one tree; add through the same route the buttons use.
@@ -468,16 +468,30 @@ async function main() {
     });
     await page.goto(first, { waitUntil: "networkidle" });
     await page.waitForSelector(".scriobh-prose");
-    await page.locator("#jump-open").click();
-    await page.locator("#jump-input").fill("second");
+    await page.keyboard.press("ControlOrMeta+o"); // the switcher (the jump-to-chapter dialog went in Instrument I2)
+    await page.locator("#palette-input").fill("second");
     await page.keyboard.press("Enter");
-    await page.waitForURL(/\/d\//, { timeout: 10000 }).catch(() => problem("the jump list did not open the chapter"));
+    await page.waitForURL(/\/d\//, { timeout: 10000 }).catch(() => problem("the switcher did not open the chapter"));
     await page.waitForSelector(".scriobh-prose");
     await page.locator(".scriobh-prose").click();
     await page.keyboard.press("ControlOrMeta+e");
     if (!(await page.locator(".scriobh-source").isVisible())) problem("Source mode did not open");
     await page.keyboard.press("ControlOrMeta+e");
     await page.evaluate(() => document.fonts.ready);
+    for (const f of await scanDOM(page)) problem(`live DOM has ${f}`);
+    for (const v of await page.evaluate(() => window.__cspViolations ?? [])) problem(`securitypolicyviolation: ${v}`);
+    begin("writing view: the Revising sheet's three words, and the Lab's two screens", "none");
+    const here = new URL(page.url()).pathname;
+    for (const w of ["alts", "stash", "lab"]) {
+      await page.evaluate((w) => window.scriobh.revising.open(w), w);
+      await page.waitForSelector("#revising[open]", { timeout: 8000 }).catch(() => problem(`the Revising sheet did not open on ${w}`));
+      await page.waitForTimeout(400);
+      for (const f of await scanDOM(page)) problem(`live DOM has ${f}`);
+      for (const v of await page.evaluate(() => window.__cspViolations ?? [])) problem(`securitypolicyviolation: ${v}`);
+      await page.keyboard.press("Escape");
+    }
+    await visit(page, origin, here + "/lab", 200, "the Lab's screen");
+    await page.waitForSelector("#lab-root .lab", { timeout: 10000 }).catch(() => problem("the Lab's screen drew no list"));
     for (const f of await scanDOM(page)) problem(`live DOM has ${f}`);
     for (const v of await page.evaluate(() => window.__cspViolations ?? [])) problem(`securitypolicyviolation: ${v}`);
     await visit(page, origin, `/p/${m[1]}/d/doc_00000000000000000000000000`, 404, "foreign or missing document");
@@ -527,23 +541,23 @@ async function main() {
     for (const v of await page.evaluate(() => window.__cspViolations ?? [])) problem(`securitypolicyviolation: ${v}`);
   }
 
-  // 5c2. The Compendium pages: the empty library section, a new Compendium through the dialog's plain form, its
-  // overview, the project's Compendium panel and its people page.
+  // 5c2. The Canon pages: the empty library section, a new Canon through the dialog's plain form, its
+  // overview, the project's Canon panel and its people page.
   if (m) {
-    await visit(page, origin, "/compendiums", 200);
-    if (!(await page.locator("body").innerText()).includes("No Compendiums yet")) problem("the empty Compendiums list says nothing");
-    begin("compendium: create, overview, panel, people", "none");
+    await visit(page, origin, "/canons", 200);
+    if (!(await page.locator("body").innerText()).includes("No Canons yet")) problem("the empty Canons list says nothing");
+    begin("canon: create, overview, panel, people", "none");
     const made = await page.evaluate(async () => {
       const csrf = document.querySelector('meta[name="csrf-token"]').content;
-      const r = await fetch("/ui/compendiums", { method: "POST", redirect: "manual", headers: { "X-CSRF-Token": csrf, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ name: "Smoke Bible", kind: "fiction" }) });
+      const r = await fetch("/ui/canons", { method: "POST", redirect: "manual", headers: { "X-CSRF-Token": csrf, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ name: "Smoke Bible", kind: "fiction" }) });
       return r.type === "opaqueredirect" || r.ok || r.status === 303;
     });
-    if (!made) problem("creating a Compendium failed");
-    await visit(page, origin, "/compendiums", 200);
+    if (!made) problem("creating a Canon failed");
+    await visit(page, origin, "/canons", 200);
     await visit(page, origin, "/c/smoke-bible", 200);
-    await visit(page, origin, `/p/${m[1]}/compendium`, 200);
+    await visit(page, origin, `/p/${m[1]}/canon`, 200);
     await visit(page, origin, `/p/${m[1]}/people`, 200);
-    await visit(page, origin, "/c/no-such-compendium-csp-smoke", 404);
+    await visit(page, origin, "/c/no-such-canon-csp-smoke", 404);
   }
 
   // 5d. The outline: server-rendered, with its script, no CSP findings.
@@ -573,27 +587,28 @@ async function main() {
 
   // 5f. The entity bible: the list, a sheet with the preview open, the merge page with a plan, the fields page, and the project's view.
   if (m) {
-    begin("entities: set up a Compendium", "none");
+    begin("entities: set up a Canon", "none");
     const made = await page.evaluate(async (slug) => {
       const csrf = document.querySelector('meta[name="csrf-token"]').content;
       const call = async (method, path, body) => {
         const r = await fetch(path, { method, headers: { "X-CSRF-Token": csrf, "Content-Type": "application/json" }, body: JSON.stringify(body) });
         return { status: r.status, json: await r.json().catch(() => null) };
       };
-      const c = await call("POST", "/api/v1/compendiums", { name: "Smoke Bible" });
-      if (c.status !== 201) throw new Error("compendium: " + c.status);
+      const c = await call("POST", "/api/v1/canons", { name: "Smoke Bible" });
+      if (c.status !== 201) throw new Error("canon: " + c.status);
       const id = c.json.item.id;
-      const a = await call("POST", `/api/v1/compendiums/${id}/entities`, { kind: "character", name: "Smoke One", aliases: ["Uno"] });
-      const b = await call("POST", `/api/v1/compendiums/${id}/entities`, { kind: "character", name: "Smoke Two" });
+      const a = await call("POST", `/api/v1/canons/${id}/entities`, { kind: "character", name: "Smoke One", aliases: ["Uno"] });
+      const b = await call("POST", `/api/v1/canons/${id}/entities`, { kind: "character", name: "Smoke Two" });
       const pr = await call("GET", "/api/v1/projects", undefined);
       const p = pr.json.items.find((x) => x.slug === slug);
-      const set = await call("PUT", `/api/v1/projects/${p.id}/compendium`, { compendium_id: id });
+      const set = await call("PUT", `/api/v1/projects/${p.id}/canon`, { canon_id: id });
       if (a.status !== 201 || b.status !== 201 || set.status >= 300) throw new Error("setup: " + [a.status, b.status, set.status]);
       return { slug: c.json.item.slug, a: a.json.item.id, b: b.json.item.id };
     }, m[1]);
     await visit(page, origin, `/c/${made.slug}/entities`, 200);
     await visit(page, origin, `/c/${made.slug}/entities?q=uno`, 200, "entities: search by alias");
-    await visit(page, origin, `/c/${made.slug}/e/${made.a}`, 200);
+    await visit(page, origin, `/c/${made.slug}/e/${made.a}`, 200, "entities: an entry as a page");
+    await visit(page, origin, `/c/${made.slug}/e/${made.a}?edit=1`, 200, "entities: an entry in its form");
     begin("entities: preview the notes", "none");
     await page.locator("#es-body").fill("A **bold** line.");
     await page.getByRole("button", { name: "Preview" }).click();
@@ -607,15 +622,15 @@ async function main() {
     await visit(page, origin, `/c/${made.slug}/e/ent_00000000000000000000000000`, 404, "entities: a missing entity");
   }
 
-  // 5g. Research and the scratchpad, for the project and for a Compendium: every page and its script.
+  // 5g. Research and the scratchpad, for the project and for a Canon: every page and its script.
   if (m) {
     const owners = [{ base: `/p/${m[1]}`, name: "project" }];
     const made = await page.evaluate(async () => {
-      const r = await fetch("/api/v1/compendiums", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ name: "Research Smoke Bible" }) });
+      const r = await fetch("/api/v1/canons", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ name: "Research Smoke Bible" }) });
       const j = await r.json().catch(() => null);
       return j && j.item ? j.item.slug : "";
     });
-    if (made) owners.push({ base: `/c/${made}`, name: "Compendium" });
+    if (made) owners.push({ base: `/c/${made}`, name: "Canon" });
     for (const o of owners) {
       await visit(page, origin, `${o.base}/research`, 200, `${o.name} research (empty)`);
       begin(`${o.name} research: add a clipping, tag it, open it`, "none");
@@ -700,29 +715,29 @@ async function main() {
     await visit(page, origin, `/p/${m[1]}`, 200, "writing view with the tree's Cover row");
     if (!(await page.locator("#tree-cover img").count())) problem("the tree's Cover row has no thumbnail");
     await visit(page, origin, `/`, 200, "library with a cover picture");
-    if (!(await page.locator(".tile .cover-image img").count())) problem("the library tile has no picture");
+    if (!(await page.locator(".book.face .cover-image img").count())) problem("the library face book has no picture");
   }
 
-  // 5i. The timeline pages: a Compendium with two events, its page, the event form, the check in place, a book's two orders.
+  // 5i. The timeline pages: a Canon with two events, its page, the event form, the check in place, a book's two orders.
   if (m) {
-    begin("timeline: seed a Compendium with two events through the API", "none");
+    begin("timeline: seed a Canon with two events through the API", "none");
     const seeded = await page.evaluate(async (slug) => {
       const csrf = document.querySelector('meta[name="csrf-token"]').content;
       const call = async (method, path, body) => {
         const r = await fetch(path, { method, headers: { "X-CSRF-Token": csrf, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
         return { status: r.status, json: await r.json().catch(() => null) };
       };
-      const c = await call("POST", "/api/v1/compendiums", { name: "Smoke Bible" });
-      if (c.status !== 201) return "compendium " + c.status;
+      const c = await call("POST", "/api/v1/canons", { name: "Smoke Bible" });
+      if (c.status !== 201) return "canon " + c.status;
       const cid = c.json.item.id;
       const list = await call("GET", "/api/v1/projects");
       const proj = list.json.items.find((p) => p.slug === slug);
-      const put = await call("PUT", "/api/v1/projects/" + proj.id + "/compendium", { compendium_id: cid });
-      if (put.status !== 200) return "set compendium " + put.status;
-      const ent = await call("POST", "/api/v1/compendiums/" + cid + "/entities", { kind: "character", name: "Ana" });
+      const put = await call("PUT", "/api/v1/projects/" + proj.id + "/canon", { canon_id: cid });
+      if (put.status !== 200) return "set canon " + put.status;
+      const ent = await call("POST", "/api/v1/canons/" + cid + "/entities", { kind: "character", name: "Ana" });
       if (ent.status !== 201) return "entity " + ent.status;
       for (const [t, d] of [["First event", "1998-04"], ["Second event", "1999"]]) {
-        const e = await call("POST", "/api/v1/compendiums/" + cid + "/timeline/events", { title: t, story_date: d, participants: [{ entity: "Ana", role: "there" }] });
+        const e = await call("POST", "/api/v1/canons/" + cid + "/timeline/events", { title: t, story_date: d, participants: [{ entity: "Ana", role: "there" }] });
         if (e.status !== 201) return "event " + e.status;
       }
       return c.json.item.slug;
@@ -730,7 +745,7 @@ async function main() {
     if (!/^[a-z0-9-]+$/.test(String(seeded))) problem("could not seed a timeline: " + seeded);
     else {
       await visit(page, origin, `/c/${seeded}/timeline`, 200);
-      if (!(await page.locator("#tl-events tbody tr").count())) problem("the Compendium timeline lists no events");
+      if (!(await page.locator("#tl-events tbody tr").count())) problem("the Canon timeline lists no events");
       await visit(page, origin, `/c/${seeded}/timeline/events/new`, 200);
       await page.getByLabel("Starts").fill("1998-02-30");
       await page.getByLabel("Starts").blur();
@@ -744,7 +759,17 @@ async function main() {
       await page.locator("#tl-check-body .tl-read").waitFor({ timeout: 5000 }).catch(() => problem("the check panel did not load"));
       for (const f of await scanDOM(page)) problem(`live DOM has ${f}`);
       for (const v of await page.evaluate(() => window.__cspViolations ?? [])) problem(`securitypolicyviolation: ${v}`);
-      await visit(page, origin, `/p/${m[1]}/timeline`, 200);
+      await visit(page, origin, `/p/${m[1]}/timeline`, 200, "the braid: the Timeline page, drawn");
+      if (!(await page.locator("#braid a.bm").count())) problem("the braid draws no marks");
+      // a mark opens as a glance and an event's form as a sheet; neither leaves a style attribute behind once closed
+      await page.locator('#braid a.bm[data-kind="event"]').first().click();
+      await page.locator(".bpop").waitFor({ timeout: 5000 }).catch(() => problem("a mark did not open its glance"));
+      await page.locator(".bpop a[data-sheet]").click();
+      await page.locator("dialog.bsheet[open] #ev-title").waitFor({ timeout: 5000 }).catch(() => problem("the event's sheet did not open"));
+      for (const f of await scanDOM(page)) problem(`live DOM has ${f}`);
+      for (const v of await page.evaluate(() => window.__cspViolations ?? [])) problem(`securitypolicyviolation: ${v}`);
+      await visit(page, origin, `/p/${m[1]}/timeline?view=drawn&check=1`, 200, "the braid: the check's numbers on the marks");
+      await visit(page, origin, `/p/${m[1]}/timeline?view=table`, 200, "the table behind the braid");
       await visit(page, origin, `/p/${m[1]}/timeline?order=narrative&check=1`, 200);
       if (!(await page.locator(".tl-mf").count())) problem("the book's own order has no move buttons for an editor");
       await visit(page, origin, `/c/${seeded}/timeline?from=1998-4`, 422, "timeline: a refused filter date is a plain 422 page");

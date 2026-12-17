@@ -14,7 +14,7 @@
     <section class="kb-group{{if .Here}} is-here{{end}}" aria-labelledby="kb-g-{{.ID}}">
       <h3 id="kb-g-{{.ID}}">{{.Name}}{{if .Here}} <span class="kb-here">{{$.T "kb.here"}}</span>{{end}}</h3>
       <dl>{{range .Rows}}
-        <div class="kb-row" data-row="{{.ID}}"><dt>{{.Words}}</dt><dd>{{range $i, $a := .Alts}}<span class="kb-alt"{{if $a.Mac}} data-os="mac" hidden{{end}}>{{if $i}}<span class="kb-or">{{$.T "kb.or"}}</span> {{end}}{{range $a.Caps}}<kbd{{with .Key}} data-k="{{.}}"{{end}}{{with .Code}} data-code="{{.}}"{{end}}>{{if .Label}}<span aria-hidden="true">{{.Text}}</span><span class="sr-only">{{.Label}}</span>{{else}}{{.Text}}{{end}}</kbd>{{end}}</span> {{end}}</dd></div>{{end}}
+        <div class="kb-row" data-row="{{.ID}}"><dt>{{.Words}}</dt><dd>{{if .Tap}}<span class="kb-or">{{$.T "kb.tap"}}</span>{{end}}{{range $i, $a := .Alts}}<span class="kb-alt"{{if $a.Mac}} data-os="mac" hidden{{end}}>{{if $i}}<span class="kb-or">{{$.T "kb.or"}}</span> {{end}}{{range $a.Caps}}<kbd{{with .Key}} data-k="{{.}}"{{end}}{{with .Code}} data-code="{{.}}"{{end}}>{{if .Label}}<span aria-hidden="true">{{.Text}}</span><span class="sr-only">{{.Label}}</span>{{else}}{{.Text}}{{end}}</kbd>{{end}}</span> {{end}}</dd></div>{{end}}
       </dl>
     </section>{{end}}
   </div></div>{{end}}

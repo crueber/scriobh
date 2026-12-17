@@ -11,7 +11,7 @@ import (
 )
 
 // "Where this appears": a book's own sheet lists its documents with a snippet and marks the first appearance; a
-// Compendium's sheet lists the books the caller can open and only counts the rest, never naming them.
+// Canon's sheet lists the books the caller can open and only counts the rest, never naming them.
 func TestWhereThisAppears(t *testing.T) {
 	e := newEntEnv(t)
 	op := ops.Principal{UserID: e.owner.userID, Role: ops.RoleWriter}
@@ -28,7 +28,7 @@ func TestWhereThisAppears(t *testing.T) {
 	}
 	_, body := e.get(e.owner, "/p/"+e.pslug+"/e/"+e.maire)
 	flat := strings.Join(strings.Fields(between(body, `id="where"`, "</section>")), " ")
-	for _, want := range []string{"Where this appears", "Low Water", "First appearance", "named 2 times", "Máire Nolan took the ferry out", "Named 2 times in 1 document"} {
+	for _, want := range []string{"Appears in", "Low Water", "First appearance", "named 2 times", "Máire Nolan took the ferry out", "Named 2 times in 1 document"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("the book's sheet lacks %q:\n%s", want, flat)
 		}
@@ -48,17 +48,17 @@ func TestWhereThisAppears(t *testing.T) {
 	if _, body = e.get(e.owner, "/p/"+e.pslug+"/e/"+other); !strings.Contains(body, "No document in this book names it yet") {
 		t.Error("an entity nothing names does not say so")
 	}
-	// The Compendium's sheet names the books its reader can open.
+	// The Canon's sheet names the books its reader can open.
 	_, body = e.get(e.owner, "/c/"+e.slug+"/e/"+e.maire)
 	flat = strings.Join(strings.Fields(between(body, `id="where"`, "</section>")), " ")
 	if !strings.Contains(flat, "The Salt Road") || !strings.Contains(flat, "2 mentions in 1 document") || !strings.Contains(flat, "Low Water") {
-		t.Errorf("the owner's Compendium sheet:\n%s", flat)
+		t.Errorf("the owner's Canon sheet:\n%s", flat)
 	}
-	// A reader of the Compendium who cannot open the book gets a count and no name, no document, no title.
+	// A reader of the Canon who cannot open the book gets a count and no name, no document, no title.
 	code, body := e.get(e.reader, "/c/"+e.slug+"/e/"+e.maire)
 	flat = strings.Join(strings.Fields(between(body, `id="where"`, "</section>")), " ")
 	if code != 200 || strings.Contains(body, "The Salt Road") || strings.Contains(body, "Low Water") || !strings.Contains(flat, "1 other book also mentions it") {
-		t.Errorf("the reader's Compendium sheet (%d) leaks or lacks the count:\n%s", code, flat)
+		t.Errorf("the reader's Canon sheet (%d) leaks or lacks the count:\n%s", code, flat)
 	}
 	// Paging: more documents than a page are reached by the link the section draws.
 	for i := 0; i < wherePage+2; i++ {

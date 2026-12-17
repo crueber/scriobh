@@ -156,7 +156,12 @@ func studioPageFixtures() []fixture {
 
 	data := studioDataData{stBase: stFixtureBase("data"), Projects: stFixtureProjects(), Preset: "this_week", Has: true, Compared: true, HeadA: "9 Mar 2026 to 13 Mar 2026", HeadB: "2 Mar 2026 to 8 Mar 2026",
 		Presets: []opt{{"this_week", "This week and last"}}, Ranges: []opt{{"all", "All time"}}, Tables: []opt{{"daily", "Days"}},
-		Rows: []stCompareRow{{"Words added", "505", "329", "+176"}}}
+		Rows: []stCompareRow{{"Words added", "505", "329", "+176", false}, {"Net words, for the record", "480", "300", "+180", true}}}
+	{ // what Today no longer holds
+		sd := studioData{stBase: stFixtureBase("data")}
+		sd.fill(stFixtureDashboard(false), nil, nil)
+		data.Weekdays, data.Parts, data.BestDay, data.BestHour, data.Trend, data.TrendFig, data.Books = sd.Weekdays, sd.Parts, sd.BestDay, sd.BestHour, sd.Trend, sd.TrendFig, sd.Projects
+	}
 	dataBad := data
 	dataBad.Has, dataBad.Preset, dataBad.Error, dataBad.Field, dataBad.Form = false, "", "Give all four dates.", "a_from", "compare"
 

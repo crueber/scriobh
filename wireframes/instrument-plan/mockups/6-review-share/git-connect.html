@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git: connect a remote</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#" aria-current="page">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid"><div class="head"><div><span class="caps">Finish</span><h1>Git</h1><p class="sub">Add a remote, then finish its setup.</p></div></div><nav class="words"><a href="#">Manuscript</a><a href="#">Cover</a><a href="#">Editions</a><a href="#">Export &amp; backup</a><a href="#">Kindle &amp; mail</a><a href="#">Website</a><a href="#" aria-current="page">Git</a></nav><div class="seg" style="margin:0 0 26px"><span>Status</span><span class="on">Remotes</span><span>Release</span><span>Publish</span></div>
+<h2 class="h" style="margin-top:0">Add a remote</h2>
+<p class="lede">Where does the repository live?</p>
+<div class="presets seg" style="display:inline-flex"><span class="on">Forgejo or Gitea</span><span>GitHub</span><span>Another host</span></div>
+<div style="margin-top:22px;max-width:640px">
+<label class="f"><span class="caps">Name</span><span class="in">Backup</span><span class="help">What this remote is for. It is also the name of the deploy key.</span></label>
+<label class="f"><span class="caps">Address of the repository</span><span class="in mono focus">ssh://git@git.example.org/ione/long-slack.git<span class="caret"></span></span><span class="help">An ssh address uses a deploy key that Scríobh makes for you. An https address (https://host/owner/repo.git) needs a user name and a token.</span></label>
+<p class="qlink" style="display:inline-block;margin-bottom:22px">An https address needs a user name and a token ▸</p>
+<div class="f"><span class="caps">What this remote carries</span>
+<div class="check"><span class="box radio on"></span><span>Everything in the book except secrets<small>A backup of the whole Markdown copy: every document, drafts, private notes and the text’s comments. Passwords and keys are never in it.</small></span></div>
+<div style="margin-left:28px"><div class="check"><span class="box"></span><span>Push the book’s notes too (for this choice only)</span></div></div>
+<div class="check"><span class="box radio"></span><span>Only what a reader sees<small>The text a share link would show: no private notes, no greyed-out text, no other wordings, nothing left out of the manuscript.</small></span></div>
+<div style="margin-left:28px"><div class="check"><span class="box"></span><span>Only documents that are done (for this choice only)</span></div><div class="check"><span class="box"></span><span>Also carry the book’s own cover (its picture and layout)</span></div></div>
+<span class="help">Nothing is chosen for you. A repository that is public to anyone must carry only what a reader sees.</span></div>
+<div class="row2"><label class="f"><span class="caps">Branch</span><span class="in">main</span></label><label class="f"><span class="caps">Folder in the repository</span><span class="in"><span class="ph">Leave empty for the top</span></span></label></div>
+<div class="f"><span class="caps">When to push</span><div class="check"><span class="box radio on"></span><span>After I stop writing<small>30 seconds later, and never more than five minutes behind.</small></span></div><div class="check"><span class="box radio"></span><span>On a schedule</span></div><div class="check"><span class="box radio"></span><span>Only when I press Push now</span></div><span class="help">One commit per push, never one per save.</span></div>
+<div class="row2"><label class="f"><span class="caps">Commit author name</span><span class="in"><span class="ph">Scríobh</span></span></label><label class="f"><span class="caps">Commit author email</span><span class="in"><span class="ph">noreply@scriobh</span></span></label></div>
+<p class="help" style="font-family:var(--sans);font-size:12px;color:var(--ink2);margin:-10px 0 18px">Leave the author empty and commits carry the neutral name Scríobh. The repository may be public and commits last for ever, so nothing personal is put there for you.</p>
+<div class="check"><span class="box"></span><span>Sign this remote’s commits with the book’s signing key</span></div>
+<div class="form-foot"><a class="btn primary" href="#">Add the remote</a><span class="note">Next: a deploy key, the host key, a test.</span></div></div>
+</main>
+<p class="mock-cap" style="max-width:1080px;margin:0 auto 40px;padding:12px clamp(22px,4vw,56px) 0;border-top:0">Connecting a remote (F-940): where it lives (presets), then the form. Setup (next screen) follows once the remote exists. Nothing is chosen for the writer: the audience has no default, and a public repository can carry only what a reader sees.</p>
+</body>
+</html>

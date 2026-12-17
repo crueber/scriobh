@@ -33,7 +33,7 @@ func (e *env) fillSemantic() (int, error) {
 		hash       string
 		words      int
 	}
-	rows, err := e.d.Read().QueryContext(e.ctx, `SELECT id, content_hash, content FROM documents WHERE project_id = ? AND deleted_at IS NULL AND compendium_id IS NULL AND kind NOT IN ('note','research')`, e.fx.ProjectID)
+	rows, err := e.d.Read().QueryContext(e.ctx, `SELECT id, content_hash, content FROM documents WHERE project_id = ? AND deleted_at IS NULL AND canon_id IS NULL AND kind NOT IN ('note','research')`, e.fx.ProjectID)
 	if err != nil {
 		return 0, err
 	}

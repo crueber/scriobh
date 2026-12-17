@@ -1,12 +1,12 @@
-/* The entry of a Compendium (F-1261): the compact header, the field grid with its quiet slots, the description and the counted
-   sections. One sheet for the full page and the writing view's Compendium tab. Flat fills, hairlines, tokens only, no gradients. */
+/* The entry of a Canon (F-1261): the compact header, the field grid with its quiet slots, the description and the counted
+sections. One sheet for the full page and the writing view's Canon tab. Flat fills, hairlines, tokens only, no gradients. */
 .entry { --en-label: clamp(5.5rem, 28%, 9rem); }
 .entry .en-head { margin: 0; }
 .en-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); min-width: 0; }
 .entry .en-title h1, .entry .en-title h2 { display: flex; align-items: center; gap: var(--s-2); margin: 0; font: 400 var(--text-2xl)/var(--lh-2xl) var(--font-prose); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .entry .en-title h2 { font-size: var(--text-xl); line-height: var(--lh-xl); }
 .entry .en-title .ent-kind { margin-left: 0; }
-.entry .en-meta { margin: 2px 0 0; color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-sm); }
+
 .entry .saved { margin: var(--s-1) 0 0; }
 .entry .en-lede { margin: var(--s-2) 0 0; font: 400 var(--text-base)/var(--lh-base) var(--font-prose); color: var(--fg-2); }
 
@@ -18,7 +18,7 @@
 .en-chip:last-child { padding-right: var(--s-2); }
 .en-chip form { display: contents; margin: 0; }
 .en-x { display: inline-grid; place-items: center; min-width: var(--target); min-height: var(--target); padding: 0; border: 0; border-radius: var(--r-1); background: transparent; color: var(--muted); font-size: var(--text-base); line-height: 1; }
-.en-x:hover { background: var(--surface-2); color: var(--fg); }
+.en-x:hover { background: var(--hover); color: var(--fg); }
 .entry .en-addname { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin: 0; }
 .entry .en-addname input[type="text"] { width: 11rem; min-height: var(--target); padding: 0 var(--s-2); font-size: var(--text-sm); }
 .entry .en-addname .en-akanote { width: 12rem; }
@@ -61,11 +61,11 @@ dl.en-grid .en-val { padding: 6px 0 4px; font: 400 var(--text-base)/var(--lh-bas
 .entry .en-val input[aria-invalid="true"], .entry .en-val textarea[aria-invalid="true"] { border-color: var(--danger); }
 .en-empty .en-label { font-weight: 400; color: var(--muted); }
 .en-empty select { color: var(--muted); }
-.en-none { color: var(--muted); }
+
 details.en-more { margin-top: var(--s-1); }
 details.en-more > summary { display: flex; align-items: center; min-height: var(--target); padding: 0 var(--s-2); cursor: pointer; font-size: var(--text-sm); color: var(--fg-2); border: 1px dashed var(--line); border-radius: var(--r-1); list-style: none; }
 details.en-more > summary::-webkit-details-marker { display: none; }
-details.en-more > summary:hover { background: var(--surface-2); color: var(--fg); }
+details.en-more > summary:hover { background: var(--hover); color: var(--fg); }
 details.en-more[open] > summary { border-style: solid; }
 @media (max-width: 359px) { .en-row { grid-template-columns: minmax(0, 1fr); } .en-label { padding-top: 4px; } }
 
@@ -92,25 +92,25 @@ details.en-more[open] > summary { border-style: solid; }
 .ent-main p { margin: 0; overflow-wrap: anywhere; }
 .ent-name a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--fg); font-weight: 500; }
 .ent-kind { margin-left: var(--s-1); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-1); color: var(--muted); font-size: var(--text-xs); line-height: var(--lh-xs); white-space: nowrap; }
-.ent-sub, .ent-aka, .ent-via { color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-sm); }
-.ent-sub mark { background: var(--match); color: var(--fg); border-radius: 2px; padding: 0 1px; }
+.ent-via { color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-sm); }
+
 /* A list row is one line on a wide screen: the name, its kind, then the summary and the other names cut short. */
 .ent-line { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; min-height: var(--target); white-space: nowrap; overflow: hidden; }
 .ent-line > * { flex: none; }
 .ent-link { align-self: center; max-width: 45%; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 500; }
 .ent-line .ent-kind { margin-left: 0; align-self: center; }
-.ent-line .ent-sum, .ent-line .ent-aka, .ent-line .ent-via { align-self: center; }
+.ent-line .ent-sum, .ent-line .ent-via { align-self: center; }
 .ent-line .ent-sum { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--text-sm); }
-.ent-line .ent-aka { flex: 0 1 28%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 .ent-line .ent-via { flex: 0 1 30%; min-width: 0; white-space: normal; }
-.ent-row .ent-sub { padding-bottom: var(--s-1); }
+
 @media (max-width: 640px) {
-  .ent-row { align-items: flex-start; }
-  .ent-row .ent-sw { margin-top: 18px; }
-  .ent-line { flex-wrap: wrap; row-gap: 0; min-height: 0; white-space: normal; overflow: visible; padding: var(--s-1) 0; }
-  .ent-link { min-height: 28px; display: inline-flex; max-width: 100%; }
-  .ent-line .ent-sum { flex: 1 1 100%; white-space: nowrap; }
-  .ent-line .ent-aka, .ent-line .ent-via { flex: 1 1 100%; white-space: normal; }
+.ent-row { align-items: flex-start; }
+.ent-row .ent-sw { margin-top: 18px; }
+.ent-line { flex-wrap: wrap; row-gap: 0; min-height: 0; white-space: normal; overflow: visible; padding: var(--s-1) 0; }
+.ent-link { min-height: 28px; display: inline-flex; max-width: 100%; }
+.ent-line .ent-sum { flex: 1 1 100%; white-space: nowrap; }
+.ent-line .ent-via { flex: 1 1 100%; white-space: normal; }
 }
 
 /* The page's forms use the whole width of the sheet, and its sections sit close. */
@@ -123,8 +123,8 @@ details.en-more[open] > summary { border-style: solid; }
 /* Where the row is narrow for its own text (large text, a narrow column) the line wraps and nothing is cut short. */
 @media (min-width: 641px) {
   @container (max-width: 36em) {
-    .ent-line { flex-wrap: wrap; row-gap: 0; min-height: 0; padding: var(--s-1) 0; white-space: normal; overflow: visible; }
-    .ent-link { max-width: 100%; }
-    .ent-line .ent-sum, .ent-line .ent-aka, .ent-line .ent-via { flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; }
+.ent-line { flex-wrap: wrap; row-gap: 0; min-height: 0; padding: var(--s-1) 0; white-space: normal; overflow: visible; }
+.ent-link { max-width: 100%; }
+.ent-line .ent-sum, .ent-line .ent-via { flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; }
   }
 }

@@ -116,7 +116,7 @@ func init() {
 		v := v
 		RegisterRecipe(Recipe{
 			ID: v.id, Version: 1, Name: v.name, Action: ActionContinuity, Result: ResultNotes, Scope: v.scope,
-			Desc:         "Check " + v.what + " against the Compendium (entity sheets you may read), the timeline and the summaries of earlier chapters. Each finding cites the fact it rests on; a finding that cites something that was not sent is discarded. The timeline's own deterministic check is separate and unchanged.",
+			Desc:         "Check " + v.what + " against the Canon (entity sheets you may read), the timeline and the summaries of earlier chapters. Each finding cites the fact it rests on; a finding that cites something that was not sent is discarded. The timeline's own deterministic check is separate and unchanged.",
 			DefaultChips: v.chips,
 			Params:       []ParamSpec{{Name: "max_notes", Desc: "The most findings to return, 1 to 30.", Default: "12", MaxLen: 2}},
 			// the entities chip is automatic: the sheets of the names the text uses

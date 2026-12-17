@@ -13,7 +13,7 @@ import (
 
 	"github.com/crueber/scriobh/internal/db"
 	"github.com/crueber/scriobh/internal/domain/attachments"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -75,9 +75,9 @@ func TestAPublicRemoteOfTheRealMirrorCarriesOnlyWhatAReaderSees(t *testing.T) {
 	}
 	keep, drop := upload(1), upload(2)
 
-	cid := call("compendium.create", compendiums.CreateIn{Name: "The World"}).(compendiums.Item).Item.ID
+	cid := call("canon.create", canons.CreateIn{Name: "The World"}).(canons.Item).Item.ID
 	zed := call("entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: "Zedekiah Quillfeather", Summary: "ENTITY-SUMMARY-CANARY"}).(entities.Item).Item.ID
-	call("project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	call("project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	opening := call("doc.create", docs.CreateIn{ProjectID: pid, Title: "Opening", Kind: "chapter", SynopsisShort: "SYNOPSIS-CANARY",
 		Content: "The harbour woke. %%PRIVATE-NOTE-CANARY%% It was <scriobh-ghost>GHOST-CANARY</scriobh-ghost>cold.\n\n<!-- HTMLCOMMENT-CANARY -->\n\n![a harbour](" + keep + ")\n"}).(docs.Item).Item
 	call("scene.set_pov", scenes.SetIn{ID: opening.ID, Entity: zed})
@@ -106,7 +106,7 @@ func TestAPublicRemoteOfTheRealMirrorCarriesOnlyWhatAReaderSees(t *testing.T) {
 	}
 	all := everythingIn(t, remoteDir)
 	for _, c := range []string{"SYNOPSIS-CANARY", "PRIVATE-NOTE-CANARY", "GHOST-CANARY", "HTMLCOMMENT-CANARY", "PART-CANARY", "PART-TITLE-CANARY", "CHILD-CANARY", "CHILD-TITLE-CANARY",
-		"NOTE-DOC-CANARY", "NOTE-TITLE-CANARY", "SECRET-NAME-CANARY", "secret-name-canary", "Zedekiah", "Quillfeather", "ENTITY-SUMMARY-CANARY", "ALT-TEXT-CANARY", "compendium", "pov_entity", "synopsis"} {
+		"NOTE-DOC-CANARY", "NOTE-TITLE-CANARY", "SECRET-NAME-CANARY", "secret-name-canary", "Zedekiah", "Quillfeather", "ENTITY-SUMMARY-CANARY", "ALT-TEXT-CANARY", "canon", "pov_entity", "synopsis"} {
 		if strings.Contains(all, c) {
 			t.Errorf("the public repository holds %q", c)
 		}

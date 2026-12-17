@@ -95,11 +95,11 @@ await kit.test("the reviews by keyboard alone: arrows between the views, Enter o
   await tabTo(page, (d) => /^Show in the text/.test(d.text), "to Show in the text");
   await page.keyboard.press("Enter");
   ok(await page.evaluate(() => !!document.activeElement.closest(".scriobh-prose")), "Show moves focus into the text");
-  await page.evaluate(() => window.scriobh.inspector.open("lab", true));
+  await kit.revising(page, "lab");
 });
 
 await kit.test("the Lab by keyboard alone: check, then the marks one by one", async () => {
-  await page.evaluate(() => window.scriobh.inspector.open("lab", true));
+  await kit.revising(page, "lab");
   await page.locator("#ipanel-lab .lab").waitFor();
   await tabTo(page, (d) => /^Check this chapter/.test(d.text), "to Check this chapter");
   await page.keyboard.press("Enter");
@@ -203,7 +203,7 @@ await kit.test("with reduced motion nothing on the new surfaces animates or tran
   await pg.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await pg.waitForSelector(".scriobh-prose");
   await waitFor(() => pg.evaluate(() => !!(window.scriobh.alts && window.scriobh.write)), "the writing view", 10000);
-  await pg.evaluate(() => window.scriobh.inspector.open("lab", true));
+  await kit.revising(pg, "lab");
   await pg.getByRole("button", { name: "Check this chapter" }).click();
   await waitFor(async () => (await pg.locator(".scriobh-prose .lab-mark").count()) >= 2, "marks drawn", 10000);
   const moving = await pg.evaluate(() => [...document.querySelectorAll("#ipanel-lab *, .lab-mark, .ai-chip, .ai-chip-box")].filter((e) => { const cs = getComputedStyle(e); return (cs.animationName !== "none" && parseFloat(cs.animationDuration) > 0.01) || parseFloat(cs.transitionDuration) > 0.01; }).map((e) => e.className));
@@ -223,7 +223,7 @@ for (const [name, attrs] of [["paper", { theme: "light" }], ["sepia", { theme: "
     await pg.waitForSelector(".scriobh-prose");
     await waitFor(() => pg.evaluate(() => !!(window.scriobh.alts && window.scriobh.write)), "the writing view", 10000);
     await pg.evaluate((a) => { const r = document.documentElement; r.dataset.theme = a.theme; if (a.lt) r.dataset.lt = a.lt; else delete r.dataset.lt; if (a.dk) r.dataset.dk = a.dk; else delete r.dataset.dk; }, attrs);
-    await pg.evaluate(() => window.scriobh.inspector.open("lab", true));
+    await kit.revising(pg, "lab");
     await pg.getByRole("button", { name: "Check this chapter" }).click();
     await waitFor(async () => (await pg.locator(".scriobh-prose .lab-mark").count()) >= 2, "marks drawn", 10000);
     const colours = await pg.evaluate(() => { const cs = (e) => getComputedStyle(e); const m = document.querySelector(".scriobh-prose .lab-mark"); return { line: cs(m).textDecorationColor, accent: cs(document.documentElement).getPropertyValue("--accent").trim(), lab: cs(document.documentElement).getPropertyValue("--lab").trim() }; });

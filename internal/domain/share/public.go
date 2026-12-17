@@ -418,8 +418,8 @@ func AddComment(ctx context.Context, d *db.DB, m *Meter, sink GuestSink, l Link,
 	now := db.NowTime()
 	since := db.Format(now.Add(-time.Hour))
 	if n, oldest := m.Fails(l.ID, now.Add(-time.Hour)); n > 0 {
-		var recent int
-		if err := d.Read().QueryRowContext(ctx, `SELECT count(*) FROM comments WHERE share_id = ? AND visibility = 'shared' AND created_at > ?`, l.ID, since).Scan(&recent); err != nil {
+		recent, _, err := guestRecent(ctx, d.Read(), l.ID, since)
+		if err != nil {
 			return res, err
 		}
 		if recent+n >= perHour {
@@ -435,6 +435,43 @@ func AddComment(ctx context.Context, d *db.DB, m *Meter, sink GuestSink, l Link,
 		}
 	}
 	return res, err
+}
+
+// guestQuerier is a database or a transaction.
+type guestQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// guestRecent counts what the readers of a link have written since a time (the comments and the suggestions together: one
+// allowance), and when the oldest of it was written.
+func guestRecent(ctx context.Context, q guestQuerier, shareID, since string) (int, sql.NullString, error) {
+	var n int
+	var oldest sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT count(*), min(at) FROM (
+		SELECT created_at AS at FROM comments WHERE share_id = ? AND visibility = 'shared' AND created_at > ?
+		UNION ALL SELECT created_at FROM suggestions WHERE share_id = ? AND created_at > ?)`, shareID, since, shareID, since).Scan(&n, &oldest)
+	return n, oldest, err
+}
+
+// guestAllowance is the link's two limits, asked inside the write: the most a link may take in all (comments and suggestions), and
+// the most in the last hour.
+func guestAllowance(ctx context.Context, tx guestQuerier, shareID string, perHour int) error {
+	var total int
+	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM comments WHERE share_id = ? AND visibility = 'shared') + (SELECT count(*) FROM suggestions WHERE share_id = ?)`, shareID, shareID).Scan(&total); err != nil {
+		return err
+	}
+	if total >= MaxGuestCommentsPerLink {
+		return ops.Conflict("This link has taken the most comments it can.")
+	}
+	recent, oldest, err := guestRecent(ctx, tx, shareID, db.Format(db.NowTime().Add(-time.Hour)))
+	if err != nil {
+		return err
+	}
+	if recent >= perHour {
+		t, _ := db.Parse(oldest.String)
+		return &RateError{RetryAfter: retryAfter(t, db.NowTime())}
+	}
+	return nil
 }
 
 func retryAfter(oldest, now time.Time) time.Duration {
@@ -470,21 +507,8 @@ func addComment(ctx context.Context, d *db.DB, sink GuestSink, l Link, in GuestI
 			created.ThreadID, res.Duplicate = dup, true
 			return nil
 		}
-		var total, recent int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM comments WHERE share_id = ? AND visibility = 'shared'`, l.ID).Scan(&total); err != nil {
+		if err := guestAllowance(ctx, tx, l.ID, perHour); err != nil {
 			return err
-		}
-		if total >= MaxGuestCommentsPerLink {
-			return ops.Conflict("This link has taken the most comments it can.")
-		}
-		since := db.Format(db.NowTime().Add(-time.Hour))
-		var oldest sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT count(*), min(created_at) FROM comments WHERE share_id = ? AND visibility = 'shared' AND created_at > ?`, l.ID, since).Scan(&recent, &oldest); err != nil {
-			return err
-		}
-		if recent >= perHour {
-			t, _ := db.Parse(oldest.String)
-			return &RateError{RetryAfter: retryAfter(t, db.NowTime())}
 		}
 		cr, evs, err := review.InsertComment(ctx, tx, review.NewComment{ProjectID: l.ProjectID, DocumentID: in.DocumentID, ParentID: in.ParentID, Body: in.Body,
 			Anchor: anchor, Actor: review.Actor{ShareID: l.ID, GuestName: in.Name}, ClientKey: key})

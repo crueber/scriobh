@@ -129,7 +129,7 @@ await kit.test("the same file again is flagged in words with a link, and the Imp
   await pg.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   await pg.emulateMedia({ colorScheme: "light" });
   await pg.setViewportSize({ width: 1280, height: 900 });
-  const st = await pg.evaluate(() => ({ local: Object.keys(localStorage).filter((k) => k !== "scriobh:zone-sent").length })); // the time zone flag is not the book
+  const st = await pg.evaluate(() => ({ local: Object.keys(localStorage).filter((k) => k !== "scriobh:zone-sent" && k !== "scriobh:insp-tab").length })); // the time zone flag and the sidebar's last panel are not the book
   eq(st.local, 0, "nothing of the book in localStorage");
 });
 
@@ -201,10 +201,10 @@ await kit.test("a plain text file is chosen with the keyboard, cut like a Word f
   // the first offer is the book's own first line: taking it names the one document for it, and the others each make a chapter
   await press(pg.getByRole("button", { name: /^Start a chapter here/ }).first());
   ok(/Started a chapter: Chapter 1 begins here, at the start of the book\./.test(await pg.locator("#imp-live").innerText()), "the first offer says what it did: " + (await pg.locator("#imp-live").innerText()));
-  eq((await pg.locator("#imp-review > .imp-tree > .imp-node").count()), 1, "still one document, now a chapter named for its first line");
+  eq((await pg.locator("#imp-review .imp-main > .imp-tree > .imp-node").count()), 1, "still one document, now a chapter named for its first line");
   ok(/^imp-sug-\d+$/.test(await active()), "focus is on the next place: " + (await active()));
   for (let i = 0; i < 2; i++) await press(pg.getByRole("button", { name: /^Start a chapter here/ }).first());
-  const titles = await pg.locator("#imp-review > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
+  const titles = await pg.locator("#imp-review .imp-main > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
   ok(titles.length === 3, "three documents: " + titles);
   await pg.setViewportSize({ width: 390, height: 844 });
   await pg.emulateMedia({ colorScheme: "dark" });
@@ -233,7 +233,7 @@ await kit.test("a plain text file's Chapter lines are all taken with one press o
   const bulk = pg.getByRole("button", { name: "Use all 4 chapter lines" });
   eq(await bulk.count(), 1, "the bulk button");
   await press(bulk);
-  const titles = await pg.locator("#imp-review > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
+  const titles = await pg.locator("#imp-review .imp-main > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
   eq(titles.join("|"), "Chapter 1|Chapter 2|Chapter 3|Chapter 4", "four chapters");
   ok(/Cut as you chose: lines that begin with a chapter word \(4\)\./.test(await pg.locator("#imp-review").innerText()), "and the review says how it was cut");
 });

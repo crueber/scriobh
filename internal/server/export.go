@@ -29,6 +29,8 @@ type exportData struct {
 	Ghosts, Alternatives string
 	// Excluded is how documents marked do not compile are treated: "" the default for the layout, "yes" or "no".
 	Excluded string
+	// Page is true when the form is drawn as the Export & backup page of Finish, false as the dialog's body.
+	Page bool
 	// Lang is the language of the interface, for the line the script shows after a download.
 	Lang string
 }
@@ -42,6 +44,30 @@ func (d exportData) SkippedText() string {
 }
 
 func urlQuery(s string) string { return url.QueryEscape(s) }
+
+// exportOpen answers the export form to the people who may export: the owner and an editor.
+func (s *Server) exportOpen(w http.ResponseWriter, r *http.Request, pr projects.Project, page bool, title string) {
+	d := exportData{P: pr, CSRF: authFrom(r.Context()).CSRF, Mode: "single", Lang: s.page(r, "", nil).Lang, Page: page}
+	if page {
+		w.Header().Set("Cache-Control", "no-store")
+		s.render(w, r, http.StatusOK, "project-export", s.page(r, title+pr.Title, d))
+		return
+	}
+	s.fragment(w, r, http.StatusOK, "project-export", "project-export", d)
+}
+
+// exportPage is Export & backup, one of the words of Finish. To anyone who is not an owner or an editor the page is not there.
+func (s *Server) exportPage(w http.ResponseWriter, r *http.Request) {
+	proj, ok := s.goalsProject(w, r)
+	if !ok {
+		return
+	}
+	if proj.Role != ops.ProjectOwner && proj.Role != ops.ProjectEditor {
+		s.fail(w, r, ops.NotFound("page"))
+		return
+	}
+	s.exportOpen(w, r, proj, true, "Export & backup · ")
+}
 
 func (s *Server) uiExportForm(w http.ResponseWriter, r *http.Request) {
 	if !s.principal(r).Authenticated() {
@@ -57,12 +83,7 @@ func (s *Server) uiExportForm(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, ops.Forbidden("Only an owner or an editor can export a project."))
 		return
 	}
-	d := exportData{P: pr, CSRF: authFrom(r.Context()).CSRF, Mode: "single", Lang: s.page(r, "", nil).Lang}
-	if !isHTMX(r) {
-		s.render(w, r, http.StatusOK, "project-export", s.page(r, "Export "+pr.Title, d))
-		return
-	}
-	s.fragment(w, r, http.StatusOK, "project-export", "project-export", d)
+	s.exportOpen(w, r, pr, !isHTMX(r), "Export · ")
 }
 
 func (s *Server) uiExport(w http.ResponseWriter, r *http.Request) {
@@ -89,8 +110,8 @@ func (s *Server) uiExport(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		e := ops.AsError(err)
 		if e.Code == ops.CodeInvalid && !isFetch(r) {
-			d := exportData{P: pr, CSRF: authFrom(r.Context()).CSRF, Error: e.Message, Mode: mode, Notes: notes, Format: r.PostFormValue("format"), PrivateNotes: r.PostFormValue("private_notes") == "true", Ghosts: ghosts, Alternatives: alts, Excluded: excl, Lang: s.page(r, "", nil).Lang}
-			s.render(w, r, http.StatusUnprocessableEntity, "project-export", s.page(r, "Export "+pr.Title, d))
+			d := exportData{P: pr, CSRF: authFrom(r.Context()).CSRF, Error: e.Message, Mode: mode, Notes: notes, Format: r.PostFormValue("format"), PrivateNotes: r.PostFormValue("private_notes") == "true", Ghosts: ghosts, Alternatives: alts, Excluded: excl, Lang: s.page(r, "", nil).Lang, Page: true}
+			s.render(w, r, http.StatusUnprocessableEntity, "project-export", s.page(r, "Export & backup · "+pr.Title, d))
 			return
 		}
 		s.fail(w, r, err)

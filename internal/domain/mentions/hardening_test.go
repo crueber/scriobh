@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/mentions"
 	"github.com/crueber/scriobh/internal/ops"
@@ -40,7 +40,7 @@ func TestCaseOnlyRenameMovesTheIndex(t *testing.T) {
 // index follow, with no op calling the index.
 func TestScopeChangesAreRescanTriggers(t *testing.T) {
 	b := newBook(t)
-	other := b.compendium(b.owner, "Elsewhere")
+	other := b.canon(b.owner, "Elsewhere")
 	bran := b.ent(b.owner, other, "character", "Bran")
 	d := b.doc(b.owner, b.pid, "One", "Bran sat by Elara.")
 	b.settle()
@@ -51,12 +51,12 @@ func TestScopeChangesAreRescanTriggers(t *testing.T) {
 		t.Fatalf("Bran is not in scope yet")
 	}
 	// A reference.
-	b.call(b.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: b.pid, CompendiumID: other})
+	b.call(b.owner, "project.canon.ref.add", canons.RefAddIn{ID: b.pid, CanonID: other})
 	b.settle()
 	if rows() != 1 {
 		t.Errorf("a new reference: %d rows", rows())
 	}
-	b.call(b.owner, "project.compendium.ref.remove", compendiums.RefRemoveIn{ID: b.pid, CompendiumID: other})
+	b.call(b.owner, "project.canon.ref.remove", canons.RefRemoveIn{ID: b.pid, CanonID: other})
 	b.settle()
 	if rows() != 0 {
 		t.Errorf("a removed reference: %d rows", rows())
@@ -72,37 +72,37 @@ func TestScopeChangesAreRescanTriggers(t *testing.T) {
 	if rows() != 0 {
 		t.Errorf("a removed link: %d rows", rows())
 	}
-	// The primary Compendium.
+	// The primary Canon.
 	if n := b.count(`SELECT count(*) FROM entity_mentions WHERE project_id = ?`, b.pid); n == 0 {
 		t.Fatalf("the primary's entities should be indexed")
 	}
-	b.call(b.owner, "project.compendium.set", compendiums.SetIn{ID: b.pid, CompendiumID: ""})
+	b.call(b.owner, "project.canon.set", canons.SetIn{ID: b.pid, CanonID: ""})
 	b.settle()
 	if n := b.count(`SELECT count(*) FROM entity_mentions WHERE project_id = ?`, b.pid); n != 0 {
 		t.Errorf("no primary, no entities in scope: %d rows", n)
 	}
-	b.call(b.owner, "project.compendium.set", compendiums.SetIn{ID: b.pid, CompendiumID: other})
+	b.call(b.owner, "project.canon.set", canons.SetIn{ID: b.pid, CanonID: other})
 	b.settle()
 	if rows() != 1 {
 		t.Errorf("a new primary: %d rows", rows())
 	}
 }
 
-// A matcher cached before a Compendium is purged must not outlive it: the next
+// A matcher cached before a Canon is purged must not outlive it: the next
 // save succeeds and leaves no rows for entities that are gone.
-func TestSaveAfterAPurgeOfAReferencedCompendium(t *testing.T) {
+func TestSaveAfterAPurgeOfAReferencedCanon(t *testing.T) {
 	b := newBook(t)
-	other := b.compendium(b.owner, "Doomed")
+	other := b.canon(b.owner, "Doomed")
 	b.ent(b.owner, other, "character", "Bran")
-	b.call(b.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: b.pid, CompendiumID: other})
+	b.call(b.owner, "project.canon.ref.add", canons.RefAddIn{ID: b.pid, CanonID: other})
 	d := b.doc(b.owner, b.pid, "One", "Bran and Elara.")
 	b.settle()
 	d = b.save(b.owner, d, "Bran and Elara again.") // warms the cache with the referenced entity in it
 	if got := b.counts(b.owner, d.ID); got["Bran"] != 1 {
 		t.Fatalf("setup: %v", got)
 	}
-	b.call(b.owner, "compendium.trash", compendiums.StateIn{ID: other})
-	b.call(b.owner, "compendium.purge", compendiums.PurgeIn{ID: other, ConfirmName: "Doomed", DetachProjects: []string{b.pid}})
+	b.call(b.owner, "canon.trash", canons.StateIn{ID: other})
+	b.call(b.owner, "canon.purge", canons.PurgeIn{ID: other, ConfirmName: "Doomed", DetachProjects: []string{b.pid}})
 	d = b.save(b.owner, d, "Bran and Elara a third time.")
 	if got := b.counts(b.owner, d.ID); len(got) != 1 || got["Elara"] != 1 {
 		t.Errorf("after the purge: %v", got)
@@ -113,18 +113,18 @@ func TestSaveAfterAPurgeOfAReferencedCompendium(t *testing.T) {
 	}
 }
 
-// Through a key pinned to a project, only that project's primary Compendium is
+// Through a key pinned to a project, only that project's primary Canon is
 // readable; the book's references and linked entities, and everything in
-// another Compendium, are not, whatever the person behind the key may read.
+// another Canon, are not, whatever the person behind the key may read.
 func TestPinnedKeys(t *testing.T) {
 	x := newH(t)
-	primary := x.compendium(x.owner, "Primary")
-	shared := x.compendium(x.owner, "Shared")
+	primary := x.canon(x.owner, "Primary")
+	shared := x.canon(x.owner, "Shared")
 	x.ent(x.owner, primary, "character", "Elara")
 	x.ent(x.owner, shared, "character", "Bran")
 	pid := x.project(x.owner, "Book", primary)
 	other := x.project(x.owner, "Other book", primary)
-	x.call(x.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: pid, CompendiumID: shared})
+	x.call(x.owner, "project.canon.ref.add", canons.RefAddIn{ID: pid, CanonID: shared})
 	d := x.doc(x.owner, pid, "One", "Elara met Bran.")
 	x.settle()
 	owner := x.counts(x.owner, d.ID)
@@ -134,7 +134,7 @@ func TestPinnedKeys(t *testing.T) {
 	projectKey := ops.Principal{UserID: x.owner.UserID, Role: x.owner.Role, ProjectID: pid, Scope: ops.ScopeWrite, Via: "apikey"}
 	got := x.list(projectKey, d.ID, true)
 	if len(got.Items) != 1 || got.Items[0].Entity.Name != "Elara" || !got.Hidden {
-		t.Errorf("a project-pinned key reached the shared Compendium: %+v", got)
+		t.Errorf("a project-pinned key reached the shared Canon: %+v", got)
 	}
 	x.expect(projectKey, "mention.by_entity", mentions.ByEntityIn{ID: pid, Entity: "Bran"}, ops.CodeNotFound)
 	fa := x.call(projectKey, "entity.first_appearance", mentions.FirstIn{ID: pid}).(mentions.FirstOut)
@@ -143,13 +143,13 @@ func TestPinnedKeys(t *testing.T) {
 	}
 	// It reaches its own project and no other.
 	x.expect(projectKey, "mention.by_entity", mentions.ByEntityIn{ID: other, Entity: "Elara"}, ops.CodeNotFound)
-	// A key pinned to a Compendium reaches no project op, and sees no project through entity.appears_in.
-	compKey := ops.Principal{UserID: x.owner.UserID, Role: x.owner.Role, CompendiumID: primary, Scope: ops.ScopeWrite, Via: "apikey"}
-	x.expect(compKey, "mention.list", mentions.ListIn{ID: d.ID}, ops.CodeNotFound)
+	// A key pinned to a Canon reaches no project op, and sees no project through entity.appears_in.
+	canonKey := ops.Principal{UserID: x.owner.UserID, Role: x.owner.Role, CanonID: primary, Scope: ops.ScopeWrite, Via: "apikey"}
+	x.expect(canonKey, "mention.list", mentions.ListIn{ID: d.ID}, ops.CodeNotFound)
 	elara := x.call(x.owner, "entity.list", entities.ListIn{ID: primary}).(entities.ListOut).Items[0].ID
-	ap := x.call(compKey, "entity.appears_in", mentions.AppearsIn{ID: elara}).(mentions.AppearsOut)
+	ap := x.call(canonKey, "entity.appears_in", mentions.AppearsIn{ID: elara}).(mentions.AppearsOut)
 	if len(ap.Items) != 0 || ap.HiddenProjects != 2 && ap.HiddenProjects != 1 {
-		t.Errorf("a Compendium-pinned key learned about projects: %+v", ap)
+		t.Errorf("a Canon-pinned key learned about projects: %+v", ap)
 	}
 	if full := x.call(x.owner, "entity.appears_in", mentions.AppearsIn{ID: elara}).(mentions.AppearsOut); len(full.Items) != 1 {
 		t.Errorf("the person sees the book: %+v", full)

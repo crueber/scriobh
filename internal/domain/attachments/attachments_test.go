@@ -12,7 +12,7 @@ import (
 
 	"github.com/crueber/scriobh/internal/db"
 	"github.com/crueber/scriobh/internal/domain/attachments"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -43,7 +43,7 @@ func newEnv(t *testing.T, tune func(*registry.Options)) *env {
 	e := &env{t: t, d: d, dir: dir, reg: registry.BuildWith(d, events.NewStore(d, nil), dir, o)}
 	e.owner = ops.Principal{UserID: testutil.User(t, d, ops.RoleWriter, "o@t.local"), Role: ops.RoleWriter}
 	e.pid = e.call("project.create", projects.CreateIn{Title: "Pictures"}).(projects.Item).Item.ID
-	e.cid = e.call("compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
+	e.cid = e.call("canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
 	return e
 }
 
@@ -100,7 +100,7 @@ func TestUsageCountersAreTheSumsOfWhatIsStored(t *testing.T) {
 	if again := e.upload("project.attachment.upload", e.pid, 1); !again.Duplicate || again.Item.ID != a.Item.ID {
 		t.Fatalf("a repeat is the same attachment: %+v", again)
 	}
-	c := e.upload("compendium.attachment.upload", e.cid, 1) // the same bytes in another owner: its own file
+	c := e.upload("canon.attachment.upload", e.cid, 1) // the same bytes in another owner: its own file
 	if c.Duplicate || c.Item.ID == a.Item.ID {
 		t.Fatalf("another owner: %+v", c)
 	}
@@ -168,16 +168,16 @@ func TestDeleteSeesLinksThatWereNeverRecorded(t *testing.T) {
 	e.call("project.attachment.delete", attachments.DeleteIn{ID: e.pid, AttID: c.Item.ID})
 	e.call("project.attachment.delete", attachments.DeleteIn{ID: e.pid, AttID: b.Item.ID, Force: true})
 
-	// A Compendium's entity body counts.
-	ca := e.upload("compendium.attachment.upload", e.cid, 6)
+	// A Canon's entity body counts.
+	ca := e.upload("canon.attachment.upload", e.cid, 6)
 	ent := e.call("entity.create", entities.CreateIn{ID: e.cid, Kind: "character", Name: "Ada"}).(entities.Item).Item
 	body := "Portrait: ![p](" + ca.Item.URL + ")"
 	e.call("entity.update", entities.UpdateIn{ID: ent.ID, Body: &body})
-	err := e.fails("compendium.attachment.delete", attachments.DeleteIn{ID: e.cid, AttID: ca.Item.ID}, ops.CodeConflict)
+	err := e.fails("canon.attachment.delete", attachments.DeleteIn{ID: e.cid, AttID: ca.Item.ID}, ops.CodeConflict)
 	if err.Data["refs"] != 1 {
 		t.Errorf("entity link: %v", err.Data)
 	}
-	if uses := e.call("compendium.attachment.refs", attachments.AttIn{ID: e.cid, AttID: ca.Item.ID}).(attachments.RefsOut); len(uses.Items) != 1 || uses.Items[0].Kind != "entity" {
+	if uses := e.call("canon.attachment.refs", attachments.AttIn{ID: e.cid, AttID: ca.Item.ID}).(attachments.RefsOut); len(uses.Items) != 1 || uses.Items[0].Kind != "entity" {
 		t.Errorf("entity uses: %+v", uses.Items)
 	}
 	// An id that only looks like another's does not match it (the underscore is a LIKE wildcard).

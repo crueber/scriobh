@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/scenes"
 )
@@ -45,10 +45,10 @@ func TestManifestNamesTheScenesEntities(t *testing.T) {
 	e := newEnv(t)
 	e.start()
 	pid := e.project("Book")
-	cid := e.compendium("World")
+	cid := e.canon("World")
 	maire := e.entity(cid, "character", "Máire Nolan")
 	harbour := e.entity(cid, "place", "Port Salt")
-	e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	e.call(e.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	d := e.outlineDoc(pid)
 	e.settleAll()
 	if raw := read(t, filepath.Join(e.root(pid), "project.json")); strings.Contains(raw, "pov_entity") {
@@ -64,7 +64,7 @@ func TestManifestNamesTheScenesEntities(t *testing.T) {
 	if raw := read(t, filepath.Join(e.root(pid), "project.json")); !strings.Contains(raw, `"pov": "Máire Nolan",`) {
 		t.Errorf("the text is the display fallback: %s", raw)
 	}
-	// Renaming the entity in the Compendium rewrites the manifest of every book that shows it.
+	// Renaming the entity in the Canon rewrites the manifest of every book that shows it.
 	e.call(e.owner, "entity.update", entities.UpdateIn{ID: maire, Name: strptr("Máire Ní Nolan")})
 	e.settleAll()
 	if pov, _ := sceneRefs(t, e.root(pid), d.ID); pov == nil || pov.Name != "Máire Ní Nolan" {

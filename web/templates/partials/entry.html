@@ -1,4 +1,4 @@
-{{/* The entry of a Compendium, drawn once for the sidebar and the full page (F-1261). The pieces take a dict with P (the page, for its
+{{/* The entry of a Canon, drawn once for the sidebar and the full page (F-1261). The pieces take a dict with P (the page, for its
    words), and what each needs; the shell around them (the autosaving form of the sidebar, the Save form of the page) is the caller's.
    Every id the old sheet had stays: es-summary, es-body, ef-<key>, es-preview, es-prev. */}}
 
@@ -28,3 +28,12 @@
   {{else}}<textarea id="es-body" name="body" class="en-body" rows="8" spellcheck="true" aria-label="{{$p.T "entry.desc_md"}}"{{if .Form}} form="{{.Form}}"{{end}}{{if .Focus}} autofocus{{end}}>{{.Body}}</textarea>
   <div id="es-prev" class="md-preview" role="region" aria-label="{{$p.T "entry.preview_of"}}" aria-live="polite" hidden></div>{{end}}
 </section>{{end}}
+
+{{/* The entry, compact (Edit mode's cast, F-1369): the same facts as the entry's head, in four lines. Takes E (an lkCastItem), Base (the panel's address) and P
+   (the page, for its words). Open asks the panel's own entry view for it, in the cast's place, with its own way back; the strip is drawn from data-names. */}}
+{{define "entry-compact"}}{{$e := .E}}{{$p := .P}}<article class="ce" data-entity="{{$e.ID}}" data-names="{{$e.Names}}" aria-label="{{$e.Name}}">
+  <div class="h">{{template "portrait" (dict "Name" $e.Name "Kind" $e.Kind "Color" $e.Color "Size" "md")}}<span class="nm"><b>{{$e.Name}}</b><span class="caps">{{$e.KindLabel}}{{if $e.Alias}} &middot; {{$e.Alias}}{{end}}{{if $e.Overridden}} &middot; {{$p.T "lk.book_version"}}{{end}}</span></span></div>
+  {{if $e.Summary}}<p class="s">{{$e.Summary}}</p>{{end}}
+  {{if $e.Rels}}<p class="r">{{range $i, $r := $e.Rels}}{{if $i}}; {{end}}{{$r}}{{end}}{{if $e.More}} {{$p.N "edit.more_rels" $e.More}}{{end}}</p>{{end}}
+  <div class="w">{{if $e.Count}}<span class="map" aria-hidden="true"></span>{{end}}<span class="fine">{{if $e.Count}}{{$e.CountText}}{{if $e.Ambiguous}}. {{$p.T "edit.ambiguous"}}{{end}}{{else if $e.Explicit}}{{$p.N "edit.linked_n" $e.Explicit}}{{else}}{{$p.T "edit.linked_only"}}{{end}}</span><button type="button" class="open" hx-get="{{.Base}}?entity={{$e.ID}}" hx-target="#lk-main" hx-swap="innerHTML" data-open aria-label="{{$p.T "edit.open_named" "name" $e.Name}}">{{$p.T "edit.open"}}</button></div>
+</article>{{end}}

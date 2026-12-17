@@ -112,7 +112,7 @@
     if (s.placed) act.appendChild(R.btn(T("show", "Show in the text"), function () { show(s.id); }));
     if (s.can_decide) {
       act.appendChild(R.btn(T("accept", "Accept"), function () { decideOne(s, "accept"); }, "solid small"));
-      act.appendChild(R.btn(T("reject", "Reject"), function () { decideOne(s, "reject"); }));
+      act.appendChild(R.btn(T("reject", "Dismiss"), function () { decideOne(s, "reject"); }));
     }
     if (s.can_withdraw) act.appendChild(R.btn(T("withdraw", "Withdraw"), function (e) {
       R.armed(li, { msg: T("withdraw_ask", "Withdraw this suggestion? It is taken away and cannot be brought back; you would make a new one."), ok: T("withdraw", "Withdraw"), cancel: T("cancel", "Cancel"), from: e.currentTarget, onOk: function () { decideOne(s, "withdraw"); } });
@@ -166,11 +166,11 @@
       var li = doc.getElementById("rv-s-" + s.id);
       if (!r.ok) {
         var msg = R.why(r), e = r.json && r.json.error;
-        if (e && e.details && e.details.reason === "stale" || r.status === 409) msg = msg + " " + T("stale_hint", "Reject it, or ask for a new one.");
+        if (e && e.details && e.details.reason === "stale" || r.status === 409) msg = msg + " " + T("stale_hint", "Dismiss it, or ask for a new one.");
         if (li) { var p = R.el("p", "field-error", msg); p.setAttribute("role", "alert"); li.insertBefore(p, li.querySelector(".rv-actions")); }
         R.say(msg); return;
       }
-      R.say(op === "accept" ? T("accepted", "Accepted. The chapter was updated.") : op === "reject" ? T("rejected", "Rejected.") : T("withdrawn", "Withdrawn."));
+      R.say(op === "accept" ? T("accepted", "Accepted. The chapter was updated.") : op === "reject" ? T("rejected", "Dismissed.") : T("withdrawn", "Withdrawn."));
       refreshChapter(s.document_id).then(function () { landFocus(nxt); });
     });
   }

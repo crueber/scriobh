@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bring in a manuscript · Scríobh</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="word back" href="library.html">Scr<i>í</i>obh</a>
+  <nav><a href="#" aria-current="page">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a><a href="#">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid">
+<div class="head"><div><span class="caps">Library</span><h1>Bring in a manuscript</h1><p class="sub">Markdown files, a Word document, an EPUB, a PDF, a plain text file, a Scrivener project, or a WordPress or Ghost export. You see what would be created before anything is.</p></div></div><nav class="words" aria-label="Where to import from"><a href="#" aria-current="page">Files and exports</a><a href="#">A Git repository</a></nav><div class="step"><span class="n">1</span><h2>What are you bringing in?</h2></div><div class="kindgrid" role="radiogroup" aria-label="What are you importing?"><div class="kc on" role="radio" aria-checked="true"><span class="box"></span><span>Markdown files, or an Obsidian vault<small>A folder or a zip</small></span></div><div class="kc" role="radio" aria-checked="false"><span class="box"></span><span>A Word document<small>A .docx, or a Google Doc downloaded as one</small></span></div><div class="kc" role="radio" aria-checked="false"><span class="box"></span><span>An EPUB book<small>Version 2 or 3</small></span></div><div class="kc" role="radio" aria-checked="false"><span class="box"></span><span>A PDF with a text layer<small>Scanned pages are refused</small></span></div><div class="kc" role="radio" aria-checked="false"><span class="box"></span><span>A plain text file<small>A .txt</small></span></div><div class="kc" role="radio" aria-checked="false"><span class="box"></span><span>A Scrivener project<small>A zip, or the .scriv folder</small></span></div><div class="kc" role="radio" aria-checked="false"><span class="box"></span><span>A WordPress export<small>An .xml file, or a zip</small></span></div><div class="kc" role="radio" aria-checked="false"><span class="box"></span><span>A Ghost export<small>A .json file, or a zip</small></span></div><div class="kc" role="radio" aria-checked="false"><span class="box"></span><span>Another format, through Pandoc<small>ODT, RTF, LaTeX, MediaWiki, Org and more. Shown only while an administrator has Pandoc on.</small></span></div></div><div class="step"><span class="n">2</span><h2>Choose the files</h2></div>
+  <div class="drop"><span class="t">Drop a folder or a zip here</span><span class="or">or <a class="link" href="#">choose a folder</a> · <a class="link" href="#">choose a zip file</a></span></div>
+  <div style="margin-top:22px">
+  <div class="check"><span class="box"></span><span>The folder or zip is an Obsidian vault<small>Links, callouts and comments are converted. Pictures and attachments are not brought in.</small></span></div>
+  <div class="check"><span class="box"></span><span>Turn each second-level heading (##) into a scene</span></div>
+  </div>
+  <p class="note-line">Hidden files and folders, images and anything that is not Markdown are left out, and the files you chose are listed with the reason. The limits are 2,000 Markdown files, 4 MiB for one file and 64 MiB of Markdown in all. A zip that turns out to be a Scrivener project is read as one.</p>
+  <div class="go"><a class="btn primary" href="#">Review what would be created</a><span class="note">Nothing is created until you press the button at the end of the review.</span></div><h2 class="h">Imports in progress</h2>
+  <p class="lede" style="margin-bottom:8px">A file you chose is kept on this server while you review it, and for a few days after you last changed it. It is never in a backup. Resume to go on, or discard to remove it now.</p>
+  <ul class="rows">
+    <li class="r"><span class="t">The Long Slack, draft 3.docx<small>Being reviewed (a Word document) · 2 days ago</small></span><span class="acts"><a class="link" href="#">Resume</a><a href="#">Discard</a></span></li>
+    <li class="r"><span class="t">Skerrow Quay notes.zip<small>Imported 9 documents · yesterday</small></span><span class="acts"><a href="#">Open the book</a><a href="#">Open the result</a><a href="#">Remove from this list</a></span></li>
+  </ul>
+<p class="mock-cap">The import page. Today it is nine radio buttons over nine forms; here it is two steps. Step 1 chooses the kind (the nine kinds, Pandoc only while the bridge is on); step 2 is that kind’s drop zone and options, which change with the choice (see import-word and import-others). Imports in progress stay at the foot, with Resume and Discard.</p>
+</main>
+</body>
+</html>

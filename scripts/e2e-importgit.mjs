@@ -335,7 +335,7 @@ await kit.test("phone: 390 px, no sideways scroll, targets of 44 px", async () =
   kit.watch(p, "phone");
   await open(p);
   eq(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "the page scrolls sideways");
-  const small = await p.locator("#import button:visible, #import input:visible, #import select:visible, #import .imp-tabs a:visible").evaluateAll((l) => l.filter((b) => { const r = b.getBoundingClientRect(); return b.type !== "radio" && b.type !== "checkbox" && r.height < 43.5; }).map((b) => (b.id || b.textContent.trim()).slice(0, 24)));
+  const small = await p.locator("#import button:visible, #import input:visible, #import select:visible, #import .modes a:visible").evaluateAll((l) => l.filter((b) => { const r = b.getBoundingClientRect(); return b.type !== "radio" && b.type !== "checkbox" && r.height < 43.5; }).map((b) => (b.id || b.textContent.trim()).slice(0, 24)));
   eq(small.length, 0, "controls under 44 px: " + small.join(", "));
   await ph.close();
 });

@@ -18,13 +18,13 @@ export function wordCount(s) { return (s.match(/[\p{L}\p{N}'’-]+/gu) || []).le
 
 export async function seedBible(api, opts = {}) {
   const fillers = opts.fillers ?? 15;
-  const comp = (await api("POST", "/api/v1/compendiums", { name: "The Salt Road Bible", kind: "fiction", description: "Everything the Salt Road books agree on." })).item;
-  const empty = (await api("POST", "/api/v1/compendiums", { name: "Hedgerow Notes" })).item;
-  const mk = async (kind, name, extra = {}) => (await api("POST", `/api/v1/compendiums/${comp.id}/entities`, { kind, name, ...extra })).item;
+  const comp = (await api("POST", "/api/v1/canons", { name: "The Salt Road Bible", kind: "fiction", description: "Everything the Salt Road books agree on." })).item;
+  const empty = (await api("POST", "/api/v1/canons", { name: "Hedgerow Notes" })).item;
+  const mk = async (kind, name, extra = {}) => (await api("POST", `/api/v1/canons/${comp.id}/entities`, { kind, name, ...extra })).item;
   // The starter fields of a character are eight (role, age, appearance, voice, wants, fears, secrets, arc); three more make eleven.
-  await api("PUT", `/api/v1/compendiums/${comp.id}/entity-fields`, { kind: "character", key: "fare", label: "Ferry fare", type: "number" });
-  await api("PUT", `/api/v1/compendiums/${comp.id}/entity-fields`, { kind: "character", key: "side", label: "Allegiance", type: "choice", choices: ["Crown", "Quay", "Neither"] });
-  await api("PUT", `/api/v1/compendiums/${comp.id}/entity-fields`, { kind: "character", key: "born", label: "Born", type: "date" });
+  await api("PUT", `/api/v1/canons/${comp.id}/entity-fields`, { kind: "character", key: "fare", label: "Ferry fare", type: "number" });
+  await api("PUT", `/api/v1/canons/${comp.id}/entity-fields`, { kind: "character", key: "side", label: "Allegiance", type: "choice", choices: ["Crown", "Quay", "Neither"] });
+  await api("PUT", `/api/v1/canons/${comp.id}/entity-fields`, { kind: "character", key: "born", label: "Born", type: "date" });
   const maire = await mk("character", "Máire Nolan", {
     sort_name: "Nolan, Máire", summary: "A ferrywoman with a long memory and a short temper.", color: "#2F5D50", aliases: ["The Ferrywoman", "Mam", "Mrs Nolan"],
     fields: { fare: "3", side: "Quay", age: "34", role: "Ferry keeper" },
@@ -51,7 +51,7 @@ export async function seedExtras(api, b) {
   const dupA = await b.mk("character", "Maire N.", { summary: "A second note on the ferrywoman.", fields: { fare: "4", side: "Quay" }, aliases: ["Mairín"] });
   const gone = await b.mk("character", "Old Tadhg", { summary: "Merged long ago." });
   const book = (await api("POST", "/api/v1/projects", { title: "The Salt Road", kind: "novel", author_name: "Máire Nolan", word_goal: 90000 })).item;
-  await api("PUT", `/api/v1/projects/${book.id}/compendium`, { compendium_id: b.comp.id });
+  await api("PUT", `/api/v1/projects/${book.id}/canon`, { canon_id: b.comp.id });
   await api("PUT", `/api/v1/projects/${book.id}/entity-overrides`, { entity_id: b.maire.id, name: "Mairín Nolan", fields: { fare: "4" }, notes: "In book two she is older, and the fare has gone up." });
   await api("PUT", `/api/v1/projects/${book.id}/entity-overrides`, { entity_id: dupA.id, summary: "This book's note on her." });
   await api("POST", `/api/v1/entities/${gone.id}/merge`, { into_id: b.tadhg.id });

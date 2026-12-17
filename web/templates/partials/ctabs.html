@@ -1,16 +1,16 @@
-{{define "ctab-desktop"}}<nav class="ptabs" aria-label="Compendium">
-  <a href="/c/{{.Slug}}"{{if eq .Active "overview"}} aria-current="page"{{end}}>Overview</a>
-  <a href="/c/{{.Slug}}/entities"{{if eq .Active "entities"}} aria-current="page"{{end}}>Entities</a>
+{{define "ctab-desktop"}}<nav class="ptabs" aria-label="Canon">
+  <a href="/c/{{.Slug}}"{{if eq .Active "overview"}} aria-current="page"{{end}}>The Canon</a>
+  <a href="/c/{{.Slug}}/entities"{{if eq .Active "entities"}} aria-current="page"{{end}}>Everyone</a>
   <a href="/c/{{.Slug}}/timeline"{{if eq .Active "timeline"}} aria-current="page"{{end}}>Timeline</a>
   <a href="/c/{{.Slug}}/research"{{if eq .Active "research"}} aria-current="page"{{end}}>Research</a>
-  <a href="/c/{{.Slug}}/files"{{if eq .Active "files"}} aria-current="page"{{end}}>Attachments</a>
+  <a href="/c/{{.Slug}}/files"{{if eq .Active "files"}} aria-current="page"{{end}}>Files</a>
   <a href="/c/{{.Slug}}/scratch"{{if eq .Active "scratch"}} aria-current="page"{{end}}>Scratchpad</a>
 </nav>{{end}}
-{{define "ctab-phone"}}<a class="tab" href="/c/{{.Slug}}"{{if eq .Active "overview"}} aria-current="page"{{end}}>{{template "icon" "compendium"}}<span>Overview</span></a>
-<a class="tab" href="/c/{{.Slug}}/entities"{{if eq .Active "entities"}} aria-current="page"{{end}}>{{template "icon" "people"}}<span>Entities</span></a>
+{{define "ctab-phone"}}<a class="tab" href="/c/{{.Slug}}"{{if eq .Active "overview"}} aria-current="page"{{end}}>{{template "icon" "canon"}}<span>The Canon</span></a>
+<a class="tab" href="/c/{{.Slug}}/entities"{{if eq .Active "entities"}} aria-current="page"{{end}}>{{template "icon" "people"}}<span>Everyone</span></a>
 <a class="tab" href="/c/{{.Slug}}/research"{{if eq .Active "research"}} aria-current="page"{{end}}>{{template "icon" "research"}}<span>Research</span></a>
 <a class="tab" href="/c/{{.Slug}}/files"{{if eq .Active "files"}} aria-current="page"{{end}}>{{template "icon" "attach"}}<span>Files</span></a>{{end}}
-{{define "cmore"}}<p class="menu-label" id="menu-comp">This Compendium</p>
+{{define "cmore"}}<p class="menu-label" id="menu-comp">This Canon</p>
 <ul class="menu-list" aria-labelledby="menu-comp">
   <li><a class="menu-item" href="/c/{{.Slug}}/timeline"{{if eq .Active "timeline"}} aria-current="page"{{end}}>{{template "icon" "history"}}<span>Timeline</span></a></li>
   <li><a class="menu-item" href="/c/{{.Slug}}/scratch"{{if eq .Active "scratch"}} aria-current="page"{{end}}>{{template "icon" "scratch"}}<span>Scratchpad</span></a></li>
@@ -18,10 +18,29 @@
 </ul>{{end}}
 {{define "ccrumb"}}<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/c/{{.C.Slug}}">{{.C.Name}}</a>{{if .Here}}<span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{.Here}}</span>{{end}}</nav>{{end}}
 
-{{define "comp-banner"}}<div class="comp-banner" role="note" data-kind="{{.Kind}}">
-  {{if eq .Kind "trashed"}}<p><strong>This Compendium is in the trash.</strong> It can be read, but nothing in it can be changed until it is restored.</p>
-  {{if .Owner}}<form method="post" action="/ui/compendiums/{{.ID}}/restore"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn" type="submit">Restore it</button></form>{{end}}
+{{define "canon-banner"}}<div class="canon-banner" role="note" data-kind="{{.Kind}}">
+  {{if eq .Kind "trashed"}}<p><strong>This Canon is in the trash.</strong> It can be read, but nothing in it can be changed until it is restored.</p>
+  {{if .Owner}}<form method="post" action="/ui/canons/{{.ID}}/restore"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn" type="submit">Restore it</button></form>{{end}}
   {{else}}<p><strong>Archived.</strong> It stays on the shelf and can still be changed.</p>
-  {{if .Owner}}<form method="post" action="/ui/compendiums/{{.ID}}/unarchive"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn quiet" type="submit">Unarchive</button></form>{{end}}
+  {{if .Owner}}<form method="post" action="/ui/canons/{{.ID}}/unarchive"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn quiet" type="submit">Unarchive</button></form>{{end}}
   {{end}}
 </div>{{end}}
+
+
+{{/* A Canon's pages draw the bar of the book the person last opened among the ones that use it (the Page's .Back, from compui.go), with
+  Characters & places current, so the way from a book into its cast keeps the book's own bar. Without such a book (a Canon on its own, reached from the
+  Canons) they keep the Canon's own bar. Each takes a dict: Pg (the page), Slug and Active (the Canon's), C and Here for the crumb. */}}
+{{define "cb-crumb"}}{{if and .Pg.Back .Pg.Back.Slug}}<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Pg.Back.Slug}}">{{.Pg.Back.Project}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/c/{{.C.Slug}}">{{.C.Name}}</a>{{if .Here}}<span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{.Here}}</span>{{end}}</nav>{{else}}{{template "ccrumb" (dict "C" .C "Here" .Here)}}{{end}}{{end}}
+{{define "cb-ptabs"}}{{if and .Pg.Back .Pg.Back.Slug}}{{template "ptab-desktop" (inLang .Pg.Lang (ptabs .Pg.Back.Slug "" "canon" .Pg.Back.Role))}}{{else}}{{template "ctab-desktop" (ctabs .Slug .Active)}}{{end}}{{end}}
+{{define "cb-tab"}}{{if and .Pg.Back .Pg.Back.Slug}}{{template "ptab-phone" (ptabs .Pg.Back.Slug "" "canon" .Pg.Back.Role)}}{{else}}{{template "ctab-phone" (ctabs .Slug .Active)}}{{end}}{{end}}
+{{define "cb-more"}}{{if and .Pg.Back .Pg.Back.Slug}}{{template "project-more" (inLang .Pg.Lang (ptabs .Pg.Back.Slug "" "canon" .Pg.Back.Role))}}{{else}}{{template "cmore" (ctabs .Slug .Active)}}{{end}}{{end}}
+{{/* The words of a Canon, in the page, for the pages the book's bar replaces the Canon's own bar on. */}}
+{{define "cnav"}}{{if and .Pg.Back .Pg.Back.Slug}}<nav class="words" aria-label="In this Canon">
+  <a href="/c/{{.Slug}}/entities"{{if eq .Active "entities"}} aria-current="page"{{end}}>Everyone</a>
+  <a href="/c/{{.Slug}}/fields"{{if eq .Active "fields"}} aria-current="page"{{end}}>Fields</a>
+  <a href="/c/{{.Slug}}/timeline"{{if eq .Active "timeline"}} aria-current="page"{{end}}>Timeline</a>
+  <a href="/c/{{.Slug}}/research"{{if eq .Active "research"}} aria-current="page"{{end}}>Notes</a>
+  <a href="/c/{{.Slug}}/files"{{if eq .Active "files"}} aria-current="page"{{end}}>Files</a>
+  <a href="/c/{{.Slug}}/scratch"{{if eq .Active "scratch"}} aria-current="page"{{end}}>Scratchpad</a>
+  <a href="/c/{{.Slug}}"{{if eq .Active "overview"}} aria-current="page"{{end}}>The Canon</a>
+</nav>{{end}}{{end}}

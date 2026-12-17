@@ -31,7 +31,7 @@ type Told struct {
 // ViewItem is one place on the project's timeline.
 type ViewItem struct {
 	Key            string       `json:"key" desc:"event:<id> or scene:<id>; the orders refer to items by key."`
-	Kind           string       `json:"kind" enum:"event,scene" desc:"An event of the Compendium, or a scene that has a story date and no event."`
+	Kind           string       `json:"kind" enum:"event,scene" desc:"An event of the Canon, or a scene that has a story date and no event."`
 	ID             string       `json:"id"`
 	Title          string       `json:"title"`
 	StoryDate      string       `json:"story_date"`
@@ -51,12 +51,12 @@ type ViewItem struct {
 
 // ViewOut is the project's timeline.
 type ViewOut struct {
-	Items     []ViewItem `json:"items" desc:"Every event of the Compendiums the caller can read, and every dated scene no event covers, in story order."`
+	Items     []ViewItem `json:"items" desc:"Every event of the Canons the caller can read, and every dated scene no event covers, in story order."`
 	Story     []string   `json:"story" desc:"Item keys in story order (the order of items)."`
 	Narrative []string   `json:"narrative" desc:"Item keys in the order this book tells them: scenes at their reading place, each event where its first scene is, events no scene tells last; the book's own order of events, when set, permutes the events among the places events hold."`
 	Explicit  bool       `json:"explicit" desc:"The book has set its own order of events (timeline.order.set)."`
 	Unplaced  int        `json:"unplaced_scenes" desc:"Leaf scenes with neither a story date nor an event: not on the timeline yet."`
-	Hidden    bool       `json:"hidden" desc:"The project draws on a Compendium the caller may not read; its events are left out and not counted."`
+	Hidden    bool       `json:"hidden" desc:"The project draws on a Canon the caller may not read; its events are left out and not counted."`
 }
 
 func (d *pdata) viewItems() []ViewItem {
@@ -153,7 +153,7 @@ func orderGet(c *ops.Ctx, in OrderIn) (OrderOut, error) {
 // OrderSetIn sets the book's own order of events.
 type OrderSetIn struct {
 	ID       string   `path:"id" json:"-" desc:"Project id."`
-	EventIDs []string `json:"event_ids,omitempty" desc:"Events in the order this book tells them. Events not named follow, in their derived order. Each must be an event of a Compendium the caller can read and this book uses."`
+	EventIDs []string `json:"event_ids,omitempty" desc:"Events in the order this book tells them. Events not named follow, in their derived order. Each must be an event of a Canon the caller can read and this book uses."`
 	Reset    bool     `json:"reset,omitempty" desc:"Forget the book's own order and go back to the order the scenes give."`
 }
 
@@ -259,14 +259,14 @@ func setLink(c *ops.Ctx, docID, eventID string, on bool) (LinkOut, error) {
 		if deleted.Valid {
 			return ops.Conflict("This document is in the trash.")
 		}
-		scope, primary, err := scopeCompendiums(c, tx, projectID)
+		scope, primary, err := scopeCanons(c, tx, projectID)
 		if err != nil {
 			return err
 		}
-		readable, _ := readableCompendiums(c, tx, vocab.ReaderOf(c.P), scope, primary)
+		readable, _ := readableCanons(c, tx, vocab.ReaderOf(c.P), scope, primary)
 		var cid string
 		var trashed bool
-		if err := tx.QueryRow(`SELECT compendium_id, trashed_at IS NOT NULL FROM timeline_events WHERE id = ?`, eventID).Scan(&cid, &trashed); err != nil {
+		if err := tx.QueryRow(`SELECT canon_id, trashed_at IS NOT NULL FROM timeline_events WHERE id = ?`, eventID).Scan(&cid, &trashed); err != nil {
 			return ops.NotFound("event")
 		}
 		ok := false
@@ -274,7 +274,7 @@ func setLink(c *ops.Ctx, docID, eventID string, on bool) (LinkOut, error) {
 			ok = ok || r == cid
 		}
 		if !ok {
-			// Unreadable, outside the book's Compendiums and missing look the same.
+			// Unreadable, outside the book's Canons and missing look the same.
 			return ops.NotFound("event")
 		}
 		if trashed && on {

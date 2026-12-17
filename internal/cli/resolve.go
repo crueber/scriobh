@@ -48,16 +48,16 @@ type whoamiInfo struct {
 		ID    string `json:"id"`
 		Title string `json:"title"`
 	} `json:"project"`
-	// Compendium is the one a pinned key works in (its own pin, or its
+	// Canon is the one a pinned key works in (its own pin, or its
 	// project's primary).
-	Compendium *struct {
+	Canon *struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
-	} `json:"compendium"`
+	} `json:"canon"`
 }
 
 // scopeKinds are the kinds that other kinds are listed within: a document is
-// looked up inside a project, an entity inside a compendium.
+// looked up inside a project, an entity inside a canon.
 func (ix *Index) scopeKinds() map[string]bool {
 	out := map[string]bool{}
 	for _, o := range ix.refKinds() {
@@ -143,10 +143,10 @@ func (r *resolver) resolve(kind, text string) (string, error) {
 	parentID := ""
 	if parentKind != "" {
 		parentID = r.scope[parentKind]
-		if parentID == "" && parentKind == "compendium" {
-			// A key restricted to one project or compendium works in one
-			// compendium: entities are looked up there without being told.
-			if it, ok := r.pinnedCompendium(); ok {
+		if parentID == "" && parentKind == "canon" {
+			// A key restricted to one project or canon works in one
+			// canon: entities are looked up there without being told.
+			if it, ok := r.pinnedCanon(); ok {
 				parentID = it.ID
 			}
 		}
@@ -252,8 +252,8 @@ func (r *resolver) list(kind string, op Op, parentParam, parentID, text, state s
 					return []item{it}, nil
 				}
 			}
-			if kind == "compendium" && f.Code == "forbidden" {
-				if it, ok := r.pinnedCompendium(); ok {
+			if kind == "canon" && f.Code == "forbidden" {
+				if it, ok := r.pinnedCanon(); ok {
 					return []item{it}, nil
 				}
 			}
@@ -307,11 +307,11 @@ func (r *resolver) pinnedProject() (item, bool) {
 	return item{}, false
 }
 
-// pinnedCompendium answers for a key restricted to one project or compendium:
-// the compendium it works in.
-func (r *resolver) pinnedCompendium() (item, bool) {
-	if w := r.whoamiOnce(); w.Compendium != nil {
-		return item{ID: w.Compendium.ID, Label: w.Compendium.Name}, true
+// pinnedCanon answers for a key restricted to one project or canon:
+// the canon it works in.
+func (r *resolver) pinnedCanon() (item, bool) {
+	if w := r.whoamiOnce(); w.Canon != nil {
+		return item{ID: w.Canon.ID, Label: w.Canon.Name}, true
 	}
 	return item{}, false
 }

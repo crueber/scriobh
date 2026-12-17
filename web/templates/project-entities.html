@@ -1,25 +1,32 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/entities.css"}}"><link rel="stylesheet" href="{{asset "css/entry.css"}}"><script src="{{asset "js/entity.js"}}" defer></script>{{end}}
-{{define "crumb"}}<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">Entities</span></nav>{{end}}
-{{define "tab-write"}}{{template "ptab-phone" ptabs .Data.Slug "" "compendium" .Data.Project.Role}}{{end}}
-{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug "" "compendium" .Data.Project.Role))}}{{end}}
-{{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "compendium" .Data.Project.Role}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/kit.css"}}"><link rel="stylesheet" href="{{asset "css/cast.css"}}"><script src="{{asset "js/entity.js"}}" defer></script>{{end}}
+{{define "crumb"}}<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">Everyone</span></nav>{{end}}
+{{define "tab-write"}}{{template "ptab-phone" ptabs .Data.Slug "" "canon" .Data.Project.Role}}{{end}}
+{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug "" "canon" .Data.Project.Role))}}{{end}}
+{{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "canon" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="settings ents" id="ents" data-project="{{.Project.ID}}">
+<div class="settings cast" id="ents" data-project="{{.Project.ID}}">
   {{template "live-marker" (dict "Scope" "project" "ID" .Project.ID)}}
-  <h1>Entities</h1>
-  <p class="sub">{{.Project.Title}}. The characters, places and other entries this book draws on, as this book reads them: its own changes to an entry show here, and the Compendium&rsquo;s record stays as it is.</p>
+  <div class="head"><div><span class="caps-line">{{.Project.Title}}</span><h1>Everyone</h1>
+  <p class="sub">The people, places, things and groups this book draws on, as this book reads them: its own changes to an entry show here, and the Canon&rsquo;s record stays as it is.</p></div></div>
   <p class="sr-only" id="ent-announce" role="status" aria-live="polite"></p>
-  <form class="ent-search" role="search" aria-label="Find an entity" method="get" action="/p/{{.Slug}}/entities">
-    <div class="field"><label class="sr-only" for="ent-q">Find an entity</label><input id="ent-q" type="search" name="q" value="{{.Q}}" placeholder="A name or an alias" autocomplete="off" spellcheck="false"></div>
-    {{if .Kind}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}
-    <button class="btn" type="submit">Search</button>
-    {{if .Q}}<a class="btn quiet" href="/p/{{.Slug}}/entities{{if .Kind}}?kind={{.Kind}}{{end}}">Clear</a>{{end}}
-  </form>
-  <nav class="ent-kinds" aria-label="Kind of entity">
-    <a href="/p/{{.Slug}}/entities"{{if not .Kind}} aria-current="true"{{end}}>All</a>
-    {{range .Kinds}}<a href="/p/{{$.Data.Slug}}/entities?kind={{.ID}}"{{if eq .ID $.Data.Kind}} aria-current="true"{{end}}>{{.Plural}}</a>{{end}}
-  </nav>
+  <div class="toolrow">
+    <nav class="kinds" aria-label="Kind of entry">
+      <a href="/p/{{.Slug}}/entities{{if eq .View "list"}}?view=list{{end}}"{{if not .Kind}} aria-current="true"{{end}}>All</a>
+      {{range .Kinds}}<a href="/p/{{$.Data.Slug}}/entities?kind={{.ID}}{{if eq $.Data.View "list"}}&amp;view=list{{end}}"{{if eq .ID $.Data.Kind}} aria-current="true"{{end}}>{{.Plural}}</a>{{end}}
+    </nav>
+    <form class="ent-search" role="search" aria-label="Find an entry" method="get" action="/p/{{.Slug}}/entities">
+      <div class="field"><label class="sr-only" for="ent-q">Find an entry</label><input id="ent-q" type="search" name="q" value="{{.Q}}" placeholder="A name or another name" autocomplete="off" spellcheck="false"></div>
+      {{if .Kind}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}{{if eq .View "list"}}<input type="hidden" name="view" value="list">{{end}}
+      <button class="btn" type="submit">Search</button>
+      {{if .Q}}<a class="btn quiet" href="/p/{{.Slug}}/entities{{if .Kind}}?kind={{.Kind}}{{end}}">Clear</a>{{end}}
+    </form>
+    <div class="twoway" role="group" aria-label="How to show them">
+      <a href="/p/{{.Slug}}/entities?{{if .Kind}}kind={{.Kind}}&amp;{{end}}view=tiles"{{if ne .View "list"}} aria-current="true"{{end}}>Tiles</a>
+      <a href="/p/{{.Slug}}/entities?{{if .Kind}}kind={{.Kind}}&amp;{{end}}view=list"{{if eq .View "list"}} aria-current="true"{{end}}>List</a>
+    </div>
+  </div>
+  <h2 class="sr-only" id="h-list">The entries</h2>
   <div id="ent-list" data-src="{{.Src}}">{{template "project-entity-list" .}}</div>
 </div>
 {{end}}

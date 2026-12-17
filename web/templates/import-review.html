@@ -1,13 +1,17 @@
 {{define "head"}}
-<link rel="stylesheet" href="{{asset "css/import.css"}}">
+<link rel="stylesheet" href="{{asset "css/shelf.css"}}">
 <script src="{{asset "js/import.js"}}" defer></script>
 {{end}}
+{{define "tab-write"}}{{with .Data.Into}}{{template "ptab-phone" ptabs .Slug "" "import" .Role}}{{end}}{{end}}
+{{define "ptabs"}}{{with .Data.Into}}{{template "ptab-desktop" ptabs .Slug "" "import" .Role}}{{else}}{{template "otabs" $}}{{end}}{{end}}
+{{define "projmore"}}{{with .Data.Into}}{{template "project-more" (inLang $.Lang (ptabs .Slug "" "import" .Role))}}{{end}}{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a>{{with .Data.Into}}<span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Slug}}">{{.Title}}</a>{{end}}<span class="crumb-sep" aria-hidden="true">/</span><a href="{{if .Data.Into}}/p/{{.Data.Into.Slug}}/import{{else if eq .Data.Kind "git"}}/import/git{{else}}/import{{end}}">{{.T "import.crumb_import"}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{.T "import.crumb_review"}}</span></nav>
 {{end}}
 {{define "content"}}
 {{with .Data}}
 <section class="import" id="import" aria-labelledby="imp-title" data-review>
+  <span class="caps-line">{{if .Into}}{{.Into.Title}}{{else}}Library · Import{{end}}</span>
   <h1 id="imp-title" tabindex="-1">{{if .Into}}{{.T "import.title_add" "t" .Into.Title}}{{else}}{{.T "import.title_review"}}{{end}}</h1>
   {{if ne .Status "done"}}<p class="lede">{{if .Into}}{{.T "import.lede_into"}}{{else}}{{.T "import.lede_review"}}{{end}}</p>{{end}}
   <div id="imp-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{.Live}}</div>

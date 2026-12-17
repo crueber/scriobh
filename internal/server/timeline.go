@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -15,7 +15,7 @@ import (
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// The timeline screens. A Compendium's timeline lives at /c/{slug}/timeline, one event at
+// The timeline screens. A Canon's timeline lives at /c/{slug}/timeline, one event at
 // /c/{slug}/timeline/events/{id}, and a book's own view of it at /p/{slug}/timeline. Every read and every change goes
 // through the timeline ops (timeline.event.*, timeline.project.view, timeline.order.set, timeline.check,
 // timeline.scene.link); nothing here writes SQL. The pages read without JavaScript: filters are a GET form, the check
@@ -23,12 +23,12 @@ import (
 // live date hints.
 
 func (s *Server) registerTimeline(m *http.ServeMux) {
-	m.HandleFunc("GET /c/{slug}/timeline", s.tlCompPage)
+	m.HandleFunc("GET /c/{slug}/timeline", s.tlCanonPage)
 	m.HandleFunc("GET /c/{slug}/timeline/events/new", s.tlEventNew)
 	m.HandleFunc("GET /c/{slug}/timeline/events/{id}", s.tlEventPage)
 	m.HandleFunc("GET /timeline/events/{id}", s.tlEventRedirect)
-	m.HandleFunc("GET /ui/compendiums/{id}/timeline/check", s.tlCompCheck)
-	s.uiRoute("POST /ui/compendiums/{id}/timeline/events", s.tlEventCreate)
+	m.HandleFunc("GET /ui/canons/{id}/timeline/check", s.tlCanonCheck)
+	s.uiRoute("POST /ui/canons/{id}/timeline/events", s.tlEventCreate)
 	s.uiRoute("POST /ui/timeline/events/{id}", s.tlEventUpdate)
 	s.uiRoute("POST /ui/timeline/events/{id}/trash", s.tlEventState("timeline.event.delete", "trashed"))
 	s.uiRoute("POST /ui/timeline/events/{id}/restore", s.tlEventState("timeline.event.restore", "restored"))
@@ -37,6 +37,7 @@ func (s *Server) registerTimeline(m *http.ServeMux) {
 	m.HandleFunc("GET /p/{slug}/timeline", s.tlProjectPage)
 	m.HandleFunc("GET /ui/projects/{id}/timeline/check", s.tlProjectCheck)
 	m.HandleFunc("GET /ui/projects/{id}/timeline/rows", s.tlProjectRows)
+	m.HandleFunc("GET /ui/projects/{id}/timeline/sheet", s.tlSheetPage)
 	s.uiRoute("POST /ui/projects/{id}/timeline/order", s.tlOrder)
 }
 
@@ -62,7 +63,7 @@ func tlErr(err error, what string) (msg, field string) {
 	return "Something went wrong and " + what + " was not done. Nothing was lost; try again in a moment.", ""
 }
 
-// ---- the Compendium page ------------------------------------------------------------------------------------------
+// ---- the Canon page ------------------------------------------------------------------------------------------
 
 type tlFilter struct {
 	Entity, From, To, Project string
@@ -98,7 +99,7 @@ type tlScene struct {
 	Editable                       bool // the person may change that book, so may unlink the scene
 }
 
-// tlRow is one event in the Compendium's table.
+// tlRow is one event in the Canon's table.
 type tlRow struct {
 	timeline.Event
 	When       string
@@ -113,8 +114,8 @@ type tlBook struct {
 	Editable        bool
 }
 
-type tlCompData struct {
-	C         compendiums.Compendium
+type tlCanonData struct {
+	C         canons.Canon
 	Slug      string
 	CSRF      string
 	CanEdit   bool
@@ -129,7 +130,7 @@ type tlCompData struct {
 	Filter    tlFilter
 	Filtered  bool
 	Entities  []entities.Entry
-	Projects  []compendiums.ProjectUse
+	Projects  []canons.ProjectUse
 	Strip     tlStrip
 	StripNote string
 	Check     *tlCheck
@@ -152,14 +153,14 @@ func (s *Server) tlBooks(r *http.Request) (map[string]tlBook, error) {
 	return m, nil
 }
 
-func tlCanEdit(c compendiums.Compendium) (bool, string) {
+func tlCanEdit(c canons.Canon) (bool, string) {
 	switch {
 	case c.Trashed:
-		return false, "This Compendium is in the trash, so its timeline can be read but not changed. Restore the Compendium to edit it."
+		return false, "This Canon is in the trash, so its timeline can be read but not changed. Restore the Canon to edit it."
 	case c.Archived:
-		return false, "This Compendium is archived, so its timeline can be read but not changed. Unarchive it to edit."
+		return false, "This Canon is archived, so its timeline can be read but not changed. Unarchive it to edit."
 	case c.Role != "owner" && c.Role != "editor":
-		return false, "You can read this timeline. Editors of the Compendium can change it."
+		return false, "You can read this timeline. Editors of the Canon can change it."
 	}
 	return true, ""
 }
@@ -184,22 +185,22 @@ func tlRows(evs []timeline.Event, slug string, books map[string]tlBook) []tlRow 
 	return rows
 }
 
-// tlCompLoad reads everything the Compendium page shows. A bad filter date is shown beside the filter with the table
+// tlCanonLoad reads everything the Canon page shows. A bad filter date is shown beside the filter with the table
 // unfiltered by it, rather than as an error page.
-func (s *Server) tlCompLoad(r *http.Request, c compendiums.Compendium, f tlFilter, offset int, check bool) (tlCompData, error) {
+func (s *Server) tlCanonLoad(r *http.Request, c canons.Canon, f tlFilter, offset int, check bool) (tlCanonData, error) {
 	ctx, p := r.Context(), s.principal(r)
 	canEdit, why := tlCanEdit(c)
-	d := tlCompData{C: c, Slug: c.Slug, CSRF: authFrom(ctx).CSRF, CanEdit: canEdit, Why: why, Filter: f, Filtered: f.active(), Offset: offset}
+	d := tlCanonData{C: c, Slug: c.Slug, CSRF: authFrom(ctx).CSRF, CanEdit: canEdit, Why: why, Filter: f, Filtered: f.active(), Offset: offset}
 	eo, err := s.Reg.Call(ctx, p, "entity.list", entities.ListIn{ID: c.ID, Limit: 500})
 	if err != nil {
 		return d, err
 	}
 	d.Entities = eo.(entities.ListOut).Items
-	dt, err := s.Reg.Call(ctx, p, "compendium.get", compendiums.GetIn{ID: c.ID})
+	dt, err := s.Reg.Call(ctx, p, "canon.get", canons.GetIn{ID: c.ID})
 	if err != nil {
 		return d, err
 	}
-	d.Projects = dt.(compendiums.DetailItem).Item.Projects
+	d.Projects = dt.(canons.DetailItem).Item.Projects
 	books, err := s.tlBooks(r)
 	if err != nil {
 		return d, err
@@ -223,12 +224,12 @@ func (s *Server) tlCompLoad(r *http.Request, c compendiums.Compendium, f tlFilte
 	}
 	d.Prev, d.Next = tlPageLinks(d.Filter.values(), offset, out.Total, "offset", tlPageSize)
 	if !f.Trash {
-		if err := s.tlCompStrip(r, &d); err != nil {
+		if err := s.tlCanonStrip(r, &d); err != nil {
 			return d, err
 		}
 	}
 	if check {
-		co, err := s.Reg.Call(ctx, p, "timeline.compendium.check", timeline.CompendiumCheckIn{ID: c.ID})
+		co, err := s.Reg.Call(ctx, p, "timeline.canon.check", timeline.CanonCheckIn{ID: c.ID})
 		if err != nil {
 			return d, err
 		}
@@ -238,9 +239,9 @@ func (s *Server) tlCompLoad(r *http.Request, c compendiums.Compendium, f tlFilte
 	return d, nil
 }
 
-// tlCompStrip aggregates every event the entity and book filters keep (not the date range: the strip is how a range
+// tlCanonStrip aggregates every event the entity and book filters keep (not the date range: the strip is how a range
 // is chosen) into blocks, reading the list in pages of the op's maximum.
-func (s *Server) tlCompStrip(r *http.Request, d *tlCompData) error {
+func (s *Server) tlCanonStrip(r *http.Request, d *tlCanonData) error {
 	ctx, p := r.Context(), s.principal(r)
 	var pts []tlPoint
 	base := d.Filter.values()
@@ -262,14 +263,14 @@ func (s *Server) tlCompStrip(r *http.Request, d *tlCompData) error {
 	return nil
 }
 
-func (s *Server) tlCompPage(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumBySlug(w, r)
+func (s *Server) tlCanonPage(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.canonBySlug(w, r)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
-	d, err := s.tlCompLoad(r, c, tlFilterFrom(q), max(offset, 0), q.Get("check") == "1")
+	d, err := s.tlCanonLoad(r, c, tlFilterFrom(q), max(offset, 0), q.Get("check") == "1")
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -285,17 +286,17 @@ func (s *Server) tlCompPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, status, "timeline", s.page(r, "Timeline of "+c.Name, d))
 }
 
-// tlCompDetail reads a Compendium by id through compendium.get, which answers 404 to a stranger.
-func (s *Server) tlCompDetail(w http.ResponseWriter, r *http.Request, id string) (compendiums.Compendium, bool) {
-	return s.compendiumByID(w, r, id)
+// tlCanonDetail reads a Canon by id through canon.get, which answers 404 to a stranger.
+func (s *Server) tlCanonDetail(w http.ResponseWriter, r *http.Request, id string) (canons.Canon, bool) {
+	return s.canonByID(w, r, id)
 }
 
-func (s *Server) tlCompCheck(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.tlCompDetail(w, r, r.PathValue("id"))
+func (s *Server) tlCanonCheck(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.tlCanonDetail(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
-	co, err := s.Reg.Call(r.Context(), s.principal(r), "timeline.compendium.check", timeline.CompendiumCheckIn{ID: c.ID})
+	co, err := s.Reg.Call(r.Context(), s.principal(r), "timeline.canon.check", timeline.CanonCheckIn{ID: c.ID})
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -318,7 +319,7 @@ type tlForm struct {
 type tlSceneOpt struct{ ID, Title, Where string }
 
 type tlEventData struct {
-	C          compendiums.Compendium
+	C          canons.Canon
 	Slug       string
 	CSRF       string
 	CanEdit    bool
@@ -336,7 +337,8 @@ type tlEventData struct {
 	Field      string
 	LinkErr    string
 	Linkable   bool
-	CanRestore bool // the event is in the trash and the person may bring it back
+	CanRestore bool   // the event is in the trash and the person may bring it back
+	Sheet      string // the book whose braid shows this form as a sheet; empty on the event's own page
 }
 
 const tlBlankRows = 3
@@ -394,11 +396,11 @@ func (v tlForm) samePeople(e timeline.Event) bool {
 	return true
 }
 
-func (s *Server) tlEventBase(r *http.Request, c compendiums.Compendium) tlEventData {
+func (s *Server) tlEventBase(r *http.Request, c canons.Canon) tlEventData {
 	return tlEventBaseFor(c, authFrom(r.Context()).CSRF)
 }
 
-func tlEventBaseFor(c compendiums.Compendium, csrf string) tlEventData {
+func tlEventBaseFor(c canons.Canon, csrf string) tlEventData {
 	canEdit, why := tlCanEdit(c)
 	return tlEventData{C: c, Slug: c.Slug, CSRF: csrf, CanEdit: canEdit, Why: why}
 }
@@ -425,11 +427,11 @@ func (s *Server) tlEventFill(r *http.Request, d *tlEventData, book string) error
 	if !d.CanEdit {
 		return nil
 	}
-	co, err := s.Reg.Call(ctx, p, "compendium.get", compendiums.GetIn{ID: d.C.ID})
+	co, err := s.Reg.Call(ctx, p, "canon.get", canons.GetIn{ID: d.C.ID})
 	if err != nil {
 		return err
 	}
-	for _, u := range co.(compendiums.DetailItem).Item.Projects {
+	for _, u := range co.(canons.DetailItem).Item.Projects {
 		if b, ok := books[u.ID]; ok && b.Editable {
 			d.Books = append(d.Books, b)
 		}
@@ -466,14 +468,14 @@ func (s *Server) tlEventFill(r *http.Request, d *tlEventData, book string) error
 }
 
 func (s *Server) tlEventNew(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumBySlug(w, r)
+	c, ok := s.canonBySlug(w, r)
 	if !ok {
 		return
 	}
 	d := s.tlEventBase(r, c)
 	d.New = true
 	if !d.CanEdit {
-		s.fail(w, r, ops.Forbidden("Only editors of this Compendium can add events. "+d.Why)) // a member, so nothing leaks
+		s.fail(w, r, ops.Forbidden("Only editors of this Canon can add events. "+d.Why)) // a member, so nothing leaks
 		return
 	}
 	if err := s.tlEventFill(r, &d, ""); err != nil {
@@ -492,12 +494,12 @@ func (s *Server) tlEventGet(r *http.Request, id string) (timeline.Event, error) 
 }
 
 func (s *Server) tlEventPage(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumBySlug(w, r)
+	c, ok := s.canonBySlug(w, r)
 	if !ok {
 		return
 	}
 	e, err := s.tlEventGet(r, r.PathValue("id"))
-	if err == nil && e.CompendiumID != c.ID {
+	if err == nil && e.CanonID != c.ID {
 		err = ops.NotFound("event")
 	}
 	if err != nil {
@@ -522,7 +524,7 @@ func (s *Server) tlEventPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // tlEventRedirect sends an event id to its page, for links from a book's view and from findings, which know the event
-// and not its Compendium.
+// and not its Canon.
 func (s *Server) tlEventRedirect(w http.ResponseWriter, r *http.Request) {
 	if !s.principal(r).Authenticated() {
 		s.fail(w, r, ops.Unauthenticated())
@@ -533,7 +535,7 @@ func (s *Server) tlEventRedirect(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	c, ok := s.tlCompDetail(w, r, e.CompendiumID)
+	c, ok := s.tlCanonDetail(w, r, e.CanonID)
 	if !ok {
 		return
 	}
@@ -541,7 +543,7 @@ func (s *Server) tlEventRedirect(w http.ResponseWriter, r *http.Request) {
 }
 
 // tlEventAgain shows the form again beside a refusal, with what the person typed.
-func (s *Server) tlEventAgain(w http.ResponseWriter, r *http.Request, c compendiums.Compendium, e *timeline.Event, v tlForm, err error, what string) {
+func (s *Server) tlEventAgain(w http.ResponseWriter, r *http.Request, c canons.Canon, e *timeline.Event, v tlForm, err error, what string) {
 	ec := ops.AsError(err)
 	if ec.Code == ops.CodeNotFound || ec.Code == ops.CodeUnauthenticated || ec.Code == ops.CodeForbidden {
 		s.fail(w, r, err) // nothing to show beside a form the person could not have used
@@ -558,8 +560,13 @@ func (s *Server) tlEventAgain(w http.ResponseWriter, r *http.Request, c compendi
 		s.fail(w, r, err)
 		return
 	}
+	d.Sheet = s.tlSheetProject(r)
 	if ferr := s.tlEventFill(r, &d, ""); ferr != nil {
 		s.fail(w, r, ferr)
+		return
+	}
+	if d.Sheet != "" {
+		s.tlSheetReply(w, r, http.StatusUnprocessableEntity, d)
 		return
 	}
 	title := "New event, " + c.Name
@@ -570,7 +577,7 @@ func (s *Server) tlEventAgain(w http.ResponseWriter, r *http.Request, c compendi
 }
 
 func (s *Server) tlEventCreate(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.tlCompDetail(w, r, r.PathValue("id"))
+	c, ok := s.tlCanonDetail(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -582,6 +589,10 @@ func (s *Server) tlEventCreate(w http.ResponseWriter, r *http.Request) {
 			StoryDate: v.Date, StoryDateEnd: v.End, StoryLabel: v.Label, Location: v.Place, Participants: people})
 		if err == nil {
 			id := out.(timeline.EventItem).Item.ID
+			if sp := s.tlSheetProject(r); sp != "" {
+				s.tlSheetAfter(w, r, sp, id, "created", "")
+				return
+			}
 			http.Redirect(w, r, tlEventURL(c.Slug, id)+"?saved=created", http.StatusSeeOther)
 			return
 		}
@@ -595,7 +606,7 @@ func (s *Server) tlEventUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	c, ok := s.tlCompDetail(w, r, e.CompendiumID)
+	c, ok := s.tlCanonDetail(w, r, e.CanonID)
 	if !ok {
 		return
 	}
@@ -612,6 +623,10 @@ func (s *Server) tlEventUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		if _, err = s.Reg.Call(r.Context(), s.principal(r), "timeline.event.update", in); err == nil {
+			if sp := s.tlSheetProject(r); sp != "" {
+				s.tlSheetAfter(w, r, sp, e.ID, "updated", "")
+				return
+			}
 			http.Redirect(w, r, tlEventURL(c.Slug, e.ID)+"?saved=updated", http.StatusSeeOther)
 			return
 		}
@@ -628,12 +643,17 @@ func (s *Server) tlEventState(op, saved string) http.HandlerFunc {
 			s.fail(w, r, err)
 			return
 		}
-		c, ok := s.tlCompDetail(w, r, e.CompendiumID)
+		c, ok := s.tlCanonDetail(w, r, e.CanonID)
 		if !ok {
 			return
 		}
 		if _, err := s.Reg.Call(r.Context(), s.principal(r), op, timeline.StateIn{ID: id}); err != nil {
 			s.fail(w, r, err)
+			return
+		}
+		if sp := s.tlSheetProject(r); sp != "" {
+			w.Header().Set("X-Braid", "gone")
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		q := "?saved=" + saved
@@ -653,7 +673,7 @@ func (s *Server) tlScene(w http.ResponseWriter, r *http.Request, on bool) {
 		s.fail(w, r, err)
 		return
 	}
-	c, ok := s.tlCompDetail(w, r, e.CompendiumID)
+	c, ok := s.tlCanonDetail(w, r, e.CanonID)
 	if !ok {
 		return
 	}
@@ -672,6 +692,10 @@ func (s *Server) tlScene(w http.ResponseWriter, r *http.Request, on bool) {
 	} else {
 		_, err = s.Reg.Call(r.Context(), s.principal(r), op, in)
 	}
+	if sp := s.tlSheetProject(r); err == nil && sp != "" {
+		s.tlSheetAfter(w, r, sp, e.ID, saved, r.PostFormValue("book"))
+		return
+	}
 	if err == nil {
 		http.Redirect(w, r, tlEventURL(c.Slug, e.ID)+"?saved="+saved+"&book="+url.QueryEscape(r.PostFormValue("book"))+"#tl-scenes", http.StatusSeeOther)
 		return
@@ -687,11 +711,16 @@ func (s *Server) tlScene(w http.ResponseWriter, r *http.Request, on bool) {
 		msg, _ = tlErr(err, "unlinking the scene")
 	}
 	if ops.AsError(err).Code == ops.CodeForbidden || ops.AsError(err).Code == ops.CodeNotFound {
-		msg = "You can change this Compendium, but not the book that scene is in, so the link was not changed."
+		msg = "You can change this Canon, but not the book that scene is in, so the link was not changed."
 	}
 	d.LinkErr = msg
+	d.Sheet = s.tlSheetProject(r)
 	if ferr := s.tlEventFill(r, &d, r.PostFormValue("book")); ferr != nil {
 		s.fail(w, r, ferr)
+		return
+	}
+	if d.Sheet != "" {
+		s.tlSheetReply(w, r, http.StatusUnprocessableEntity, d)
 		return
 	}
 	s.render(w, r, http.StatusUnprocessableEntity, "timeline-event", s.page(r, e.Title+", "+c.Name, d))

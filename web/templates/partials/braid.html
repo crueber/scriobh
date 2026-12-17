@@ -1,0 +1,141 @@
+{{define "tl-event-body"}}
+  {{if .Sheet}}<span class="caps">{{if .New}}New event{{else}}Event{{end}}, in the Canon</span>
+  <h2 id="tl-sh-h" tabindex="-1">{{if .New}}New event{{else}}{{.E.Title}}{{end}}</h2>
+  <p class="sub">{{.C.Name}}.</p>{{else}}<h1 id="tl-h" tabindex="-1">{{if .New}}New event{{else}}{{.E.Title}}{{end}}</h1>
+  <p class="sub">{{.C.Name}}. <a href="/c/{{.Slug}}/timeline">Back to the timeline</a>.</p>{{end}}
+  {{if .Saved}}<p class="saved" role="status">{{.Saved}}</p>{{end}}
+  {{if .Why}}<p class="tl-note">{{.Why}}</p>{{end}}
+  {{if .CanRestore}}<form class="tl-undo" method="post" action="/ui/timeline/events/{{.E.ID}}/restore"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn solid" type="submit">Restore this event</button></form>{{end}}
+
+  {{if .CanEdit}}
+  <form class="form tl-form" id="tl-form" method="post" action="{{if .New}}/ui/canons/{{.C.ID}}/timeline/events{{else}}/ui/timeline/events/{{.E.ID}}{{end}}">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">{{if .Sheet}}<input type="hidden" name="sheet" value="{{.Sheet}}">{{end}}
+    {{if not .New}}<input type="hidden" name="base_revision" value="{{.V.Revision}}">{{end}}
+    {{if and .Error (not (eq .Field "story_date")) (not (eq .Field "story_date_end"))}}<p class="field-error" role="alert" id="tl-err">{{.Error}}</p>{{end}}
+    <div class="field"><label for="ev-title">Title</label>
+      <input id="ev-title" name="title" type="text" maxlength="200" required value="{{.V.Title}}" autocomplete="off"{{if eq .Field "title"}} aria-invalid="true" aria-describedby="tl-err"{{end}}></div>
+    <div class="field-row tl-dates">
+      <div class="field"><label for="ev-start">Starts</label>
+        <input id="ev-start" name="story_date" type="text" autocomplete="off" spellcheck="false" placeholder="1998-04-12" value="{{.V.Date}}" data-date data-pair="ev-end" aria-describedby="ev-start-h"{{if eq .Field "story_date"}} aria-invalid="true"{{end}}>
+        {{if eq .Field "story_date"}}<p class="hint tl-hint is-bad" id="ev-start-h" role="status" data-hint data-def="Leave empty if the date is not known. Use 1998, 1998-04, 1998-04-12 or 1998-04-12T19:30. A year can be negative, such as -0044.">{{.Error}}</p>{{else}}<p class="hint tl-hint" id="ev-start-h" role="status" data-hint>Leave empty if the date is not known. Use 1998, 1998-04, 1998-04-12 or 1998-04-12T19:30. A year can be negative, such as -0044.</p>{{end}}</div>
+      <div class="field"><label for="ev-end">Ends</label>
+        <input id="ev-end" name="story_date_end" type="text" autocomplete="off" spellcheck="false" placeholder="1998-04-14" value="{{.V.End}}" data-date data-pair="ev-start" aria-describedby="ev-end-h"{{if eq .Field "story_date_end"}} aria-invalid="true"{{end}}>
+        {{if eq .Field "story_date_end"}}<p class="hint tl-hint is-bad" id="ev-end-h" role="status" data-hint data-def="Only for an event that lasts. Not before the start.">{{.Error}}</p>{{else}}<p class="hint tl-hint" id="ev-end-h" role="status" data-hint>Only for an event that lasts. Not before the start.</p>{{end}}</div>
+    </div>
+    <div class="field"><label for="ev-label">Story label</label>
+      <input id="ev-label" name="story_label" type="text" maxlength="120" autocomplete="off" placeholder="Midsummer, Year 312" value="{{.V.Label}}">
+      <p class="hint">How the world's own calendar says it. Shown beside the date and never used to put events in order.</p></div>
+    <div class="field"><label for="ev-place">Place</label>
+      <input id="ev-place" name="location" type="text" autocomplete="off" value="{{.V.Place}}" data-picker data-kind="place" data-canon="{{.C.ID}}" aria-describedby="ev-place-h{{if eq .Field "location"}} tl-err{{end}}"{{if eq .Field "location"}} aria-invalid="true"{{end}}>
+      <p class="hint" id="ev-place-h">An entity of this Canon, by name or alias. Leave empty for no place.</p></div>
+    <fieldset class="tl-people" id="tl-people">
+      <legend>Who took part</legend>
+      <p class="hint">Type a name to choose from this Canon, and say what each did there if you like. Clear a name to take that person off.</p>
+      <ul class="tl-prows" id="tl-prows">
+        {{range $i, $p := .Rows}}<li class="tl-prow">
+          <div class="field"><label for="ev-pn-{{$i}}">Person or thing</label><input id="ev-pn-{{$i}}" name="person_name" type="text" autocomplete="off" value="{{$p.Name}}" data-picker data-canon="{{$.C.ID}}"></div>
+          <div class="field"><label for="ev-pr-{{$i}}">Role</label><input id="ev-pr-{{$i}}" name="person_role" type="text" maxlength="60" autocomplete="off" placeholder="host, witness" value="{{$p.Role}}"></div>
+        </li>{{end}}
+      </ul>
+      <button class="btn small" type="button" id="tl-addp" hidden>Add another</button>
+    </fieldset>
+    <div class="field"><label for="ev-desc">Description</label>
+      <textarea id="ev-desc" name="description" rows="6" maxlength="20000"{{if eq .Field "description"}} aria-invalid="true"{{end}}>{{.V.Description}}</textarea>
+      <p class="hint">Plain text or Markdown.</p></div>
+    <div class="form-actions">{{if .Sheet}}<button class="btn quiet" type="button" data-close>Cancel</button>{{else}}<a class="btn quiet" href="/c/{{.Slug}}/timeline">Cancel</a>{{end}}<button class="btn solid" type="submit">{{if .New}}Add event{{else}}Save changes{{end}}</button></div>
+  </form>
+  {{else if not .New}}
+  <dl class="tl-facts">
+    <div><dt>When</dt><dd>{{if .E.Dated}}{{.E.StoryDate}}{{if .E.StoryDateEnd}} to {{.E.StoryDateEnd}}{{end}}{{else}}Undated{{end}}{{if .E.StoryLabel}} <span class="tl-lab">{{.E.StoryLabel}}</span>{{end}}</dd></div>
+    <div><dt>Where</dt><dd>{{with .E.Location}}{{.Name}}{{else}}No place{{end}}</dd></div>
+    <div><dt>Who</dt><dd>{{if .E.Participants}}<ul class="tl-inl">{{range .E.Participants}}<li>{{.Entity.Name}}{{if .Role}} <span class="fine">({{.Role}})</span>{{end}}</li>{{end}}</ul>{{else}}No one{{end}}</dd></div>
+  </dl>
+  {{if .E.Description}}<p class="tl-desc">{{.E.Description}}</p>{{end}}
+  {{end}}
+
+  {{if not .New}}
+  <section id="tl-scenes" class="tl-panel" aria-labelledby="tl-scenes-h">
+    <h2 id="tl-scenes-h">Scenes that tell this event</h2>
+    {{if .LinkErr}}<p class="field-error" role="alert">{{.LinkErr}}</p>{{end}}
+    {{if .Scenes}}<ul class="tl-scenes">{{range .Scenes}}<li>
+      <span>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}} <span class="fine">{{.Kind}} in {{.Project}}</span></span>
+      {{if and $.CanEdit .Editable}}<form method="post" action="/ui/timeline/events/{{$.E.ID}}/scenes/unlink"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="doc" value="{{.ID}}"><input type="hidden" name="book" value="{{$.Book}}">{{if $.Sheet}}<input type="hidden" name="sheet" value="{{$.Sheet}}">{{end}}<button class="btn small quiet" type="submit" aria-label="Unlink {{.Title}} from this event">Unlink</button></form>{{end}}
+    </li>{{end}}</ul>
+    {{else}}<p class="fine">No scene tells this event yet. Scenes you can see are listed here as links to the chapter.</p>{{end}}
+    {{if .CanEdit}}
+      {{if .Linkable}}
+      <form class="tl-pick" method="get" action="{{if .Sheet}}/ui/projects/{{.Sheet}}/timeline/sheet{{else}}/c/{{.Slug}}/timeline/events/{{.E.ID}}#tl-scenes{{end}}" aria-label="Choose a book">{{if .Sheet}}<input type="hidden" name="event" value="{{.E.ID}}">{{end}}
+        <div class="field"><label for="ev-book">Book</label>
+          <select id="ev-book" name="book">{{range .Books}}<option value="{{.ID}}"{{if eq .ID $.Book}} selected{{end}}>{{.Title}}</option>{{end}}</select></div>
+        <button class="btn" type="submit">Show its scenes</button>
+      </form>
+      {{if .Book}}
+        {{if .Options}}<form class="tl-pick" method="post" action="/ui/timeline/events/{{.E.ID}}/scenes">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="book" value="{{.Book}}">{{if .Sheet}}<input type="hidden" name="sheet" value="{{.Sheet}}">{{end}}
+          <div class="field"><label for="ev-scene">Scene</label>
+            <select id="ev-scene" name="doc">{{range .Options}}<option value="{{.ID}}">{{.Title}}{{if .Where}}, in {{.Where}}{{end}}</option>{{end}}</select></div>
+          <button class="btn solid" type="submit">Link this scene</button>
+        </form>{{else}}<p class="fine">Every scene in that book already tells this event, or the book has none.</p>{{end}}
+      {{end}}
+      {{else}}<p class="fine">No book that uses this Canon is open to you for editing, so there is no scene to link from here.</p>{{end}}
+    {{end}}
+  </section>
+  {{if .CanEdit}}
+  <section class="tl-panel" aria-labelledby="tl-trash-h">
+    <h2 id="tl-trash-h">Remove this event</h2>
+    <p class="fine">It moves to the trash with its people, place and scenes, and can be brought back from the timeline.</p>
+    <form method="post" action="/ui/timeline/events/{{.E.ID}}/trash"><input type="hidden" name="_csrf" value="{{.CSRF}}">{{if .Sheet}}<input type="hidden" name="sheet" value="{{.Sheet}}">{{end}}<button class="btn danger" type="submit">Move to the trash</button></form>
+  </section>
+  {{end}}
+  {{end}}
+  {{if not .Sheet}}<div id="tl-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>{{end}}
+{{end}}
+
+{{define "tl-sheet"}}<div class="tl tl-eventpage tl-sheet" data-event="{{.E.ID}}" data-book="{{.Sheet}}">
+<button class="btn quiet bsheet-x" type="button" data-close>Close</button>
+{{template "tl-event-body" .}}
+</div>{{end}}
+
+{{define "br-glance"}}<div class="bgl">
+  <p class="bgl-k">{{if eq .Kind "event"}}Event, in the Canon{{else}}Scene{{if .G.Where}}, in {{.G.Where}}{{end}}{{end}}</p>
+  <dl class="facts">
+    {{if .G.When}}<dt>When</dt><dd>{{.G.When}}</dd>{{else if eq .Kind "scene"}}<dt>When</dt><dd>No day yet</dd>{{end}}
+    {{if .G.Place}}<dt>Where</dt><dd>{{.G.Place}}</dd>{{end}}
+    {{if .G.Who}}<dt>Who</dt><dd>{{range $i, $w := .G.Who}}{{if $i}}, {{end}}{{$w}}{{end}}</dd>{{end}}
+    {{if .G.Status}}<dt>Status</dt><dd>{{.G.Status}}</dd>{{end}}
+    {{if eq .Kind "event"}}<dt>Told in</dt><dd>{{if .G.Told}}{{range $i, $t := .G.Told}}{{if $i}}, {{end}}<a href="{{$t.Href}}">{{$t.Title}}</a>{{if $t.Where}} <span class="fine">in {{$t.Where}}</span>{{end}}{{end}}{{else}}No scene yet{{end}}</dd>{{end}}
+  </dl>
+  <p class="bgl-a"><a class="link" href="{{.G.Open}}">{{.G.OpenText}}</a>{{if .G.Sheet}} <a class="btn sm" href="{{.G.Edit}}" data-sheet="{{.G.Sheet}}">Edit</a>{{end}}</p>
+</div>{{end}}
+
+{{define "br-li"}}<li data-key="{{.Key}}"><details><summary>{{if .Num}}<span class="bl-n">{{.Num}}</span> {{end}}<span class="bl-t">{{.Title}}</span>{{if .Sub}} <span class="bl-d">{{.Sub}}</span>{{end}}{{if .Ring}} <span class="bl-d">no day yet</span>{{end}}{{range .Badges}} <span class="tl-num{{if .Warn}} w{{end}}"><span class="sr-only">Finding </span>{{.N}}</span>{{end}}</summary>{{template "br-glance" .}}</details></li>{{end}}
+
+{{define "br-lists"}}{{with .Braid}}<div class="blists">
+  <section aria-labelledby="bl-l-h"><h2 id="bl-l-h" class="caps">As lived <span>when it happened</span></h2>
+  <ol class="bl">{{range .Lived}}{{template "br-li" .}}{{else}}<li class="fine">Nothing is dated yet.</li>{{end}}</ol></section>
+  <section aria-labelledby="bl-t-h"><h2 id="bl-t-h" class="caps">As told <span>the order on the page</span></h2>
+  <ol class="bl">{{range .Told}}{{template "br-li" .}}{{else}}<li class="fine">Nothing is told yet.</li>{{end}}</ol></section>
+</div>{{end}}{{end}}
+
+{{define "br-draw"}}{{with .Braid}}<div class="bwrap" id="bwrap">
+<svg class="braid{{if .Fit}} fit{{end}}" id="braid" width="{{.W}}" height="{{.H}}" viewBox="0 0 {{.W}} {{.H}}" role="group" aria-label="{{.Summary}}" data-ly="{{.LY}}" data-ty="{{.TY}}" data-moves="{{.Moves}}"{{if .Why}} data-why="{{.Why}}"{{end}}>
+  <text x="48" y="{{.LCap}}" class="cap">As lived</text><text x="48" y="{{.LY}}" dy="20" class="t2">when it happened</text>
+  <text x="48" y="{{.TCap}}" class="cap">As told</text><text x="48" y="{{.TY}}" dy="20" class="t2">the order on the page</text>
+  <path class="axis" d="{{.LAxis}}"/><path class="axis" d="{{.TAxis}}"/>
+  {{range .Breaks}}<path class="brk" d="{{.D}}" aria-hidden="true"/>{{end}}
+  {{range .Parts}}<g aria-hidden="true"><path class="part" d="{{.D}}"/><text x="{{.MX}}" y="{{.TY}}" text-anchor="middle" class="cap">{{.Label}}</text></g>{{end}}
+  {{range .Threads}}<path class="thread{{if .Ev}} ev{{end}}" d="{{.D}}" aria-hidden="true"/>{{end}}
+  {{range .Gaps}}<circle class="bgap" r="0" cx="{{.X}}" cy="0" data-line="{{.Line}}" data-t="{{.Text}}"{{if .Date}} data-d="{{.Date}}"{{end}}{{if .S}} data-s="{{.S}}"{{end}}{{if .C}} data-c="{{.C}}"{{end}}{{if .Tie}} data-tie="1"{{end}}{{if .Prev}} data-prev="{{.Prev}}"{{end}}{{if .Next}} data-next="{{.Next}}"{{end}} aria-hidden="true"/>{{end}}
+  {{range .Lived}}{{template "br-mark" (dict "M" . "Line" "lived")}}{{end}}
+  {{range .Told}}{{template "br-mark" (dict "M" . "Line" "told")}}{{end}}
+</svg></div>{{end}}{{end}}
+
+{{define "br-mark"}}{{with .M}}<a class="bm{{if eq .Kind "event"}} is-ev{{end}}" href="{{.Href}}" transform="translate({{.X}},{{.Y}})" data-line="{{$.Line}}" data-key="{{.Key}}" data-id="{{.ID}}" data-kind="{{.Kind}}" data-i="{{.Idx}}" data-x="{{.X}}" data-rev="{{.Rev}}" data-can="{{.Can}}"{{if .Parent}} data-parent="{{.Parent}}"{{end}}{{if .Ch}} data-ch="{{.Ch}}" data-top="{{.Top}}"{{end}}{{if .Covered}} data-covered="1"{{end}}{{if .DK}} data-dk="{{.DK}}"{{end}}{{if .Und}} data-und="1"{{end}}{{if .Ring}} data-ring="1"{{end}} aria-label="{{.Aria}}">
+  <rect class="hit" x="-22" y="-34" width="44" height="68"/>
+  {{if eq .Kind "event"}}<circle class="mark {{.Style}}" r="7.5"/>{{else}}<rect class="mark {{.Style}}" x="-3.5" y="-13" width="7" height="26" rx="1.2"/>{{end}}
+  {{if .Ring}}<circle class="nodate" cx="0" cy="-88" r="6"/><text y="-104" text-anchor="middle" class="t2">no day yet</text>{{end}}
+  {{range .Lines}}<text y="{{.Y}}" text-anchor="middle">{{.T}}</text>{{end}}
+  {{if .Sub}}<text y="{{.SubY}}" text-anchor="middle" class="t2">{{.Sub}}</text>{{end}}
+  {{if .Num}}<text y="{{.NumY}}" text-anchor="middle" class="num">{{.Num}}</text>{{end}}
+  {{range .Badges}}<g class="bdg"><circle class="badge{{if .Warn}} w{{end}}" cx="{{.X}}" cy="{{.Y}}" r="9"/><text class="badget{{if .Warn}} w{{end}}" x="{{.X}}" y="{{.Y}}" dy="4">{{.N}}</text></g>{{end}}
+</a>{{end}}{{end}}

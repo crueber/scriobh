@@ -271,7 +271,7 @@ type semSearch struct {
 	Ran     bool // a question was sent and answered
 }
 
-// findURL opens a document at a passage: the first words of the snippet travel in the address and js/jump.js scrolls to them.
+// findURL opens a document at a passage: the first words of the snippet travel in the address and js/passage.js scrolls to them.
 func findURL(slug, docID, snippet string) string {
 	f := strings.Join(strings.Fields(snippet), " ")
 	if utf8.RuneCountInString(f) > 48 {

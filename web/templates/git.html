@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/git.css"}}"><script src="{{asset "js/git.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/review.css"}}"><script src="{{asset "js/git.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="{{$.T "git.crumb"}}"><a href="/">{{template "icon" "chevron-left"}}<span>{{$.T "git.library"}}</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "git.title"}}</span></nav>
 {{end}}
@@ -7,9 +7,12 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "git" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="settings git">
+<div class="settings rs git">
+  <span class="caps-line">{{$.T "rq.title"}}</span>
   <h1>{{$.T "git.title"}}</h1>
   <p class="sub">{{.Project.Title}}. {{$.T "git.intro"}}</p>
+  {{template "review-words" (dict "P" $ "Slug" .Slug "Role" .Project.Role "Cur" "git")}}
+  {{template "git-words" (dict "P" $ "Slug" .Slug "Cur" (printf "%s" (or (and .Remotes "remotes") "status")) "Owner" .IsOwner "Remote" (or (and .Remote .Remote.ID) ""))}}
   <p class="sr-only" id="git-announce" role="status" aria-live="polite"></p>
   {{if .Error}}<p class="field-error" role="alert" id="git-error" tabindex="-1" data-result>{{.Error}}</p>{{end}}
   {{if .SavedText}}<p class="saved" role="status"{{if not .NewSecret}} tabindex="-1" data-result{{end}}>{{.SavedText}}</p>{{end}}
@@ -23,10 +26,11 @@
 
   {{if not .Enabled}}<p class="notice-line" role="note"><strong>{{$.T "git.banner.no_secret"}}</strong> {{.Disabled}}</p>{{end}}
 
-  {{if .Rows}}{{template "git-remotes" .}}{{end}}
+  {{if and .Rows (or .Remotes (gt (len .Rows) 1))}}{{template "git-remotes" .}}{{end}}
 
-  {{if .Remote}}
+  {{if and .Remote (not .Remotes)}}
     {{template "git-live" .}}
+  {{else if .Remote}}
     <section id="setup" aria-labelledby="h-setup">
       <h2 id="h-setup">{{$.T "git.setup.h"}}</h2>
       {{template "git-setup" .}}
@@ -51,7 +55,7 @@
       <h2 id="h-mirror">{{$.T "git.mirror.h"}}</h2>
       <p class="sub">{{$.T "git.mirror.sub"}}</p>
       <div class="mirror-line" data-state="{{.State}}" role="status"><p class="mirror-text"><strong>{{.Line}}</strong>{{if .Detail}} <span class="fine">{{.Detail}}</span>{{end}}</p></div>
-      {{if .CanRebuild}}<form method="post" action="/ui/projects/{{$.Data.Project.ID}}/mirror/rebuild"><input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><input type="hidden" name="back" value="/p/{{$.Data.Slug}}/git?remote={{$.Data.Remote.ID}}#mirror"><button class="btn small" type="submit">{{$.T "git.mirror.rebuild"}}</button></form>{{end}}
+      {{if .CanRebuild}}<form method="post" action="/ui/projects/{{$.Data.Project.ID}}/mirror/rebuild"><input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><input type="hidden" name="back" value="/p/{{$.Data.Slug}}/git?remote={{$.Data.Remote.ID}}&view=remotes#mirror"><button class="btn small" type="submit">{{$.T "git.mirror.rebuild"}}</button></form>{{end}}
     </section>{{end}}
     {{if .CanAdd}}<section id="add" aria-labelledby="h-add">
       <h2 id="h-add">{{$.T "git.add.another"}}</h2>

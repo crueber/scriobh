@@ -18,15 +18,15 @@ import (
 
 // ListIn lists an owner's notes as a flat tree.
 type ListIn struct {
-	ID     string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID     string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	Trash  bool   `query:"trash" desc:"List the trash instead of the live tree."`
 	Tag    string `query:"tag" desc:"Only notes with this tag."`
 	Status string `query:"status" enum:"inbox,reading,useful,archived" desc:"Only notes in this board column."`
 	Kind   string `query:"kind" enum:"note,clipping,folder" desc:"Only this kind."`
 }
 
-func (in ListIn) ProjectRef() string    { return in.ID }
-func (in ListIn) CompendiumRef() string { return in.ID }
+func (in ListIn) ProjectRef() string { return in.ID }
+func (in ListIn) CanonRef() string   { return in.ID }
 
 // ListOut is the flat tree; clients nest it by parent_id and position.
 type ListOut struct {
@@ -36,7 +36,7 @@ type ListOut struct {
 
 // CreateIn creates a note, clipping or folder.
 type CreateIn struct {
-	ID          string   `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID          string   `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	Title       string   `json:"title,omitempty"`
 	Kind        string   `json:"kind,omitempty" enum:"note,clipping,folder" desc:"Default note."`
 	ParentID    string   `json:"parent_id,omitempty" desc:"A folder to create it in; empty for the top level."`
@@ -49,21 +49,21 @@ type CreateIn struct {
 	Tags        []string `json:"tags,omitempty" desc:"Tag names; missing tags are created."`
 }
 
-func (in CreateIn) ProjectRef() string    { return in.ID }
-func (in CreateIn) CompendiumRef() string { return in.ID }
+func (in CreateIn) ProjectRef() string { return in.ID }
+func (in CreateIn) CanonRef() string   { return in.ID }
 
 // NoteIn names one note of an owner.
 type NoteIn struct {
-	ID     string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID     string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	NoteID string `path:"note_id" json:"-" desc:"Note id." ref:"note"`
 }
 
-func (in NoteIn) ProjectRef() string    { return in.ID }
-func (in NoteIn) CompendiumRef() string { return in.ID }
+func (in NoteIn) ProjectRef() string { return in.ID }
+func (in NoteIn) CanonRef() string   { return in.ID }
 
 // UpdateIn saves a note. Send the revision you last saw.
 type UpdateIn struct {
-	ID           string    `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID           string    `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	NoteID       string    `path:"note_id" json:"-" desc:"Note id." ref:"note"`
 	BaseRevision int       `json:"base_revision" desc:"The revision you last saw; a stale one is a 409 with the current revision."`
 	Title        *string   `json:"title,omitempty"`
@@ -75,19 +75,19 @@ type UpdateIn struct {
 	Tags         *[]string `json:"tags,omitempty" desc:"Replaces the note's tags."`
 }
 
-func (in UpdateIn) ProjectRef() string    { return in.ID }
-func (in UpdateIn) CompendiumRef() string { return in.ID }
+func (in UpdateIn) ProjectRef() string { return in.ID }
+func (in UpdateIn) CanonRef() string   { return in.ID }
 
 // MoveIn moves a note to another folder or position.
 type MoveIn struct {
-	ID       string  `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID       string  `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	NoteID   string  `path:"note_id" json:"-" desc:"Note id." ref:"note"`
 	ParentID *string `json:"parent_id,omitempty" desc:"The folder to move into; empty string for the top level; omit to stay in the same folder."`
 	After    *string `json:"after,omitempty" desc:"Sibling to place after; empty string for first; omit for last."`
 }
 
-func (in MoveIn) ProjectRef() string    { return in.ID }
-func (in MoveIn) CompendiumRef() string { return in.ID }
+func (in MoveIn) ProjectRef() string { return in.ID }
+func (in MoveIn) CanonRef() string   { return in.ID }
 
 // TrashOut says how many notes a trash or restore moved.
 type TrashOut struct {
@@ -97,12 +97,12 @@ type TrashOut struct {
 
 // BoardIn asks for the research board.
 type BoardIn struct {
-	ID string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	By string `query:"by" enum:"status,tag" desc:"Columns by status (default) or by tag. A note appears under each of its tags."`
 }
 
-func (in BoardIn) ProjectRef() string    { return in.ID }
-func (in BoardIn) CompendiumRef() string { return in.ID }
+func (in BoardIn) ProjectRef() string { return in.ID }
+func (in BoardIn) CanonRef() string   { return in.ID }
 
 // Column is one board column. The board is data: the columns, their order and
 // the notes in each.
@@ -124,7 +124,7 @@ type BoardOut struct {
 
 // Register adds the research, tag and scratchpad ops.
 func Register(r *ops.Registry) {
-	for _, kind := range []string{OwnerProject, OwnerCompendium} {
+	for _, kind := range []string{OwnerProject, OwnerCanon} {
 		kind := kind
 		var p, base string
 		var reader, editor ops.Auth
@@ -133,9 +133,9 @@ func Register(r *ops.Registry) {
 			p, base = "project.", "/api/v1/projects/{id}"
 			reader, editor = ops.RequireProject(ops.ProjectReader), ops.RequireProject(ops.ProjectEditor)
 		} else {
-			p, base = "compendium.", "/api/v1/compendiums/{id}"
-			reader, editor = ops.RequireCompendium("reader"), ops.RequireCompendium("editor")
-			what = "a Compendium"
+			p, base = "canon.", "/api/v1/canons/{id}"
+			reader, editor = ops.RequireCanon("reader"), ops.RequireCanon("editor")
+			what = "a Canon"
 		}
 		rs := p + "research."
 		ops.Register(r, ops.Op{Name: rs + "list", Method: "GET", Path: base + "/research", Auth: reader,
@@ -416,19 +416,19 @@ func create(c *ops.Ctx, o owner, in CreateIn) (Item, error) {
 			return err
 		}
 		now := db.Now()
-		var project, compendium, parent any
+		var project, canon, parent any
 		if o.kind == OwnerProject {
 			project = o.id
 		} else {
-			compendium = o.id
+			canon = o.id
 		}
 		if in.ParentID != "" {
 			parent = in.ParentID
 		}
 		words := text.WordCount(in.Body)
-		if _, err := tx.Exec(`INSERT INTO research_notes(id, project_id, compendium_id, parent_id, kind, title, body, source_url, retrieved_on, quote, status,
+		if _, err := tx.Exec(`INSERT INTO research_notes(id, project_id, canon_id, parent_id, kind, title, body, source_url, retrieved_on, quote, status,
 			position, revision, word_count, content_hash, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			id, project, compendium, parent, in.Kind, title, in.Body, src, ret, quote, in.Status, pos, 1, words, hashContent(in.Body, quote),
+			id, project, canon, parent, in.Kind, title, in.Body, src, ret, quote, in.Status, pos, 1, words, hashContent(in.Body, quote),
 			nullIfEmpty(c.P.UserID), now, now); err != nil {
 			return err
 		}

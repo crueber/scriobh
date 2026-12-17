@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/domain/research"
 	"github.com/crueber/scriobh/internal/events"
@@ -28,7 +28,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, reg: registry.Build(d, events.NewStore(d, nil), t.TempDir())}
 	e.owner = ops.Principal{UserID: testutil.User(t, d, ops.RoleWriter, "o@t.local"), Role: ops.RoleWriter}
 	e.pid = e.call("project.create", projects.CreateIn{Title: "Notes"}).(projects.Item).Item.ID
-	e.cid = e.call("compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
+	e.cid = e.call("canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
 	return e
 }
 
@@ -53,14 +53,14 @@ func (e *env) assertTreeWhole(prefix, id string) []string {
 
 // Build F > G > K, trash G, trash F, restore K: G and K come back (they were
 // one batch) and F stays trashed, so G must surface at the top and K stay under
-// it. Every note and folder variant, for a project and for a Compendium.
+// it. Every note and folder variant, for a project and for a Canon.
 func TestRestoreNeverLeavesLiveNotesUnderATrashedFolder(t *testing.T) {
-	for _, owner := range []string{"project", "compendium"} {
+	for _, owner := range []string{"project", "canon"} {
 		for _, kKind := range []string{"note", "folder", "clipping"} {
 			t.Run(owner+"/"+kKind, func(t *testing.T) {
 				e := newEnv(t)
 				id := e.pid
-				if owner == "compendium" {
+				if owner == "canon" {
 					id = e.cid
 				}
 				mk := func(title, kind, parent string) string {

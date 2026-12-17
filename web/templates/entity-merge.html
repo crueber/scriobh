@@ -1,11 +1,12 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/entities.css"}}"><link rel="stylesheet" href="{{asset "css/entry.css"}}">{{end}}
-{{define "crumb"}}{{template "ccrumb" (dict "C" .Data.Compendium "Here" "Merge")}}{{end}}
-{{define "tab-write"}}{{template "ctab-phone" ctabs .Data.Slug "entities"}}{{end}}
-{{define "ptabs"}}{{template "ctab-desktop" ctabs .Data.Slug "entities"}}{{end}}
-{{define "projmore"}}{{template "cmore" ctabs .Data.Slug "entities"}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/kit.css"}}"><link rel="stylesheet" href="{{asset "css/cast.css"}}">{{end}}
+{{define "crumb"}}{{template "cb-crumb" (dict "Pg" . "C" .Data.Canon "Here" "Merge")}}{{end}}
+{{define "tab-write"}}{{template "cb-tab" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
+{{define "ptabs"}}{{template "cb-ptabs" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
+{{define "projmore"}}{{template "cb-more" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$src := .Source}}
-<div class="settings ents merge" id="merge">
+<div class="settings cast mid merge" id="merge">
+  <p class="crumbline"><a href="/c/{{.Slug}}/e/{{$src.ID}}">{{$src.Name}}</a> &rsaquo; Merge</p>
   <h1>Merge {{$src.Name}}</h1>
   <p class="sub">Merging folds this {{$src.Kind}} into another, so the two become one. Nothing changes until you press Merge, and what you see below is exactly what Merge will do.</p>
   {{if .Error}}<p class="field-error" role="alert">{{.Error}}</p>{{end}}
@@ -17,8 +18,8 @@
       <div class="field"><label for="mg-q">Find the entity that stays</label><input id="mg-q" type="search" name="q" value="{{.Q}}" placeholder="A name or an alias" autocomplete="off"></div>
       <button class="btn" type="submit">Find</button>
     </form>
-    {{if .Candidates}}<ul class="ent-rows">{{range .Candidates}}<li class="ent-row">{{template "entity-swatch" .Color}}<div class="ent-main"><p class="ent-name"><a href="/c/{{$.Data.Slug}}/e/{{$src.ID}}/merge?into={{.ID}}">{{.Name}}</a> <span class="ent-kind">{{.KindLabel}}</span></p>{{if .Summary}}<p class="ent-sub">{{.Summary}}</p>{{end}}{{if .Aliases}}<p class="ent-aka">Also: {{range $i, $a := .Aliases}}{{if $i}}, {{end}}{{$a}}{{end}}</p>{{end}}</div></li>{{end}}</ul>
-    {{else}}<p class="fine">{{if .Q}}No other {{$src.Kind}} matches. Only entities of the same kind can be merged.{{else}}This Compendium has no other {{$src.Kind}} to merge into.{{end}}</p>{{end}}
+    {{if .Candidates}}<ul class="crows">{{range .Candidates}}<li class="crow">{{template "portrait" (dict "Name" .Name "Kind" .Kind "Color" .Color "Size" "md")}}<div class="x"><a href="/c/{{$.Data.Slug}}/e/{{$src.ID}}/merge?into={{.ID}}">{{.Name}}</a>{{if .Summary}}<small>{{.Summary}}</small>{{end}}{{if .Aliases}}<small>Also: {{range $i, $a := .Aliases}}{{if $i}}, {{end}}{{$a}}{{end}}</small>{{end}}</div><span class="meta">{{.KindLabel}}</span></li>{{end}}</ul>
+    {{else}}<p class="fine">{{if .Q}}No other {{$src.Kind}} matches. Only entities of the same kind can be merged.{{else}}This Canon has no other {{$src.Kind}} to merge into.{{end}}</p>{{end}}
   </section>
   {{else}}
   {{with .Plan}}

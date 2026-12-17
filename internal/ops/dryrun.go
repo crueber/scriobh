@@ -62,7 +62,7 @@ func (r *Registry) CallDry(ctx context.Context, p Principal, name string, in any
 	var out any
 	var callErr error
 	changes, err := r.env.DB.DryRun(ctx, func(view *db.DB) error {
-		env := &Env{DB: view, ProjectRole: r.env.ProjectRole, ProjectMember: r.env.ProjectMember, ProjectGate: r.env.ProjectGate, CompendiumRole: r.env.CompendiumRole, CompendiumTrashed: r.env.CompendiumTrashed, ProjectTrashed: r.env.ProjectTrashed, ProjectPrimary: r.env.ProjectPrimary, Log: r.env.Log, DataDir: scratch}
+		env := &Env{DB: view, ProjectRole: r.env.ProjectRole, ProjectMember: r.env.ProjectMember, ProjectGate: r.env.ProjectGate, CanonRole: r.env.CanonRole, CanonTrashed: r.env.CanonTrashed, ProjectTrashed: r.env.ProjectTrashed, ProjectPrimary: r.env.ProjectPrimary, Log: r.env.Log, DataDir: scratch}
 		// A preview is not activity (and must not take the writer a gate's bookkeeping would wait for).
 		r.env.svcMu.RLock()
 		for name, v := range r.env.previewServices {

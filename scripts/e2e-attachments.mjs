@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // End-to-end test of attachments in a real Chromium: adding a file from the writing view (picker, drop, paste), the
 // alt-text bar and its explicit Insert, cancel, refusals in plain words, remote pictures staying alt text, the
-// manager pages of a project and of a Compendium, the delete rule, and a phone viewport.
+// manager pages of a project and of a Canon, the delete rule, and a phone viewport.
 //
 //   node scripts/e2e-attachments.mjs [--only substring]
 import { deflateSync } from "node:zlib";
@@ -61,15 +61,15 @@ const choose = async (page, ...files) => page.locator('input[type="file"]').setI
 const bars = (page) => page.locator("#notices .att-row");
 const live = (page) => page.locator("#att-live");
 
-await kit.test("setup: a project with one chapter, and a Compendium", async () => {
+await kit.test("setup: a project with one chapter, and a Canon", async () => {
   const made = await api(main, "POST", "/api/v1/projects", { title: "Attached", kind: "novel" });
   ok(made.json && made.json.item, "project: " + made.status);
   book = made.json.item;
   doc = (await api(main, "GET", `/api/v1/projects/${book.id}/docs`)).json.order[0];
   const rev = (await stored(doc)).revision;
   eq((await api(main, "PATCH", `/api/v1/docs/${doc}`, { base_revision: rev, title: "The Harbour", content: "The harbour was quiet at dawn.\n\nMarta counted the boats.\n" })).status, 200, "seed the chapter");
-  const c = await api(main, "POST", "/api/v1/compendiums", { name: "Attached Bible" });
-  ok(c.json && c.json.item, "compendium: " + c.status + JSON.stringify(c.json));
+  const c = await api(main, "POST", "/api/v1/canons", { name: "Attached Bible" });
+  ok(c.json && c.json.item, "canon: " + c.status + JSON.stringify(c.json));
   comp = c.json.item;
 });
 
@@ -217,7 +217,9 @@ await kit.test("writing view: the server's own answers: too large, then over the
   // The manager shows it too.
   await pg.goto(`${base()}/p/${book.slug}/files`);
   ok(/in \d+ files? of the 1\.0 MB/.test(await pg.locator(".usage-line").innerText()), "usage against the limit: " + (await pg.locator(".usage-line").innerText()));
-  // Free the room again for the steps that follow.
+  // Free the room again for the steps that follow. Leave the manager first: it follows changes live, and a refresh drawn
+  // between two deletes asks for the picture of a file the next delete removes, which the browser reports as a 404.
+  await openDoc();
   for (const it of (await list()).filter((i) => /^fill-/.test(i.filename))) await api(main, "DELETE", `/api/v1/projects/${book.id}/attachments/${it.id}`);
 });
 
@@ -412,12 +414,12 @@ await kit.test("manager: a PDF has a download and a panel that opens on request"
   ok(!/frame-src/.test(r.headers()["content-security-policy"] || ""), "the writing view allows no frames");
 });
 
-await kit.test("compendium: its own files, uploaded from its page", async () => {
+await kit.test("canon: its own files, uploaded from its page", async () => {
   await pg.goto(`${base()}/c/${comp.slug}/files`);
   await waitFor(() => pg.evaluate(() => !!(window.scriobh && window.scriobh.attach && window.scriobh.attach.add)), "the uploader", 8000);
   await choose(pg, file("portrait.png", png(22, 28, 170), "image/png"));
   await pg.waitForSelector(".att-card", { timeout: 10000 });
-  eq((await list("compendiums", comp.id)).length, 1, "stored on the Compendium");
+  eq((await list("canons", comp.id)).length, 1, "stored on the Canon");
   eq((await list()).some((i) => i.filename === "portrait.png"), false, "and not on the project");
   await pg.locator(".att-info h3 a").first().click();
   await pg.waitForSelector("#att-md");

@@ -1,12 +1,16 @@
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/quiet.css"}}">{{end}}
+{{define "bodyclass"}} door{{end}}
 {{define "content"}}
 <section class="notice" aria-labelledby="claim-title">
-  <p class="eyebrow">First sign-in</p>
+  <p class="caps">First sign-in</p>
   <h1 id="claim-title">Claim administration</h1>
-  <p class="lede">No administrator group is configured, so the first person to sign in may claim administration, once. You are signed in as <strong>{{.Data.Name}}</strong> ({{.Data.Email}}) through {{.Data.Issuer}}.</p>
-  <form class="notice-actions" method="post" action="/auth/claim-admin">
+  <p class="lede">No administrator group is configured, so the first person to sign in may claim administration, once. You are signed in as:</p>
+  <p class="who"><span class="pt" aria-hidden="true">{{with .User}}{{.Initials}}{{end}}</span><span><strong>{{.Data.Name}}</strong><small>{{.Data.Email}} · {{.Data.Issuer}}</small></span></p>
+  <form class="notice-actions acts" method="post" action="/auth/claim-admin">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <button class="btn solid" type="submit">Make me the administrator</button>
-    <a class="btn quiet" href="/">Not now</a>
+    <button class="btn solid big" type="submit">Make me the administrator</button>
+    <a class="btn quiet big" href="/">Not now</a>
   </form>
+  <p class="fine">This is offered once. After it, administration is given to a group at the identity provider, or by an administrator.</p>
 </section>
 {{end}}

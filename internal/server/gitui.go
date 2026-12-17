@@ -78,6 +78,7 @@ type gitData struct {
 	Project    projects.Project
 	Slug       string
 	CSRF       string
+	Remotes    bool // the Remotes view of the page; false is Status
 	IsOwner    bool
 	CanEdit    bool
 	Enabled    bool // the server can store credentials
@@ -488,6 +489,10 @@ func (s *Server) gitBack(w http.ResponseWriter, r *http.Request, proj projects.P
 		u += "?remote=" + url.QueryEscape(id)
 		sep = "&"
 	}
+	if v := gitViewQuery(anchor); v != "" {
+		u += sep + v
+		sep = "&"
+	}
 	if once {
 		u += sep + "once=1"
 	}
@@ -513,6 +518,7 @@ func (s *Server) gitPage(w http.ResponseWriter, r *http.Request) {
 	d.Saved = r.URL.Query().Get("saved")
 	d.SavedText = gitSavedText(d.Pg.T, d.Saved)
 	d.Created = d.Saved == "created"
+	d.Remotes = r.URL.Query().Get("view") == "remotes" || d.Remote == nil
 	if f, ok := s.gitTakeFlash(r); ok {
 		d.Error, d.Field, d.Action = f.Error, f.Field, f.Action
 		d.Values, d.SetValues = f.Values, f.SetValues
@@ -755,6 +761,16 @@ func (s *Server) gitFail(w http.ResponseWriter, r *http.Request, proj projects.P
 	s.gitBack(w, r, proj, gitAnchor[f.Action], false)
 }
 
+// gitViewQuery is the part of a Git address that picks the page's view: Status holds the state, what a push needs and the history; Remotes
+// holds everything a person sets up. An answer goes back to the view whose part it came from.
+func gitViewQuery(anchor string) string {
+	switch anchor {
+	case "", "status", "secrets", "acked", "history", "diverged":
+		return ""
+	}
+	return "view=remotes"
+}
+
 func (s *Server) gitRedirect(w http.ResponseWriter, r *http.Request, proj projects.Project, saved, anchor string) {
 	s.gitRedirectTo(w, r, proj, wantRemote(r), saved, anchor)
 }
@@ -763,6 +779,9 @@ func (s *Server) gitRedirectTo(w http.ResponseWriter, r *http.Request, proj proj
 	u := "/p/" + proj.Slug + "/git?saved=" + url.QueryEscape(saved)
 	if remote != "" {
 		u += "&remote=" + url.QueryEscape(remote)
+	}
+	if v := gitViewQuery(anchor); v != "" {
+		u += "&" + v
 	}
 	if anchor != "" {
 		u += "#" + anchor

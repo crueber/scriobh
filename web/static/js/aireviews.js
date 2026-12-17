@@ -1,7 +1,7 @@
 /* Scríobh writing view: reviews, in the AI tab. A review is what a critique, a continuity check or an extraction left for the
    person to work through: notes that point at the text (quote, kind, how much it matters), each of which can be shown in the
    text, resolved or dismissed, none of which changes the chapter. An extraction's proposed entries are accepted into the
-   bible one at a time, after a dry run that says what would be made. A chapter summary is a proposal for the synopsis. Reviews
+   Canon one at a time, after a dry run that says what would be made. A chapter summary is a proposal for the synopsis. Reviews
    are private to the person who ran them. Everything here is read and changed through the ai.* ops. */
 (function () {
   "use strict";
@@ -74,8 +74,8 @@
         if (!r || !r.ok) { msg.textContent = (r && r.message) || "It could not be accepted."; msg.hidden = false; if (doc.activeElement === doc.body) okB.focus(); return; }
         var wrote = (r.res && r.res.wrote) || {};
         A.closeCard(); A.note("The synopsis was written."); doc.dispatchEvent(new win.CustomEvent("scriobh:synopsis"));
-        var f = doc.querySelector('#insp-form [name="synopsis_short"]'); if (f && wrote.short) f.value = s.short || f.value;
-        var g2 = doc.querySelector('#insp-form [name="synopsis_long"]'); if (g2 && wrote.long) g2.value = s.long || g2.value;
+        var f = doc.querySelector('#insp-notes [name="synopsis_short"]'); if (f && wrote.short) f.value = s.short || f.value;
+        var g2 = doc.querySelector('#insp-notes [name="synopsis_long"]'); if (g2 && wrote.long) g2.value = s.long || g2.value;
       });
     }, "solid");
     var no = A.btn("Reject", function () { A.call("POST", base + "/ai/accept/reject", { run_id: it.run_id }); A.closeCard(); A.say("Rejected. Nothing changed."); });
@@ -94,7 +94,7 @@
       var items = (r.json && r.json.items) || [];
       if (openNewest && items.length) { open(items[0].review_id); return; }
       box.replaceChildren();
-      box.appendChild(h("div", { class: "ai-row" }, [["Critique this chapter", "critique"], ["Check continuity", "continuity"], ["Find names not in the Compendium", "extract"], ["Summarise", "summary"]].map(function (x) { return A.btn(x[0], function (e) { start(x[1], e.currentTarget); }, "small"); })));
+      box.appendChild(h("div", { class: "ai-row" }, [["Critique this chapter", "critique"], ["Check continuity", "continuity"], ["Find names not in the Canon", "extract"], ["Summarise", "summary"]].map(function (x) { return A.btn(x[0], function (e) { start(x[1], e.currentTarget); }, "small"); })));
       box.appendChild(h("p", { class: "fine", text: "Your reviews of this chapter. They are private to you and change nothing in the text." }));
       if (!items.length) { box.appendChild(h("p", { class: "fine", text: "No reviews yet." })); return; }
       var ul = h("ul", { class: "ai-list" });
@@ -123,7 +123,7 @@
     openId = id;
     var box = root.querySelector(".ai-rv-body");
     box.replaceChildren(h("p", { class: "fine", text: "Loading…" }));
-    Promise.all([A.call("GET", base + "/ai/review?review_id=" + encodeURIComponent(id)), A.call("GET", base + "/compendium")]).then(function (rs) {
+    Promise.all([A.call("GET", base + "/ai/review?review_id=" + encodeURIComponent(id)), A.call("GET", base + "/canon")]).then(function (rs) {
       var r = rs[0];
       if (!r.ok) { box.replaceChildren(h("p", { class: "ai-bad", text: A.why(r) }), A.btn("Back to the list", function () { list(); })); return; }
       var rv = r.json.item, kind = rv.review_kind, comp = rs[1].json && rs[1].json.item && rs[1].json.item.primary;
@@ -155,7 +155,7 @@
       var s = (n.sheet && (n.sheet.Sheet || n.sheet)) || {};
       li.appendChild(h("p", {}, h("strong", { text: s.name || "(unnamed)" }), " (" + (s.kind || "entity") + ")"));
       if (s.summary) li.appendChild(h("p", { text: s.summary }));
-      if (n.sheet && n.sheet.exists_as) li.appendChild(h("p", { class: "ai-bad", text: "The Compendium already has " + n.sheet.exists_as.name + ": accepting this would clash with it." }));
+      if (n.sheet && n.sheet.exists_as) li.appendChild(h("p", { class: "ai-bad", text: "The Canon already has " + n.sheet.exists_as.name + ": accepting this would clash with it." }));
     } else {
       if (n.quote) li.appendChild(h("blockquote", { class: "ai-quote" }, h("q", { text: n.quote })));
       li.appendChild(h("p", { text: n.note }));
@@ -167,7 +167,7 @@
     if (kind !== "extraction" && n.quote) acts.appendChild(A.btn("Show in the text", function () { show(n); }, "small"));
     if (n.status === "open") {
       if (kind === "extraction") {
-        acts.appendChild(A.btn("Add to the Compendium…", function () { accept(n, comp, li, out); }, "small"));
+        acts.appendChild(A.btn("Add to the Canon…", function () { accept(n, comp, li, out); }, "small"));
         acts.appendChild(A.btn("Dismiss", function () { A.call("POST", base + "/ai/extract/dismiss", { note_id: n.id }).then(function () { open(openId); }); }, "small"));
       } else {
         acts.appendChild(A.btn("Resolve", function () { A.call("POST", base + "/ai/review/note/resolve", { note_id: n.id }).then(function (r) { if (r.ok) open(openId); else out.textContent = A.why(r); }); }, "small"));
@@ -177,17 +177,17 @@
     li.appendChild(acts); li.appendChild(out);
     return li;
   }
-  // An extraction's entry goes into the bible only after a dry run has said what would be made.
+  // An extraction's entry goes into the Canon only after a dry run has said what would be made.
   function accept(n, comp, li, out) {
-    if (!comp || !comp.compendium_id) { out.textContent = "This project has no Compendium of its own to add to. Add one on the project's Compendium page."; out.setAttribute("data-ok", "false"); return; }
-    A.call("POST", base + "/ai/extract/accept", { note_id: n.id, compendium_id: comp.compendium_id }, { "X-Scriobh-Dry-Run": "1" }).then(function (r) {
+    if (!comp || !comp.canon_id) { out.textContent = "This project has no Canon of its own to add to. Add one on the project's Canon page."; out.setAttribute("data-ok", "false"); return; }
+    A.call("POST", base + "/ai/extract/accept", { note_id: n.id, canon_id: comp.canon_id }, { "X-Scriobh-Dry-Run": "1" }).then(function (r) {
       if (!r.ok) { out.textContent = A.why(r); out.setAttribute("data-ok", "false"); return; }
       var dropped = (r.json && r.json.dropped_fields) || [];
       out.setAttribute("data-ok", "true");
-      out.textContent = "Dry run: this would create it in " + comp.name + (dropped.length ? ", leaving out the fields " + dropped.join(", ") + " that the Compendium does not have" : "") + ". Nothing has been made yet.";
+      out.textContent = "Dry run: this would create it in " + comp.name + (dropped.length ? ", leaving out the fields " + dropped.join(", ") + " that the Canon does not have" : "") + ". Nothing has been made yet.";
       var go = A.btn("Create it now", function () {
         go.disabled = true;
-        A.call("POST", base + "/ai/extract/accept", { note_id: n.id, compendium_id: comp.compendium_id }).then(function (r2) { go.disabled = false; if (!r2.ok) { out.textContent = A.why(r2); out.setAttribute("data-ok", "false"); return; } A.say("The entry was created in the Compendium."); open(openId); });
+        A.call("POST", base + "/ai/extract/accept", { note_id: n.id, canon_id: comp.canon_id }).then(function (r2) { go.disabled = false; if (!r2.ok) { out.textContent = A.why(r2); out.setAttribute("data-ok", "false"); return; } A.say("The entry was created in the Canon."); open(openId); });
       }, "small solid");
       out.appendChild(doc.createTextNode(" ")); out.appendChild(go);
     });

@@ -11,7 +11,7 @@ import (
 	"github.com/crueber/scriobh/internal/domain/account"
 )
 
-// The theme table, the account allowlists and the stylesheets describe the same five themes.
+// The theme table, the account allowlists and the stylesheets describe the same six themes (High contrast is one, in both rows).
 func TestThemeTableMatchesAllowlistsAndStylesheets(t *testing.T) {
 	light, dark := map[string]bool{}, map[string]bool{}
 	for _, th := range themeTable {
@@ -36,6 +36,12 @@ func TestThemeTableMatchesAllowlistsAndStylesheets(t *testing.T) {
 	if len(light)+len(dark) > 0 {
 		t.Errorf("themeTable has themes the allowlists refuse: %v %v", light, dark)
 	}
+	if len(themesOf("light")) != 3 || len(themesOf("dark")) != 4 || themeByID("contrast", "light").Color != "#FFFFFF" || themeByID("contrast", "dark").Color != "#000000" {
+		t.Error("the picker offers Paper, Sepia and High contrast in light, Ink, Slate, Moss and High contrast in dark")
+	}
+	if themeByID("sepia", "dark").ID != "ink" || themeByID("moss", "light").ID != "paper" {
+		t.Error("a theme of the other scheme is that scheme's default")
+	}
 	if themeTable[0].ID != account.LightThemes[0] || themesOf("dark")[0].ID != account.DarkThemes[0] {
 		t.Error("the first theme of each scheme is the default and is drawn by app.css")
 	}
@@ -58,9 +64,9 @@ func TestThemeTableMatchesAllowlistsAndStylesheets(t *testing.T) {
 		case "ink":
 			block = app[strings.Index(app, `.tsw[data-sw="ink"]`):]
 		default:
-			i := strings.Index(themes, `.tsw[data-sw="`+th.ID+`"]`)
+			i := strings.Index(themes, `.tsw[data-sw="`+themeSwatch(th)+`"]`)
 			if i < 0 {
-				t.Errorf("themes.css has no block for %s", th.ID)
+				t.Errorf("themes.css has no block for %s", themeSwatch(th))
 				continue
 			}
 			block = themes[i:]
@@ -89,7 +95,14 @@ func TestThemePreferencesRenderOnTheHTMLElement(t *testing.T) {
 	if strings.Contains(body, "data-lt=") || strings.Contains(body, "data-dk=") || strings.Contains(body, "data-theme=") {
 		t.Error("the defaults put theme attributes on <html>")
 	}
-	if !strings.Contains(body, `content="#FBFAF7" media="(prefers-color-scheme: light)"`) || !strings.Contains(body, `content="#131311" media="(prefers-color-scheme: dark)"`) {
+	// The named themes' sheet is linked where it is used: not for Paper and Ink, and always on Appearance (which draws the swatches).
+	if strings.Contains(body, "/static/css/themes.") {
+		t.Error("a person on Paper and Ink is sent the sheet of the named themes")
+	}
+	if page := s.do(e.owner, "GET", "/settings/appearance", "").Body.String(); !strings.Contains(page, "/static/css/themes.") {
+		t.Error("Appearance draws swatches of every theme and has no sheet for them")
+	}
+	if !strings.Contains(body, `content="#F4EDDD" media="(prefers-color-scheme: light)"`) || !strings.Contains(body, `content="#1B1814" media="(prefers-color-scheme: dark)"`) {
 		t.Error("the default theme-color metas are missing")
 	}
 	// Refused values change nothing.
@@ -104,7 +117,10 @@ func TestThemePreferencesRenderOnTheHTMLElement(t *testing.T) {
 		t.Fatalf("save themes: %d", rec.Code)
 	}
 	body = s.do(e.owner, "GET", "/", "").Body.String()
-	for _, want := range []string{`<html lang="en" data-lt="sepia" data-dk="moss">`, `content="#F1E7D0" media="(prefers-color-scheme: light)"`, `content="#161E19" media="(prefers-color-scheme: dark)"`} {
+	if !strings.Contains(body, "/static/css/themes.") {
+		t.Error("a person on a named theme is not sent its sheet")
+	}
+	for _, want := range []string{`<html lang="en" data-lt="sepia" data-dk="moss">`, `content="#E9DABB" media="(prefers-color-scheme: light)"`, `content="#161E19" media="(prefers-color-scheme: dark)"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("following the system: missing %s", want)
 		}
@@ -117,13 +133,29 @@ func TestThemePreferencesRenderOnTheHTMLElement(t *testing.T) {
 	}
 	s.post(t, e.owner, "/ui/settings/prefs", url.Values{"theme": {"light"}}, "", false)
 	body = s.do(e.owner, "GET", "/", "").Body.String()
-	if strings.Count(body, `name="theme-color"`) != 1 || !strings.Contains(body, `content="#F1E7D0">`) {
+	if strings.Count(body, `name="theme-color"`) != 1 || !strings.Contains(body, `content="#E9DABB">`) {
 		t.Error("forced light: the meta is not Sepia's colour")
 	}
 	// Settings shows the choice as a radio group per scheme, the saved one checked.
-	page := s.do(e.owner, "GET", "/settings", "").Body.String()
+	page := s.do(e.owner, "GET", "/settings/appearance", "").Body.String()
 	lint(t, "settings", page)
-	for _, want := range []string{`name="theme_light" value="sepia" data-theme-pick="theme_light" checked`, `name="theme_dark" value="moss" data-theme-pick="theme_dark" checked`, `<legend>Light theme</legend>`, `<legend>Dark theme</legend>`, `data-sw="slate"`} {
+	for _, want := range []string{`name="theme_light" value="sepia" data-theme-pick="theme_light" checked`, `name="theme_dark" value="moss" data-theme-pick="theme_dark" checked`, `<legend class="caps">Light theme</legend>`, `<legend class="caps">Dark theme</legend>`, `data-sw="slate"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("settings lacks %s", want)
+		}
+	}
+	// High contrast is one choice in both rows: it is the light and the dark theme at once, each with its own colour and swatch.
+	if rec := s.post(t, e.owner, "/ui/settings/prefs", url.Values{"theme": {"system"}, "theme_light": {"contrast"}, "theme_dark": {"contrast"}}, "", false); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save High contrast: %d", rec.Code)
+	}
+	body = s.do(e.owner, "GET", "/", "").Body.String()
+	for _, want := range []string{`data-lt="contrast" data-dk="contrast"`, `content="#FFFFFF" media="(prefers-color-scheme: light)"`, `content="#000000" media="(prefers-color-scheme: dark)"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("High contrast: missing %s", want)
+		}
+	}
+	page = s.do(e.owner, "GET", "/settings/appearance", "").Body.String()
+	for _, want := range []string{`name="theme_light" value="contrast" data-theme-pick="theme_light" checked`, `name="theme_dark" value="contrast" data-theme-pick="theme_dark" checked`, `data-sw="contrast-light"`, `data-sw="contrast-dark"`, `High contrast`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("settings lacks %s", want)
 		}

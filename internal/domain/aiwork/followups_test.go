@@ -9,7 +9,7 @@ import (
 	lib "github.com/crueber/scriobh/internal/ai"
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
 	"github.com/crueber/scriobh/internal/domain/aiwork"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/ops"
 )
@@ -61,14 +61,14 @@ func TestTheLedgerIsPrivateToo(t *testing.T) {
 	wantCode(t, err, ops.CodeNotFound)
 }
 
-// A key pinned to a project reaches its primary Compendium only: a referenced
-// Compendium the person may edit is not reachable by it.
+// A key pinned to a project reaches its primary Canon only: a referenced
+// Canon the person may edit is not reachable by it.
 func TestExtractAcceptHonoursAProjectPin(t *testing.T) {
 	e := newEnv(t)
 	primary, _, _ := e.bible()
-	ref := e.compendium("Referenced")
-	e.call(e.owner, "compendium.member.add", compendiums.MemberAddIn{ID: ref, Email: "editor@test.local", Role: "editor"})
-	if _, err := e.exec(`INSERT INTO compendium_refs(id, owner_kind, owner_id, target_compendium_id, mode, created_at) VALUES ('ref_1','project',?,?, 'reference', '2026-01-01T00:00:00.000Z')`, e.project, ref); err != nil {
+	ref := e.canon("Referenced")
+	e.call(e.owner, "canon.member.add", canons.MemberAddIn{ID: ref, Email: "editor@test.local", Role: "editor"})
+	if _, err := e.exec(`INSERT INTO canon_refs(id, owner_kind, owner_id, target_canon_id, mode, created_at) VALUES ('ref_1','project',?,?, 'reference', '2026-01-01T00:00:00.000Z')`, e.project, ref); err != nil {
 		t.Fatal(err)
 	}
 	e.enable("ask", func(in *aicore.PolicySetIn) { b := true; in.AgentsMayUse = &b })
@@ -79,17 +79,17 @@ func TestExtractAcceptHonoursAProjectPin(t *testing.T) {
 	data(t, run, &rv)
 	pinned := e.key(e.editor)
 	pinned.ProjectID = e.project
-	_, err := e.try(pinned, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: rv.Notes[0].ID, CompendiumID: ref})
+	_, err := e.try(pinned, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: rv.Notes[0].ID, CanonID: ref})
 	wantCode(t, err, ops.CodeNotFound)
-	if n := e.count(`SELECT count(*) FROM entities WHERE compendium_id = ?`, ref); n != 0 {
-		t.Fatal("a pinned key created an entity in a referenced Compendium")
+	if n := e.count(`SELECT count(*) FROM entities WHERE canon_id = ?`, ref); n != 0 {
+		t.Fatal("a pinned key created an entity in a referenced Canon")
 	}
-	if _, err := e.try(pinned, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: rv.Notes[0].ID, CompendiumID: primary}); err != nil {
-		t.Fatalf("the primary Compendium: %v", err)
+	if _, err := e.try(pinned, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: rv.Notes[0].ID, CanonID: primary}); err != nil {
+		t.Fatalf("the primary Canon: %v", err)
 	}
 	// the session (unpinned) may use the referenced one
-	if _, err := e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: rv.Notes[1].ID, CompendiumID: ref}); err != nil {
-		t.Fatalf("the referenced Compendium by session: %v", err)
+	if _, err := e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: rv.Notes[1].ID, CanonID: ref}); err != nil {
+		t.Fatalf("the referenced Canon by session: %v", err)
 	}
 	_ = entities.Kinds
 }

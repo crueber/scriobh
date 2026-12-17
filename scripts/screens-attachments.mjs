@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Screenshots of attachments for docs/screens/phase-3: the writing view with the alt-text bar and an inserted
-// picture, the manager list, a file's page, the refused delete, the empty state and a Compendium's page.
+// picture, the manager list, a file's page, the refused delete, the empty state and a Canon's page.
 // 1280x800 (ratio 1) and 390x844 (ratio 2), light and dark, plus three more themes on the list.
 //
 //   node scripts/screens-attachments.mjs --out docs/screens/phase-3
@@ -69,9 +69,9 @@ await api("PATCH", `/api/v1/docs/${d0}`, { base_revision: rev0, title: "The harb
 await api("POST", `/api/v1/projects/${p.id}/docs`, { title: "Notes on the ferry", kind: "note", content: `The timetable: ![timetable](${made[4].url})` });
 
 const empty = (await api("POST", "/api/v1/projects", { title: "Fresh Page", kind: "novel" })).item;
-const comp = (await api("POST", "/api/v1/compendiums", { name: "The Salt Road Bible" })).item;
-await upload("compendiums", comp.id, "queen portrait.png", png(480, 600, [232, 226, 236], [110, 70, 120], [200, 170, 100]), "image/png", "The queen, in profile");
-await upload("compendiums", comp.id, "coastline.png", png(800, 400, [214, 224, 230], [60, 100, 130], [160, 170, 140]), "image/png", "The coast, drawn from the air");
+const comp = (await api("POST", "/api/v1/canons", { name: "The Salt Road Bible" })).item;
+await upload("canons", comp.id, "queen portrait.png", png(480, 600, [232, 226, 236], [110, 70, 120], [200, 170, 100]), "image/png", "The queen, in profile");
+await upload("canons", comp.id, "coastline.png", png(800, 400, [214, 224, 230], [60, 100, 130], [160, 170, 140]), "image/png", "The coast, drawn from the air");
 
 const sizes = { desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }, mobile: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } };
 async function run(scheme, themePrefs, tagPrefix, only) {
@@ -98,7 +98,7 @@ async function run(scheme, themePrefs, tagPrefix, only) {
     await page.locator("#at-confirm").scrollIntoViewIfNeeded();
     await shot("refused");
     await go(`/c/${comp.slug}/files`);
-    await shot("compendium", { fullPage: size === "desktop" });
+    await shot("canon", { fullPage: size === "desktop" });
     await go(`/p/${empty.slug}/files`);
     await page.locator(".empty-line").scrollIntoViewIfNeeded();
     await shot("empty");

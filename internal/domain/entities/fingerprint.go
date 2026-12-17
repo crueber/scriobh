@@ -12,14 +12,14 @@ import (
 
 // Fingerprints summarise, from metadata only (no entity text is read), the
 // stored state a mirror folder depends on. The mirror compares one with the
-// value it recorded when it last wrote, so a Compendium that changed while the
+// value it recorded when it last wrote, so a Canon that changed while the
 // server was down, or a layout change, is found and rewritten at the next
 // start, and an unchanged one costs a handful of queries and no writes.
 //
 // Entity rows are covered by (id, updated_at): every op that changes what a
 // file shows (the sheet, an alias, a relationship, a merge) moves updated_at.
 
-type compendiumHash struct {
+type canonHash struct {
 	entities string // what a project's projection depends on: name, state, entity rows
 	full     string // what a standalone mirror depends on: also settings, fields, references
 }
@@ -49,8 +49,8 @@ func inList(col string, ids []string) (string, []any) {
 	return " AND " + col + " IN (" + strings.Join(ph, ",") + ")", args
 }
 
-// loadCompendiumHashes hashes the given Compendiums (nil: all of them).
-func loadCompendiumHashes(ctx context.Context, q Querier, only []string) (map[string]compendiumHash, error) {
+// loadCanonHashes hashes the given Canons (nil: all of them).
+func loadCanonHashes(ctx context.Context, q Querier, only []string) (map[string]canonHash, error) {
 	type row struct {
 		name, slug, kind, desc, at string
 		trashed, archived          bool
@@ -60,7 +60,7 @@ func loadCompendiumHashes(ctx context.Context, q Querier, only []string) (map[st
 	var order []string
 	where, args := inList("id", only)
 	crows, err := q.QueryContext(ctx, `SELECT id, name, slug, kind, description, updated_at, trashed_at IS NOT NULL, archived_at IS NOT NULL
-		FROM compendiums WHERE deleted_at IS NULL`+where+` ORDER BY id`, args...)
+		FROM canons WHERE deleted_at IS NULL`+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -71,8 +71,8 @@ func loadCompendiumHashes(ctx context.Context, q Querier, only []string) (map[st
 			crows.Close()
 			return nil, err
 		}
-		r.ent = newHash("compendium-entities 1")
-		r.full = newHash("compendium 1")
+		r.ent = newHash("canon-entities 1")
+		r.full = newHash("canon 1")
 		fmt.Fprintf(r.ent, "c\x00%q\x00%v\n", r.name, r.trashed)
 		fmt.Fprintf(r.full, "c\x00%q\x00%q\x00%q\x00%q\x00%v\x00%v\n", r.name, r.slug, r.kind, r.desc, r.trashed, r.archived)
 		rows[id] = r
@@ -85,8 +85,8 @@ func loadCompendiumHashes(ctx context.Context, q Querier, only []string) (map[st
 	if err := crows.Close(); err != nil {
 		return nil, err
 	}
-	ewhere, _ := inList("compendium_id", only)
-	erows, err := q.QueryContext(ctx, `SELECT compendium_id, id, updated_at FROM entities WHERE compendium_id IS NOT NULL AND trashed_at IS NULL`+ewhere+` ORDER BY compendium_id, id`, args...)
+	ewhere, _ := inList("canon_id", only)
+	erows, err := q.QueryContext(ctx, `SELECT canon_id, id, updated_at FROM entities WHERE canon_id IS NOT NULL AND trashed_at IS NULL`+ewhere+` ORDER BY canon_id, id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func loadCompendiumHashes(ctx context.Context, q Querier, only []string) (map[st
 	if err := erows.Close(); err != nil {
 		return nil, err
 	}
-	drows, err := q.QueryContext(ctx, `SELECT compendium_id, kind, key, label, type, choices_json FROM entity_field_defs WHERE 1 = 1`+ewhere+` ORDER BY compendium_id, kind, position, key`, args...)
+	drows, err := q.QueryContext(ctx, `SELECT canon_id, kind, key, label, type, choices_json FROM entity_field_defs WHERE 1 = 1`+ewhere+` ORDER BY canon_id, kind, position, key`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -129,8 +129,8 @@ func loadCompendiumHashes(ctx context.Context, q Querier, only []string) (map[st
 	if err := drows.Close(); err != nil {
 		return nil, err
 	}
-	rrows, err := q.QueryContext(ctx, `SELECT r.owner_id, r.target_compendium_id, t.name FROM compendium_refs r JOIN compendiums t ON t.id = r.target_compendium_id
-		WHERE r.owner_kind = 'compendium' ORDER BY r.owner_id, t.name, t.id`)
+	rrows, err := q.QueryContext(ctx, `SELECT r.owner_id, r.target_canon_id, t.name FROM canon_refs r JOIN canons t ON t.id = r.target_canon_id
+		WHERE r.owner_kind = 'canon' ORDER BY r.owner_id, t.name, t.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -152,37 +152,37 @@ func loadCompendiumHashes(ctx context.Context, q Querier, only []string) (map[st
 		return nil, err
 	}
 	var stamps map[string]string
-	if h := timeline(); h != nil && h.CompendiumStamps != nil {
+	if h := timeline(); h != nil && h.CanonStamps != nil {
 		var err error
-		if stamps, err = h.CompendiumStamps(ctx, q, only); err != nil {
+		if stamps, err = h.CanonStamps(ctx, q, only); err != nil {
 			return nil, err
 		}
 	}
-	out := make(map[string]compendiumHash, len(rows))
+	out := make(map[string]canonHash, len(rows))
 	for _, id := range order {
 		r := rows[id]
-		// A Compendium with no events hashes as it did before the timeline existed.
+		// A Canon with no events hashes as it did before the timeline existed.
 		if st := stamps[id]; st != "" {
 			fmt.Fprintf(r.ent, "timeline\x00%s\n", st)
 			fmt.Fprintf(r.full, "timeline\x00%s\n", st)
 		}
-		out[id] = compendiumHash{entities: sum(r.ent), full: sum(r.full)}
+		out[id] = canonHash{entities: sum(r.ent), full: sum(r.full)}
 	}
 	return out, nil
 }
 
-// ProjectFingerprints returns, for each project that has any Compendium
+// ProjectFingerprints returns, for each project that has any Canon
 // material in scope (a primary, a reference or a link), a hash of what its
-// compendium/ projection depends on. A project with none is absent, so the
+// canon/ projection depends on. A project with none is absent, so the
 // mirror's own fingerprint for it is unchanged by this feature. only limits it
 // to one project; an empty string means all.
 func ProjectFingerprints(ctx context.Context, q Querier, only string) (map[string]string, error) {
-	var relevant []string // nil: every Compendium; for one project, only those it draws on
+	var relevant []string // nil: every Canon; for one project, only those it draws on
 	if only != "" {
 		relevant = []string{}
-		rrows, err := q.QueryContext(ctx, `SELECT compendium_id FROM projects WHERE id = ?1 AND compendium_id IS NOT NULL
-			UNION SELECT target_compendium_id FROM compendium_refs WHERE owner_kind = 'project' AND owner_id = ?1
-			UNION SELECT e.compendium_id FROM project_entity_links l JOIN entities e ON e.id = l.entity_id WHERE l.project_id = ?1 AND e.compendium_id IS NOT NULL`, only)
+		rrows, err := q.QueryContext(ctx, `SELECT canon_id FROM projects WHERE id = ?1 AND canon_id IS NOT NULL
+			UNION SELECT target_canon_id FROM canon_refs WHERE owner_kind = 'project' AND owner_id = ?1
+			UNION SELECT e.canon_id FROM project_entity_links l JOIN entities e ON e.id = l.entity_id WHERE l.project_id = ?1 AND e.canon_id IS NOT NULL`, only)
 		if err != nil {
 			return nil, err
 		}
@@ -202,7 +202,7 @@ func ProjectFingerprints(ctx context.Context, q Querier, only string) (map[strin
 			return nil, err
 		}
 	}
-	hs, err := loadCompendiumHashes(ctx, q, relevant)
+	hs, err := loadCanonHashes(ctx, q, relevant)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +217,7 @@ func ProjectFingerprints(ctx context.Context, q Querier, only string) (map[strin
 	if only != "" {
 		where, args = " AND id = ?", []any{only}
 	}
-	prow, err := q.QueryContext(ctx, `SELECT id, COALESCE(compendium_id, '') FROM projects WHERE deleted_at IS NULL`+where+` ORDER BY id`, args...)
+	prow, err := q.QueryContext(ctx, `SELECT id, COALESCE(canon_id, '') FROM projects WHERE deleted_at IS NULL`+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func ProjectFingerprints(ctx context.Context, q Querier, only string) (map[strin
 	if only != "" {
 		oargs = []any{only}
 	}
-	refRows, err := q.QueryContext(ctx, `SELECT owner_id, target_compendium_id, created_at FROM compendium_refs WHERE owner_kind = 'project'`+scoped("owner_id")+` ORDER BY owner_id, created_at, target_compendium_id`, oargs...)
+	refRows, err := q.QueryContext(ctx, `SELECT owner_id, target_canon_id, created_at FROM canon_refs WHERE owner_kind = 'project'`+scoped("owner_id")+` ORDER BY owner_id, created_at, target_canon_id`, oargs...)
 	if err != nil {
 		return nil, err
 	}
@@ -282,7 +282,7 @@ func ProjectFingerprints(ctx context.Context, q Querier, only string) (map[strin
 		}
 	}
 	lrows, err := q.QueryContext(ctx, `SELECT l.project_id, e.id, e.updated_at, e.trashed_at IS NOT NULL, c.trashed_at IS NOT NULL, c.name
-		FROM project_entity_links l JOIN entities e ON e.id = l.entity_id JOIN compendiums c ON c.id = e.compendium_id
+		FROM project_entity_links l JOIN entities e ON e.id = l.entity_id JOIN canons c ON c.id = e.canon_id
 		WHERE 1 = 1`+scoped("l.project_id")+` ORDER BY l.project_id, e.id`, oargs...)
 	if err != nil {
 		return nil, err
@@ -328,7 +328,7 @@ func ProjectFingerprints(ctx context.Context, q Querier, only string) (map[strin
 		return nil, err
 	}
 	var pstamps map[string]string
-	// A project with no Compendium in scope has no compendium/ folder, so no timeline file: do not even ask.
+	// A project with no Canon in scope has no canon/ folder, so no timeline file: do not even ask.
 	if h := timeline(); h != nil && h.ProjectStamps != nil && (only == "" || used[only]) {
 		var err error
 		if pstamps, err = h.ProjectStamps(ctx, q, only); err != nil {
@@ -345,18 +345,18 @@ func ProjectFingerprints(ctx context.Context, q Querier, only string) (map[strin
 	return out, nil
 }
 
-// CompendiumFingerprints returns a hash for each Compendium that has a
+// CanonFingerprints returns a hash for each Canon that has a
 // standalone mirror: one no project has as its primary. only limits it to one.
-func CompendiumFingerprints(ctx context.Context, q Querier, only string) (map[string]string, error) {
+func CanonFingerprints(ctx context.Context, q Querier, only string) (map[string]string, error) {
 	var ids []string
 	if only != "" {
 		ids = []string{only}
 	}
-	hs, err := loadCompendiumHashes(ctx, q, ids)
+	hs, err := loadCanonHashes(ctx, q, ids)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT compendium_id FROM projects WHERE compendium_id IS NOT NULL AND deleted_at IS NULL`)
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT canon_id FROM projects WHERE canon_id IS NOT NULL AND deleted_at IS NULL`)
 	if err != nil {
 		return nil, err
 	}

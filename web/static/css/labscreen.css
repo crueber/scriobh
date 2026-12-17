@@ -1,0 +1,68 @@
+/* The Lab's two screens (Instrument I3, part B): the checks of a chapter, and one alternative's wordings side by side. Loaded on those
+   two pages only. The marks' own lines are css/lab.css, the list's rows are css/aiwrite.css (both added by js/lab.js); this lays them out
+   wide. Tokens only; flat fills and hairlines. */
+.labscreen { max-width: 968px; margin: 0 auto; padding: var(--s-5) var(--s-4) var(--s-7); }
+.ls-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-4) var(--s-5); }
+.ls-head h1 { margin: var(--s-1) 0 var(--s-2); font: 400 var(--text-3xl)/var(--lh-3xl) var(--font-prose); }
+.ls-sub, .ls-lede { max-width: 38em; margin: 0; color: var(--fg-2); font: 400 var(--prose-sm)/var(--lh-prose-sm) var(--font-prose); }
+.ls-lede { margin-bottom: var(--s-3); font-size: var(--text-base); line-height: var(--lh-base); }
+.ls-acts { display: flex; gap: var(--s-2); margin: 0; }
+.labscreen h2 { margin: var(--s-6) 0 var(--s-2); font: 400 var(--text-xl)/var(--lh-xl) var(--font-prose); }
+.ls-status { min-height: var(--lh-sm); margin: var(--s-3) 0 0; font-size: var(--text-sm); color: var(--fg-2); }
+.btn.is-off, .btn[aria-disabled="true"] { color: var(--muted); border-color: var(--line); background: none; cursor: default; }
+
+/* The nine kinds: a letter in a box, the line the kind draws under the words, its name and how many. */
+.ls-key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2) var(--s-5); margin: 0; padding: 0; list-style: none; }
+.ls-key li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--text-sm); }
+.ls-key li.is-off { color: var(--muted); }
+.ls-key small { color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.ls-kind { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border: 1px solid var(--muted); border-radius: 3px; font: 600 var(--text-xs)/1 var(--font-ui); color: var(--fg); }
+.ls-line { display: inline-block; flex: none; width: 34px; white-space: pre; overflow: hidden; cursor: default; }
+.ls-root { margin-top: var(--s-2); }
+
+/* The list the Lab's script draws (js/lab.js): the same rows as in the sheet, one to a line, the choices at the end of it. */
+.ls-root .lab { gap: var(--s-2); }
+.ls-root .lab > .ver-h:first-child, .ls-root .lab > .fine:first-of-type { display: none; }
+.ls-root .ver-h { margin: var(--s-5) 0 0; font: 400 var(--text-xl)/var(--lh-xl) var(--font-prose); }
+.ls-root .lab-list { margin-top: var(--s-2); }
+.ls-root .ai-list { margin: 0; padding: 0; list-style: none; }
+.ls-root .ai-rv { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s-3); align-items: start; padding: var(--s-3) 0; border-top: 1px solid var(--line-2); }
+.ls-root .ai-rv > .ai-tags { grid-column: 1; grid-row: 1; }
+.ls-root .ai-rv > .ai-quote { grid-column: 2; grid-row: 1; margin: 0; font: 400 var(--prose-sm)/var(--lh-prose-sm) var(--font-prose); }
+.ls-root .ai-rv > .fine { grid-column: 2; }
+.ls-root .ai-rv > .ai-row { grid-column: 3; grid-row: 1; justify-content: flex-end; }
+.ls-root .ai-rv .ai-gap { font-family: var(--font-ui); color: var(--fg-2); }
+.ls-root .ai-rv > .ai-row .btn { text-decoration: none; }
+.ls-root .lab-all { justify-self: start; margin-top: var(--s-2); }
+
+/* The wordings side by side: the same words in each, each with its figure. */
+.ls-ctx { max-width: 36em; margin: var(--s-5) 0 var(--s-3); color: var(--fg-2); font: 400 var(--prose-sm)/var(--lh-prose-sm) var(--font-prose); }
+.ls-ctx b { color: var(--fg); font-weight: 400; }
+.ls-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-4); margin: 0; padding: 0; list-style: none; }
+.ls-col { display: flex; flex-direction: column; padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface); }
+.ls-col.is-cur { border-color: var(--accent); }
+.ls-col .eyebrow { margin: 0 0 var(--s-2); }
+.ls-txt { margin: 0 0 var(--s-3); font: 400 var(--prose-sm)/var(--lh-prose-sm) var(--font-prose); }
+.ls-fig { margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--line-2); }
+.ls-dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s-1) var(--s-3); margin: 0; font-size: var(--text-sm); color: var(--fg-2); }
+.ls-dl dt { font-weight: 400; }
+.ls-dl dd { margin: 0; text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
+.ls-marks { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
+.ls-marks li { display: flex; align-items: center; gap: var(--s-2); text-align: left; }
+.ls-use { margin: var(--s-3) 0 0; }
+.ls-own { margin-top: var(--s-5); }
+.ls-own-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-3); margin-top: var(--s-1); }
+.ls-own textarea { flex: 1 1 320px; min-width: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--field-line); border-radius: var(--r-1); background: var(--surface); color: var(--fg); font: 400 var(--prose-sm)/var(--lh-prose-sm) var(--font-prose); resize: vertical; }
+.ls-help { margin: var(--s-2) 0 0; font-size: var(--text-sm); color: var(--fg-2); }
+.ls-own-fig { max-width: 320px; margin-top: var(--s-3); }
+.ls-own-fig:empty { display: none; }
+
+@media (max-width: 760px) {
+  .labscreen { padding: var(--s-4) var(--s-3) var(--s-7); }
+  .ls-key { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-3); }
+  .ls-head h1 { font-size: var(--text-2xl); line-height: var(--lh-2xl); }
+  .ls-root .ai-rv { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-2); }
+  .ls-root .ai-rv > .ai-tags, .ls-root .ai-rv > .ai-quote, .ls-root .ai-rv > .fine, .ls-root .ai-rv > .ai-row { grid-column: 1; grid-row: auto; }
+  .ls-root .ai-rv > .ai-row { justify-content: flex-start; }
+  .ls-cols { grid-template-columns: 1fr; }
+}

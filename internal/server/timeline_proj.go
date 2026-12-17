@@ -13,7 +13,7 @@ import (
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// A book's timeline: the Compendium's events and the book's own dated scenes, in the order things happened or in the
+// A book's timeline: the Canon's events and the book's own dated scenes, in the order things happened or in the
 // order this book tells them. Only the order of events can be changed here (timeline.order.set); a scene stays where
 // the manuscript puts it.
 
@@ -52,8 +52,14 @@ type tlProjData struct {
 	Filter     tlFilter
 	Filtered   bool
 	Entities   []tlEntityOpt
-	Strip      tlStrip
 	Check      *tlCheck
+	Drawn      bool   // the braid is drawn; otherwise the table is
+	Braid      braid  // the drawing's marks, threads and gaps
+	Capped     int    // marks the drawing would need, when that is too many to draw and the table is shown instead
+	FilterText string // the filter in words, for the line above the drawing
+	NewSheet   string // the sheet for a new event; empty when the book has no Canon to add it to
+	NewHref    string // where the same link goes without script: the Canon's own form
+	CheckHref  string // where the check button goes: on, or off again
 	Explicit   bool
 	Hidden     bool
 	Unplaced   int
@@ -112,7 +118,7 @@ func tlKeep(it timeline.ViewItem, f tlFilter, lo, hi string) bool {
 	return true
 }
 
-func (s *Server) tlProjectLoad(r *http.Request, proj projects.Project, order string, f tlFilter, offset int, check bool) (tlProjData, error) {
+func (s *Server) tlProjectLoad(r *http.Request, proj projects.Project, order string, f tlFilter, offset int, check, drawn bool) (tlProjData, error) {
 	ctx, p := r.Context(), s.principal(r)
 	d := tlProjData{Project: proj, Slug: proj.Slug, ID: proj.ID, CSRF: authFrom(ctx).CSRF, Order: order, Filter: f, Filtered: f.active(), Offset: offset,
 		CanEdit: proj.Role == ops.ProjectOwner || proj.Role == ops.ProjectEditor}
@@ -150,6 +156,14 @@ func (s *Server) tlProjectLoad(r *http.Request, proj projects.Project, order str
 	} else if f.To != "" {
 		d.Error, d.Field, d.Filter.To = "Use a date such as 1998, 1998-04 or 1998-04-12 for the end of the range.", "to", ""
 	}
+	if drawn {
+		if err := s.tlBraid(r, proj, &d, out, f, lo, hi, check); err != nil {
+			return d, err
+		}
+		if d.Drawn {
+			return d, nil
+		}
+	}
 	keys := out.Story
 	if order == "narrative" {
 		keys = out.Narrative
@@ -164,14 +178,10 @@ func (s *Server) tlProjectLoad(r *http.Request, proj projects.Project, order str
 	}
 	d.Movable = d.CanEdit && order == "narrative" && f.Entity == "" && lo == "" && hi == ""
 	var rows []tlPRow
-	var pts []tlPoint
 	for i, k := range keys {
 		it, ok := byKey[k]
 		if !ok {
 			continue
-		}
-		if tlKeep(it, tlFilter{Entity: f.Entity}, "", "") { // the strip is how a range is chosen, so it ignores the range
-			pts = append(pts, tlPoint{Date: it.StoryDate, Scene: it.Kind == "scene", Title: it.Title})
 		}
 		if !tlKeep(it, f, lo, hi) {
 			continue
@@ -219,9 +229,6 @@ func (s *Server) tlProjectLoad(r *http.Request, proj projects.Project, order str
 		sq.Set("offset", strconv.Itoa(offset))
 	}
 	d.OrderQuery = sq.Encode()
-	base := f.values()
-	base.Set("order", order)
-	d.Strip = buildStrip(pts, func(from, to string) string { return tlRange(base, from, to) })
 	if check {
 		co, err := s.Reg.Call(ctx, p, "timeline.check", timeline.CheckIn{ID: proj.ID})
 		if err != nil {
@@ -247,7 +254,7 @@ func (s *Server) tlProjectPage(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
-	d, err := s.tlProjectLoad(r, proj, tlOrderParam(q), tlFilterFrom(q), max(offset, 0), q.Get("check") == "1")
+	d, err := s.tlProjectLoad(r, proj, tlOrderParam(q), tlFilterFrom(q), max(offset, 0), q.Get("check") == "1", tlDrawn(q))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -268,7 +275,7 @@ func (s *Server) tlProjectRows(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
-	d, err := s.tlProjectLoad(r, proj, tlOrderParam(q), tlFilterFrom(q), max(offset, 0), false)
+	d, err := s.tlProjectLoad(r, proj, tlOrderParam(q), tlFilterFrom(q), max(offset, 0), false, false)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -321,7 +328,22 @@ func (s *Server) tlOrder(w http.ResponseWriter, r *http.Request) {
 			if dir == "later" {
 				j = i + 1
 			}
+			to, t := r.PostFormValue("to"), -1 // put the event in the place another event holds, as the braid's drag does
+			for k, e := range evs {
+				if e == to {
+					t = k
+				}
+			}
 			switch {
+			case to != "" && (i < 0 || t < 0):
+				err = ops.Invalid("event", "That event is not on this book's timeline.")
+			case to != "" && i == t:
+				saved = ""
+			case to != "":
+				ev := evs[i]
+				evs = append(evs[:i], evs[i+1:]...)
+				evs = append(evs[:t], append([]string{ev}, evs[t:]...)...)
+				_, err = s.Reg.Call(ctx, p, "timeline.order.set", timeline.OrderSetIn{ID: proj.ID, EventIDs: evs})
 			case i < 0 || (dir != "earlier" && dir != "later"):
 				err = ops.Invalid("event", "That event is not on this book's timeline.")
 			case j < 0 || j >= len(evs):

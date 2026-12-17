@@ -181,7 +181,7 @@ func newSSEFixture(t *testing.T, env map[string]string) *sseFixture {
 		return idOf(t, rec.Body.Bytes())
 	}
 	f.pid = mk("/api/v1/projects", `{"title":"Streamed Book"}`)
-	f.cid = mk("/api/v1/compendiums", `{"name":"Streamed Bible"}`)
+	f.cid = mk("/api/v1/canons", `{"name":"Streamed Bible"}`)
 	f.did = mk("/api/v1/projects/"+f.pid+"/docs", `{"title":"Chapter one"}`)
 	s.addMember(t, f.pid, f.reader.userID, ops.ProjectReader)
 	return f
@@ -203,7 +203,7 @@ func TestStreamAuthorization(t *testing.T) {
 	}()
 	pinOther, _ := f.s.mintKey(t, f.owner, `{"name":"k","project_id":"`+other+`"}`)
 	pinThis, _ := f.s.mintKey(t, f.owner, `{"name":"k2","project_id":"`+f.pid+`"}`)
-	pinCmp, _ := f.s.mintKey(t, f.owner, `{"name":"k3","compendium_id":"`+f.cid+`"}`)
+	pinCmp, _ := f.s.mintKey(t, f.owner, `{"name":"k3","canon_id":"`+f.cid+`"}`)
 	for _, tc := range []struct {
 		name, key, query string
 		who              caller
@@ -214,15 +214,15 @@ func TestStreamAuthorization(t *testing.T) {
 		{"project reader", "", "project=" + f.pid, f.reader, 200},
 		{"stranger", "", "project=" + f.pid, f.stranger, 404},
 		{"missing project", "", "project=prj_00000000000000000000000000", f.owner, 404},
-		{"reader of a Compendium they are not on", "", "compendium=" + f.cid, f.reader, 404},
-		{"owner of the Compendium", "", "compendium=" + f.cid, f.owner, 200},
+		{"reader of a Canon they are not on", "", "canon=" + f.cid, f.reader, 404},
+		{"owner of the Canon", "", "canon=" + f.cid, f.owner, 200},
 		{"neither named", "", "", f.owner, 422},
-		{"both named", "", "project=" + f.pid + "&compendium=" + f.cid, f.owner, 422},
+		{"both named", "", "project=" + f.pid + "&canon=" + f.cid, f.owner, 422},
 		{"key pinned to another project", pinOther, "project=" + f.pid, caller{}, 404},
 		{"key pinned to this project", pinThis, "project=" + f.pid, caller{}, 200},
-		{"key pinned to this project asking for the Compendium", pinThis, "compendium=" + f.cid, caller{}, 404},
-		{"key pinned to a Compendium asking for a project", pinCmp, "project=" + f.pid, caller{}, 404},
-		{"key pinned to the Compendium", pinCmp, "compendium=" + f.cid, caller{}, 200},
+		{"key pinned to this project asking for the Canon", pinThis, "canon=" + f.cid, caller{}, 404},
+		{"key pinned to a Canon asking for a project", pinCmp, "project=" + f.pid, caller{}, 404},
+		{"key pinned to the Canon", pinCmp, "canon=" + f.cid, caller{}, 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cl, code := openStream(t, f.ts.URL, tc.who, tc.key, tc.query, "")
@@ -416,24 +416,24 @@ func TestStreamSlotIsReleased(t *testing.T) {
 	}
 }
 
-// What a Compendium event may tell a project stream, and the reverse: ids of
+// What a Canon event may tell a project stream, and the reverse: ids of
 // the other kind of object never cross.
 func TestStreamScopesDoNotLeak(t *testing.T) {
 	f := newSSEFixture(t, nil)
-	// The reader is on the project, not on the Compendium. The owner wires the
-	// Compendium to the project and edits the bible.
+	// The reader is on the project, not on the Canon. The owner wires the
+	// Canon to the project and edits the bible.
 	pc, _ := openStream(t, f.ts.URL, f.reader, "", "project="+f.pid, "")
-	cc, _ := openStream(t, f.ts.URL, f.owner, "", "compendium="+f.cid, "")
+	cc, _ := openStream(t, f.ts.URL, f.owner, "", "canon="+f.cid, "")
 	pc.nextEvent()
 	cc.nextEvent()
-	if rec := f.s.do(f.owner, "PUT", "/api/v1/projects/"+f.pid+"/compendium", `{"compendium_id":"`+f.cid+`"}`); rec.Code != 200 {
+	if rec := f.s.do(f.owner, "PUT", "/api/v1/projects/"+f.pid+"/canon", `{"canon_id":"`+f.cid+`"}`); rec.Code != 200 {
 		t.Fatalf("set primary: %d %s", rec.Code, rec.Body)
 	}
-	ent := idOf(t, f.s.do(f.owner, "POST", "/api/v1/compendiums/"+f.cid+"/entities", `{"kind":"character","name":"Máire Ní Bhriain"}`).Body.Bytes())
+	ent := idOf(t, f.s.do(f.owner, "POST", "/api/v1/canons/"+f.cid+"/entities", `{"kind":"character","name":"Máire Ní Bhriain"}`).Body.Bytes())
 	if rec := f.s.do(f.owner, "PUT", "/api/v1/projects/"+f.pid+"/entity-overrides", `{"entity_id":"`+ent+`","name":"Mary"}`); rec.Code >= 300 {
 		t.Fatalf("override: %d %s", rec.Code, rec.Body)
 	}
-	// The project stream sees the project's own events, with no Compendium or entity id.
+	// The project stream sees the project's own events, with no Canon or entity id.
 	var seen []string
 	for i := 0; i < 2; i++ {
 		e := pc.nextEvent()
@@ -444,26 +444,26 @@ func TestStreamScopesDoNotLeak(t *testing.T) {
 			}
 		}
 	}
-	// Someone on the book who is not on the Compendium hears that the bible
+	// Someone on the book who is not on the Canon hears that the bible
 	// changed, not which operation it was.
-	if seen[0] != "compendium.changed" || seen[1] != "compendium.changed" {
+	if seen[0] != "canon.changed" || seen[1] != "canon.changed" {
 		t.Errorf("project stream saw %v", seen)
 	}
 	pc.quiet(200 * time.Millisecond)
-	// The Compendium stream sees the Compendium's events and never a project's.
+	// The Canon stream sees the Canon's events and never a project's.
 	var ctypes []string
 	for i := 0; i < 2; i++ {
 		e := cc.nextEvent()
 		ctypes = append(ctypes, e.Event)
 		if strings.Contains(e.Data, f.pid) || strings.Contains(e.Data, "prj_") || strings.Contains(e.Data, "Streamed Book") {
-			t.Errorf("%s leaked a project to the Compendium stream: %s", e.Event, e.Data)
+			t.Errorf("%s leaked a project to the Canon stream: %s", e.Event, e.Data)
 		}
 	}
-	if ctypes[0] != "compendium.attached" || ctypes[1] != "entity.created" {
-		t.Errorf("compendium stream saw %v", ctypes)
+	if ctypes[0] != "canon.attached" || ctypes[1] != "entity.created" {
+		t.Errorf("canon stream saw %v", ctypes)
 	}
 	cc.quiet(200 * time.Millisecond)
-	// A document save in the project is not a Compendium event.
+	// A document save in the project is not a Canon event.
 	f.save(t, "text", 1)
 	cc.quiet(200 * time.Millisecond)
 	if e := pc.nextEvent(); e.Event != "doc.updated" {

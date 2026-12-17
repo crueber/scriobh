@@ -1,0 +1,16 @@
+{{/* The side list of Settings: P is the page, Part the word the page is. A direct child of div.settings, which frame.css lays out as a side
+   list from 1024 px and as a row of words below it. The partner (/settings/ai) and the connect page (/settings/mcp) are their own pages
+   and light Writing partner and Agents & MCP. */}}
+{{define "settings-side"}}<nav class="side-list" aria-label="{{.P.T "side.settings"}}">
+  <span class="caps">{{.P.T "side.you"}}</span>
+  <a href="/settings"{{if eq .Part "account"}} aria-current="page"{{end}}>{{.P.T "side.account"}}</a>
+  <a href="/settings/appearance"{{if eq .Part "appearance"}} aria-current="page"{{end}}>{{.P.T "side.appearance"}}</a>
+  <a href="/settings/writing"{{if eq .Part "writing"}} aria-current="page"{{end}}>{{.P.T "side.writing"}}</a>
+  <span class="caps">{{.P.T "side.studio_mail"}}</span>
+  <a href="/settings/studio"{{if eq .Part "studio"}} aria-current="page"{{end}}>{{.P.T "side.studio"}}</a>
+  <a href="/settings/mail"{{if eq .Part "mail"}} aria-current="page"{{end}}>{{.P.T "side.mail"}}</a>
+  <span class="caps">{{.P.T "side.connections"}}</span>
+  <a href="/settings/ai"{{if eq .Part "partner"}} aria-current="page"{{end}}>{{.P.T "side.partner"}}</a>
+  <a href="/settings/agents"{{if or (eq .Part "agents") (eq .Part "connect")}} aria-current="page"{{end}}>{{.P.T "side.agents"}}</a>
+  {{if .P.Desktop}}<a href="/settings/desktop"{{if eq .Part "desktop"}} aria-current="page"{{end}}>{{.P.T "side.desktop"}}</a>{{end}}
+</nav>{{end}}

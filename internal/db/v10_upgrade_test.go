@@ -69,6 +69,11 @@ func rowCount(t *testing.T, d *DB, table string) int {
 }
 
 // tableHash is a hash of every row of a table, in a stable order, over the named columns (all of them when none are named).
+// renamed is a v1.0 table or quoted column name as it is after the Canon rename (1990).
+func renamed(name string) string {
+	return strings.NewReplacer("compendiums", "canons", "compendium", "canon").Replace(name)
+}
+
 func tableHash(t *testing.T, d *DB, table string, cols ...string) string {
 	t.Helper()
 	sel := "*"
@@ -255,14 +260,29 @@ func TestV10DatabaseUpgrades(t *testing.T) {
 		if changedOnPurpose[tb] {
 			continue
 		}
-		if got := rowCount(t, d, tb); got != n {
+		if got := rowCount(t, d, renamed(tb)); got != n {
 			t.Errorf("%s: %d rows before, %d after", tb, n, got)
 		}
 	}
 	for _, tb := range kept {
-		if got := tableHash(t, d, tb, oldCols[tb]...); got != hashBefore[tb] {
+		cols := make([]string, len(oldCols[tb]))
+		for i, c := range oldCols[tb] {
+			cols[i] = renamed(c)
+		}
+		if got := tableHash(t, d, renamed(tb), cols...); got != hashBefore[tb] {
 			t.Errorf("%s changed by the upgrade (its rows are not what v1.0 left)", tb)
 		}
+	}
+	// The Canon rename (1990): no table, column, index or trigger keeps the old name, and the stored
+	// names that are op or event names moved with them.
+	if r := queryRows(t, d, `SELECT type, name FROM sqlite_master WHERE name LIKE '%compendi%' OR replace(sql, '-- primary Compendium', '') LIKE '%compendium%' AND name NOT IN ('projects', 'documents')`); len(r) != 0 {
+		t.Errorf("schema objects that still name the Compendium: %v", r)
+	}
+	if got := one(t, d, `SELECT count(*) FROM events WHERE type LIKE 'compendium.%'`) + one(t, d, `SELECT count(*) FROM audit_log WHERE action LIKE 'compendium.%' OR target_type = 'compendium'`); got != "00" {
+		t.Errorf("events and audit entries that keep the old names: %s", got)
+	}
+	if got := one(t, d, `SELECT count(*) FROM events WHERE type = 'canon.created'`); got != "1" {
+		t.Errorf("the fixture's canon.created event: %s", got)
 	}
 	if n := rowCount(t, d, "schema_migrations"); n != len(all) {
 		t.Errorf("schema_migrations holds %d rows, want %d", n, len(all))
@@ -388,8 +408,12 @@ func TestV10DatabaseUpgrades(t *testing.T) {
 
 	// ---- every new table is empty, and every new feature is off -------------------------------------------------------
 	var fresh []string
+	renamedOld := map[string]bool{}
+	for tb := range before {
+		renamedOld[renamed(tb)] = true
+	}
 	for _, tb := range tableNames(t, d) {
-		if _, old := before[tb]; !old {
+		if !renamedOld[tb] {
 			fresh = append(fresh, tb)
 		}
 	}
@@ -452,7 +476,11 @@ func TestV10DatabaseUpgrades(t *testing.T) {
 		t.Errorf("pre-migration copies after two starts: %v", files)
 	}
 	for _, tb := range kept {
-		if got := tableHash(t, d2, tb, oldCols[tb]...); got != hashBefore[tb] {
+		cols := make([]string, len(oldCols[tb]))
+		for i, c := range oldCols[tb] {
+			cols[i] = renamed(c)
+		}
+		if got := tableHash(t, d2, renamed(tb), cols...); got != hashBefore[tb] {
 			t.Errorf("%s changed by the second start", tb)
 		}
 	}

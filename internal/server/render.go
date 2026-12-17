@@ -38,12 +38,14 @@ type Page struct {
 	Theme, Density, Motion string
 	// The light and dark themes in use (empty: Paper and Ink), and the browser chrome colours.
 	ThemeLight, ThemeDark string
-	ThemeColors           []themeMeta
-	Prefs                 map[string]string
-	// Banner is set on the pages of a Compendium that is in the trash or archived.
-	Banner *compBanner
-	// Back is the way back to writing on a Compendium page: the book most recently written that uses it (compBackTo).
-	Back *compBack
+	// Swatches is set on the page that draws every theme as a swatch (Appearance): it takes the named themes' sheet whatever the person uses.
+	Swatches    bool
+	ThemeColors []themeMeta
+	Prefs       map[string]string
+	// Banner is set on the pages of a Canon that is in the trash or archived.
+	Banner *canonBanner
+	// Back is the way back to writing on a Canon page: the book most recently written that uses it (canonBackTo).
+	Back *canonBack
 	// Lang is the language of the interface (the person's, else English) and UIDir its direction; T looks a
 	// message up in it. The manuscript's own language and direction are the project's, never these.
 	Lang, UIDir string
@@ -56,6 +58,29 @@ type Page struct {
 	Gate *GateInfo
 }
 
+// Here names where the page sits for the bar outside a book (partials/otabs.html): "book" for a page of a book or a
+// Canon, which draws its own tabs instead, the section's name for the pages outside one, and "" for any other page.
+func (p Page) Here() string {
+	under := func(root string) bool { return p.Path == root || strings.HasPrefix(p.Path, root+"/") }
+	switch {
+	case under("/p"), under("/c"):
+		return "book"
+	case p.Path == "/":
+		return "library"
+	case under("/studio"):
+		return "studio"
+	case under("/canons"):
+		return "canons"
+	case under("/search"):
+		return "search"
+	case under("/settings"):
+		return "settings"
+	case under("/admin"):
+		return "admin"
+	}
+	return ""
+}
+
 // T is the message for key in the page's language, English where the language has none. {name} placeholders
 // are filled from (name, value) pairs. Templates call {{$.T "key"}} with $ the page.
 func (p Page) T(key string, args ...any) string { return i18n.Default.T(p.Lang, key, args...) }
@@ -65,8 +90,15 @@ func (p Page) N(key string, n int, args ...any) string {
 	return i18n.Default.N(p.Lang, key, n, args...)
 }
 
-// Msgs is the messages under a prefix, for a page that hands them to its script as data.
-func (p Page) Msgs(prefix string) map[string]string { return i18n.Default.With(p.Lang, prefix) }
+// Msgs hands a script the messages that start with a prefix, the prefix taken off, and the ones a later phase added under "i5." and that
+// prefix (i5.share.js.x is share.js.x to the script), so a screen's script asks for one set of names.
+func (p Page) Msgs(prefix string) map[string]string {
+	out := i18n.Default.With(p.Lang, prefix)
+	for k, v := range i18n.Default.With(p.Lang, "i5."+prefix) {
+		out[k] = v
+	}
+	return out
+}
 
 // UserView is the signed-in user as templates see them.
 type UserView struct {
@@ -99,7 +131,7 @@ func (s *Server) userPrefs(r *http.Request) map[string]string {
 }
 
 // langDir returns the interface language tag and direction for r without
-// building a full Page or invoking s.compNav.
+// building a full Page or invoking s.canonNav.
 func (s *Server) langDir(r *http.Request) (string, string) {
 	a := authFrom(r.Context())
 	if !a.P.Authenticated() {
@@ -152,7 +184,7 @@ func (s *Server) page(r *http.Request, title string, data any) Page {
 		p.Gate = m.info
 	}
 	if a.P.Authenticated() && strings.HasPrefix(r.URL.Path, "/c/") {
-		p.Banner, p.Back = s.compNav(r)
+		p.Banner, p.Back = s.canonNav(r)
 	}
 	if a.P.Authenticated() {
 		p.Prefs = s.userPrefs(r)
@@ -174,7 +206,12 @@ func (s *Server) parseTemplates(tfs fs.FS) (map[string]*template.Template, error
 	funcs := template.FuncMap{
 		"asset":       s.assets.URL,
 		"coverClass":  coverClass,
+		"spine":       spineSize,
 		"avatarClass": func(id string) string { return "avatar-" + strconv.Itoa(avatarIndex(id)) },
+		"avatarSpine": func(id string) int { return avatarIndex(id)%8 + 1 }, // 1 to 8: the book colour a Canon's spine takes, by its id
+		"ptShape":     ptShape,
+		"ptInk":       ptInk,
+		"ptInitial":   ptInitial,
 		"plural": func(n int, one, many string) string {
 			if n == 1 {
 				return one
@@ -193,8 +230,10 @@ func (s *Server) parseTemplates(tfs fs.FS) (map[string]*template.Template, error
 			return string(b), err
 		},
 		"keys":         shortcuts.Tokens,
+		"ariaKeys":     shortcuts.AriaKeys,
 		"kbScope":      shortcuts.ScopeOf,
 		"docKind":      docKindLabel,
+		"lower":        strings.ToLower,
 		"ptabs":        ptabs,
 		"inLang":       inLang,
 		"outlineSorts": func() []outlineSort { return outlineSorts },
@@ -426,6 +465,45 @@ func avatarIndex(id string) int {
 		h = (h*31 + int(c)) & 0x7fffffff
 	}
 	return h % len(projects.CoverPalette)
+}
+
+// ptShape is the portrait shape of an entry's kind: the shape says the kind (round a person, square a place, a leaf a thing, an arch a group, a
+// drop an idea). The same words as js/lookup.js draws in the drawer.
+func ptShape(kind string) string {
+	switch kind {
+	case "place":
+		return "sq"
+	case "item":
+		return "hex"
+	case "org":
+		return "grp"
+	case "concept":
+		return "idea"
+	}
+	return ""
+}
+
+// ptInk is the ink an initial is drawn in on a colour an entry chose: dark on a light colour, white on a dark one.
+func ptInk(color string) string {
+	if len(color) != 7 || color[0] != '#' {
+		return "#fff"
+	}
+	n, err := strconv.ParseUint(color[1:], 16, 32)
+	if err != nil {
+		return "#fff"
+	}
+	if lum := float64(n>>16)*0.3 + float64((n>>8)&255)*0.59 + float64(n&255)*0.11; lum > 150 {
+		return "#1d1b16"
+	}
+	return "#fff"
+}
+
+// ptInitial is the first letter of a name, upper case, for a portrait.
+func ptInitial(name string) string {
+	for _, r := range strings.TrimSpace(name) {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
 }
 
 // isolate wraps a name a person chose in Unicode isolates (FSI to PDI) so that a name made of right-to-left text, or one that carries an

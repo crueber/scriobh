@@ -149,10 +149,10 @@ func TestBirthAndDeath(t *testing.T) {
 			t.Errorf("the book's own birth year was not used")
 		}
 	}
-	// The Compendium's own check ignores the book's override.
-	cc := x.call(x.owner, "timeline.compendium.check", timeline.CompendiumCheckIn{ID: x.cid}).(timeline.CheckOut)
+	// The Canon's own check ignores the book's override.
+	cc := x.call(x.owner, "timeline.canon.check", timeline.CanonCheckIn{ID: x.cid}).(timeline.CheckOut)
 	if has(cc, "before_birth") == nil {
-		t.Errorf("the Compendium check should use the Compendium's field values: %+v", kinds(cc))
+		t.Errorf("the Canon check should use the Canon's field values: %+v", kinds(cc))
 	}
 }
 
@@ -294,7 +294,7 @@ func TestCheckFollowsTheBibleAccess(t *testing.T) {
 	x.projectMember(x.reader, ops.ProjectReader)
 	out := x.check(x.reader)
 	if !out.Hidden || out.Events != 0 || has(out, "location_conflict") != nil {
-		t.Errorf("a project reader who is not on the Compendium got events: %+v", out)
+		t.Errorf("a project reader who is not on the Canon got events: %+v", out)
 	}
 	if has(out, "narrated_out_of_order") == nil {
 		t.Errorf("scene-only findings need no bible and should still show: %+v", kinds(out))
@@ -308,7 +308,7 @@ func TestCheckFollowsTheBibleAccess(t *testing.T) {
 	if !v.Hidden {
 		t.Errorf("hidden should say events were left out")
 	}
-	x.compendiumMember(x.reader, "reader")
+	x.canonMember(x.reader, "reader")
 	if out := x.check(x.reader); out.Hidden || has(out, "location_conflict") == nil {
 		t.Errorf("a member sees the conflict: %+v", out)
 	}

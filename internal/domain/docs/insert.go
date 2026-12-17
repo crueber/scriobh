@@ -68,6 +68,7 @@ type NewDoc struct {
 	SynopsisLong        string
 	Pov, Location       string
 	StoryDate, StoryEnd string
+	Label               string
 	TargetWords         int
 	ExcludeFromCompile  bool
 	Position            float64 // the caller assigns positions (db.PositionGap apart)
@@ -103,11 +104,11 @@ func InsertTx(tx *sql.Tx, d NewDoc, now string) (string, error) {
 	}
 	if _, err := tx.Exec(`INSERT INTO documents(id, project_id, parent_id, kind, title, content, content_hash, synopsis_short, status,
 		position, revision, word_count, char_count, content_at, content_by, created_at, updated_at,
-		synopsis_long, pov, location, story_date, story_date_end, target_words, include_in_compile)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		synopsis_long, pov, location, story_date, story_date_end, target_words, include_in_compile, label)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		d.ID, d.ProjectID, parent, d.Kind, d.Title, d.Body.Content, d.Body.Hash, d.Synopsis, d.Status,
 		d.Position, 1, d.Body.Words, d.Body.Chars, now, nullIfEmpty(d.By), now, now,
-		d.SynopsisLong, d.Pov, d.Location, d.StoryDate, d.StoryEnd, d.TargetWords, include); err != nil {
+		d.SynopsisLong, d.Pov, d.Location, d.StoryDate, d.StoryEnd, d.TargetWords, include, d.Label); err != nil {
 		return "", err
 	}
 	if err := writeTextBody(tx, d.ID, d.ProjectID, d.Title, d.Synopsis, d.Body.Search); err != nil {

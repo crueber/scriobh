@@ -78,7 +78,7 @@ await kit.test("the worker registers at the root, takes control and keeps only t
   }
   ok(dump.some((d) => d.path === "/offline"), "the offline page is kept");
   ok(dump.some((d) => /\/static\/css\/app\.[0-9a-f]{8}\.css$/.test(d.path)), "the stylesheet is kept");
-  for (const f of ["editor", "doc", "format", "alts", "altpanel", "stash", "inspector"]) ok(dump.some((d) => new RegExp("/static/js/" + f + "\\.[0-9a-f]{8}\\.js$").test(d.path)), `the writing view's ${f}.js is kept for offline`);
+  for (const f of ["editor", "doc", "format", "alts", "altpanel", "stash", "inspector", "revising", "lab", "labscreen"]) ok(dump.some((d) => new RegExp("/static/js/" + f + "\\.[0-9a-f]{8}\\.js$").test(d.path)), `the writing view's ${f}.js is kept for offline`);
   ok(dump.some((d) => d.path === "/static/fonts/newsreader.woff2"), "the font is kept under the name the stylesheet uses");
   // Whatever a page is, the cache has no answer for it.
   for (const p of ["/", `/p/${project.slug}`, "/settings", "/api/v1/projects", `/api/v1/docs/${project.id}`]) {

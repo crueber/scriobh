@@ -1,11 +1,11 @@
 {{/* Shared pieces of the Writing Studio's pages. P is the page (for its words), and each block says what else it takes. */}}
 {{define "studio-tabs"}}{{$p := .P}}{{$tab := .Tab}}
   <nav class="st-tabs" aria-label="{{$p.T "studio.ui.tabs"}}">
-    <a href="/studio"{{if eq $tab "studio"}} aria-current="page"{{end}}>{{$p.T "studio.ui.t_dash"}}</a>
+    <a href="/studio"{{if eq $tab "studio"}} aria-current="page"{{end}}>{{$p.T "studio.ui.w_today"}}</a>
     <a href="/studio/goals"{{if eq $tab "goals"}} aria-current="page"{{end}}>{{$p.T "studio.ui.t_goals"}}</a>
     <a href="/studio/sprints"{{if eq $tab "sprints"}} aria-current="page"{{end}}>{{$p.T "studio.ui.t_sprints"}}</a>
-    <a href="/studio/data"{{if eq $tab "data"}} aria-current="page"{{end}}>{{$p.T "studio.ui.t_data"}}</a>
-    <a href="/studio/card"{{if eq $tab "card"}} aria-current="page"{{end}}>{{$p.T "studio.ui.t_card"}}</a>
+    <a href="/studio/data"{{if eq $tab "data"}} aria-current="page"{{end}}>{{$p.T "studio.ui.w_data"}}</a>
+    <a href="/studio/card"{{if eq $tab "card"}} aria-current="page"{{end}}>{{$p.T "studio.ui.w_card"}}</a>
   </nav>
 {{end}}
 
@@ -17,7 +17,6 @@
     <p class="st-val"><span>{{.Value}}</span><span>{{.G.Percent}}%</span></p>
     <progress class="st-meter" value="{{.MeterVal}}" max="{{.G.Target}}" aria-label="{{.Title}}">{{.G.Percent}}%</progress>
     {{if .Message}}<p class="st-gmsg{{if .G.Met}} is-met{{end}}">{{if .G.Met}}<span class="st-tick" aria-hidden="true"></span>{{end}}{{.Message}}</p>{{end}}
-    {{if .Net}}<p class="fine">{{.Net}}</p>{{end}}
     {{if .G.Deadline}}<p class="fine">{{$p.T "studio.ui.goal.deadline" "date" ($.W.Date .G.Deadline)}}</p>{{end}}
     {{range .Notes}}<p class="fine">{{.}}</p>{{end}}
     {{if .Ended}}<p class="fine">{{.Ended}}</p>{{end}}

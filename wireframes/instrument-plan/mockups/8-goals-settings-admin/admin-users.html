@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin: Users</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar lib">
+  <a class="back" href="#"><span class="wm">Scríobh</span></a>
+  <nav><a href="#">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a><a href="#" aria-current="page">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="acct">I</span></div>
+</header>
+<main class="stage wide">
+  <div class="head"><div><span class="caps">Administration</span><h1>Users</h1><p class="sub">Who is on this server.</p></div></div>
+  <div class="split wide" style="margin-top:34px">
+  <nav class="side" aria-label="Sections"><a href="#" aria-current="page">Users</a><a href="#">Quotas</a><a href="#">Diagnostics</a><a href="#">Mail</a><a href="#">Pandoc</a><a href="#">Backups</a><span class="caps">On other pages</span><a href="#">Writing partner for the server</a></nav>
+  <div class="main">
+  
+    <section>
+      <h2 class="h">Users</h2>
+      <p class="lede" style="margin-bottom:12px">3 people: 3 switched on, none switched off, 1 administrator. Only administrators see email addresses, and only here.</p>
+      <p class="line" style="margin:0 0 20px">Roles come from the identity provider’s groups on this server, so they cannot be changed here.</p>
+      <div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
+        <label class="f" style="margin:0;flex:1 1 220px"><span class="caps">Name or email</span><span class="in focus"><span class="caret"></span></span></label>
+        <label class="f" style="margin:0"><span class="caps">Show</span><span class="select"><span class="in short" style="min-width:150px">Everyone</span></span></label>
+        <a class="btn" href="#" style="margin-bottom:24px">Show</a></div>
+      <table class="tbl"><thead><tr><th>Person</th><th>Role</th><th>Last seen</th><th class="num">Owns / is on</th><th class="num">Storage</th><th class="num">Sessions</th><th></th></tr></thead><tbody>
+        <tr><td style="min-width:240px"><span class="who"><span class="pt green">I</span><span>Ione Calderwick <span class="tag">you</span><small>ione@calderwick.example</small></span></span></td><td>Administrator</td><td>14 Dec, 19:42</td><td class="num">5 / 0</td><td class="num">412 MB</td><td class="num">3</td><td></td></tr>
+        <tr><td style="min-width:240px"><span class="who"><span class="pt slate">M</span><span>Maeve<small>maeve@editors.example</small></span></span></td><td>Writer</td><td>13 Dec, 10:15</td><td class="num">0 / 2</td><td class="num">38 MB</td><td class="num">1</td><td><a class="qlink" href="#" style="white-space:nowrap">Switch off…</a></td></tr>
+        <tr><td style="min-width:240px"><span class="who"><span class="pt plum">R</span><span>Ruth<small>ruth@readers.example</small></span></span></td><td>Reader</td><td>11 Dec, 18:03</td><td class="num">0 / 1</td><td class="num">0 bytes</td><td class="num">1</td><td><a class="qlink" href="#" style="white-space:nowrap">Switch off…</a></td></tr>
+      </tbody></table>
+      <p class="line">Times are UTC. Paging appears after 50 people.</p>
+    </section>
+  </div></div>
+  <p class="mock-cap">Admin, Users (F-714). Switch off keeps today’s word; it opens its own confirmation page, the next screen.</p>
+</main>
+</body>
+</html>

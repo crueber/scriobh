@@ -51,7 +51,7 @@ func TestAddingARemoteNeedsAnExplicitAudience(t *testing.T) {
 	priv := e.makeRemote(t, "Backup", "ssh://git@forge.example.com/a/b.git", "private", url.Values{"include_notes": {"1"}})
 	pub := e.makeRemote(t, "Mirror", "ssh://git@forge.example.com/a/c.git", "public", url.Values{"only_done": {"1"}})
 	_ = priv
-	body := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+pub, "").Body.String())
+	body := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+pub, "").Body.String())
 	for _, need := range []string{"Backup", "Mirror", "Only what a reader sees", "only documents that are done", "Everything except secrets"} {
 		if !strings.Contains(body, need) {
 			t.Errorf("the page lacks %q", need)
@@ -90,7 +90,7 @@ func TestChangingWhatARemoteCarriesAsksFirst(t *testing.T) {
 	if code, _ := post(url.Values{"audience": {"private"}, "understood": {"1"}, "confirm": {"Mirror"}}); code != http.StatusSeeOther {
 		t.Fatalf("widening with the name: %d", code)
 	}
-	if body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+id, "").Body.String(); !strings.Contains(body, "Everything in the project except secrets") {
+	if body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+id, "").Body.String(); !strings.Contains(body, "Everything in the project except secrets") {
 		t.Error("the page does not show the new audience")
 	}
 	// a private remote that was never public is narrowed with the box alone
@@ -107,7 +107,7 @@ func TestSeveralRemotesAreListedAndTheFifthIsTheLast(t *testing.T) {
 		aud := []string{"private", "public"}[i%2]
 		ids = append(ids, e.makeRemote(t, n, "ssh://git@forge.example.com/a/"+strings.ToLower(n)+".git", aud, nil))
 	}
-	page := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+ids[3], "").Body.String()
+	page := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+ids[3], "").Body.String()
 	for _, n := range []string{"One", "Two", "Three", "Four", "Five"} {
 		if !strings.Contains(page, "remote-"+ids[indexOf([]string{"One", "Two", "Three", "Four", "Five"}, n)]) {
 			t.Errorf("remote %s is not in the list", n)
@@ -142,7 +142,7 @@ func TestSigningAndTriggerPartsOfThePage(t *testing.T) {
 	e := newWriteEnv(t)
 	pid := "/ui/projects/" + e.pid + "/git/"
 	id := e.makeRemote(t, "Mirror", "ssh://git@forge.example.com/a/c.git", "public", nil)
-	body := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+id, "").Body.String())
+	body := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+id, "").Body.String())
 	for _, need := range []string{"Make the project's signing key", "Address to call", "Make the trigger"} {
 		if !strings.Contains(body, need) {
 			t.Errorf("the page lacks %q", need)
@@ -152,7 +152,7 @@ func TestSigningAndTriggerPartsOfThePage(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("signing: %d %s", rec.Code, rec.Body)
 	}
-	after := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+id, "").Body.String())
+	after := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+id, "").Body.String())
 	if !strings.Contains(after, "ssh-ed25519 ") || !strings.Contains(after, "Allowed-signers line") || strings.Contains(after, "PRIVATE KEY") {
 		t.Error("the public signing key is not shown, or a private key is")
 	}
@@ -185,7 +185,7 @@ func TestSigningAndTriggerPartsOfThePage(t *testing.T) {
 			t.Errorf("the secret or the path came back on %s", p)
 		}
 	}
-	if b := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+id, "").Body.String(); !strings.Contains(b, "hooks.example.org") || !strings.Contains(b, "…") {
+	if b := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+id, "").Body.String(); !strings.Contains(b, "hooks.example.org") || !strings.Contains(b, "…") {
 		t.Error("the page shows neither the host nor the secret's start")
 	}
 	// a test delivery is a result on the page, whether it reached the receiver or not (here nothing can be reached)
@@ -216,7 +216,7 @@ func TestTheNewGitActionsAreTheOwners(t *testing.T) {
 		}
 	}
 	// and the editor's page offers none of them
-	body := e.s.do(editor, "GET", "/p/"+e.slug+"/git?remote="+id, "").Body.String()
+	body := e.s.do(editor, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+id, "").Body.String()
 	for _, gone := range []string{"git/audience", "git/signing-generate", "git/trigger-set", "git/trigger-test", "Make the trigger"} {
 		if strings.Contains(body, gone) {
 			t.Errorf("the editor is offered %q", gone)
@@ -231,7 +231,7 @@ func TestARestorePausedRemoteHasOneSwitchOn(t *testing.T) {
 	if _, err := e.s.DB.Writer().Exec(`UPDATE git_remotes SET enabled = 0, state = 'blocked', last_error_code = 'paused_by_restore', restore_paused = 1 WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
-	body := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+id, "").Body.String())
+	body := stdhtml.UnescapeString(e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+id, "").Body.String())
 	if !strings.Contains(body, "Paused by a restore") || !strings.Contains(body, "Switch on") {
 		t.Error("the pause is not said, or has no switch-on")
 	}
@@ -241,7 +241,7 @@ func TestARestorePausedRemoteHasOneSwitchOn(t *testing.T) {
 	if rec := e.s.post(t, e.owner, "/ui/projects/"+e.pid+"/git/enable", url.Values{"remote_id": {id}}, "", false); rec.Code != http.StatusSeeOther {
 		t.Fatalf("switch on: %d", rec.Code)
 	}
-	if body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?remote="+id, "").Body.String(); strings.Contains(body, "Paused by a restore") {
+	if body := e.s.do(e.owner, "GET", "/p/"+e.slug+"/git?view=remotes&remote="+id, "").Body.String(); strings.Contains(body, "Paused by a restore") {
 		t.Error("the pause is still said after it was lifted")
 	}
 }

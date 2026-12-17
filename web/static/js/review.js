@@ -139,7 +139,7 @@
       if (!panelMode) markAll(id);
     });
   }
-  var counts = {};
+  var counts = {}, total = 0;
   function loadCounts() {
     var n = 0, got = {};
     (function page(off) {
@@ -147,7 +147,8 @@
         if (!r.ok || !r.json) return;
         r.json.items.forEach(function (t) { got[t.document_id] = (got[t.document_id] || 0) + 1; n++; });
         if (r.json.items.length === 200 && off < 2000) return page(off + 200);
-        counts = got;
+        counts = got; total = n;
+        var em = $("#rv-empty"); if (em && !em.hidden) em.textContent = none();
         var c = $("#rv-count"); if (c) c.textContent = n ? String(n) : "";
         $$("#read-toc a[data-docs]").forEach(function (a) {
           var k = 0; a.dataset.docs.split(" ").forEach(function (d) { k += got[d] || 0; });
@@ -203,7 +204,7 @@
     return d2;
   }
   // A Word author is a name from an imported file, not a person of this server: it is never shown as a bare name.
-  function who(a) { return a && a.name ? (a.kind === "label" ? T("word_name", "{name} (from a Word file)", { name: a.name }) : a.name) : T("someone", "Someone"); }
+  function who(a) { return a && a.name ? (a.kind === "label" ? T("word_name", "{name} (from a Word file)", { name: a.name }) : a.kind === "link" ? T("link_name", "{name} (from a link)", { name: a.name }) : a.name) : T("someone", "Someone"); }
   function card(t) {
     var li = el("li", "rv-card" + (t.status === "resolved" ? " is-resolved" : "") + (t.anchor && t.anchor.state !== "active" ? " is-lost" : ""));
     li.id = "rv-t-" + t.thread_id; li.dataset.id = t.thread_id; li.tabIndex = -1;
@@ -238,6 +239,14 @@
     return li;
   }
   function typingIn() { return !!(list && doc.activeElement && doc.activeElement.tagName === "TEXTAREA" && list.contains(doc.activeElement)); }
+  // What an empty list says. The button counts every open comment of the book, and the list only this page's: with some elsewhere, it says so.
+  function none() {
+    var here = threads.filter(function (t) { return t.status === "open" && !t.deleted; }).length;
+    if (filter === "resolved") return T("none_resolved", "Nothing has been resolved yet.");
+    if (filter === "mine") return T("none_mine", "You have no open comments.");
+    if (filter === "mentions") return T("none_mentions", "Nobody has mentioned you.");
+    return total > here ? T("none_here", "No open comments on this page. {n} open in other chapters: the contents show where.", { n: total - here }) : T("none_open", "No open comments.");
+  }
   function draw(force) {
     if (!list) return;
     if (list.querySelector(".arm")) { dirty = true; return; } // nor under a question being asked
@@ -247,20 +256,12 @@
     list.textContent = "";
     var ts = order();
     ts.forEach(function (t) { list.appendChild(card(t)); });
-    var e = $("#rv-empty"); if (e) { e.hidden = ts.length > 0; e.textContent = filter === "resolved" ? T("none_resolved", "Nothing has been resolved yet.") : filter === "mine" ? T("none_mine", "You have no open comments.") : filter === "mentions" ? T("none_mentions", "Nobody has mentioned you.") : T("none_open", "No open comments."); }
+    var e = $("#rv-empty"); if (e) { e.hidden = ts.length > 0; e.textContent = none(); }
     var first = list.firstElementChild; if (first) first.tabIndex = 0;
     threads.forEach(function (t) { if (!panelMode) paint(t); });
-    if (panelMode) { tabN(); marks(); }
+    if (panelMode) marks();
     if (at) { var back = doc.getElementById(at[0]); if (back) { back.focus({ preventScroll: true }); back.setSelectionRange(at[1], at[2]); } }
     else if (keep) { var k = doc.getElementById(keep); if (k) k.focus({ preventScroll: true }); }
-  }
-  // "Comments (3)": the open threads of this chapter, as text on the tab; nothing moves (the tab is a fixed place in the row)
-  function tabN() {
-    var n = threads.filter(function (t) { return t.status === "open" && !t.deleted; }).length, tab = $("#itab-comments"), c = $("#itab-comments-n");
-    if (!tab) return;
-    if (!n) { if (c) c.remove(); return; }
-    if (!c) { c = el("span"); c.id = "itab-comments-n"; tab.appendChild(c); }
-    c.textContent = " (" + n + ")";
   }
   // The words of open comments are marked in the text (js/cmarks.js), fetched the first time this chapter has one the person can read.
   function marks() {
@@ -493,7 +494,7 @@
       if (e.key === "c") composeOn(cap); else if (S.suggest) S.suggest.on(cap);
       return;
     }
-    if (e.key === "m") { e.preventDefault(); openSheet(true); var c0 = list.querySelector(".rv-card[tabindex='0']") || list.firstElementChild; if (c0) { c0.tabIndex = 0; c0.focus(); } else say(T("none_open", "No open comments.")); return; }
+    if (e.key === "m") { e.preventDefault(); openSheet(true); var c0 = list.querySelector(".rv-card[tabindex='0']") || list.firstElementChild; if (c0) { c0.tabIndex = 0; c0.focus(); } else say(none()); return; }
     if (e.key === "n") { e.preventDefault(); next(); }
   });
   function cardKeys(e) {

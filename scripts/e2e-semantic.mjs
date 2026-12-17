@@ -72,7 +72,7 @@ await kit.test("off: the page says nothing was sent and offers a preview that se
   await page.getByRole("button", { name: "See what would be sent" }).click();
   await page.waitForSelector("#sem-preview");
   const p = await text(page);
-  for (const w of ["What would be sent", "Pieces of text", "On this machine or its network", "Private notes, ghosted text", "None: the model is on this machine"]) ok(p.includes(w), `the preview says "${w}"`);
+  for (const w of ["What would be sent", "Pieces of text", "On this machine or its network", "Private notes, ghosted text", "None: the model is on this machine"]) ok(p.toLowerCase().includes(w.toLowerCase()), `the preview says "${w}"`); // the facts' names are small capitals now
   eq(seen.length, 0, "the preview sent nothing to the endpoint");
   eq((await status()).state, "off", "and it is still off");
   if (shots) await page.screenshot({ path: `${shots}/semantic-preview-1280.png`, fullPage: true });
@@ -134,7 +134,7 @@ await kit.test("a reader sees scenes like this one and nothing else of the featu
   await page.goto(`${base}/p/${book.slug}/d/${docs["The Harbour"]}`, { waitUntil: "load" });
   await page.waitForSelector(".scriobh-prose");
   const before = seen.length;
-  await page.click("#insp-open");
+  await page.waitForFunction(() => window.scriobh && window.scriobh.inspector); if (!(await page.locator("#sem-like").isVisible())) await kit.tab(page, "details"); // the sidebar starts open on a chapter, and its button would close it
   await page.waitForSelector("#sem-like");
   await page.locator("#sem-like summary").click();
   await page.waitForSelector("#sem-like-body .sem-hit", { timeout: 8000 });

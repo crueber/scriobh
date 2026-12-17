@@ -14,69 +14,69 @@ import (
 	"time"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// A Compendium on its own: the files of its standalone mirror, and the Markdown
+// A Canon on its own: the files of its standalone mirror, and the Markdown
 // bundle of its export. Both are the same set of files, rendered by the same
 // code from one read transaction, so a bundle and a mirror of the same state
 // are the same bytes (apart from the manifest's name).
 
-// MaxExportEntities bounds one Compendium export.
+// MaxExportEntities bounds one Canon export.
 const MaxExportEntities = 20_000
 
-// CompendiumMeta is the Compendium row the files describe.
-type CompendiumMeta struct {
+// CanonMeta is the Canon row the files describe.
+type CanonMeta struct {
 	ID, Name, Slug, Kind, Description, State, UpdatedAt string
 	Standalone                                          bool // no project has it as its primary
 }
 
-// CompendiumSet is a Compendium's files, ready to write.
-type CompendiumSet struct {
-	Meta     CompendiumMeta
+// CanonSet is a Canon's files, ready to write.
+type CanonSet struct {
+	Meta     CanonMeta
 	Files    []File           // the entity files, by path
 	Other    []ProjectionFile // manifest, README, timeline placeholder
-	Latest   string           // the newest updated_at among the Compendium and its entities
+	Latest   string           // the newest updated_at among the Canon and its entities
 	Entities int
 }
 
-const compendiumReadme = `# A generated copy of a Compendium
+const canonReadme = `# A generated copy of a Canon
 
-This folder is a generated Markdown copy of a Compendium kept in Scríobh: the
-shared Compendium for one story world or subject. Scríobh writes it after every
-change and never reads it back; edit the Compendium in Scríobh.
+This folder is a generated Markdown copy of a Canon kept in Scríobh: the
+shared Canon for one story world or subject. Scríobh writes it after every
+change and never reads it back; edit the Canon in Scríobh.
 
 - entities/ has one file per entity, in a folder per kind, with its aliases,
   summary, custom fields and relationships in the front matter.
-- the manifest lists the Compendium's settings, its field definitions, its
-  references to other Compendiums and every entity file with its SHA-256.
+- the manifest lists the Canon's settings, its field definitions, its
+  references to other Canons and every entity file with its SHA-256.
 - timeline.md is the timeline, in story order; research/ is where research notes will be
   written.
 `
 
-// LoadCompendium reads a Compendium and renders its files. manifestName is the
-// manifest's file name: compendium.json in the mirror, scriobh.json in an
-// export. capped refuses a Compendium over MaxExportEntities.
-func LoadCompendium(ctx context.Context, d *db.DB, compendiumID, manifestName, format string, capped bool) (*CompendiumSet, error) {
+// LoadCanon reads a Canon and renders its files. manifestName is the
+// manifest's file name: canon.json in the mirror, scriobh.json in an
+// export. capped refuses a Canon over MaxExportEntities.
+func LoadCanon(ctx context.Context, d *db.DB, canonID, manifestName, format string, capped bool) (*CanonSet, error) {
 	tx, err := d.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	return loadCompendiumFrom(ctx, tx, compendiumID, manifestName, format, capped)
+	return loadCanonFrom(ctx, tx, canonID, manifestName, format, capped)
 }
 
-func loadCompendiumFrom(ctx context.Context, q Querier, cid, manifestName, format string, capped bool) (*CompendiumSet, error) {
-	var m CompendiumMeta
+func loadCanonFrom(ctx context.Context, q Querier, cid, manifestName, format string, capped bool) (*CanonSet, error) {
+	var m CanonMeta
 	var trashed, archived bool
 	var projectsUsing int
 	if err := q.QueryRowContext(ctx, `SELECT id, name, slug, kind, description, updated_at, trashed_at IS NOT NULL, archived_at IS NOT NULL,
-			(SELECT count(*) FROM projects p WHERE p.compendium_id = compendiums.id AND p.deleted_at IS NULL)
-		FROM compendiums WHERE id = ? AND deleted_at IS NULL`, cid).Scan(&m.ID, &m.Name, &m.Slug, &m.Kind, &m.Description, &m.UpdatedAt, &trashed, &archived, &projectsUsing); err != nil {
+			(SELECT count(*) FROM projects p WHERE p.canon_id = canons.id AND p.deleted_at IS NULL)
+		FROM canons WHERE id = ? AND deleted_at IS NULL`, cid).Scan(&m.ID, &m.Name, &m.Slug, &m.Kind, &m.Description, &m.UpdatedAt, &trashed, &archived, &projectsUsing); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ops.NotFound("compendium")
+			return nil, ops.NotFound("canon")
 		}
 		return nil, err
 	}
@@ -88,16 +88,16 @@ func loadCompendiumFrom(ctx context.Context, q Querier, cid, manifestName, forma
 		m.State = "archived"
 	}
 	m.Standalone = projectsUsing == 0
-	set := &CompendiumSet{Meta: m, Latest: m.UpdatedAt}
+	set := &CanonSet{Meta: m, Latest: m.UpdatedAt}
 	var n int
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM entities WHERE compendium_id = ? AND trashed_at IS NULL`, cid).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM entities WHERE canon_id = ? AND trashed_at IS NULL`, cid).Scan(&n); err != nil {
 		return nil, err
 	}
 	if capped && n > MaxExportEntities {
-		return nil, ops.Invalid("", fmt.Sprintf("This Compendium has %d entities; an export is limited to %d.", n, MaxExportEntities))
+		return nil, ops.Invalid("", fmt.Sprintf("This Canon has %d entities; an export is limited to %d.", n, MaxExportEntities))
 	}
 	rows, err := q.QueryContext(ctx, `SELECT id, kind, name, sort_key, summary, body, fields_json, color, updated_at FROM entities
-		WHERE compendium_id = ? AND trashed_at IS NULL ORDER BY sort_key, id`, cid)
+		WHERE canon_id = ? AND trashed_at IS NULL ORDER BY sort_key, id`, cid)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func loadCompendiumFrom(ctx context.Context, q Querier, cid, manifestName, forma
 		return nil, err
 	}
 	arows, err := q.QueryContext(ctx, `SELECT a.entity_id, a.alias FROM entity_aliases a JOIN entities e ON e.id = a.entity_id
-		WHERE e.compendium_id = ? AND e.trashed_at IS NULL ORDER BY a.entity_id, a.alias_key, a.id`, cid)
+		WHERE e.canon_id = ? AND e.trashed_at IS NULL ORDER BY a.entity_id, a.alias_key, a.id`, cid)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +148,7 @@ func loadCompendiumFrom(ctx context.Context, q Querier, cid, manifestName, forma
 	}
 	rrows, err := q.QueryContext(ctx, `SELECT r.from_entity_id, r.to_entity_id, r.label, r.inverse_label, r.symmetric, f.name, t.name
 		FROM entity_relations r JOIN entities f ON f.id = r.from_entity_id JOIN entities t ON t.id = r.to_entity_id
-		WHERE r.compendium_id = ? AND f.trashed_at IS NULL AND t.trashed_at IS NULL`, cid)
+		WHERE r.canon_id = ? AND f.trashed_at IS NULL AND t.trashed_at IS NULL`, cid)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +183,7 @@ func loadCompendiumFrom(ctx context.Context, q Querier, cid, manifestName, forma
 	set.Files = Layout(items, "entities/")
 	set.Entities = len(set.Files)
 
-	defRows, err := q.QueryContext(ctx, `SELECT kind, key, label, type, choices_json FROM entity_field_defs WHERE compendium_id = ? ORDER BY kind, position, key`, cid)
+	defRows, err := q.QueryContext(ctx, `SELECT kind, key, label, type, choices_json FROM entity_field_defs WHERE canon_id = ? ORDER BY kind, position, key`, cid)
 	if err != nil {
 		return nil, err
 	}
@@ -206,8 +206,8 @@ func loadCompendiumFrom(ctx context.Context, q Querier, cid, manifestName, forma
 	if err := defRows.Close(); err != nil {
 		return nil, err
 	}
-	refRows, err := q.QueryContext(ctx, `SELECT t.id, t.name FROM compendium_refs r JOIN compendiums t ON t.id = r.target_compendium_id
-		WHERE r.owner_kind = 'compendium' AND r.owner_id = ? AND t.deleted_at IS NULL ORDER BY t.name, t.id`, cid)
+	refRows, err := q.QueryContext(ctx, `SELECT t.id, t.name FROM canon_refs r JOIN canons t ON t.id = r.target_canon_id
+		WHERE r.owner_kind = 'canon' AND r.owner_id = ? AND t.deleted_at IS NULL ORDER BY t.name, t.id`, cid)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func loadCompendiumFrom(ctx context.Context, q Querier, cid, manifestName, forma
 	manifest := map[string]any{
 		"schema_version":    1,
 		"format":            format,
-		"compendium":        map[string]any{"id": m.ID, "slug": m.Slug, "name": m.Name, "kind": m.Kind, "description": m.Description, "state": m.State},
+		"canon":             map[string]any{"id": m.ID, "slug": m.Slug, "name": m.Name, "kind": m.Kind, "description": m.Description, "state": m.State},
 		"field_definitions": defsOut,
 		"references":        refsOut,
 		"entities":          ents,
@@ -263,14 +263,14 @@ func loadCompendiumFrom(ctx context.Context, q Querier, cid, manifestName, forma
 	}
 	set.Other = []ProjectionFile{
 		{Path: manifestName, Content: append(mj, '\n')},
-		{Path: "README.md", Content: []byte(compendiumReadme)},
+		{Path: "README.md", Content: []byte(canonReadme)},
 		{Path: "timeline.md", Content: tl},
 	}
 	return set, nil
 }
 
 // MirrorFiles is every file of the standalone mirror, by path.
-func (s *CompendiumSet) MirrorFiles() map[string][]byte {
+func (s *CanonSet) MirrorFiles() map[string][]byte {
 	out := make(map[string][]byte, len(s.Files)+len(s.Other))
 	for _, f := range s.Files {
 		out[f.Path] = f.Content
@@ -282,26 +282,26 @@ func (s *CompendiumSet) MirrorFiles() map[string][]byte {
 }
 
 // DirSlug is the slug a standalone mirror folder is named from.
-func (s *CompendiumSet) DirSlug() string { return s.Meta.Slug }
+func (s *CanonSet) DirSlug() string { return s.Meta.Slug }
 
 // ---- the export op -----------------------------------------------------------------------------------------------------------
 
 func registerExport(r *ops.Registry) {
 	ops.Register(r, ops.Op{
-		Name: "compendium.export", Method: "POST", Path: "/api/v1/compendiums/{id}/export", Status: 200,
-		Desc: "Export a Compendium as a Markdown bundle (a zip): one file per entity with front matter (name, kind, aliases, summary, custom fields, relationships), a manifest of the Compendium's settings, field definitions and every file's SHA-256, and a README. " +
+		Name: "canon.export", Method: "POST", Path: "/api/v1/canons/{id}/export", Status: 200,
+		Desc: "Export a Canon as a Markdown bundle (a zip): one file per entity with front matter (name, kind, aliases, summary, custom fields, relationships), a manifest of the Canon's settings, field definitions and every file's SHA-256, and a README. " +
 			"Deterministic: the same state gives the same bytes. Recorded with a manifest of what it held. Works with no project open. Editor.",
-		Auth: ops.RequireCompendium(compaccess.Editor),
+		Auth: ops.RequireCanon(canonaccess.Editor),
 	}, export)
 }
 
-// ExportIn asks for a Compendium export.
+// ExportIn asks for a Canon export.
 type ExportIn struct {
-	ID string `path:"id" json:"-" desc:"Compendium id."`
+	ID string `path:"id" json:"-" desc:"Canon id."`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in ExportIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in ExportIn) CanonRef() string { return in.ID }
 
 // ExportFile is the export. Over REST it is the file itself; elsewhere it is
 // this JSON, with the file base64-encoded in body.
@@ -319,7 +319,7 @@ type ExportFile struct {
 func (f ExportFile) Download() (string, string, []byte) { return f.Filename, f.ContentType, f.Body }
 
 func export(c *ops.Ctx, in ExportIn) (ExportFile, error) {
-	set, err := LoadCompendium(c, c.DB(), in.ID, "scriobh.json", "scriobh-compendium-bundle", true)
+	set, err := LoadCanon(c, c.DB(), in.ID, "scriobh.json", "scriobh-canon-bundle", true)
 	if err != nil {
 		return ExportFile{}, err
 	}
@@ -332,7 +332,7 @@ func export(c *ops.Ctx, in ExportIn) (ExportFile, error) {
 		return ExportFile{}, ops.Internal(err)
 	}
 	sum := sha256.Sum256(body)
-	name := projects.Slugify(set.Meta.Name) + "-compendium.zip"
+	name := projects.Slugify(set.Meta.Name) + "-canon.zip"
 	file := ExportFile{ExportID: db.NewID("exp"), Filename: name, ContentType: "application/zip", Bytes: len(body),
 		SHA256: hex.EncodeToString(sum[:]), Entities: set.Entities, Body: body}
 	type held struct {
@@ -343,16 +343,16 @@ func export(c *ops.Ctx, in ExportIn) (ExportFile, error) {
 	for _, f := range set.Files {
 		heldEnts = append(heldEnts, held{f.EntityID, f.SHA256})
 	}
-	mj, err := json.Marshal(map[string]any{"compendium_id": in.ID, "entities": heldEnts})
+	mj, err := json.Marshal(map[string]any{"canon_id": in.ID, "entities": heldEnts})
 	if err != nil {
 		return ExportFile{}, ops.Internal(err)
 	}
 	err = c.DB().WithTx(c, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO compendium_exports(id, compendium_id, user_id, preset, format, filename, bytes, sha256, manifest_json, created_at)
+		if _, err := tx.Exec(`INSERT INTO canon_exports(id, canon_id, user_id, preset, format, filename, bytes, sha256, manifest_json, created_at)
 			VALUES (?,?,?,?,?,?,?,?,?,?)`, file.ExportID, in.ID, c.P.UserID, "bundle", "md", name, file.Bytes, file.SHA256, string(mj), db.Now()); err != nil {
 			return err
 		}
-		c.Audit(ops.AuditEntry{Action: "export.run", TargetType: "compendium", TargetID: in.ID,
+		c.Audit(ops.AuditEntry{Action: "export.run", TargetType: "canon", TargetID: in.ID,
 			Detail: map[string]any{"export_id": file.ExportID, "format": "md", "entities": file.Entities, "bytes": file.Bytes}})
 		return c.FlushTo(tx)
 	})
@@ -400,7 +400,7 @@ func dosTime(stored string) (date, tm uint16) {
 		uint16(t.Hour())<<11 | uint16(t.Minute())<<5 | uint16(t.Second()/2)
 }
 
-// projectionIndex is compendium/index.json of a project's mirror: what the
+// projectionIndex is canon/index.json of a project's mirror: what the
 // projection draws on, and each entity file with its hash.
 func projectionIndex(sources []source, files []File, rows []eff) []byte {
 	type srcOut struct {
@@ -413,7 +413,7 @@ func projectionIndex(sources []source, files []File, rows []eff) []byte {
 		Path       string `json:"path"`
 		Kind       string `json:"kind"`
 		Name       string `json:"name"`
-		Compendium string `json:"compendium"`
+		Canon      string `json:"canon"`
 		Via        string `json:"via"`
 		Overridden bool   `json:"overridden"`
 		SHA256     string `json:"sha256"`
@@ -429,8 +429,8 @@ func projectionIndex(sources []source, files []File, rows []eff) []byte {
 	ents := make([]entOut, 0, len(files))
 	for _, f := range files {
 		r := byID[f.EntityID]
-		ents = append(ents, entOut{f.EntityID, f.Path, f.Kind, f.Name, r.CompendiumName, r.Via, r.Override != nil, f.SHA256})
+		ents = append(ents, entOut{f.EntityID, f.Path, f.Kind, f.Name, r.CanonName, r.Via, r.Override != nil, f.SHA256})
 	}
-	b, _ := json.MarshalIndent(map[string]any{"schema_version": 1, "format": "scriobh-compendium-projection", "sources": srcs, "entities": ents}, "", "  ")
+	b, _ := json.MarshalIndent(map[string]any{"schema_version": 1, "format": "scriobh-canon-projection", "sources": srcs, "entities": ents}, "", "  ")
 	return append(b, '\n')
 }

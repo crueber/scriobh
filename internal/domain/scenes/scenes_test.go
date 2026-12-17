@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/mentions"
@@ -36,7 +36,7 @@ func newH(t *testing.T) *h {
 	x := &h{t: t, d: d, reg: reg, ctx: context.Background(),
 		owner: person(ops.RoleWriter, "owner@t.local"), editor: person(ops.RoleWriter, "editor@t.local"),
 		reader: person(ops.RoleReader, "reader@t.local"), stranger: person(ops.RoleWriter, "stranger@t.local")}
-	x.cid = x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
+	x.cid = x.call(x.owner, "canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
 	ent := func(kind, name string, aliases ...string) string {
 		return x.call(x.owner, "entity.create", entities.CreateIn{ID: x.cid, Kind: kind, Name: name, Aliases: aliases}).(entities.Item).Item.ID
 	}
@@ -45,7 +45,7 @@ func newH(t *testing.T) *h {
 	x.harbour = ent("place", "Port Salt")
 	x.saltRoad = ent("place", "Salt Road")
 	x.pid = x.call(x.owner, "project.create", projects.CreateIn{Title: "Salt"}).(projects.Item).Item.ID
-	x.call(x.owner, "project.compendium.set", compendiums.SetIn{ID: x.pid, CompendiumID: x.cid})
+	x.call(x.owner, "project.canon.set", canons.SetIn{ID: x.pid, CanonID: x.cid})
 	return x
 }
 
@@ -93,8 +93,8 @@ func (x *h) projectMember(p ops.Principal, role string) {
 	x.exec(`INSERT INTO project_members(project_id, user_id, role, created_at) VALUES (?,?,?,?)`, x.pid, p.UserID, role, db.Now())
 }
 
-func (x *h) compendiumMember(p ops.Principal, role string) {
-	x.exec(`INSERT INTO compendium_members(compendium_id, user_id, role, created_at) VALUES (?,?,?,?)`, x.cid, p.UserID, role, db.Now())
+func (x *h) canonMember(p ops.Principal, role string) {
+	x.exec(`INSERT INTO canon_members(canon_id, user_id, role, created_at) VALUES (?,?,?,?)`, x.cid, p.UserID, role, db.Now())
 }
 
 func (x *h) outline(p ops.Principal, sort string) docs.OutlineOut {
@@ -149,7 +149,7 @@ func TestSetPovAndLocation(t *testing.T) {
 	if out.PovEntity != nil || out.Pov != "Máire Ní Bhriain" {
 		t.Errorf("clear: %+v", out)
 	}
-	// Deleting an entity (a merge) repoints; the cleanup trigger of the Compendium clears what is left.
+	// Deleting an entity (a merge) repoints; the cleanup trigger of the Canon clears what is left.
 	x.call(x.owner, "scene.set_pov", scenes.SetIn{ID: d.ID, Entity: x.elara})
 	x.call(x.owner, "entity.merge", entities.MergeIn{ID: x.elara, IntoID: x.maire})
 	if it := x.item(x.owner, d.ID); it.PovEntity == nil || it.PovEntity.ID != x.maire {
@@ -167,7 +167,7 @@ func TestSceneReferencesFollowTheBibleAccess(t *testing.T) {
 	x.call(x.owner, "scene.set_pov", scenes.SetIn{ID: d.ID, Entity: x.maire})
 	x.projectMember(x.editor, ops.ProjectEditor)
 	x.projectMember(x.reader, ops.ProjectReader)
-	// An editor who is not on the Compendium: the id does not resolve, with the same 404 as a name that does not exist.
+	// An editor who is not on the Canon: the id does not resolve, with the same 404 as a name that does not exist.
 	real := x.expect(x.editor, "scene.set_pov", scenes.SetIn{ID: d.ID, Entity: x.elara}, ops.CodeNotFound)
 	fake := x.expect(x.editor, "scene.set_pov", scenes.SetIn{ID: d.ID, Entity: "Nobody"}, ops.CodeNotFound)
 	if real.Message != fake.Message {
@@ -181,8 +181,8 @@ func TestSceneReferencesFollowTheBibleAccess(t *testing.T) {
 	if se.Pov != nil || len(se.Items) != 0 || !se.Hidden || se.PovText != "Máire Ní Bhriain" {
 		t.Errorf("scene.entities leaks: %+v", se)
 	}
-	// With Compendium access the same call shows it.
-	x.compendiumMember(x.reader, "reader")
+	// With Canon access the same call shows it.
+	x.canonMember(x.reader, "reader")
 	se = x.call(x.reader, "scene.entities", scenes.EntitiesIn{ID: d.ID}).(scenes.EntitiesOut)
 	if se.Pov == nil || se.Hidden || len(se.Items) == 0 {
 		t.Errorf("a member sees %+v", se)
@@ -238,11 +238,11 @@ func TestLinkEntitiesMigratesFreeText(t *testing.T) {
 	e := x.scene("E", "e", func(in *docs.UpdateIn) { in.Pov = str("Nobody"); in.Location = str("") })
 	f := x.scene("F", "f")
 	x.call(x.owner, "scene.set_pov", scenes.SetIn{ID: f.ID, Entity: x.maire}) // already linked: left alone
-	// "Bran" is two characters in two Compendiums: ambiguous.
-	cid2 := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Other"}).(compendiums.Item).Item.ID
+	// "Bran" is two characters in two Canons: ambiguous.
+	cid2 := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Other"}).(canons.Item).Item.ID
 	x.call(x.owner, "entity.create", entities.CreateIn{ID: x.cid, Kind: "character", Name: "Bran"})
 	x.call(x.owner, "entity.create", entities.CreateIn{ID: cid2, Kind: "character", Name: "Bran the Elder", Aliases: []string{"Bran"}})
-	x.call(x.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: x.pid, CompendiumID: cid2})
+	x.call(x.owner, "project.canon.ref.add", canons.RefAddIn{ID: x.pid, CanonID: cid2})
 	g := x.scene("G", "g", func(in *docs.UpdateIn) { in.Pov = str("bran") })
 
 	dry := x.call(x.owner, "scene.link_entities", scenes.LinkIn{ID: x.pid, DryRun: true}).(scenes.LinkOut)
@@ -315,9 +315,9 @@ func TestLinkEntitiesMigratesFreeText(t *testing.T) {
 func TestLinkEntitiesSeesOnlyWhatTheOwnerMayRead(t *testing.T) {
 	x := newH(t)
 	x.scene("A", "a", func(in *docs.UpdateIn) { in.Pov = str("Elara") })
-	// A second person owns a project that uses the Compendium but is not on it.
+	// A second person owns a project that uses the Canon but is not on it.
 	p2 := x.call(x.stranger, "project.create", projects.CreateIn{Title: "Mine"}).(projects.Item).Item.ID
-	x.exec(`UPDATE projects SET compendium_id = ? WHERE id = ?`, x.cid, p2)
+	x.exec(`UPDATE projects SET canon_id = ? WHERE id = ?`, x.cid, p2)
 	d := x.call(x.stranger, "doc.create", docs.CreateIn{ProjectID: p2, Title: "S", Kind: "scene"}).(docs.Item).Item
 	x.call(x.stranger, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: d.Revision, Pov: str("Elara")})
 	out := x.call(x.stranger, "scene.link_entities", scenes.LinkIn{ID: p2}).(scenes.LinkOut)
@@ -371,7 +371,7 @@ func TestOutlineSortsByTimelineAndPov(t *testing.T) {
 		}
 	}
 	x.expect(x.owner, "outline.get", docs.OutlineIn{ProjectID: x.pid, Sort: "alphabet"}, ops.CodeInvalid)
-	// A reader who is not on the Compendium still gets the text grouping.
+	// A reader who is not on the Canon still gets the text grouping.
 	x.projectMember(x.reader, ops.ProjectReader)
 	r := x.outline(x.reader, "pov")
 	if len(r.Groups) == 0 || r.Groups[0].Entity != nil {

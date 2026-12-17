@@ -274,10 +274,10 @@ await kit.test("a suggestion made on words that then changed is refused in words
   ok((await card.innerText()).includes("changed since this was suggested"), "stale says so");
   await card.getByRole("button", { name: "Accept", exact: true }).click();
   await page.waitForSelector("#rv-sugg .rv-card .field-error");
-  ok((await card.innerText()).includes("Reject it"), "the refusal says what to do: " + await card.innerText());
+  ok((await card.innerText()).includes("Dismiss it"), "the refusal says what to do: " + await card.innerText());
   ok(!(await docText(c)).includes("the sea came"), "nothing was applied");
-  await card.getByRole("button", { name: "Reject", exact: true }).click();
-  await kit.waitFor(async () => (await api(owner.ctx, "GET", `/api/v1/projects/${pid}/suggestions?document_id=${c}&status=open`)).json.total === 0, "rejected");
+  await card.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await kit.waitFor(async () => (await api(owner.ctx, "GET", `/api/v1/projects/${pid}/suggestions?document_id=${c}&status=open`)).json.total === 0, "dismissed");
 });
 
 await kit.test("390 px: the margin is a sheet, comment from a selection, no sideways scroll", async () => {
@@ -532,7 +532,7 @@ await kit.test("the review page lists suggestions as the book runs, not newest f
     const r = await api(reviewer.ctx, "POST", `/api/v1/projects/${pid}/suggestions`, { document_id: chapters[c - 1], base_revision: d.revision, plain: true, changes: [{ quote: `Sentence ${c}.${n} says`, text: `Sentence ${c}.${n} said` }] });
     ok(r.status === 201, `suggestion ${c}: ${r.status} ${JSON.stringify(r.json)}`);
   }
-  await page.goto(`${kit.base()}/p/${slug}/review`, { waitUntil: "load" });
+  await page.goto(`${kit.base()}/p/${slug}/review?view=suggestions`, { waitUntil: "load" });
   const heads = (await page.locator("#rq-sug .rq-group h3").allInnerTexts()).map((t) => parseInt(/Chapter (\d+)/.exec(t)[1], 10));
   ok(heads.length >= 3 && heads.every((n, i) => i === 0 || heads[i - 1] < n), "chapters in book order: " + heads);
 });

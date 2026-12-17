@@ -6,7 +6,7 @@
    - Ctrl or Command with a click, or Ctrl or Command with Enter while a link is selected, follows it:
      doc.resolve_link finds the note; for a missing one a small card offers "Create note", then goes there.
      Mod+Enter keeps inserting a scene break everywhere else.
-   Everything here works through the editor's public handles (view, setDecorations); the editor bundle is unchanged. */
+   It uses only the editor's public handles (view, setDecorations). */
 (function () {
   "use strict";
   var doc = document, win = window, S = win.scriobh, W = S && S.write, E = win.scriobhEditor;
@@ -61,16 +61,17 @@
   card.id = "wiki-card"; card.setAttribute("role", "group"); card.setAttribute("aria-label", "Link"); card.hidden = true;
   doc.body.append(pop, live, card);
   if (win.CSSStyleSheet && doc.adoptedStyleSheets) { sheet = new win.CSSStyleSheet(); doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat([sheet]); }
-  // Below the caret, or above it when the space below is taken by the keyboard, the formatting bar and the tab bar.
-  function place(target, pos, w) {
+  // The card is a margin note (js/margin.js, which js/alts.js fetches); the list stays at the caret.
+  var cardAt = 0;
+  function pin(pos) { cardAt = pos; if (S.margin) S.margin(card, view.coordsAtPos(pos), 240); }
+  // The list: below the caret, or above it when the keyboard, the formatting bar and the tab bar take the space below.
+  function place(pos) {
     if (!sheet) return;
-    var c = view.coordsAtPos(pos), vw = win.innerWidth, vv = win.visualViewport, left = Math.max(8, Math.min(c.left, vw - w - 8));
-    var room = (vv ? vv.offsetTop + vv.height : win.innerHeight) - 110, h = doc.getElementById(target).offsetHeight || 120;
+    var c = view.coordsAtPos(pos), vw = win.innerWidth, vv = win.visualViewport, left = Math.max(8, Math.min(c.left, vw - 268));
+    var room = (vv ? vv.offsetTop + vv.height : win.innerHeight) - 110, h = pop.offsetHeight || 120;
     var top = c.bottom + 6 + h > room && c.top - 6 - h > 60 ? c.top - 6 - h : c.bottom + 6;
-    sheet.replaceSync("#" + target + "{left:" + Math.round(left) + "px;top:" + Math.round(top) + "px;max-width:" + (vw - 16) + "px}");
-    shown[target] = pos;
+    sheet.replaceSync("#wiki-list{left:" + Math.round(left) + "px;top:" + Math.round(top) + "px;max-width:" + (vw - 16) + "px}");
   }
-  var shown = {};
   var ctx = null, items = [], active = 0;
   function context(state) {
     var s = state.selection;
@@ -116,7 +117,7 @@
     view.dom.setAttribute("aria-controls", "wiki-list");
     view.dom.setAttribute("aria-autocomplete", "list");
     draw();
-    place("wiki-list", c.to, 260);
+    place(c.to);
     if (was) live.textContent = items.length + (items.length === 1 ? " note" : " notes") + " to link to. Up and Down choose, Enter links, Escape closes.";
     else live.textContent = items[active].label;
   }
@@ -148,7 +149,7 @@
     else card.append(el("span", "wiki-k", "no note yet"));
     if (b) card.append(b);
     card.hidden = false;
-    place("wiki-card", l.pos, 240);
+    pin(l.pos);
     return b;
   }
   function mkBtn(label, fn) { var b = el("button", "btn small", label); b.type = "button"; b.addEventListener("click", fn); b.addEventListener("pointerdown", function (e) { e.preventDefault(); }); return b; }
@@ -200,8 +201,8 @@
   view.dom.addEventListener("blur", function () { setTimeout(function () { if (!card.contains(doc.activeElement)) { hideCard(); closeList(); } }, 120); });
   // A scroll or a resize moves the page under the list: it follows the caret instead of closing.
   function follow2() {
-    if (!pop.hidden && ctx) place("wiki-list", ctx.to, 260);
-    else if (!card.hidden) place("wiki-card", shown["wiki-card"], 240);
+    if (!pop.hidden && ctx) place(ctx.to);
+    else if (!card.hidden) pin(cardAt);
   }
   win.addEventListener("resize", follow2);
   win.addEventListener("scroll", follow2, true);

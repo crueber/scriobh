@@ -1,0 +1,8 @@
+{{define "arrange-head"}}{{/* The head of the four Arrange pages: the title with its quiet line, and the words that move between them (plain links).
+  Pass Slug, Here (outline, cards, board or timeline), ID (the h1's id), Title and Tip. */}}<div class="a-head"><h1 id="{{.ID}}" tabindex="-1">{{.Title}}</h1>{{if .Tip}}<p class="a-tip">{{.Tip}}</p>{{end}}</div>
+<nav class="a-words" aria-label="Arrange">
+  <a href="/p/{{.Slug}}/outline"{{if eq .Here "outline"}} aria-current="page"{{end}}>Outline</a>
+  <a href="/p/{{.Slug}}/cards"{{if eq .Here "cards"}} aria-current="page"{{end}}>Cards</a>
+  <a href="/p/{{.Slug}}/board"{{if eq .Here "board"}} aria-current="page"{{end}}>Board</a>
+  <a href="/p/{{.Slug}}/timeline"{{if eq .Here "timeline"}} aria-current="page"{{end}}>Timeline</a>
+</nav>{{end}}

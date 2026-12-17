@@ -385,7 +385,7 @@ func quotas(c *ops.Ctx, _ QuotaIn) (QuotaOut, error) {
 	_ = q.QueryRowContext(c, `SELECT COALESCE(SUM(bytes), 0) FROM import_drafts WHERE status IN ('open','applying') AND source_kind = 'upload'`).Scan(&staged)
 	out.Instance = []QuotaLine{
 		{Name: "Attachment storage, whole instance", Used: used("instance"), Limit: s.Limits.InstanceBytes, Unit: "bytes"},
-		{Name: "Attachment storage, the fullest project or Compendium", Used: biggest, Limit: s.Limits.OwnerBytes, Unit: "bytes"},
+		{Name: "Attachment storage, the fullest project or Canon", Used: biggest, Limit: s.Limits.OwnerBytes, Unit: "bytes"},
 		{Name: "Largest single file allowed", Used: 0, Limit: s.Limits.MaxBytes, Unit: "bytes"},
 		{Name: "Imports in progress (files held for review)", Used: staged, Limit: s.ImportStageBytes, Unit: "bytes"},
 		{Name: "People", Used: users, Unit: "count"},

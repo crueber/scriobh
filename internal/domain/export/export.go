@@ -151,6 +151,7 @@ type doc struct {
 	// Outline metadata, read for the mirror's manifest; the export itself
 	// does not use it.
 	SynopsisShort, SynopsisLong, Pov, Location, StoryDate, StoryDateEnd string
+	Label                                                               string
 	TargetWords                                                         int
 	Include                                                             bool
 	// The entities the point of view and location are linked to, with the
@@ -191,7 +192,7 @@ func loadWith(ctx context.Context, d *db.DB, projectID string, capped bool) (pro
 	if p.Editions, eerr = loadEditions(ctx, tx, projectID); eerr != nil {
 		return projectRow{}, nil, eerr
 	}
-	const live = ` FROM documents WHERE project_id = ? AND deleted_at IS NULL AND compendium_id IS NULL AND kind <> 'research'`
+	const live = ` FROM documents WHERE project_id = ? AND deleted_at IS NULL AND canon_id IS NULL AND kind <> 'research'`
 	var count, words, size int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(word_count), 0), COALESCE(sum(length(CAST(content AS BLOB))), 0)`+live, projectID).Scan(&count, &words, &size); err != nil {
 		return projectRow{}, nil, err
@@ -207,7 +208,7 @@ func loadWith(ctx context.Context, d *db.DB, projectID string, capped bool) (pro
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(parent_id,''), kind, title, content, status, position, revision, word_count,
 		synopsis_short, synopsis_long, pov, location, story_date, story_date_end, target_words, include_in_compile,
-		pov_entity_id, location_entity_id`+live, projectID)
+		pov_entity_id, location_entity_id, label`+live, projectID)
 	if err != nil {
 		return projectRow{}, nil, err
 	}
@@ -219,7 +220,7 @@ func loadWith(ctx context.Context, d *db.DB, projectID string, capped bool) (pro
 		x := &doc{}
 		var pe, le sql.NullString
 		if err := rows.Scan(&x.ID, &x.ParentID, &x.Kind, &x.Title, &x.Content, &x.Status, &x.Position, &x.Revision, &x.WordCount,
-			&x.SynopsisShort, &x.SynopsisLong, &x.Pov, &x.Location, &x.StoryDate, &x.StoryDateEnd, &x.TargetWords, &x.Include, &pe, &le); err != nil {
+			&x.SynopsisShort, &x.SynopsisLong, &x.Pov, &x.Location, &x.StoryDate, &x.StoryDateEnd, &x.TargetWords, &x.Include, &pe, &le, &x.Label); err != nil {
 			return projectRow{}, nil, err
 		}
 		if pe.Valid {

@@ -3,6 +3,21 @@
 import { build, findChromium, rm, signIn, startServer, tempDir } from "./harness.mjs";
 import { join } from "node:path";
 
+// The writing page opens with its top bar and format bar in and takes them away on the first key that types (Instrument I2, js/edges.js).
+// Scripts that test something else press those bars' buttons while they type, so every page the kit opens keeps them in: this puts the
+// edges class back on the writing page's body whenever the page takes it off. It changes nothing in the app. A script that tests the
+// page at rest (e2e-still, e2e-saves, e2e-arrival) sets kit.atRest = true before it opens a page; one page lets go with window.__atRest = true.
+export function pinEdges() {
+  const pin = () => { const b = document.body; if (!window.__atRest && b && b.classList.contains("write") && !b.classList.contains("edges")) b.classList.add("edges"); };
+  document.addEventListener("DOMContentLoaded", () => { if (!document.body) return; pin(); new MutationObserver(pin).observe(document.body, { attributes: true, attributeFilter: ["class"] }); }); // no body: an SVG or an image
+}
+
+export async function railOpen(page) {
+  if ((page.viewportSize() || { width: 1280 }).width < 1024 || (await page.locator("#rail .rail-head").isVisible())) return;
+  await page.locator("#rail .tree-row").first().hover();
+  await page.locator("#rail .rail-head").waitFor({ timeout: 5000 });
+}
+
 export async function createKit(title, opts = {}) {
   const { chromium } = await import("playwright");
   const tmp = tempDir();
@@ -38,7 +53,7 @@ export async function createKit(title, opts = {}) {
       if (kit.allowed.some((re) => re.test(t))) return;
       note(`console ${m.type()}: ${t.slice(0, 200)} ${m.location().url || ""}`);
     });
-    page.on("pageerror", (e) => note(`uncaught: ${e.message}`));
+    page.on("pageerror", (e) => note(`uncaught: ${e.message}` + (process.env.E2E_STACK ? " " + e.stack : "")));
     // A page being unloaded after a server restart (new port) may still send its
     // keepalive lease release to the origin it was served from; that origin is
     // ours. Only an origin this run never served is off-origin.
@@ -62,7 +77,67 @@ export async function createKit(title, opts = {}) {
       window.__csp = [];
       document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI || "inline"}`));
     });
+    if (!kit.atRest) await ctx.addInitScript(pinEdges);
     return ctx;
+  };
+  // A word of the writing page's drawer (#itab-<name>: canon, notes, comments, versions, details, ai). The drawer starts closed (Instrument
+  // I2): this opens it with its bar button first, as a person would (or by the page's own call where the button is not shown, on a phone),
+  // then presses the word. The old names still work: scene is Characters & places, and alts, stash and lab, which are Revising's now and
+  // have no word, open by the page's own call (the Revising sheet where there is one).
+  kit.tab = async (page, name) => {
+    await page.waitForFunction(() => !!(window.scriobh && window.scriobh.inspector), null, { timeout: 12000 });
+    name = { scene: "canon", compendium: "canon" }[name] || name;
+    const word = await page.locator(`#itab-${name}`).count();
+    if (!word) { await page.evaluate((n) => window.scriobh.inspector.open(n), name); return; }
+    if (!(await page.locator("#inspector.is-open").count())) {
+      if (await page.locator("#insp-open").isVisible()) await page.locator("#insp-open").click();
+      else if (await page.locator("#pstrip").count()) { await kit.strip(page); await page.locator("#pstrip .insp-open:not([data-panel])").click(); } // Notes on the phone's strip
+      else await page.evaluate((n) => window.scriobh.inspector.open(n), name);
+      await page.locator("#inspector.is-open").waitFor({ timeout: 5000 });
+    }
+    await page.locator(`#itab-${name}`).scrollIntoViewIfNeeded();
+    await page.locator(`#itab-${name}`).click();
+  };
+  // A word of the Revising sheet (Instrument I3): "alts" (Other wordings), "stash" (Put aside) or "lab" (Checks). The sheet is a modal dialog
+  // opened by the pill, the Revise menu, the palette or a margin note, which the scripts that test those press; every other script opens
+  // it with the page's own call, as kit.tab does for the drawer where its button is not shown, and then presses the word as a person would.
+  kit.revising = async (page, word) => {
+    await page.waitForFunction(() => !!(window.scriobh && window.scriobh.revising), null, { timeout: 15000 });
+    if (!(await page.locator("#revising[open]").count())) {
+      await page.evaluate((w) => window.scriobh.revising.open(w), word);
+      await page.locator("#revising[open]").waitFor({ timeout: 8000 });
+    }
+    await page.locator(`#rtab-${word}`).click();
+    await page.locator(`#ipanel-${word}`).waitFor({ state: "visible", timeout: 8000 });
+  };
+  // Shut the sheet by its Close button, as a person with no keyboard would.
+  kit.revisingClose = async (page) => {
+    if (await page.locator("#revising[open]").count()) await page.locator("#rev-close").click();
+    await page.locator("#revising[open]").waitFor({ state: "detached", timeout: 5000 });
+  };
+  // The writing page's rail at 1024 px and wider: at rest it is a column of marks, its head, add button, filter and cover row out
+  // of sight until it is pointed at or focused (Instrument I2). This points at it, as a person would; it stays open while the
+  // pointer is in it. Narrower, the tree is in its drawer and this does nothing.
+  kit.rail = railOpen;
+  // The phone's strip (Instrument I2, DESIGN.md "The phone"): below 1024 px the page is the text, the marks and the dot, and the dot
+  // brings up the strip (Chapters, Cast, Notes, Find, More). kit.strip opens it as a person would, by a tap on a touch screen and a
+  // click otherwise; kit.chapters opens the manuscript from it, and kit.more the More menu (the book's places, the account).
+  kit.strip = async (page) => {
+    if (await page.locator("#pstrip:popover-open").count()) return;
+    const dot = page.locator("#save-state");
+    await dot.waitFor({ state: "visible", timeout: 12000 });
+    if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) await dot.tap(); else await dot.click();
+    await page.locator("#pstrip:popover-open").waitFor({ timeout: 5000 });
+  };
+  kit.chapters = async (page) => {
+    await kit.strip(page);
+    await page.locator("#tree-toggle").click();
+    await page.locator("#rail.is-open").waitFor({ timeout: 5000 });
+  };
+  kit.more = async (page) => {
+    await kit.strip(page);
+    await page.locator('#pstrip [popovertarget="account"]').click();
+    await page.locator("#account:popover-open").waitFor({ timeout: 5000 });
   };
   kit.signedIn = async (opts = {}, who) => {
     const ctx = await kit.newContext({ viewport: { width: 1280, height: 800 }, ...opts });

@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/cover.css"}}"><script src="{{asset "js/cover.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/finish.css"}}"><script src="{{asset "js/cover.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="{{$.T "cover.crumb"}}"><a href="/">{{template "icon" "chevron-left"}}<span>{{$.T "cover.library"}}</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "cover.title"}}</span></nav>
 {{end}}
@@ -75,17 +75,17 @@
 
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings cv" id="cover" data-project="{{.Project.ID}}" data-msg="{{json ($.Msgs "cover.js.")}}">
-  <h1>{{$.T "cover.title"}}</h1>
-  <p class="sub">{{.Project.Title}}. {{$.T "cover.intro"}}</p>
+<div class="settings fin cv" id="cover" data-project="{{.Project.ID}}" data-msg="{{json ($.Msgs "cover.js.")}}">
+  <div class="fin-head"><div><span class="caps">{{$.T "fin.caps"}}</span><h1>{{$.T "cover.title"}}</h1><p class="sub">{{.Project.Title}}. {{$.T "cover.intro"}}</p></div></div>
+  {{template "finish-words" (dict "P" $ "Slug" .Slug "At" "cover" "Role" .Project.Role)}}
   {{if .Flash}}<p class="saved" role="status" id="cv-flash">{{.Flash}}</p>{{end}}
   {{if .Error}}<div class="cv-error" role="alert" id="cv-msg" tabindex="-1"><p>{{.Error}}</p>{{if .Conflict}}<p><a class="btn small" href="/p/{{.Slug}}/cover">{{$.T "cover.reload"}}</a></p>{{end}}</div>{{end}}
   {{if and .Conflict .Yours .Saved}}<div class="cv-versions">
     <section aria-labelledby="cv-ver-yours"><h2 id="cv-ver-yours">{{$.T "cover.ver_yours"}}</h2><p class="fine">{{$.T "cover.ver_yours_h"}}</p>
-      <dl class="cv-facts"><div><dt>{{$.T "cover.shape"}}</dt><dd>{{.Yours.Shape}}</dd></div><div><dt>{{$.T "cover.trim"}}</dt><dd>{{.Yours.Trim}}</dd></div><div><dt>{{$.T "cover.alt"}}</dt><dd>{{if .Yours.Alt}}{{.Yours.Alt}}{{else}}{{$.T "cover.ver_no_alt"}}{{end}}</dd></div></dl></section>
+      <dl class="facts cv-facts"><dt>{{$.T "cover.shape"}}</dt><dd>{{.Yours.Shape}}</dd><dt>{{$.T "cover.trim"}}</dt><dd>{{.Yours.Trim}}</dd><dt>{{$.T "cover.alt"}}</dt><dd>{{if .Yours.Alt}}{{.Yours.Alt}}{{else}}{{$.T "cover.ver_no_alt"}}{{end}}</dd></dl></section>
     <section aria-labelledby="cv-ver-saved"><h2 id="cv-ver-saved">{{$.T "cover.ver_saved"}}</h2><p class="fine">{{$.T "cover.ver_saved_h"}}</p>
       {{if .Saved.Shown}}<img class="cv-ver-img" src="{{.Saved.Thumb}}" alt="" decoding="async">{{end}}
-      <dl class="cv-facts"><div><dt>{{$.T "cover.shape"}}</dt><dd>{{.Saved.Shape}}</dd></div><div><dt>{{$.T "cover.trim"}}</dt><dd>{{.Saved.Trim}}</dd></div><div><dt>{{$.T "cover.alt"}}</dt><dd>{{if .Saved.Alt}}{{.Saved.Alt}}{{else}}{{$.T "cover.ver_no_alt"}}{{end}}</dd></div></dl></section>
+      <dl class="facts cv-facts"><dt>{{$.T "cover.shape"}}</dt><dd>{{.Saved.Shape}}</dd><dt>{{$.T "cover.trim"}}</dt><dd>{{.Saved.Trim}}</dd><dt>{{$.T "cover.alt"}}</dt><dd>{{if .Saved.Alt}}{{.Saved.Alt}}{{else}}{{$.T "cover.ver_no_alt"}}{{end}}</dd></dl></section>
   </div>{{end}}
   {{range .Notes}}<p class="cv-note" role="status">{{.Text}}</p>{{end}}
   <p class="sr-only" id="cv-live" role="status" aria-live="polite"></p>
@@ -138,11 +138,11 @@
       </div>
       {{with .Wrap}}{{if .Measured}}
       <h3 id="cv-measured-h">{{$.T "cover.measured_h"}}</h3>
-      <dl class="cv-facts" aria-labelledby="cv-measured-h">
-        <div><dt>{{$.T "cover.m_dpi"}}</dt><dd>{{$.T "cover.m_dpi_v" "dpi" (printf "%.0f" .DPI) "trim" (iso $d.TrimWord)}}</dd></div>
-        <div><dt>{{$.T "cover.m_spine"}}</dt><dd>{{$.T "cover.m_spine_v" "in" .SpineIn "pages" (num .SpinePages) "paper" $d.Paper}}</dd></div>
-        <div><dt>{{$.T "cover.m_size"}}</dt><dd>{{$.T "cover.m_size_v" "w" .WidthIn "px" (num .PW) "h" (num .PH)}}</dd></div>
-        <div><dt>{{$.T "cover.m_front"}}</dt><dd>{{if eq .FrontOn "right"}}{{$.T "cover.m_front_right"}}{{else}}{{$.T "cover.m_front_left"}}{{end}}</dd></div>
+      <dl class="facts cv-facts" aria-labelledby="cv-measured-h">
+        <dt>{{$.T "cover.m_dpi"}}</dt><dd>{{$.T "cover.m_dpi_v" "dpi" (printf "%.0f" .DPI) "trim" (iso $d.TrimWord)}}</dd>
+        <dt>{{$.T "cover.m_spine"}}</dt><dd>{{$.T "cover.m_spine_v" "in" .SpineIn "pages" (num .SpinePages) "paper" $d.Paper}}</dd>
+        <dt>{{$.T "cover.m_size"}}</dt><dd>{{$.T "cover.m_size_v" "w" .WidthIn "px" (num .PW) "h" (num .PH)}}</dd>
+        <dt>{{$.T "cover.m_front"}}</dt><dd>{{if eq .FrontOn "right"}}{{$.T "cover.m_front_right"}}{{else}}{{$.T "cover.m_front_left"}}{{end}}</dd>
       </dl>
       <figure class="cv-art">
         <svg class="cv-wrapsvg" viewBox="0 0 {{.PW}} {{.PH}}" role="img" aria-labelledby="cv-art-t cv-art-d">
@@ -155,9 +155,9 @@
         </svg>
         <figcaption>
           <ul class="cv-key" aria-label="{{$.T "cover.art_key"}}">
-            <li><span class="cv-sw cv-sw-cut" aria-hidden="true"></span>{{$.T "cover.key_cut"}}</li>
-            <li><span class="cv-sw cv-sw-fold" aria-hidden="true"></span>{{$.T "cover.key_fold"}}</li>
-            <li><span class="cv-sw cv-sw-margin" aria-hidden="true"></span>{{$.T "cover.key_margin"}}</li>
+            <li><span class="cv-ln cv-ln-cut" aria-hidden="true"></span>{{$.T "cover.key_cut"}}</li>
+            <li><span class="cv-ln cv-ln-fold" aria-hidden="true"></span>{{$.T "cover.key_fold"}}</li>
+            <li><span class="cv-ln cv-ln-margin" aria-hidden="true"></span>{{$.T "cover.key_margin"}}</li>
           </ul>
           <p class="fine">{{$.T "cover.art_note"}}</p>
         </figcaption>
@@ -187,10 +187,10 @@
   </section>
   {{end}}
   {{else}}
-  <dl class="cv-facts">
-    <div><dt>{{$.T "cover.shape"}}</dt><dd>{{if eq .Shape "sides"}}{{$.T "cover.shape_sides"}}{{else if eq .Shape "wrap"}}{{$.T "cover.shape_wrap"}}{{else}}{{$.T "cover.shape_generated"}}{{end}}</dd></div>
-    <div><dt>{{$.T "cover.trim"}}</dt><dd>{{range .Trims}}{{if .Selected}}{{.Label}}{{end}}{{end}}</dd></div>
-    {{if .SavedAlt}}<div><dt>{{$.T "cover.alt"}}</dt><dd>{{.SavedAlt}}</dd></div>{{end}}
+  <dl class="facts cv-facts">
+    <dt>{{$.T "cover.shape"}}</dt><dd>{{if eq .Shape "sides"}}{{$.T "cover.shape_sides"}}{{else if eq .Shape "wrap"}}{{$.T "cover.shape_wrap"}}{{else}}{{$.T "cover.shape_generated"}}{{end}}</dd>
+    <dt>{{$.T "cover.trim"}}</dt><dd>{{range .Trims}}{{if .Selected}}{{.Label}}{{end}}{{end}}</dd>
+    {{if .SavedAlt}}<dt>{{$.T "cover.alt"}}</dt><dd>{{.SavedAlt}}</dd>{{end}}
   </dl>
   <p class="fine">{{$.T "cover.read_only"}}</p>
   {{end}}

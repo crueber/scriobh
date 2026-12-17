@@ -6,30 +6,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/scenes"
 	"github.com/crueber/scriobh/internal/domain/timeline"
 )
 
-// timeline.md is written in a project's compendium/ folder, and in a
-// standalone Compendium's folder: deterministic, rewritten when an event, a
+// timeline.md is written in a project's canon/ folder, and in a
+// standalone Canon's folder: deterministic, rewritten when an event, a
 // scene link or the book's order changes, and quiet when nothing did.
 func TestTimelineFileFollowsTheTimeline(t *testing.T) {
 	e := newEnv(t)
 	e.start()
 	pid := e.project("Book")
-	cid := e.compendium("World")
+	cid := e.canon("World")
 	maire := e.entity(cid, "character", "Máire")
 	harbour := e.entity(cid, "place", "Port Salt")
-	// A standalone Compendium first: it holds the file under its own folder.
+	// A standalone Canon first: it holds the file under its own folder.
 	ev := e.call(e.owner, "timeline.event.create", timeline.CreateIn{ID: cid, Title: "The wedding", StoryDate: "1998-04-12", Description: "At the **harbour**.",
 		Location: harbour, Participants: []timeline.Participant{{Entity: maire, Role: "bride"}}}).(timeline.EventItem).Item
 	e.call(e.owner, "timeline.event.create", timeline.CreateIn{ID: cid, Title: "Long before", StoryDate: "1990"})
 	e.settleAll()
 	standalone := filepath.Join(e.dir, "mirror")
 	var root string
-	for _, p := range globDirs(t, standalone, "compendium-world--*") {
+	for _, p := range globDirs(t, standalone, "canon-world--*") {
 		root = p
 	}
 	if root == "" {
@@ -48,19 +48,19 @@ func TestTimelineFileFollowsTheTimeline(t *testing.T) {
 		t.Errorf("the placeholder is still there")
 	}
 
-	// A project that uses the Compendium takes the file under compendium/, with its scenes and order.
-	e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	// A project that uses the Canon takes the file under canon/, with its scenes and order.
+	e.call(e.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	d := e.doc(pid, "Opening scene", "scene", "She came ashore.\n")
 	e.call(e.owner, "timeline.scene.link", timeline.LinkIn{ID: d.ID, EventID: ev.ID})
 	e.settleAll()
-	pt := read(t, filepath.Join(e.root(pid), "compendium", "timeline.md"))
+	pt := read(t, filepath.Join(e.root(pid), "canon", "timeline.md"))
 	if !strings.Contains(pt, "- told in: Opening scene") || !strings.Contains(pt, "## 1998-04-12: The wedding") || !strings.Contains(pt, "## The order this book tells it") {
 		t.Errorf("project timeline.md:\n%s", pt)
 	}
 	// Setting the book's own order rewrites it; a rebuild of unchanged data writes nothing.
 	e.call(e.owner, "timeline.order.set", timeline.OrderSetIn{ID: pid, EventIDs: []string{ev.ID}})
 	e.settleAll()
-	if got := read(t, filepath.Join(e.root(pid), "compendium", "timeline.md")); !strings.Contains(got, "set by hand for this book") {
+	if got := read(t, filepath.Join(e.root(pid), "canon", "timeline.md")); !strings.Contains(got, "set by hand for this book") {
 		t.Errorf("the order change did not reach timeline.md:\n%s", got)
 	}
 	e.fs.reset()
@@ -68,7 +68,7 @@ func TestTimelineFileFollowsTheTimeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.m.Rebuild(e.ctx, cid); err != nil {
-		t.Logf("rebuild of the Compendium: %v", err)
+		t.Logf("rebuild of the Canon: %v", err)
 	}
 	if n := e.fs.writes(); n != 0 {
 		t.Errorf("a rebuild of unchanged data wrote %d files", n)
@@ -76,7 +76,7 @@ func TestTimelineFileFollowsTheTimeline(t *testing.T) {
 	// A renamed scene (a document change) and a renamed entity both reach it.
 	e.call(e.owner, "entity.update", entities.UpdateIn{ID: maire, Name: strptr("Máire Ní Nolan")})
 	e.settleAll()
-	if got := read(t, filepath.Join(e.root(pid), "compendium", "timeline.md")); !strings.Contains(got, "Máire Ní Nolan (bride)") {
+	if got := read(t, filepath.Join(e.root(pid), "canon", "timeline.md")); !strings.Contains(got, "Máire Ní Nolan (bride)") {
 		t.Errorf("a renamed participant did not reach timeline.md:\n%s", got)
 	}
 }
@@ -96,10 +96,10 @@ func TestEveryMutatingTimelineAndSceneOpReachesTheMirror(t *testing.T) {
 	e := newEnv(t)
 	e.start()
 	pid := e.project("Coverage")
-	cid := e.compendium("Coverage world")
+	cid := e.canon("Coverage world")
 	maire := e.entity(cid, "character", "Máire")
 	harbour := e.entity(cid, "place", "Port Salt")
-	e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+	e.call(e.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	sc := e.outlineDoc(pid)
 	ev := e.call(e.owner, "timeline.event.create", timeline.CreateIn{ID: cid, Title: "First", StoryDate: "2000"}).(timeline.EventItem).Item
 	e.settleAll()

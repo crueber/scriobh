@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Screenshots of the timeline pages for docs/screens/phase-3: the Compendium timeline (list, check, filtered, a bad date,
+// Screenshots of the timeline pages for docs/screens/phase-3: the Canon timeline (list, check, filtered, a bad date,
 // empty, trash, reader), the event page (new with hints and the picker, edit with scenes, read-only), a book's timeline
 // (story order, as told with a moved row, check, empty). 1280x800 (ratio 1) and 390x844 (ratio 2), light and dark, and a
 // spot-check of three other themes.
@@ -28,14 +28,14 @@ const api = async (ctx, method, path, data) => {
 const A = (m, p, d) => api(boot, m, p, d);
 
 // ---- the story world ----------------------------------------------------------------------------------------------
-const C = (await A("POST", "/api/v1/compendiums", { name: "The Salt Road Bible" })).item;
+const C = (await A("POST", "/api/v1/canons", { name: "The Salt Road Bible" })).item;
 const ent = {};
 for (const [k, kind, name] of [["maire", "character", "Máire Nolan"], ["tobias", "character", "Tobias Reeve"], ["ciara", "character", "Ciara Ní Bhriain"], ["harbour", "place", "The Harbour"], ["causeway", "place", "The Causeway"], ["quay", "place", "The Quay House"]]) {
-  ent[k] = (await A("POST", `/api/v1/compendiums/${C.id}/entities`, { kind, name })).item.id;
+  ent[k] = (await A("POST", `/api/v1/canons/${C.id}/entities`, { kind, name })).item.id;
 }
 const ev = {};
 const mk = async (key, title, date, end, label, place, who, description = "") => {
-  ev[key] = (await A("POST", `/api/v1/compendiums/${C.id}/timeline/events`, { title, story_date: date, story_date_end: end, story_label: label, location: place, description, participants: who.map(([e, r]) => ({ entity: e, role: r })) })).item.id;
+  ev[key] = (await A("POST", `/api/v1/canons/${C.id}/timeline/events`, { title, story_date: date, story_date_end: end, story_label: label, location: place, description, participants: who.map(([e, r]) => ({ entity: e, role: r })) })).item.id;
 };
 await mk("founded", "The harbour wall is finished", "1990-06", "", "Spring, Year 1", "The Harbour", [["Tobias Reeve", "mason"]], "Forty years of work, and the first boat ties up the day after.");
 await mk("born", "Máire is born at the Quay House", "1991-02-14", "", "", "The Quay House", [["Máire Nolan", "newborn"]]);
@@ -52,7 +52,7 @@ await mk("rumour", "A rumour of the old road", "", "", "Before anyone counted", 
 await mk("legend", "Why the lantern is lit", "", "", "", "", [], "Told differently by everyone who tells it.");
 
 const P = (await A("POST", "/api/v1/projects", { title: "The Salt Road", kind: "novel", word_goal: 80000, author_name: "Máire Nolan" })).item;
-await A("PUT", `/api/v1/projects/${P.id}/compendium`, { compendium_id: C.id });
+await A("PUT", `/api/v1/projects/${P.id}/canon`, { canon_id: C.id });
 const seeded = (await A("GET", `/api/v1/projects/${P.id}/docs`)).order[0];
 const doc = {};
 const chapter = async (key, title, date, end = "") => {
@@ -69,17 +69,17 @@ await chapter("five", "The lantern", "2007-10");
 await chapter("six", "An undated aside", "");
 await A("POST", `/api/v1/docs/${seeded}/trash`);
 for (const [d, e] of [["one", "wedding"], ["two", "ledger"], ["three", "letter"], ["five", "lantern"]]) await A("POST", `/api/v1/docs/${doc[d]}/timeline-events`, { event_id: ev[e] });
-const empty = (await A("POST", "/api/v1/compendiums", { name: "A Fresh Bible" })).item;
+const empty = (await A("POST", "/api/v1/canons", { name: "A Fresh Bible" })).item;
 const bare = (await A("POST", "/api/v1/projects", { title: "Fresh Page", kind: "novel" })).item;
 const trashedEvent = ev.legend;
 await A("DELETE", `/api/v1/timeline/events/${trashedEvent}`);
 
-// A reader of the Compendium: sign them in once, then an administrator adds them.
+// A reader of the Canon: sign them in once, then an administrator adds them.
 const readerCtx = await browser.newContext();
 await signIn(await readerCtx.newPage(), base, "reader@dev.scriobh");
 const adminCtx = await browser.newContext();
 await signIn(await adminCtx.newPage(), base, "admin@dev.scriobh");
-await api(adminCtx, "POST", `/api/v1/compendiums/${C.id}/members`, { email: "reader@dev.scriobh", role: "reader" });
+await api(adminCtx, "POST", `/api/v1/canons/${C.id}/members`, { email: "reader@dev.scriobh", role: "reader" });
 const cookies = await boot.cookies();
 const readerCookies = await readerCtx.cookies();
 
@@ -90,22 +90,22 @@ const ppage = (q = "", slug = P.slug) => `${base}/p/${slug}/timeline${q}`;
 async function states(page, shot, size) {
   const go = async (url) => { await page.goto(url, { waitUntil: "load" }); await page.evaluate(() => document.fonts.ready); await sleep(200); };
   await go(cpage());
-  await shot("comp-list", { fullPage: true, at: [null, "#tl-strip", "#tl-events"] });
+  await shot("canon-list", { fullPage: true, at: [null, "#tl-strip", "#tl-events"] });
   await page.getByRole("link", { name: "Check timeline" }).click();
   await page.locator("#tl-check-body .tl-find").first().waitFor();
   await sleep(150);
   await page.locator("#tl-check").scrollIntoViewIfNeeded();
-  await shot("comp-check", { fullPage: true, at: ["#tl-check"] });
+  await shot("canon-check", { fullPage: true, at: ["#tl-check"] });
   await go(cpage("?from=1998&to=1999"));
-  await shot("comp-range", { fullPage: size === "desktop" });
+  await shot("canon-range", { fullPage: size === "desktop" });
   await go(cpage(`?entity=${ent.tobias}&from=2012`));
-  await shot("comp-filtered-empty", { fullPage: true, at: ["#tl-events"] });
+  await shot("canon-filtered-empty", { fullPage: true, at: ["#tl-events"] });
   await go(cpage("?from=1998-4"));
-  await shot("comp-bad-date", { fullPage: true, at: ["#tl-events"] });
+  await shot("canon-bad-date", { fullPage: true, at: ["#tl-events"] });
   await go(cpage("?trash=1"));
-  await shot("comp-trash", { fullPage: true, at: ["#tl-events"] });
+  await shot("canon-trash", { fullPage: true, at: ["#tl-events"] });
   await go(cpage("", empty.slug));
-  await shot("comp-empty", { fullPage: true, at: ["#tl-events"] });
+  await shot("canon-empty", { fullPage: true, at: ["#tl-events"] });
   await go(cpage("/events/new"));
   await page.getByLabel("Title").fill("The feast");
   await page.getByLabel("Starts").fill("1998-02-30");
@@ -175,7 +175,7 @@ for (const [size, opts] of Object.entries(sizes)) {
     };
     await states(page, shot, size);
     await ctx.close();
-    // The same Compendium as one of its readers.
+    // The same Canon as one of its readers.
     const rc = await browser.newContext({ ...opts, colorScheme: scheme, serviceWorkers: "block" });
     await rc.addCookies(readerCookies);
     const rp = await rc.newPage();
@@ -183,7 +183,7 @@ for (const [size, opts] of Object.entries(sizes)) {
     await rp.evaluate(() => document.fonts.ready);
     await sleep(200);
     await rp.screenshot({ path: join(out, `timeline-comp-reader-${tag}.png`), fullPage: size === "desktop" });
-    console.log("shot comp-reader", tag);
+    console.log("shot canon-reader", tag);
     await rc.close();
   }
 }
@@ -200,7 +200,7 @@ for (const [name, scheme] of [["sepia", "light"], ["slate", "dark"], ["moss", "d
     await page.goto(cpage(), { waitUntil: "load" });
     await page.evaluate(() => document.fonts.ready);
     await sleep(200);
-    await shot("comp-list", { fullPage: size === "desktop" });
+    await shot("canon-list", { fullPage: size === "desktop" });
     await page.goto(ppage("?order=narrative&check=1"), { waitUntil: "load" });
     await sleep(300);
     await shot("book-check", { fullPage: size === "desktop" });

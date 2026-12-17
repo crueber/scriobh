@@ -18,7 +18,7 @@ import (
 	"github.com/crueber/scriobh/internal/config"
 	"github.com/crueber/scriobh/internal/db"
 	"github.com/crueber/scriobh/internal/domain/account"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/web"
 )
@@ -90,7 +90,11 @@ func basePageFixtures() []fixture {
 	signedOut := Page{Title: "Sign in", Path: "/"}
 	writer := Page{Title: "Library", Path: "/", User: fixtureUser("writer"), CSRF: "tok_writer"}
 	reader := Page{Title: "Library", Path: "/", User: fixtureUser("reader"), CSRF: "tok_reader"}
-	with := func(p Page, title, path string, data any) Page { p.Title, p.Path, p.Data = title, path, data; return p }
+	admin := Page{Title: "Library", Path: "/", User: fixtureUser("admin"), CSRF: "tok_admin"}
+	with := func(p Page, title, path string, data any) Page {
+		p.Title, p.Path, p.Data, p.Swatches = title, path, data, path == "/settings/appearance" // Appearance draws the swatches, so it takes the named themes' sheet
+		return p
+	}
 	form := projectForm{Values: map[string]string{"kind": "blank", "language": "en", "cover_color": "#2F5D50"}, Errors: nil, CSRF: "tok_writer"}
 	bad := projectForm{
 		Values: map[string]string{"title": "<script>alert(1)</script>", "kind": "novel", "language": "en", "word_goal": "lots", "cover_color": "#6B3E4F"},
@@ -109,7 +113,7 @@ func basePageFixtures() []fixture {
 	libView := func(state string, items []projects.Project) libraryData {
 		return libraryData{Projects: items, State: state, CSRF: "tok_writer", IsWriter: true}
 	}
-	return append(append(researchPageFixtures(writer, reader), []fixture{
+	return append(append(append(researchPageFixtures(writer, reader), labFixtures()...), []fixture{
 		{"signin", signedOut},
 		{"offline", Page{Title: "Offline"}},
 		{"library", with(writer, "Library", "/", lib(nil, ""))},
@@ -130,8 +134,14 @@ func basePageFixtures() []fixture {
 		{"library", with(writer, "Trash", "/?state=trashed", libView("trashed", nil))},
 		{"library", with(writer, "Trash", "/?state=trashed", libView("trashed", trashedFixture(pr[:2])))},
 		{"settings", with(writer, "Settings", "/settings", settingsFixture(""))},
-		{"settings", with(writer, "Settings", "/settings", settingsBackupsFixture(false))},
-		{"settings", with(writer, "Settings", "/settings", settingsBackupsFixture(true))},
+		{"settings", with(writer, "Appearance", "/settings/appearance", settingsPartFixture("appearance"))},
+		{"settings", with(writer, "Writing", "/settings/writing", settingsPartFixture("writing"))},
+		{"settings", with(writer, "Studio settings", "/settings/studio", settingsPartFixture("studio"))},
+		{"settings", with(writer, "Mail", "/settings/mail", settingsPartFixture("mail"))},
+		{"settings", with(writer, "Agents and keys", "/settings/agents", settingsPartFixture("agents"))},
+		{"settings", with(writer, "Desktop", "/settings/desktop", settingsPartFixture("desktop"))},
+		{"admin", with(admin, "Backups", "/admin/backups", adminBackupsFixture(false))},
+		{"admin", with(admin, "Backups", "/admin/backups", adminBackupsFixture(true))},
 		{"import", with(writer, "Import", "/import", importData{Caps: caps()})},
 		{"import", with(writer, "Import into The Salt Road", "/p/the-salt-road/import", importData{Into: importTarget(), Caps: caps()})},
 		{"import-repo", with(writer, "Import from a Git repository", "/import/git", repoImportData{Caps: caps(), RepoMiB: 512,
@@ -151,21 +161,21 @@ func basePageFixtures() []fixture {
 		{"project-actions", with(writer, "The Salt Road", "/ui/projects/prj_a/menu", tileData{P: ownerFixture(pr[0]), State: "active", CSRF: "tok_writer"})},
 		{"project-actions", with(writer, "Hedgerow", "/ui/projects/prj_d/menu", tileData{P: pr[3], State: "active", CSRF: "tok_writer"})},
 		{"project-purge", with(writer, "Delete", "/ui/projects/prj_a/purge", purgeData{P: trashedFixture(pr[:1])[0], CSRF: "tok_writer", Error: "Type the project's exact title to confirm.", Typed: "The Salt"})},
-		{"compendiums", with(writer, "Compendiums", "/compendiums", compendiumsFixture("active", true))},
-		{"compendiums", with(writer, "Compendiums", "/compendiums", compendiumsFixture("empty", true))},
-		{"compendiums", with(reader, "Compendiums", "/compendiums", compendiumsFixture("empty", false))},
-		{"compendiums", with(writer, "Compendiums", "/compendiums?state=archived", compendiumsFixture("archived", true))},
-		{"compendiums", with(writer, "Compendiums", "/compendiums?state=trashed", compendiumsFixture("trashed", true))},
-		{"compendium-new", with(writer, "New Compendium", "/ui/compendiums/new", compNewFixture(false))},
-		{"compendium-new", with(writer, "New Compendium", "/ui/compendiums/new", compNewFixture(true))},
-		{"compendium-purge", with(writer, "Delete", "/ui/compendiums/cmp_a/purge", compPurgeFixture(true))},
-		{"compendium", with(writer, "The Salt Road Bible", "/c/the-salt-bible", compOverviewFixture("owner"))},
-		{"compendium", with(writer, "The Salt Road Bible", "/c/the-salt-bible", compOverviewFixture("editor"))},
-		{"compendium", with(reader, "The Salt Road Bible", "/c/the-salt-bible", compOverviewFixture("reader"))},
-		{"project-compendium", with(writer, "Compendium", "/p/the-salt-road/compendium", projCompFixture(true, true, false))},
-		{"project-compendium", with(writer, "Compendium", "/p/the-salt-road/compendium", projCompFixture(false, true, false))},
-		{"project-compendium", with(writer, "Compendium", "/p/the-salt-road/compendium", projCompFixture(true, true, true))},
-		{"project-compendium", with(writer, "Compendium", "/p/the-salt-road/compendium", projCompFixture(true, false, false))},
+		{"canons", with(writer, "Canons", "/canons", canonsFixture("active", true))},
+		{"canons", with(writer, "Canons", "/canons", canonsFixture("empty", true))},
+		{"canons", with(reader, "Canons", "/canons", canonsFixture("empty", false))},
+		{"canons", with(writer, "Canons", "/canons?state=archived", canonsFixture("archived", true))},
+		{"canons", with(writer, "Canons", "/canons?state=trashed", canonsFixture("trashed", true))},
+		{"canon-new", with(writer, "New Canon", "/ui/canons/new", canonNewFixture(false))},
+		{"canon-new", with(writer, "New Canon", "/ui/canons/new", canonNewFixture(true))},
+		{"canon-purge", with(writer, "Delete", "/ui/canons/cmp_a/purge", canonPurgeFixture(true))},
+		{"canon", with(writer, "The Salt Road Bible", "/c/the-salt-bible", canonOverviewFixture("owner"))},
+		{"canon", with(writer, "The Salt Road Bible", "/c/the-salt-bible", canonOverviewFixture("editor"))},
+		{"canon", with(reader, "The Salt Road Bible", "/c/the-salt-bible", canonOverviewFixture("reader"))},
+		{"project-canon", with(writer, "Canon", "/p/the-salt-road/canon", projCanonFixture(true, true, false))},
+		{"project-canon", with(writer, "Canon", "/p/the-salt-road/canon", projCanonFixture(false, true, false))},
+		{"project-canon", with(writer, "Canon", "/p/the-salt-road/canon", projCanonFixture(true, true, true))},
+		{"project-canon", with(writer, "Canon", "/p/the-salt-road/canon", projCanonFixture(true, false, false))},
 		{"people", with(writer, "People", "/p/the-salt-road/people", peopleFixture(true, true))},
 		{"people", with(writer, "People", "/p/the-salt-road/people", peopleFixture(true, false))},
 		{"people", with(writer, "People", "/p/the-salt-road/people", peopleFixture(false, true))},
@@ -210,6 +220,8 @@ func basePageFixtures() []fixture {
 		{"goals", with(writer, "Goals The Salt Road", "/p/p-a/goals", goalsFixture(true, true))},
 		{"goals", with(writer, "Goals The Salt Road", "/p/p-a/goals", goalsFixture(true, false))},
 		{"goals", with(writer, "Goals The Salt Road", "/p/p-a/goals", goalsFixture(false, false))},
+		{"details", with(writer, "Details of The Salt Road", "/p/p-a/details", detailsFixture(false, false))},
+		{"details", with(writer, "Details of The Salt Road", "/p/p-a/details", detailsFixture(true, true))},
 		{"project-ai", with(writer, "AI The Salt Road", "/p/p-a/ai", aiProjectFixture(true, true, "off"))},
 		{"project-ai", with(writer, "AI The Salt Road", "/p/p-a/ai", aiProjectFixture(false, true, "on"))},
 		{"project-ai", with(reader, "AI The Salt Road", "/p/p-a/ai", aiProjectFixture(false, false, "none"))},
@@ -228,7 +240,7 @@ func basePageFixtures() []fixture {
 		{"file", with(reader, "harbour map.png", "/p/p-a/files/att_img", attDetailFixture(false, false, false))},
 		{"file", with(writer, "tide tables.pdf", "/p/p-a/files/att_pdf", attPDFDetailFixture())},
 		{"file", with(writer, "harbour map.png", "/c/the-salt-bible/files/att_img", attDetailFixture(true, true, false))},
-		{"project-export", with(writer, "Export The Salt Road", "/ui/projects/prj_a/export", exportData{P: ownerFixture(pr[0]), CSRF: "tok_writer", Mode: "bundle", Notes: true, Error: "Too big to export."})},
+		{"project-export", with(writer, "Export The Salt Road", "/ui/projects/prj_a/export", exportData{P: ownerFixture(pr[0]), CSRF: "tok_writer", Mode: "bundle", Notes: true, Page: true, Error: "Too big to export."})},
 		{"new-project", with(writer, "New project", "/ui/projects/new", form)},
 		{"new-project", with(writer, "New project", "/ui/projects/new", bad)},
 		{"error", with(writer, "Not found", "/x", map[string]any{"Heading": "Not found", "Message": "There is nothing here, or you do not have access to it.", "Code": 404})},
@@ -248,17 +260,22 @@ type fragmentFixture struct {
 func baseFragmentFixtures() []fragmentFixture {
 	form := projectForm{Values: map[string]string{"kind": "essay", "language": "ga", "cover_color": "#7A4B2A"}, CSRF: "tok"}
 	bad := projectForm{Values: map[string]string{"title": " "}, Errors: map[string]string{"title": "Give the project a title."}, CSRF: "tok", Status: 422}
-	return append(append(researchFragmentFixtures(), []fragmentFixture{
+	return append(append(append(researchFragmentFixtures(), labFragmentFixtures()...), []fragmentFixture{
 		{"new-project", "new-project-form", form},
 		{"new-project", "new-project-form", bad},
 		{"shortcuts", "shortcuts-dialog", shortcutsFixture("write", true, true)},
 		{"shortcuts", "shortcuts-dialog", shortcutsFixture("app", false, false)},
-		{"project-tile", "project-tile", tileData{P: ownerFixture(fixtureProjects()[0]), State: "active", CSRF: "tok"}},
-		{"project-tile", "project-tile", tileData{P: trashedFixture(fixtureProjects()[:1])[0], State: "trashed", CSRF: "tok"}},
+		{"shelf", "spine", map[string]any{"P": ownerFixture(fixtureProjects()[0]), "State": "active", "CSRF": "tok"}},
+		{"shelf", "shelf-row", map[string]any{"P": trashedFixture(fixtureProjects()[:1])[0], "State": "trashed", "CSRF": "tok"}},
 		{"project-menu", "project-menu", tileData{P: ownerFixture(fixtureProjects()[0]), State: "active", CSRF: "tok"}},
 		{"project-menu", "project-purge", purgeData{P: trashedFixture(fixtureProjects()[:1])[0], CSRF: "tok"}},
 		{"project-export", "project-export", exportData{P: ownerFixture(fixtureProjects()[0]), CSRF: "tok", Mode: "single"}},
 		{"shelf", "shelf", libraryData{Projects: fixtureProjects()[:2], State: "active", CSRF: "tok", IsWriter: true}},
+		{"arrange", "arrange-head", map[string]any{"Slug": "the-salt-road", "Here": "cards", "ID": "b-title", "Title": "Cards", "Tip": "Each card is a chapter."}},
+		{"arrange", "arrange-head", map[string]any{"Slug": "the-salt-road", "Here": "timeline", "ID": "tl-h", "Title": "Timeline", "Tip": ""}},
+		{"shelf", "shelf", libraryData{Projects: trashedFixture(fixtureProjects()[:1]), State: "trashed", CSRF: "tok", IsWriter: true}},
+		{"shelf", "shelf", libraryData{Projects: archivedFixture(fixtureProjects()[:1]), State: "archived", CSRF: "tok", IsWriter: true}},
+		{"shelf", "shelf", libraryData{State: "active", CSRF: "tok", IsWriter: true}},
 		{"boards", "cards-body", cardsFixture(fixtureProjects()[0], true, "", false)},
 		{"boards", "cards-body", cardsFixture(fixtureProjects()[0], true, "idea", false)},
 		{"boards", "cards-body", cardsFixture(fixtureProjects()[0], true, "", true)},
@@ -277,18 +294,17 @@ func baseFragmentFixtures() []fragmentFixture {
 		{"ptabs", "project-more", ptabs("the-salt-road", "", "outline")},
 		{"ctabs", "ctab-desktop", ctabs("the-salt-bible", "entities")},
 		{"ctabs", "ctab-phone", ctabs("the-salt-bible", "overview")},
-		{"compendium-card", "compendium-card", map[string]any{"C": compFixture("owner"), "State": "active", "CSRF": "tok"}},
-		{"compendium-card", "compendium-card", map[string]any{"C": compFixture("reader"), "State": "active", "CSRF": "tok"}},
-		{"compendium-forms", "compendium-new", compNewFixture(false)},
-		{"compendium-forms", "compendium-purge", compPurgeFixture(false)},
+		{"canon-card", "canon-card", map[string]any{"C": canonFixture("owner"), "State": "active", "CSRF": "tok"}},
+		{"canon-card", "canon-card", map[string]any{"C": canonFixture("reader"), "State": "active", "CSRF": "tok"}},
+		{"canon-forms", "canon-new", canonNewFixture(false)},
+		{"canon-forms", "canon-purge", canonPurgeFixture(false)},
 		{"live", "live-marker", map[string]any{"Scope": "project", "ID": "prj_a"}},
 		{"ctabs", "cmore", ctabs("the-salt-bible", "scratch")},
-		{"ctabs", "ccrumb", map[string]any{"C": compendiums.Compendium{Slug: "the-salt-bible", Name: "The Salt Road Bible"}, "Here": "Entities"}},
-		{"ctabs", "comp-banner", &compBanner{Kind: "trashed", ID: "cmp_x", Owner: true, CSRF: "tok"}},
-		{"ctabs", "comp-banner", &compBanner{Kind: "trashed", ID: "cmp_x"}},
-		{"ctabs", "comp-banner", &compBanner{Kind: "archived", ID: "cmp_x", Owner: true, CSRF: "tok"}},
-		{"ctabs", "comp-banner", &compBanner{Kind: "archived", ID: "cmp_x"}},
-		{"backups", "settings-backups", map[string]any{"B": settingsBackupsFixture(true).Backups, "CSRF": "tok", "Saved": ""}},
+		{"ctabs", "ccrumb", map[string]any{"C": canons.Canon{Slug: "the-salt-bible", Name: "The Salt Road Bible"}, "Here": "Entities"}},
+		{"ctabs", "canon-banner", &canonBanner{Kind: "trashed", ID: "cmp_x", Owner: true, CSRF: "tok"}},
+		{"ctabs", "canon-banner", &canonBanner{Kind: "trashed", ID: "cmp_x"}},
+		{"ctabs", "canon-banner", &canonBanner{Kind: "archived", ID: "cmp_x", Owner: true, CSRF: "tok"}},
+		{"ctabs", "canon-banner", &canonBanner{Kind: "archived", ID: "cmp_x"}},
 		{"git-live", "git-live", gitFixture("behind", true)},
 		{"git-parts", "git-setup", gitFixture("new", true)},
 		{"git-parts", "git-form", gitEmptyFixture(true)},
@@ -297,6 +313,17 @@ func baseFragmentFixtures() []fragmentFixture {
 		{"compile-cover", "compile-cover", compileCoverFixture(true)},
 		{"release-live", "release-live", releaseFixture()},
 		{"admin-tabs", "admin-tabs", map[string]any{"T": Page{}, "Tab": "users"}},
+		{"admin-tabs", "admin-tabs", map[string]any{"T": Page{}, "Tab": "backups"}},
+		{"book-side", "book-side", ptabs("the-salt-road", "", "goals", "owner")},
+		{"book-side", "book-side", ptabs("the-salt-road", "", "ai", "reviewer")},
+		{"settings-side", "settings-side", map[string]any{"P": Page{Desktop: true}, "Part": "appearance"}},
+		{"settings-side", "settings-side", map[string]any{"P": Page{}, "Part": "connect"}},
+		{"review-words", "review-words", map[string]any{"P": Page{}, "Slug": "the-salt-road", "Role": "owner", "Cur": "review"}},
+		{"review-words", "review-words", map[string]any{"P": Page{}, "Slug": "the-salt-road", "Role": "reviewer", "Cur": "read"}},
+		{"review-words", "git-words", map[string]any{"P": Page{}, "Slug": "the-salt-road", "Cur": "remotes", "Remote": "rem_1", "Owner": true}},
+		{"otabs", "otabs", Page{Path: "/settings", User: &UserView{ID: "usr_a", Name: "Ada", IsAdmin: true}}},
+		{"otabs", "otabs", Page{Path: "/studio/goals", User: &UserView{ID: "usr_b", Name: "Bea"}}},
+		{"otabs", "otabs", Page{Path: "/p/the-salt-road/compile", User: &UserView{ID: "usr_a", Name: "Ada"}}},
 		{"icon", "icon", "library"},
 		{"labels", "kind-label", "novel"},
 		{"tree", "tree", writeFixture(fixtureProjects()[0], "editor", true).Tree},
@@ -708,36 +735,46 @@ var writeGlue = []string{"js/doc.js", "js/tree.js"}
 // lazyJS lists every script that is fetched on demand, or on one page only, with its own gzip
 // budget instead of the shell's. A new lazy file is registered here, or the shell total counts it.
 var lazyJS = map[string]int{
-	"js/compare.js": 2 * 1024, "js/rowmenu.js": 3 * 1024, "js/link.js": 1536, "js/modes.js": 3 * 1024,
-	"js/compendium.js":    1280,
+	"js/rowmenu.js": 3 * 1024, "js/link.js": 1536, "js/modes.js": 3 * 1024,
+	"js/canon.js":         1280,
+	"js/compare.js":       3 * 1024,  // the conflict comparison (1,294 B) and, from Instrument I3 part D, History's Compare drawn on the writing page: the segments as paragraphs with their marks, the editor hidden and held, the notice, Esc, and the way back with the caret and scroll as they were (2,860 B; ARCHITECTURE.md)
 	"js/format.js":        3200,      // the writing view's formatting bar, the cue when it is wider than the screen, and the selected-words figure: wired a moment after the page loads
 	"js/revise.js":        1792,      // the writing view, after the page has loaded (data-ext): the Revise menu's keys, focus, the press that keeps the selection, the items' shortcuts from the registry, and their state before the menu shows (a new file, so its own limit)
 	"js/alts.js":          16 * 1024, // the writing view: alternatives and ghosts in the text (marks, cycling, keys, menu, the held editor and its checks), and the stash hook
 	"js/split.js":         5 * 1024,  // the writing view: the chapter break at the cursor (doc.split) from the rich editor, the Source view and the chord; most of it is its words, each with its English default (T(key, default)) as the catalogue test requires
-	"js/altpanel.js":      5 * 1024,  // the Alternatives tab of the inspector
-	"js/stash.js":         5 * 1024,  // the Stash tab of the inspector
+	"js/altpanel.js":      5 * 1024,  // Other wordings, the first word of the Revising sheet
+	"js/stash.js":         5 * 1024,  // Put aside, the second word of the Revising sheet
+	"js/revising.js":      2048,      // the writing view, after the page has loaded (data-ext): the Revising sheet's shell (Instrument I3), opened from the pill, the Revise menu, the palette, a margin note and the drawer's calls for its words; its styles and panel scripts come when it is first opened
+	"js/labscreen.js":     2048,      // the Lab's two screens only (the chapter's checks, and a wording's side by side): gives lab.js the little of the writing page it asks for, and sends the wordings screen's own buttons
 	"js/git.js":           2 * 1024,
-	"js/publish.js":       1280, // the release page only: follows an edition being built and uploaded, replacing its own fragment
-	"js/inspector.js":     6400, // the inspector, and the chords that open its Compendium (Alt+Shift+C) and Comments (Alt+Shift+M) tabs, with the hand-off of the editor's selection (want)
-	"js/lock.js":          1536, // the locked page only (another tab holds the chapter): the banner, Take over, and what frees it
-	"js/selbar.js":        2048, // the writing view: the selection bar over a finished selection (Add to Compendium, Look up, Comment), fetched at the first one; its three paths are the chords
-	"js/focus.js":         1536, // the writing view's focus mode (F-1332): the Focus and Leave focus controls, Alt+Shift+F, Escape, the caret and the Source view's place kept on the screen, the session's cookie and a reload that starts out of it
-	"js/phone.js":         1792, // the writing view on a phone (under 640 px): the sheet gives the caret back when a finger opened it (a key gets focus back where it was), a tap on the text or Escape closes it, the caret line is kept above it and the keyboard, and the Aa button shows the formatting strip (U11.3; 1,701 B)
-	"js/resume.js":        1024, // the writing view: the caret and the scroll back after a Back-button, a reload or "Back to writing"; per tab, only while the writer has done nothing
-	"js/lookup.js":        6656, // the Compendium tab of the inspector: one save at a time, the revision and its conflict, the selection, Esc back to the caret, the last save on the way out, the answer to the last thing asked, the scene the events are of, and a note that is not lost
+	"js/publish.js":       1280,     // the release page only: follows an edition being built and uploaded, replacing its own fragment
+	"js/inspector.js":     6400,     // the inspector, and the chords that open its Canon (Alt+Shift+C) and Comments (Alt+Shift+M) tabs, with the hand-off of the editor's selection (want)
+	"js/lock.js":          2048,     // the locked page only (another tab holds the chapter): the banner, Take over, what frees it, and the caret kept across the server's newer text (1.9 KB gzip measured; 1.5 KB before the caret)
+	"js/margin.js":        1536,     // the writing view: the margin's one placer (Instrument I2), fetched by js/alts.js once the page is up
+	"js/edit-marks.js":    17792,    // Edit mode (Instrument I6 part B), fetched only when the body has mode-edit: the margin of every mark (notes, keys, Show in the margin, suggestions as tracked changes, a version or an edition compared on the page) (raised from 17,408 to 17,792 when the notes below 1280 px became overlays: they are placed, opened and put away by script, and nothing is in the text's flow)
+	"js/selbar.js":        2560,     // the writing view: the pill over a finished selection (Instrument I2: ten items where the selection bar had three), fetched at the first one; each item is its chord's path
+	"js/mode.js":          2048,     // the writing page (Instrument I6, F-1369): Write · Edit, the one class on the body, the preference and its mirror in this browser, Alt+Shift+E, and the fetch of Edit's four files once the class is set
+	"js/edit.js":          4 * 1024, // Edit mode only (I6 part A): the left side, the binder over the chapter's cast, fetched by js/mode.js when body.mode-edit is set
+	"js/edges.js":         3072,     // the writing page from 1024 px (Instrument I2b, I2c; raised from 2,560 on 2026-12-16 for the arrival): the bar and the formatting row in on arrival, back on a pointer move or its band, on Esc or by focus, and away on typing; Mod+\\ and Esc for the rail; below 1024 px the phone's strip (I2, F-260)
+	"js/focus.js":         1536,     // the writing view's focus mode (F-1332): the Focus and Leave focus controls, Alt+Shift+F, Escape, the caret and the Source view's place kept on the screen, the session's cookie and a reload that starts out of it
+	"js/phone.js":         1792,     // the writing view on a phone (under 1024 px): the sheet gives the caret back when a finger opened it (a key gets focus back where it was), a tap on the text or Escape closes it, the caret line is kept above it and the keyboard, and the Aa button shows the formatting strip (U11.3; 1,701 B)
+	"js/resume.js":        1024,     // the writing view: the caret and the scroll back after a Back-button, a reload or "Back to writing"; per tab, only while the writer has done nothing
+	"js/lookup.js":        10752,    // 6656 + the 4096 of scene.js, which it took in (I3 part A: the scene's head over the search, the sheet that picks the point of view and the place, the one view moving to the Notes word): the drawer's Characters & places word: one save at a time, the revision and its conflict, the selection, Esc back to the caret, the last save on the way out, the answer to the last thing asked, the scene the events are of, and a note that is not lost
 	"js/live.js":          2 * 1024,
 	"js/livewrite.js":     2 * 1024,
 	"js/mentions.js":      5 * 1024,
 	"js/outsort.js":       2 * 1024,
-	"js/scene.js":         4 * 1024,
 	"js/today.js":         768,
-	"js/versions.js":      6 * 1024, // the Versions panel: the cadence line (the newest version, the next automatic one, the server's numbers), the explainer and the one-click keep, with the line that changes when its window ends (5,120 B before the cadence line, 5,793 B with it; ARCHITECTURE.md)
+	"js/versions.js":      6656, // the Versions panel: the cadence line (the newest version, the next automatic one, the server's numbers), the explainer and the one-click keep, with the line that changes when its window ends (5,120 B before the cadence line, 5,793 B with it), and, in Instrument I3 part D, the drawer's side of Compare (Read it, Changes by word, By paragraph, Go back to this version) in place of the in-sidebar view, 6,518 B (ARCHITECTURE.md)
 	"js/wiki.js":          4 * 1024,
 	"js/themes.js":        1024,      // the Settings theme picker, loaded on that page only
 	"js/import.js":        2560,      // the import pages only: sends a chosen file at once, sends only what an import reads from a chosen folder, says how much has gone, and focuses the control the server marked after a swap (the review is drawn by the server)
 	"js/attach.js":        6144,      // the writing view (upload and insert) and the attachment pages: one file, loaded where files are handled
 	"js/outline.js":       8 * 1024,  // the outline page only: inline edit, reorder by drag and by key, add, merge after each change
+	"js/hand.js":          7680,      // the corkboard and the status board only (Instrument I5): pick a card up and put it down by pointer or keyboard, the landing line, a part squared into a pile, a card turned to its first line, Move to on the board
+	"js/choose.js":        5120,      // the corkboard only (Instrument I5): choose several cards (a box on each, Shift+Space, Mod+A), the bar, and one doc.update or doc.move per card
 	"js/boards.js":        6656,      // the corkboard and the status board only: move a card, edit a synopsis, change a status
+	"js/braid.js":         6400,      // the drawn timeline only (Instrument I5): a mark's glance, an event's form as a sheet, and picking a mark up to put it down on the lived or the told line by pointer or key (a story date, doc.move, timeline.order.set)
 	"js/read.js":          3584,      // reading mode only: page keys, the remembered position, continuous scroll
 	"js/entity.js":        2304,      // the entity bible pages only: the Markdown preview and the live refresh of the list
 	"js/research.js":      5 * 512,   // the research list and board: focus after a change, board keys, live refresh
@@ -753,9 +790,10 @@ var lazyJS = map[string]int{
 	"js/connect.js":       1280,      // the static site, webhooks and connect-an-agent pages: this server's own origin in the snippets, copy buttons, focus on a secret shown once
 	"js/gate.js":          4608,      // every page of a project that has a passphrase, once it is open: the cover over the page when the project locks, the unlock from it, Lock now
 	"js/held.js":          3584,      // every page of a project that has a passphrase: a local draft for every field that is not saved yet, put back after an unlock
-	"js/jump.js":          1024,      // the writing view opened from a search by meaning: scrolls to the passage, selected, and changes nothing
+	"js/passage.js":       1024,      // the writing view opened from a search by meaning: scrolls to the passage, selected, and changes nothing
 	"js/compile-print.js": 5 * 1024,  // the Compile page: the print proof drawn from the placed lines, the printer's checklist, the paperback cover form (the server draws and words it)
 	"js/share.js":         8 * 1024,  // the page a share link opens: unlock, contents, chapters as they are reached, comments for a comment link
+	"js/share-suggest.js": 3 * 1024,  // the page a share link opens, fetched when a reader first presses Suggest a change: the composer and its one request
 	"js/suggest.js":       7 * 1024,  // suggestion mode in the reading view: the marks, the Suggestions tab, accept and reject, the plan for accept all
 	"js/aiadmin.js":       11776,     // /settings/ai and /p/{slug}/ai only: providers, policy, exclusions, budgets and usage, all through the ai.* ops
 	"js/aiboot.js":        1280,      // the writing view when AI is on: wires the chord and loads ai.js on first use; the one AI file that rides with the page
@@ -763,7 +801,7 @@ var lazyJS = map[string]int{
 	"js/aipanel.js":       2048,      // the AI tab of the inspector: its two views, each fetched when shown
 	"js/aichat.js":        3584,      // the chat view
 	"js/aireviews.js":     5632,      // the reviews view, the summary proposal and the extraction list
-	"js/lab.js":           8192,      // the Lab tab: the local checks (no AI needed), marks in the text, accept and dismiss, accept all after a preview
+	"js/lab.js":           8448,      // Checks, the third word of the Revising sheet, and the list on the Lab's screen: the local checks (no AI needed), marks in the text, accept and dismiss, accept all after a preview (8,192 before the screen's page mode)
 	"js/shortcuts.js":     3 * 1024,  // every signed-in page, only when the keyboard shortcuts window is first asked for: the fragment fetched and put in the page's own dialog, the tabs by place (a tablist: arrows, Home and End; batch A card 3 raised this from 2 KB, which the tabs and the search outgrew at 2,625 B), the search across the tabs, the Mac's signs and the layout's letters on its caps, Tab kept inside
 	"js/sprint.js":        2944,      // the writing view, only while a sprint runs or when one is started from the status bar: the sprint line (one text, rewritten when the minute changes), the end's notice (of the sprint that ended, by its id and state) and the focus put back in the text (2,560 until the Phase 7.5 fix round, 2,816 after its first pass)
 	"js/studio.js":        1280,      // the dashboard only: the calendar opens at its newest week, and a day's figure is read by tap, click or the arrow keys
@@ -844,6 +882,69 @@ func TestCSSBudgetPerPage(t *testing.T) {
 	}
 }
 
+// Edit mode (Instrument I6, F-1369) loads two sheets and two scripts of its own, only when the body says mode-edit. The writing page never links them,
+// so TestCSSBudgetPerPage cannot see them: this one counts what a page in Edit loads, the writing page's own sheets and Edit's, and keeps each of
+// Edit's two sheets (the left side and the switch, the margin of every mark) near the 2.5 KB each that the plan leaves of the sprawl cap.
+func TestEditModeBudget(t *testing.T) {
+	s := newWebServer(t)
+	static := staticFS(t)
+	logical := map[string]string{}
+	for l, h := range s.assets.hashed {
+		logical["/static/"+h] = l
+	}
+	size := func(name string) int {
+		b, err := fs.ReadFile(static, name)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return gzipSize(b)
+	}
+	own, marks := size("css/edit.css"), size("css/edit-marks.css")
+	t.Logf("css/edit.css %d bytes gzip, css/edit-marks.css %d bytes gzip", own, marks)
+	// INSTRUMENT.md section 7 (I6): Edit's CSS has about 5.5 KB of room under the sprawl cap, shared by its two sheets.
+	if own > 3072 || marks > 3328 || own+marks > 5632 {
+		t.Errorf("Edit's sheets are %d and %d bytes gzip: at most 3,072 for edit.css, 3,328 for edit-marks.css and 5,632 together", own, marks)
+	}
+	for _, f := range pageFixtures() {
+		wd, ok := f.page.Data.(writeData)
+		if f.name != "write" || !ok || wd.Doc == nil {
+			continue
+		}
+		wd.Edit = true
+		f.page.Data = wd
+		html := renderPage(t, s, f)
+		if !strings.Contains(html, "write mode-edit") {
+			t.Errorf("a page in Edit has no mode-edit on its body")
+		}
+		for _, l := range []string{"css/edit.css", "css/edit-marks.css", "js/edit.js", "js/edit-marks.js"} {
+			addr := ""
+			for a, name := range logical {
+				if name == l {
+					addr = a
+				}
+			}
+			if addr == "" || strings.Count(html, addr) != 1 || !strings.Contains(html, `data-edit="`) {
+				t.Errorf("%s: the page should name it once, in data-edit, for js/mode.js to fetch (%q)", l, addr)
+			}
+			if strings.Contains(html, `href="`+addr+`"`) || strings.Contains(html, `src="`+addr+`"`) {
+				t.Errorf("%s is linked by the page itself: Edit's files load only when the mode is on", l)
+			}
+		}
+		total := 0
+		for _, m := range reStylesheet.FindAllStringSubmatch(html, -1) {
+			name := logical[m[1]]
+			if name == "" {
+				name = strings.TrimPrefix(m[1], "/static/")
+			}
+			total += size(name)
+		}
+		t.Logf("a page in Edit: %d bytes gzip of CSS on load, %d with Edit's two sheets", total, total+own+marks)
+		if total+own+marks > 26500+2*2560 {
+			t.Errorf("a page in Edit loads %d bytes gzip of CSS, the budget is the writing page's 26,500 and 2,560 for each of Edit's sheets", total+own+marks)
+		}
+	}
+}
+
 // docs/ARCHITECTURE.md "Performance budgets".
 func TestAssetBudgets(t *testing.T) {
 	static := staticFS(t)
@@ -856,8 +957,8 @@ func TestAssetBudgets(t *testing.T) {
 	}
 	t.Logf("CSS: %d bytes gzip across %d file(s)", total, len(css))
 	// The 25 KB budget is per page load (TestCSSBudgetPerPage). The sum over every sheet only catches sprawl.
-	if total > 96*1024 {
-		t.Errorf("all stylesheets together are %d bytes gzip, the sprawl cap is %d", total, 96*1024)
+	if total > 104*1024 {
+		t.Errorf("all stylesheets together are %d bytes gzip, the sprawl cap is %d", total, 104*1024)
 	}
 
 	// The shell is everything in static/js except the editor bundle, which has its own 180 KB budget.
@@ -890,8 +991,8 @@ func TestAssetBudgets(t *testing.T) {
 	}
 
 	fonts, _ := fs.Glob(static, "fonts/*.woff2")
-	if len(fonts) == 0 || len(fonts) > 4 {
-		t.Errorf("%d font files, budget is 1 to 4: %v", len(fonts), fonts)
+	if len(fonts) == 0 || len(fonts) > 5 { // 5: Newsreader's italic cut (F-1368) is the fifth file, beside the four of Phase 0
+		t.Errorf("%d font files, budget is 1 to 5: %v", len(fonts), fonts)
 	}
 	for _, f := range fonts {
 		b, _ := fs.ReadFile(static, f)
@@ -958,8 +1059,22 @@ func importTarget() *projects.Project {
 	return &p
 }
 
-func settingsBackupsFixture(problem bool) settingsData {
+// settingsPartFixture is the page of one word of Settings, with the data that word reads.
+func settingsPartFixture(part string) settingsData {
 	d := settingsFixture("")
+	d.Part = part
+	d.LightThemes = []themeOpt{{ID: "paper", Label: "Paper", Sw: "paper", Checked: true}, {ID: "sepia", Label: "Sepia", Sw: "sepia"}, {ID: "contrast", Label: "High contrast", Sw: "contrast-light"}}
+	d.DarkThemes = []themeOpt{{ID: "ink", Label: "Ink", Sw: "ink", Checked: true}, {ID: "slate", Label: "Slate", Sw: "slate"}, {ID: "moss", Label: "Moss", Sw: "moss"}, {ID: "contrast", Label: "High contrast", Sw: "contrast-dark"}}
+	d.Type = []selectField{{Name: "editor_font", Label: "Font", Current: "serif", Options: opts("serif", "Serif (Newsreader)", "sans", "Sans (Instrument Sans)")}}
+	d.Mail, d.Studio = &mailAccount{}, &stSettings{NudgesOn: true}
+	d.CanKeys = true
+	d.KeyProjects = []opt{{"prj_a", "The Salt Road"}}
+	d.Keys = []keyRow{{ID: "key_1", Name: "For the research agent", Scope: "read", Restricted: "Everything you can open", LastUsed: "Never used", Expires: "Never expires"}}
+	return d
+}
+
+func adminBackupsFixture(problem bool) adminData {
+	d := adminData{Tab: "backups", CSRF: "tok_admin"}
 	d.Backups = &backupsView{Rows: []backupRow{
 		{ID: "auto-2026-11-13T03-00-00", Kind: "Scheduled", When: "13 Nov 2026, 03:00", Size: "4.2 MB"},
 		{ID: "2026-11-12T18-20-11", Kind: "Manual", When: "12 Nov 2026, 18:20", Size: "4.1 MB"}}}
@@ -992,4 +1107,42 @@ func searchFixture(single bool, q string, hits bool) searchData {
 		d.Message = "Type a word to search for."
 	}
 	return d
+}
+
+// The bar outside a book (partials/otabs.html) marks the section a page sits in, offers Admin to an administrator alone,
+// and is never drawn on a page of a book or a Canon, where the page's own tabs stand in its place.
+func TestOutsideBarSections(t *testing.T) {
+	cases := []struct {
+		path, here string
+	}{
+		{"/", "library"}, {"/studio", "studio"}, {"/studio/goals/sg_1", "studio"}, {"/canons", "canons"},
+		{"/search", "search"}, {"/settings", "settings"}, {"/settings/ai", "settings"}, {"/admin/users", "admin"},
+		{"/p/the-salt-road/compile", "book"}, {"/c/the-salt-bible", "book"}, {"/import", ""}, {"/settingsx", ""},
+	}
+	for _, c := range cases {
+		if got := (Page{Path: c.path}).Here(); got != c.here {
+			t.Errorf("Here(%q) = %q, want %q", c.path, got, c.here)
+		}
+	}
+	s := newWebServer(t)
+	render := func(p Page) string {
+		var b strings.Builder
+		if err := s.tmpl["partials/otabs"].ExecuteTemplate(&b, "otabs", p); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	adm := render(Page{Path: "/settings", User: &UserView{ID: "usr_a", IsAdmin: true}})
+	if !strings.Contains(adm, `<a href="/settings" aria-current="page">Settings</a>`) || !strings.Contains(adm, `href="/admin"`) {
+		t.Errorf("an administrator's Settings page: %s", adm)
+	}
+	if w := render(Page{Path: "/", User: &UserView{ID: "usr_b"}}); strings.Contains(w, `href="/admin"`) || !strings.Contains(w, `<a href="/" aria-current="page">`) {
+		t.Errorf("a writer's library: %s", w)
+	}
+	if b := render(Page{Path: "/p/the-salt-road/compile", User: &UserView{ID: "usr_b"}}); strings.TrimSpace(b) != "" {
+		t.Errorf("a page of a book drew the bar outside a book: %q", b)
+	}
+	if o := render(Page{Path: "/settings"}); strings.TrimSpace(o) != "" {
+		t.Errorf("a signed-out page drew the bar: %q", o)
+	}
 }

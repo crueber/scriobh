@@ -1,10 +1,10 @@
 {{define "project-export"}}
-<form id="project-export-form" class="form" method="post" action="/ui/projects/{{.P.ID}}/export" data-download data-skipped="{{.SkippedText}}">
+<form id="project-export-form" class="form xp-form" method="post" action="/ui/projects/{{.P.ID}}/export" data-download data-skipped="{{.SkippedText}}">
   <input type="hidden" name="_csrf" value="{{.CSRF}}">
-  <div class="dialog-head">
+  {{if not .Page}}<div class="dialog-head">
     <h2 id="dialog-title">Export &ldquo;{{.P.Title}}&rdquo;</h2>
     <button type="button" class="icon-btn dialog-close" data-dialog-close aria-label="Close">{{template "icon" "close"}}</button>
-  </div>
+  </div>{{end}}
   {{if .Error}}<p class="field-error" role="alert">{{.Error}}</p>{{end}}
   <div class="field">
     <label for="ex-format">Kind</label>
@@ -58,7 +58,7 @@
   <p class="fine">Every export is recorded with a manifest of the documents it held and their SHA-256 hashes. The zip carries that manifest as <code>scriobh.json</code>, so you can check a copy later.</p>
   <p class="field-error export-status" id="export-status" role="status" hidden></p>
   <div class="form-actions">
-    <button type="button" class="btn quiet" data-dialog-close>Cancel</button>
+    {{if not .Page}}<button type="button" class="btn quiet" data-dialog-close>Cancel</button>{{end}}
     <button class="btn solid" type="submit">Export</button>
   </div>
 </form>

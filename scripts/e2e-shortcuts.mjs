@@ -218,9 +218,9 @@ await kit.test("the words come from the catalogue: every row has its words, and 
   await pg.keyboard.press("Escape");
   await pg.locator(".topbar .kb-open").click();
   await waitOpen(pg, "open with AI on");
-  const rows = await pg.locator("#dialog .kb-row").evaluateAll((r) => r.map((x) => ({ id: x.dataset.row, words: x.querySelector("dt").textContent.trim(), keys: x.querySelectorAll("kbd").length })));
+  const rows = await pg.locator("#dialog .kb-row").evaluateAll((r) => r.map((x) => ({ id: x.dataset.row, words: x.querySelector("dt").textContent.trim(), keys: x.querySelectorAll("kbd").length, tap: x.querySelector(".kb-or") && !x.querySelector("kbd") ? 1 : 0 })));
   ok(rows.length >= 55, "rows: " + rows.length);
-  ok(rows.every((r) => r.words && !/^kb\./.test(r.words) && r.keys > 0), "a row has no words or no keys: " + JSON.stringify(rows.find((r) => !r.words || /^kb\./.test(r.words) || !r.keys)));
+  ok(rows.every((r) => r.words && !/^kb\./.test(r.words) && (r.keys > 0 || r.tap)), "a row has no words or no keys (the dot is a tap, and says Tap): " + JSON.stringify(rows.find((r) => !r.words || /^kb\./.test(r.words) || !(r.keys || r.tap))));
   await pg.locator('#dialog [role=tab][data-tab="revising"]').click(); // the writing partner's keys are on the Revising tab
   const heads = await pg.locator("#dialog [role=tabpanel]:not([hidden]) .kb-group h3").evaluateAll((h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
   ok(heads.some((h) => /^Writing partner On this page$/.test(h)), "the writing partner's keys are there when AI is on: " + heads.join(" / "));
@@ -243,7 +243,7 @@ await kit.test("the words come from the catalogue: every row has its words, and 
   // The link's Alt+Shift+K is the editor's own keymap (Editor in the registry), so it is in the window and not in scriobh.chords.
   eq(said.filter((c) => c !== "KeyK").sort().join(","), claimed.slice().sort().join(","), "the Alt+Shift keys of the window and the keys the page claims are the same set (AI on), the editor's link key aside");
   ok(said.includes("KeyK"), "the link's Alt+Shift+K is in the window (the editor's keymap takes it)");
-  ok(said.length === 13, "thirteen of them (the Compendium tab's and the Comments tab's are two, the link's is the editor's, and focus mode's Alt+Shift+F is one): " + said.join(","));
+  ok(said.length === 14, "fourteen of them (the Canon tab's and the Comments tab's are two, the link's is the editor's, focus mode's Alt+Shift+F is one, and the view of the book's Alt+Shift+E is one): " + said.join(","));
   await pg.keyboard.press("Escape");
   await openWrite(pg, book, doc);
   await pg.locator(".topbar .kb-open").click();
@@ -265,7 +265,8 @@ await kit.test("a Mac sees the command, shift and option signs; every other comp
     eq((await caps(page, "redo")).join(","), `${mod}|${shift}|Z,${mod}|Y`, `${platform}: redo has both of its keys`);
     eq((await caps(page, "split")).join(","), `${alt}|${shift}|B`, `${platform}: split chapter`);
     eq((await caps(page, "h2")).join(","), `${mod}|${alt}|2`, `${platform}: heading 2`);
-    eq((await caps(page, "chapter_next")).join(","), `${alt}|Page Down`, `${platform}: next chapter is Alt and Page Down (words, not a sign)`);
+    eq((await caps(page, "chapter_next")).join(","), `${mod}|${alt}|↓,${alt}|Page Down`, `${platform}: next chapter is ${mod}, ${alt} and the down arrow first, Alt and Page Down after (words, not a sign)`);
+    eq((await caps(page, "chapter_prev")).join(","), `${mod}|${alt}|↑,${alt}|Page Up`, `${platform}: previous chapter is ${mod}, ${alt} and the up arrow first, Alt and Page Up after`);
     eq((await caps(page, "tree_move")).join(","), "↑,↓", `${platform}: arrows`);
     eq((await caps(page, "tree_trash")).join(","), mac ? "Delete,Backspace" : "Delete", `${platform}: the trash key, with Backspace on a Mac only`);
     eq((await caps(page, "palette")).join(","), `${mod}|${shift}|P,${mod}|/`, `${platform}: the palette's keys, which work in the editor too`);
@@ -279,7 +280,7 @@ await kit.test("a Mac sees the command, shift and option signs; every other comp
     eq(await tip("bold"), mac ? "Bold (⌘B)" : "Bold (Ctrl+B)", `${platform}: Bold's tooltip`);
     eq(await page.locator('#revise-menu [data-cmd="split"] .menu-keys').textContent(), mac ? "⌥⇧B" : "Alt+Shift+B", `${platform}: split's key in its menu item`);
     eq(await tip("redo"), mac ? "Redo (⌘⇧Z / ⌘Y)" : "Redo (Ctrl+Shift+Z / Ctrl+Y)", `${platform}: Redo's tooltip`);
-    eq(await page.locator("#st-source kbd").innerText(), mac ? "⌘E" : "Ctrl+E", `${platform}: the status bar's Source key`);
+    eq(await tip("source"), mac ? "Markdown source (⌘E)" : "Markdown source (Ctrl+E)", `${platform}: Source's tooltip`); // the status bar's Source button went with the status bar (Instrument I2)
     await page.locator(".scriobh-prose").click();
     await page.keyboard.press(`${MOD}+Shift+p`);
     await page.locator("#palette-input").fill("go to chapter");
@@ -289,6 +290,46 @@ await kit.test("a Mac sees the command, shift and option signs; every other comp
     await page.keyboard.press("Escape");
     await c.close();
   }
+});
+
+await kit.test("F-1500: Mod+Alt+Down and Mod+Alt+Up open the next and previous chapter from the text, which is left as it was, and Alt+PageDown and Alt+PageUp still do", async () => {
+  const p = (await api(main, "POST", "/api/v1/projects", { title: "Chapter keys", kind: "novel" })).json.item;
+  const first = (await api(main, "GET", `/api/v1/projects/${p.id}/docs`)).json.order[0];
+  const cur = (await api(main, "GET", `/api/v1/docs/${first}`)).json.item;
+  ok((await api(main, "PATCH", `/api/v1/docs/${first}`, { base_revision: cur.revision, title: "One", content: "First words.\n" })).status === 200, "the first chapter");
+  const ids = [first];
+  for (const [title, content] of [["Two", "Second words.\n"], ["Three", "Third words.\n"]]) {
+    const r = await api(main, "POST", `/api/v1/projects/${p.id}/docs`, { title, kind: "chapter", content });
+    ok(r.status < 300, "chapter " + title);
+    ids.push(r.json.item.id);
+  }
+  const text = async (id) => (await api(main, "GET", `/api/v1/docs/${id}`)).json.item.content;
+  const before = await Promise.all(ids.map(text));
+  const at = async (page, i, what) => { await page.waitForURL(new RegExp(`/d/${ids[i]}$`), { timeout: 8000 }); await page.waitForSelector(".scriobh-prose"); await page.locator(".scriobh-prose").click(); await sleep(150); ok(true, what); };
+  // the links name the new keys (ARIA has no Mod: Control and Meta, one chord each) and the older ones
+  await openWrite(pg, p, ids[1]);
+  eq(await pg.locator("a.doc-nav-next").getAttribute("aria-keyshortcuts"), "Control+Alt+ArrowDown Meta+Alt+ArrowDown Alt+PageDown", "the Next link's keys");
+  eq(await pg.locator('a.doc-nav-link[rel="prev"]').getAttribute("aria-keyshortcuts"), "Control+Alt+ArrowUp Meta+Alt+ArrowUp Alt+PageUp", "the Previous link's keys");
+  await pg.locator(".scriobh-prose").click();
+  const prose = () => pg.locator(".scriobh-prose").innerText();
+  eq((await prose()).trim(), "Second words.", "the middle chapter's text");
+  for (const [key, to] of [[`${MOD}+Alt+ArrowDown`, 2], [`${MOD}+Alt+ArrowUp`, 1], [`${MOD}+Alt+ArrowUp`, 0], [`${MOD}+Alt+ArrowDown`, 1], ["Alt+PageDown", 2], ["Alt+PageUp", 1]]) {
+    await pg.keyboard.press(key);
+    await at(pg, to, `${key} to chapter ${to + 1}`);
+    eq((await prose()).trim(), before[to].trim(), `${key}: the chapter that opened has its own words`);
+  }
+  // the ends: there is no chapter before the first or after the last, so the key does nothing there
+  await pg.keyboard.press(`${MOD}+Alt+ArrowUp`);
+  await at(pg, 0, "the first chapter");
+  await pg.keyboard.press(`${MOD}+Alt+ArrowUp`);
+  await sleep(400);
+  ok(pg.url().endsWith(`/d/${ids[0]}`), "no chapter before the first: the page stays");
+  // a shifted chord is another one: it does not move
+  await pg.keyboard.press(`${MOD}+Alt+Shift+ArrowDown`);
+  await sleep(400);
+  ok(pg.url().endsWith(`/d/${ids[0]}`), "Shift with the chord does not turn the chapter");
+  const after = await Promise.all(ids.map(text));
+  eq(JSON.stringify(after), JSON.stringify(before), "no chapter's text changed");
 });
 
 await kit.test("it is the window's job to say the same on every page family: every signed-in page has the icon and the account line, and the reading view puts its keys first", async () => {
@@ -349,12 +390,17 @@ await kit.test("at 390 px on a phone: no icon, and with the keyboard alone the a
   const { c, page } = await platformContext("iPhone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await openWrite(page, book, doc);
   eq(await page.locator(".topbar .kb-open").isVisible(), false, "the icon is not shown");
-  // Tab to the account button and open its menu with Enter; the menu focuses its first line; Tab to the shortcuts line
+  // Tab to the dot and bring up the strip with Enter (DESIGN.md "The phone"), Tab to its More and open the menu with Enter; the menu
+  // focuses its first line; Tab to the shortcuts line
   await page.locator(".scriobh-prose").blur().catch(() => {});
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  for (let i = 0; i < 60 && (await page.evaluate(() => document.activeElement && document.activeElement.id)) !== "save-state"; i++) await page.keyboard.press("Tab");
+  eq(await page.evaluate(() => document.activeElement.id), "save-state", "Tab reaches the dot");
+  await page.keyboard.press("Enter");
+  await waitFor(() => page.evaluate(() => document.querySelector("#pstrip:popover-open") !== null), "the strip");
   let at = "";
   for (let i = 0; i < 60 && !/popovertarget/.test(at); i++) { await page.keyboard.press("Tab"); at = await page.evaluate(() => { const a = document.activeElement; return a && a.hasAttribute("popovertarget") ? "popovertarget" + (a.offsetParent ? "" : "-hidden") : ""; }); }
-  ok(/popovertarget/.test(at), "Tab reaches the account button");
+  ok(/popovertarget/.test(at), "Tab reaches the strip's More");
   const opener = await activeDesc(page);
   await page.keyboard.press("Enter");
   await waitFor(() => page.evaluate(() => document.querySelector("#account:popover-open") !== null), "the menu");
@@ -386,7 +432,9 @@ await kit.test("at 390 px on a phone: no icon, and with the keyboard alone the a
   if (shots) { await sleep(500); await page.screenshot({ path: `${shots}/phone-light-bottom.png` }); }
   await page.keyboard.press("Escape");
   await waitFor(async () => !(await opened(page)), "Esc to close it");
-  eq(await activeDesc(page), opener, "focus is back on the account button that opened the menu");
+  // the dialog's close event comes after it has shut, and the window's own handler places focus there
+  await waitFor(() => page.evaluate(() => document.activeElement.id === "save-state"), "focus on the dot", 2000).catch(() => {});
+  eq(await page.evaluate(() => document.activeElement.id), "save-state", `focus is back on the dot: the strip that held More (${opener}) has closed`);
   await c.close();
 });
 
@@ -527,7 +575,7 @@ const ringOnTab = async (page, shift, what) => {
   ok(r, `${what}: a keyboard move to a control shows its focus ring`);
 };
 
-await kit.test("batch A: the palette, New project, the chapter jump and the link box open calm, and Tab still shows a ring", async () => {
+await kit.test("batch A: the palette, New project, the switcher and the link box open calm, and Tab still shows a ring", async () => {
   await pg.goto(`${base()}/`);
   await waitFor(() => pg.evaluate(() => !!window.scriobh && !!window.scriobh.palette), "the palette script");
   await pg.keyboard.press(`${MOD}+k`);
@@ -545,18 +593,22 @@ await kit.test("batch A: the palette, New project, the chapter jump and the link
   await ringOnTab(pg, true, "New project, Shift+Tab back into the name");
   await pg.keyboard.press("Escape");
   await waitFor(async () => !(await pg.locator("#dialog").evaluate((d) => d.open)), "New project to close");
-  // the chapter switcher (Mod+O opens the palette in its switch mode), and the Go to chapter dialog from the page's own button
+  // the chapter switcher (Mod+O opens the palette in its switch mode), and the palette's Go to chapter, which opens it too
+  // (the page's own Go to chapter dialog went in Instrument I2)
   await openWrite(pg, book, doc);
   await pg.keyboard.press(`${MOD}+o`);
   await pg.locator("dialog#palette[open]").waitFor();
   await calmOnOpen(pg, "#palette-input", "the chapter switcher (Mod+O)");
   await pg.keyboard.press("Escape");
   await waitFor(async () => !(await pg.locator("dialog#palette").evaluate((d) => d.open)), "the switcher to close");
-  await pg.locator("#jump-open").click();
-  await pg.locator("#jump[open]").waitFor();
-  await calmOnOpen(pg, "#jump-input", "Go to chapter");
+  await pg.keyboard.press(`${MOD}+k`);
+  await pg.locator("dialog#palette[open]").waitFor();
+  await pg.locator("#palette-input").fill("Go to chapter");
+  await pg.keyboard.press("Enter");
+  await waitFor(() => pg.evaluate(() => document.getElementById("palette").open && document.getElementById("palette-input").placeholder === "Go to a chapter or a book"), "Go to chapter to open the switcher");
+  await calmOnOpen(pg, "#palette-input", "Go to chapter (the switcher)");
   await pg.keyboard.press("Escape");
-  await waitFor(async () => !(await pg.locator("#jump").evaluate((d) => d.open)), "the jump to close");
+  await waitFor(async () => !(await pg.locator("dialog#palette").evaluate((d) => d.open)), "the switcher to close");
   // the link box (Alt+Shift+K, the editor's link command) on a selection
   // a chapter of its own: earlier steps left their leases on the shared one, and a tab that finds a chapter held reads it only
   const lk = (await api(main, "POST", "/api/v1/projects", { title: "Link box", kind: "novel" })).json.item;
@@ -592,6 +644,13 @@ await kit.test("batch A: the window is in tabs: the page's tab opens, the arrows
   eq(selectedTab(st), "writing", "the writing page opens on the Writing tab");
   ok((st.tabs.find((t) => t.id === "writing") || {}).focus, "focus starts on the active tab, not on a key");
   eq(st.shown.join(","), "writing", "only the selected tab's panel is shown");
+  // Instrument I3 C: the six tabs are named for where the writer is, and the Writing tab holds the edges: Esc, the rail (Mod+\), focus
+  // (which hides even the rail and the dot) and the dot, a tap with no key
+  eq(await pg.locator("#dialog [role=tab]").allInnerTexts().then((t) => t.join(" | ")), "Everywhere | Writing | Revising | Arrange | Characters & places | Reading", "the tabs' names");
+  const edges = await pg.evaluate(() => [...document.querySelectorAll('#dialog [data-tab-panel="writing"] section#kb-sec-edges .kb-row, #dialog [data-tab-panel="writing"] .kb-group[aria-labelledby="kb-g-edges"] .kb-row')].map((r) => ({ id: r.dataset.row, caps: r.querySelectorAll("kbd").length, tap: r.querySelector("kbd") ? "" : r.querySelector(".kb-or").textContent })));
+  eq(edges.map((r) => r.id).join(","), "edges,manuscript,focus_mode,mode_edit,dot", "the Edges group: Esc, the rail, focus, the view of the book and the dot");
+  eq(edges.filter((r) => r.caps === 0).map((r) => r.id + "=" + r.tap).join(","), "dot=Tap", "only the dot has no key, and it says Tap");
+  eq(await pg.locator('#dialog [data-tab-panel="writing"] .kb-row[data-row="focus_mode"] dt').innerText(), "Hide even the rail and the dot, so only the text is left. The same key brings them back", "focus says it hides even the rail and the dot");
   await pg.keyboard.press("ArrowRight");
   st = await tabsNow(pg);
   eq(selectedTab(st), "revising", "ArrowRight moves to the next tab");

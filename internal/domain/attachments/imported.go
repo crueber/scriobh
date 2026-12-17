@@ -312,7 +312,7 @@ func (im *Import) Commit(c *ops.Ctx, tx *sql.Tx, l Limits) error {
 				im.placed = append(im.placed, it.final)
 			}
 		}
-		if _, err := tx.Exec(`INSERT INTO attachments(id, project_id, compendium_id, sha256, bytes, mime, ext, kind, filename, alt, width, height, created_by, created_at, updated_at, cover_clean)
+		if _, err := tx.Exec(`INSERT INTO attachments(id, project_id, canon_id, sha256, bytes, mime, ext, kind, filename, alt, width, height, created_by, created_at, updated_at, cover_clean)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			it.id, im.owner, nil, it.pic.SHA256, len(it.pic.Data), it.pic.Mime, it.pic.Ext, "image", it.pic.Name, "", it.pic.Width, it.pic.Height, nullIfEmpty(c.P.UserID), now, now, it.pic.CoverClean); err != nil {
 			if db.IsUniqueViolation(err) {

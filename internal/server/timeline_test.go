@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -109,7 +109,7 @@ func TestTimelineCheckStates(t *testing.T) {
 		}
 	}
 	if !strings.Contains(visibleText(render(buildCheck(timeline.CheckOut{}, l, false))), "Scenes belong to books") {
-		t.Error("a Compendium's check should say that scenes are checked in a book")
+		t.Error("a Canon's check should say that scenes are checked in a book")
 	}
 	// Indexing and hidden are said calmly, in a status region, not as an error.
 	html := render(buildCheck(timeline.CheckOut{Indexing: true, Hidden: true}, l, true))
@@ -240,13 +240,13 @@ func newTLEnv(t *testing.T) tlEnv {
 		}
 		return out
 	}
-	c := call("compendium.create", compendiums.CreateIn{Name: "Salt Bible"}).(compendiums.Item).Item
+	c := call("canon.create", canons.CreateIn{Name: "Salt Bible"}).(canons.Item).Item
 	e.cid, e.cslug = c.ID, c.Slug
 	pr := call("project.create", projects.CreateIn{Title: "The Salt Road", Kind: "novel"}).(projects.Item).Item
 	e.pid, e.pslug = pr.ID, pr.Slug
-	call("project.compendium.set", compendiums.SetIn{ID: pr.ID, CompendiumID: c.ID})
-	s.addCompendiumMember(t, c.ID, e.editor.userID, ops.ProjectEditor)
-	s.addCompendiumMember(t, c.ID, e.reader.userID, ops.ProjectReader)
+	call("project.canon.set", canons.SetIn{ID: pr.ID, CanonID: c.ID})
+	s.addCanonMember(t, c.ID, e.editor.userID, ops.ProjectEditor)
+	s.addCanonMember(t, c.ID, e.reader.userID, ops.ProjectReader)
 	s.addMember(t, pr.ID, e.editor.userID, ops.ProjectEditor)
 	s.addMember(t, pr.ID, e.reader.userID, ops.ProjectReader)
 	s.addMember(t, pr.ID, e.projOnly.userID, ops.ProjectEditor)
@@ -291,7 +291,7 @@ func (e tlEnv) page(t *testing.T, c caller, path string) string {
 	return body
 }
 
-func TestTimelineCompendiumPageAccess(t *testing.T) {
+func TestTimelineCanonPageAccess(t *testing.T) {
 	e := newTLEnv(t)
 	base := "/c/" + e.cslug + "/timeline"
 	want := map[string]int{"anon": 303, "stranger": 404, "projonly": 404, "admin": 404, "reader": 200, "editor": 200, "owner": 200}
@@ -321,20 +321,20 @@ func TestTimelineCompendiumPageAccess(t *testing.T) {
 	if rec := e.s.do(e.anon, "GET", "/timeline/events/"+e.e1, ""); rec.Code != 303 {
 		t.Errorf("anonymous event id route: %d", rec.Code)
 	}
-	// An event of another Compendium's slug is not found through this one.
+	// An event of another Canon's slug is not found through this one.
 	if code, _ := e.get(t, e.owner, "/c/not-there/timeline/events/"+e.e1); code != 404 {
 		t.Errorf("an event under the wrong slug: %d", code)
 	}
 }
 
-func TestTimelineCompendiumPageContent(t *testing.T) {
+func TestTimelineCanonPageContent(t *testing.T) {
 	e := newTLEnv(t)
 	base := "/c/" + e.cslug + "/timeline"
 	body := e.page(t, e.owner, base)
 	txt := visibleText(body)
 	for _, w := range []string{"Wedding", "Funeral", "Voyage", "Midsummer, Year 312", "1998-04-12", "1999 to 2000-02", "Add an event", "Check timeline", "Over story time", "Arrival"} {
 		if !strings.Contains(txt, w) {
-			t.Errorf("the Compendium page does not show %q", w)
+			t.Errorf("the Canon page does not show %q", w)
 		}
 	}
 	// The label sits beside the date; the date column is the sortable machine date.
@@ -377,10 +377,10 @@ func TestTimelineCompendiumPageContent(t *testing.T) {
 		t.Error("an empty trash should say so")
 	}
 	other := e.s.newCaller(t, "other-owner", ops.RoleWriter)
-	c2 := e.s.mustCall(t, other, "compendium.create", compendiums.CreateIn{Name: "Empty One"}).(compendiums.Item).Item
+	c2 := e.s.mustCall(t, other, "canon.create", canons.CreateIn{Name: "Empty One"}).(canons.Item).Item
 	f = e.page(t, other, "/c/"+c2.Slug+"/timeline")
 	if !strings.Contains(visibleText(f), "No events yet") || !strings.Contains(visibleText(f), "Nothing on this timeline has a date yet") {
-		t.Errorf("an empty Compendium: %s", visibleText(f))
+		t.Errorf("an empty Canon: %s", visibleText(f))
 	}
 }
 
@@ -406,27 +406,27 @@ func TestTimelineEventFormsAndOps(t *testing.T) {
 		return v
 	}
 	// Create: the person's text is kept beside a plain-words refusal, then a good one redirects to the event.
-	rec := s.post(t, e.editor, "/ui/compendiums/"+e.cid+"/timeline/events", form("title", "Storm", "story_date", "1998-02-30"), "", false)
+	rec := s.post(t, e.editor, "/ui/canons/"+e.cid+"/timeline/events", form("title", "Storm", "story_date", "1998-02-30"), "", false)
 	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "Use a date such as 1998") || !strings.Contains(rec.Body.String(), `value="Storm"`) || !strings.Contains(rec.Body.String(), `aria-invalid="true"`) {
 		t.Errorf("a bad date: %d %s", rec.Code, visibleText(rec.Body.String()))
 	}
-	rec = s.post(t, e.editor, "/ui/compendiums/"+e.cid+"/timeline/events", form("title", "Storm", "story_date", "1998-04-10", "story_date_end", "1998-04-01"), "", false)
+	rec = s.post(t, e.editor, "/ui/canons/"+e.cid+"/timeline/events", form("title", "Storm", "story_date", "1998-04-10", "story_date_end", "1998-04-01"), "", false)
 	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "The end is before the start") {
 		t.Errorf("end before start: %d", rec.Code)
 	}
-	rec = s.post(t, e.editor, "/ui/compendiums/"+e.cid+"/timeline/events", form("title", "Storm", "person_name", "Nobody", "person_role", "witness"), "", false)
-	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "No entity in this Compendium is called Nobody") || !strings.Contains(rec.Body.String(), `value="Nobody"`) {
+	rec = s.post(t, e.editor, "/ui/canons/"+e.cid+"/timeline/events", form("title", "Storm", "person_name", "Nobody", "person_role", "witness"), "", false)
+	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "No entity in this Canon is called Nobody") || !strings.Contains(rec.Body.String(), `value="Nobody"`) {
 		t.Errorf("an unknown person: %d %s", rec.Code, visibleText(rec.Body.String()))
 	}
-	rec = s.post(t, e.editor, "/ui/compendiums/"+e.cid+"/timeline/events", form("title", "Storm", "person_name", "", "person_role", "witness"), "", false)
+	rec = s.post(t, e.editor, "/ui/canons/"+e.cid+"/timeline/events", form("title", "Storm", "person_name", "", "person_role", "witness"), "", false)
 	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "Choose who took part for each role you typed") {
 		t.Errorf("a role without a person: %d", rec.Code)
 	}
-	rec = s.post(t, e.editor, "/ui/compendiums/"+e.cid+"/timeline/events", form("title", "", "story_date", "1998"), "", false)
+	rec = s.post(t, e.editor, "/ui/canons/"+e.cid+"/timeline/events", form("title", "", "story_date", "1998"), "", false)
 	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "An event needs a title") {
 		t.Errorf("no title: %d", rec.Code)
 	}
-	rec = s.post(t, e.editor, "/ui/compendiums/"+e.cid+"/timeline/events", form("title", "Storm", "story_date", "1998-04-10", "location", "ben", "person_name", "ana", "person_role", "caught in it", "person_name", "Ben", "person_role", ""), "", false)
+	rec = s.post(t, e.editor, "/ui/canons/"+e.cid+"/timeline/events", form("title", "Storm", "story_date", "1998-04-10", "location", "ben", "person_name", "ana", "person_role", "caught in it", "person_name", "Ben", "person_role", ""), "", false)
 	if rec.Code != 422 {
 		// "ben" is a character but a valid place reference: the op accepts any entity, so this saves.
 		if rec.Code != http.StatusSeeOther {
@@ -477,7 +477,7 @@ func TestTimelineEventFormsAndOps(t *testing.T) {
 		t.Errorf("a stale save: %d %s", rec.Code, visibleText(rec.Body.String()))
 	}
 	// A reader cannot change anything; the refusal is a 403, and a stranger gets the 404 of a missing event.
-	for _, path := range []string{"/ui/timeline/events/" + id, "/ui/timeline/events/" + id + "/trash", "/ui/timeline/events/" + id + "/restore", "/ui/compendiums/" + e.cid + "/timeline/events"} {
+	for _, path := range []string{"/ui/timeline/events/" + id, "/ui/timeline/events/" + id + "/trash", "/ui/timeline/events/" + id + "/restore", "/ui/canons/" + e.cid + "/timeline/events"} {
 		if rec := s.post(t, e.reader, path, form("title", "x"), "", false); rec.Code != 403 {
 			t.Errorf("POST %s as a reader: %d", path, rec.Code)
 		}
@@ -485,7 +485,7 @@ func TestTimelineEventFormsAndOps(t *testing.T) {
 			t.Errorf("POST %s as a stranger: %d", path, rec.Code)
 		}
 		if rec := s.post(t, e.projOnly, path, form("title", "x"), "", false); rec.Code != 404 {
-			t.Errorf("POST %s as someone on the book but not the Compendium: %d", path, rec.Code)
+			t.Errorf("POST %s as someone on the book but not the Canon: %d", path, rec.Code)
 		}
 		if rec := s.post(t, e.editor, path, form("title", "x"), "-", false); rec.Code != 403 {
 			t.Errorf("POST %s without a token: %d", path, rec.Code)
@@ -541,9 +541,9 @@ func TestTimelineSceneLinks(t *testing.T) {
 	if rec := s.post(t, e.editor, "/ui/timeline/events/"+e.e1+"/scenes/unlink", f, "", false); rec.Code != 303 {
 		t.Errorf("unlink: %d", rec.Code)
 	}
-	// A Compendium editor who cannot edit the book is told so in words; a missing choice is explained.
-	e2 := e.s.newCaller(t, "comp-only", ops.RoleWriter)
-	e.s.addCompendiumMember(t, e.cid, e2.userID, ops.ProjectEditor)
+	// A Canon editor who cannot edit the book is told so in words; a missing choice is explained.
+	e2 := e.s.newCaller(t, "canon-only", ops.RoleWriter)
+	e.s.addCanonMember(t, e.cid, e2.userID, ops.ProjectEditor)
 	rec := s.post(t, e2, "/ui/timeline/events/"+e.e1+"/scenes", f, "", false)
 	if rec.Code != 422 || !strings.Contains(visibleText(rec.Body.String()), "not the book that scene is in") {
 		t.Errorf("a scene in a book the person cannot edit: %d %s", rec.Code, visibleText(rec.Body.String()))
@@ -563,7 +563,7 @@ func TestTimelineProjectPage(t *testing.T) {
 			t.Errorf("GET %s as %s: %d, want %d", base, c.name, code, want[c.name])
 		}
 	}
-	story := e.page(t, e.owner, base)
+	story := e.page(t, e.owner, base+"?view=table")
 	txt := visibleText(story)
 	for _, w := range []string{"Wedding", "Funeral", "Voyage", "Departure", "Told in", "Check timeline"} {
 		if !strings.Contains(txt, w) {
@@ -587,15 +587,15 @@ func TestTimelineProjectPage(t *testing.T) {
 	if fl := e.page(t, e.owner, base+"?order=narrative&entity="+e.ben); strings.Contains(fl, `class="tl-mf"`) || !strings.Contains(visibleText(fl), "Moving is off while the list is filtered") {
 		t.Error("moving is off while filtered, and says why")
 	}
-	// A person on the book who is not on the Compendium sees the dated scenes and none of the events.
+	// A person on the book who is not on the Canon sees the dated scenes and none of the events.
 	po := e.page(t, e.projOnly, base)
 	if strings.Contains(po, "Wedding") || !strings.Contains(po, "Departure") || !strings.Contains(visibleText(po), "not open to you") {
-		t.Error("someone not on the Compendium must not see its events, and is told some are left out")
+		t.Error("someone not on the Canon must not see its events, and is told some are left out")
 	}
 	// An undated scene counts toward the outline link.
 	d := e.s.mustCall(t, e.owner, "doc.create", docs.CreateIn{ProjectID: e.pid, Title: "Loose", Kind: "scene"}).(docs.Item).Item
 	_ = d
-	if p := e.page(t, e.owner, base); !strings.Contains(p, "/p/"+e.pslug+"/outline") || !strings.Contains(visibleText(p), "neither a story date nor an event") {
+	if p := e.page(t, e.owner, base+"?view=table"); !strings.Contains(p, "/p/"+e.pslug+"/outline") || !strings.Contains(visibleText(p), "neither a story date nor an event") {
 		t.Error("scenes with no date should be counted with a link to the outline")
 	}
 	// A bad range is explained.
@@ -607,7 +607,7 @@ func TestTimelineProjectPage(t *testing.T) {
 	}
 	// A book with nothing on its timeline says so.
 	pr := e.s.mustCall(t, e.owner, "project.create", projects.CreateIn{Title: "Blank", Kind: "novel"}).(projects.Item).Item
-	if b := e.page(t, e.owner, "/p/"+pr.Slug+"/timeline"); !strings.Contains(visibleText(b), "Nothing is on this timeline yet") {
+	if b := e.page(t, e.owner, "/p/"+pr.Slug+"/timeline?view=table"); !strings.Contains(visibleText(b), "Nothing is on this timeline yet") {
 		t.Error("an empty book timeline should say so")
 	}
 }
@@ -678,22 +678,22 @@ func TestTimelineOrderForms(t *testing.T) {
 
 func TestTimelineCheckPanels(t *testing.T) {
 	e := newTLEnv(t)
-	// The Compendium's check finds the same person at two places, with links to both events and to the person.
+	// The Canon's check finds the same person at two places, with links to both events and to the person.
 	body := e.page(t, e.reader, "/c/"+e.cslug+"/timeline?check=1")
 	txt := visibleText(body)
 	if !strings.Contains(txt, "Two places at once") || !strings.Contains(txt, "Ana cannot be at") || !strings.Contains(body, "/timeline/events/"+e.e1) || !strings.Contains(body, "/timeline/events/"+e.e2) ||
 		!strings.Contains(body, "?entity="+e.ana) {
-		t.Errorf("the Compendium's check: %s", txt)
+		t.Errorf("the Canon's check: %s", txt)
 	}
-	if code, frag := e.get(t, e.reader, "/ui/compendiums/"+e.cid+"/timeline/check"); code != 200 || !strings.Contains(frag, "Two places at once") || strings.Contains(frag, "<html") {
+	if code, frag := e.get(t, e.reader, "/ui/canons/"+e.cid+"/timeline/check"); code != 200 || !strings.Contains(frag, "Two places at once") || strings.Contains(frag, "<html") {
 		t.Errorf("the check fragment: %d", code)
 	}
 	for _, c := range []caller{e.stranger, e.projOnly} {
-		if code, _ := e.get(t, c, "/ui/compendiums/"+e.cid+"/timeline/check"); code != 404 {
+		if code, _ := e.get(t, c, "/ui/canons/"+e.cid+"/timeline/check"); code != 404 {
 			t.Errorf("the check fragment for %s: %d", c.name, code)
 		}
 	}
-	if code, _ := e.get(t, e.anon, "/ui/compendiums/"+e.cid+"/timeline/check"); code != 303 && code != 401 {
+	if code, _ := e.get(t, e.anon, "/ui/canons/"+e.cid+"/timeline/check"); code != 303 && code != 401 {
 		t.Errorf("anonymous check: %d", code)
 	}
 	// A book's check adds what its scenes say: Departure is told after the wedding but happened before it.
@@ -703,7 +703,7 @@ func TestTimelineCheckPanels(t *testing.T) {
 		t.Errorf("the book's check: %s", ptxt)
 	}
 	if code, frag := e.get(t, e.projOnly, "/ui/projects/"+e.pid+"/timeline/check"); code != 200 || strings.Contains(frag, "Two places at once") || !strings.Contains(frag, "not open to you") {
-		t.Errorf("a book member not on the Compendium: %d", code)
+		t.Errorf("a book member not on the Canon: %d", code)
 	}
 	if code, _ := e.get(t, e.stranger, "/ui/projects/"+e.pid+"/timeline/check"); code != 404 {
 		t.Errorf("a stranger's check: %d", code)
@@ -748,10 +748,10 @@ func TestTimelineAtFiveHundredEvents(t *testing.T) {
 			t.Errorf("%s has %d elements", label, elems)
 		}
 	}
-	measure("Compendium timeline, first page", "/c/"+e.cslug+"/timeline")
-	measure("Compendium timeline, last page", "/c/"+e.cslug+"/timeline?offset=450")
-	measure("Compendium timeline, one block", "/c/"+e.cslug+"/timeline?from=1950&to=1959")
-	measure("Compendium timeline with the check", "/c/"+e.cslug+"/timeline?check=1")
+	measure("Canon timeline, first page", "/c/"+e.cslug+"/timeline")
+	measure("Canon timeline, last page", "/c/"+e.cslug+"/timeline?offset=450")
+	measure("Canon timeline, one block", "/c/"+e.cslug+"/timeline?from=1950&to=1959")
+	measure("Canon timeline with the check", "/c/"+e.cslug+"/timeline?check=1")
 	measure("Book timeline, story order", "/p/"+e.pslug+"/timeline")
 	measure("Book timeline, as told", "/p/"+e.pslug+"/timeline?order=narrative")
 	measure("Book timeline with the check", "/p/"+e.pslug+"/timeline?check=1")
@@ -771,7 +771,7 @@ func pad2(n int) string {
 	return strconv.Itoa(n)
 }
 
-// ---- the holes the first pass left: a place in the trash, the id routes for every caller, a trashed or archived Compendium
+// ---- the holes the first pass left: a place in the trash, the id routes for every caller, a trashed or archived Canon
 
 func TestTimelineAPlaceInTheTrashIsNotClearedBySavingTheTitle(t *testing.T) {
 	e := newTLEnv(t)
@@ -822,7 +822,7 @@ func TestTimelineIDRoutesForEveryCaller(t *testing.T) {
 	}
 	ev := func(suffix string) string { return "/ui/timeline/events/" + e.e3 + suffix }
 	routes := []route{
-		{"create", "POST", "/ui/compendiums/" + e.cid + "/timeline/events", url.Values{"title": {"By id"}}, true},
+		{"create", "POST", "/ui/canons/" + e.cid + "/timeline/events", url.Values{"title": {"By id"}}, true},
 		{"update", "POST", ev(""), url.Values{"title": {"Renamed"}}, true},
 		{"link", "POST", ev("/scenes"), url.Values{"doc": {e.departure}, "book": {e.pid}}, true},
 		{"unlink", "POST", ev("/scenes/unlink"), url.Values{"doc": {e.departure}, "book": {e.pid}}, true},
@@ -830,9 +830,10 @@ func TestTimelineIDRoutesForEveryCaller(t *testing.T) {
 		{"restore", "POST", ev("/restore"), nil, true},
 		{"order", "POST", "/ui/projects/" + e.pid + "/timeline/order", url.Values{"event": {e.e1}, "dir": {"later"}}, true},
 		{"event id route", "GET", "/timeline/events/" + e.e1, nil, false},
-		{"compendium check", "GET", "/ui/compendiums/" + e.cid + "/timeline/check", nil, false},
+		{"canon check", "GET", "/ui/canons/" + e.cid + "/timeline/check", nil, false},
 		{"book check", "GET", "/ui/projects/" + e.pid + "/timeline/check", nil, false},
 		{"rows", "GET", "/ui/projects/" + e.pid + "/timeline/rows?order=narrative", nil, false},
+		{"braid sheet", "GET", "/ui/projects/" + e.pid + "/timeline/sheet?event=" + e.e1, nil, false},
 	}
 	do := func(c caller, r route, token string) int {
 		if r.method == "GET" {
@@ -841,7 +842,7 @@ func TestTimelineIDRoutesForEveryCaller(t *testing.T) {
 		return s.post(t, c, r.path, r.form, token, false).Code
 	}
 	for _, r := range routes {
-		onCompendium := !strings.Contains(r.path, "/projects/")
+		onCanon := !strings.Contains(r.path, "/projects/")
 		// Anonymous: a sign-in redirect (or 401); a POST without the token: 403.
 		if got := do(e.anon, r, "-"); got != 303 && got != 401 {
 			t.Errorf("%s anonymous: %d", r.name, got)
@@ -855,7 +856,7 @@ func TestTimelineIDRoutesForEveryCaller(t *testing.T) {
 		if got := do(e.stranger, r, ""); got != 404 {
 			t.Errorf("%s as a stranger: %d, want 404", r.name, got)
 		}
-		// A reader of the Compendium and of the book reads, and cannot change.
+		// A reader of the Canon and of the book reads, and cannot change.
 		want := 200
 		if r.method == "GET" && r.name == "event id route" {
 			want = 303
@@ -866,15 +867,15 @@ func TestTimelineIDRoutesForEveryCaller(t *testing.T) {
 		if got := do(e.reader, r, ""); got != want {
 			t.Errorf("%s as a reader: %d, want %d", r.name, got, want)
 		}
-		// Someone on the book and not the Compendium: the Compendium's routes are 404, the book's open without its events.
-		if onCompendium && r.name != "link" && r.name != "unlink" {
+		// Someone on the book and not the Canon: the Canon's routes are 404, the book's open without its events.
+		if onCanon && r.name != "link" && r.name != "unlink" {
 			if got := do(e.projOnly, r, ""); got != 404 {
-				t.Errorf("%s as someone not on the Compendium: %d, want 404", r.name, got)
+				t.Errorf("%s as someone not on the Canon: %d, want 404", r.name, got)
 			}
 		}
 	}
 	// An administrator who is not a member is a stranger on the pages: the id route answers 404 as the slug pages do.
-	rec := s.post(t, e.admin, "/ui/compendiums/"+e.cid+"/timeline/events", url.Values{"title": {"By an administrator"}}, "", false)
+	rec := s.post(t, e.admin, "/ui/canons/"+e.cid+"/timeline/events", url.Values{"title": {"By an administrator"}}, "", false)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("administrator create: %d, want 404", rec.Code)
 	}
@@ -896,17 +897,17 @@ func TestTimelineIDRoutesForEveryCaller(t *testing.T) {
 	}
 }
 
-func TestTimelineTrashedAndArchivedCompendium(t *testing.T) {
+func TestTimelineTrashedAndArchivedCanon(t *testing.T) {
 	e := newTLEnv(t)
 	s := e.s
 	call := func(op string) {
 		t.Helper()
-		if _, err := s.Reg.Call(context.Background(), ops.Principal{UserID: e.owner.userID, Role: ops.RoleWriter}, op, compendiums.StateIn{ID: e.cid}); err != nil {
+		if _, err := s.Reg.Call(context.Background(), ops.Principal{UserID: e.owner.userID, Role: ops.RoleWriter}, op, canons.StateIn{ID: e.cid}); err != nil {
 			t.Fatalf("%s: %v", op, err)
 		}
 	}
 	base := "/c/" + e.cslug + "/timeline"
-	for _, step := range []struct{ op, note string }{{"compendium.archive", "is archived"}, {"compendium.unarchive", ""}, {"compendium.trash", "is in the trash"}} {
+	for _, step := range []struct{ op, note string }{{"canon.archive", "is archived"}, {"canon.unarchive", ""}, {"canon.trash", "is in the trash"}} {
 		call(step.op)
 		body := e.page(t, e.owner, base)
 		if step.note == "" {
@@ -923,24 +924,24 @@ func TestTimelineTrashedAndArchivedCompendium(t *testing.T) {
 		if code, _ := e.get(t, e.owner, base+"/events/new"); code != http.StatusForbidden {
 			t.Errorf("%s: the new-event form: %d, want 403", step.op, code)
 		}
-		if code, _ := e.get(t, e.owner, "/ui/compendiums/"+e.cid+"/timeline/check"); code != 200 {
+		if code, _ := e.get(t, e.owner, "/ui/canons/"+e.cid+"/timeline/check"); code != 200 {
 			t.Errorf("%s: the check fragment: %d", step.op, code)
 		}
 		if code, _ := e.get(t, e.owner, "/p/"+e.pslug+"/timeline"); code != 200 {
 			t.Errorf("%s: the book's page: %d", step.op, code)
 		}
 	}
-	// Writing by id to a trashed Compendium is the ops' to decide: the page shows what they answer, never a 500.
+	// Writing by id to a trashed Canon is the ops' to decide: the page shows what they answer, never a 500.
 	rec := s.post(t, e.owner, "/ui/timeline/events/"+e.e3, url.Values{"title": {"Renamed in the trash"}}, "", false)
-	t.Logf("a save to an event of a trashed Compendium answers %d", rec.Code)
+	t.Logf("a save to an event of a trashed Canon answers %d", rec.Code)
 	if rec.Code >= 500 {
-		t.Errorf("a save to a trashed Compendium: %d", rec.Code)
+		t.Errorf("a save to a trashed Canon: %d", rec.Code)
 	}
-	call("compendium.restore")
-	call("compendium.archive")
+	call("canon.restore")
+	call("canon.archive")
 	rec = s.post(t, e.owner, "/ui/timeline/events/"+e.e3, url.Values{"title": {"Renamed while archived"}}, "", false)
-	t.Logf("a save to an event of an archived Compendium answers %d", rec.Code)
+	t.Logf("a save to an event of an archived Canon answers %d", rec.Code)
 	if rec.Code >= 500 {
-		t.Errorf("a save to an archived Compendium: %d", rec.Code)
+		t.Errorf("a save to an archived Canon: %d", rec.Code)
 	}
 }

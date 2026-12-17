@@ -44,7 +44,6 @@ await kit.test("setup: 200 alternatives and the Lab's marks", async () => {
 });
 const pctx = await kit.newContext({ viewport: { width: 1280, height: 900 } });
 await pctx.addCookies(await main.cookies());
-await pctx.addCookies([{ name: "scriobh_insp", value: "lab", url: kit.base() }]);
 await pctx.addInitScript(() => {
   window.__proc = [];
   let t0 = 0;
@@ -55,6 +54,9 @@ const page = await pctx.newPage();
 kit.watch(page, "desk"); kit.main = page;
 const cdp = await pctx.newCDPSession(page);
 const url = `${kit.base()}/p/${book.slug}/d/${doc}`;
+// The Lab draws its marks once its tab is open. It used to come back open from a cookie; since Instrument I2 the drawer starts
+// closed, so each load opens the tab, without taking the focus.
+const labOpen = async () => { await page.waitForFunction(() => !!(window.scriobh && window.scriobh.inspector)); await kit.revising(page, "lab"); await kit.revisingClose(page); }; // the Lab draws its marks once its word has been opened; the sheet is modal, so it is shut before anyone types
 const check = () => page.evaluate(() => {
   let bad = 0, badAlt = 0;
   const lab = [...document.querySelectorAll(".scriobh-prose .lab-mark")];
@@ -65,6 +67,7 @@ const check = () => page.evaluate(() => {
 });
 await kit.test("4x CPU: typing stays under a frame, and every mark is on its word before and after a save and a refresh", async () => {
   await page.goto(url, { waitUntil: "load" });
+  await labOpen();
   await page.waitForSelector(".scriobh-prose .scriobh-alt", { timeout: 60000 });
   await waitFor(async () => (await page.evaluate(() => document.querySelectorAll(".scriobh-prose .lab-mark").length)) > 0, "the Lab's marks", 30000);
   const before = await check();

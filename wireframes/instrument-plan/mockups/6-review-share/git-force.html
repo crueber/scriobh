@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git: replace the history</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section sheeted">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#" aria-current="page">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">I</span></div>
+</header><main class="stage mid"><div class="head"><div><span class="caps">Finish</span><h1>Git</h1><p class="sub">Scríobh pushes a readable Markdown copy of this book to a repository you own. It only ever pushes: it never pulls, merges or reads the repository back.</p></div></div><nav class="words"><a href="#">Manuscript</a><a href="#">Cover</a><a href="#">Editions</a><a href="#">Export &amp; backup</a><a href="#">Kindle &amp; mail</a><a href="#">Website</a><a href="#" aria-current="page">Git</a></nav><div class="seg" style="margin:0 0 26px"><span class="on">Status</span><span>Remotes</span><span>Release</span><span>Publish</span></div>
+<h2 class="h" style="margin-top:0">Backup</h2>
+<div class="status bad"><span class="dot fail"></span><div class="say"><h2>git.example.org refused the push.</h2><p>The repository has changes this book did not make. Nothing on git.example.org was changed and nothing was merged. Pushes are paused until you choose below.</p></div></div>
+<h2 class="h">The repository has other commits</h2>
+<p class="lede">These commits on git.example.org did not come from this book (newest first). Nothing was merged and nothing was changed there.</p>
+<ol class="commits" style="border-top:1px solid var(--rule)"><li><span class="hash">c41e7a0</span> Fix a typo in the readme <small>Maeve · 12 Dec</small></li><li><span class="hash">9d20b5f</span> Add the tide tables as a CSV <small>Maeve · 11 Dec</small></li><li><span class="hash">2e7a1c3</span> Initial commit <small>git.example.org · 2 Dec</small></li></ol>
+<h2 class="h">Two ways forward</h2>
+<div class="cols2">
+<div class="tile way"><h3>Replace the repository’s history with this book’s</h3><p>The commits above are overwritten. Before anything is pushed, a bundle of the repository’s current state is written on this server, so it can be brought back.</p><a class="btn danger" href="#">Replace the history…</a></div>
+<div class="tile way"><h3>Import the repository as a new book</h3><p>The repository is copied into a new book, and you decide by hand what to keep. Nothing is merged into this one.</p><a class="btn" href="#">Import it…</a></div></div></main>
+<div class="scrim"></div>
+<div class="sheet danger" role="dialog" aria-labelledby="t"><span class="caps">Cannot be undone, except from the bundle</span><h2 id="t">Replace the history of “Backup”</h2>
+<p style="font-size:16px">This replaces the history of the <b>main</b> branch on git.example.org with this book’s. The other commits there stop being part of that branch.</p>
+<p style="font-size:15.5px;color:var(--ink2)">First, a bundle of the branch as it is now is written on this server and read back to check it. If that fails, nothing is pushed.</p>
+<span class="code" style="margin-top:10px;font-size:12px">data/backups/git/backup-2026-12-14.bundle
+git clone backup-2026-12-14.bundle   # brings the old history back</span>
+<p style="font-size:15.5px;color:var(--ink2);margin-top:10px">If the branch moves again in the meantime, the push is refused rather than overwriting that too. Nothing is pulled or merged.</p>
+<label class="f" style="margin:14px 0 0"><span class="caps">Type the name of the remote to confirm: Backup</span><span class="in focus">Back<span class="caret"></span></span></label>
+<div class="foot"><a class="btn" href="#">Cancel</a><a class="btn danger primary off" href="#">Replace the history</a></div></div>
+<p class="mock-cap" style="max-width:1080px;margin:0 auto 40px;padding:12px clamp(22px,4vw,56px) 0;border-top:0">The force push (F-356): a typed confirmation (the button stays off until the remote’s name matches), the local bundle named and what restores it. It is the only way history gets replaced, and it is an explicit action, never a side effect.</p>
+</body>
+</html>

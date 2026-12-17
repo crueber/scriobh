@@ -15,7 +15,7 @@ import (
 	"github.com/crueber/scriobh/internal/backup"
 	"github.com/crueber/scriobh/internal/db"
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -130,8 +130,8 @@ func TestTheQuestionIsNotSentIfTheIndexWasSwitchedOff(t *testing.T) {
 
 func (e *env) redactEntity(name string) string {
 	e.t.Helper()
-	cid := e.call(e.owner, "compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
-	e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: e.project, CompendiumID: cid})
+	cid := e.call(e.owner, "canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
+	e.call(e.owner, "project.canon.set", canons.SetIn{ID: e.project, CanonID: cid})
 	e.call(e.owner, "entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: name})
 	return cid
 }

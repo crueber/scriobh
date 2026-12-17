@@ -25,7 +25,10 @@ const ready = async (pg = page, marks = true) => {
 };
 const lastLine = (md) => md.replace(/\n+$/, "").split("\n").pop();
 
-await kit.test("setup: a chapter with an alternative on a word", async () => {
+// The Revising sheet is modal: a person shuts it before going on in the text, and so does each step that follows one that left it open.
+const step = (name, fn) => kit.test(name, async () => { if (await page.locator("#revising[open]").count()) await kit.revisingClose(page); return fn(); });
+
+await step("setup: a chapter with an alternative on a word", async () => {
   book = (await api(main, "POST", "/api/v1/projects", { title: "Alt Two", kind: "novel" })).json.item;
   doc = (await api(main, "GET", `/api/v1/projects/${book.id}/docs`)).json.order[0];
   const cur = (await api(main, "GET", `/api/v1/docs/${doc}`)).json.item;
@@ -36,7 +39,7 @@ await kit.test("setup: a chapter with an alternative on a word", async () => {
   await ready();
 });
 
-await kit.test("the save contract: a comment another tab rewrote is taken from the server, and a later change of details is not a conflict", async () => {
+await step("the save contract: a comment another tab rewrote is taken from the server, and a later change of details is not a conflict", async () => {
   kit.allowed = [/status of 409/]; // the stale-revision refusals this step provokes are the ordinary kind
   // Another tab adds a wording (the comment line changes; the text does not) while this page, which does not know, types.
   const a = (await list()).items[0];
@@ -60,7 +63,7 @@ await kit.test("the save contract: a comment another tab rewrote is taken from t
   ok((await stored()).content.includes("More."), "saved");
 });
 
-await kit.test("drafts carry the person's id; a draft kept under the old key is taken over, never dropped", async () => {
+await step("drafts carry the person's id; a draft kept under the old key is taken over, never dropped", async () => {
   const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => /^scriobh:(draft|held):/.test(k)));
   ok(keys.every((k) => /^scriobh:(draft|held):usr_[^:]+:doc_/.test(k)), "every draft key names its owner: " + keys);
   // An old key for this chapter (text the server never had) and one for a chapter not opened.
@@ -77,7 +80,7 @@ await kit.test("drafts carry the person's id; a draft kept under the old key is 
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^scriobh:(draft|held):/.test(k)) localStorage.removeItem(k); });
 });
 
-await kit.test("the keyboard alone: select, add an alternative, cycle, panel, ghost, revive, with no pointer", async () => {
+await step("the keyboard alone: select, add an alternative, cycle, panel, ghost, revive, with no pointer", async () => {
   await page.goto(`${base()}/p/${book.slug}/d/${doc}`); await ready(page, false);
   await page.locator(".scriobh-prose").focus();
   const mac = process.platform === "darwin", toStart = mac ? "Meta+ArrowUp" : "Control+Home";
@@ -105,10 +108,13 @@ await kit.test("the keyboard alone: select, add an alternative, cycle, panel, gh
   await page.keyboard.type("alternatives of this");
   await page.keyboard.press("Enter");
   await page.locator("#ipanel-alts .ap-card").first().waitFor();
-  ok(await page.evaluate(() => document.activeElement.id === "itab-alts"), "focus moves to the tab");
+  ok(await page.evaluate(() => document.activeElement.id === "rtab-alts"), "focus moves to the tab");
   let reached = false; // the close button comes after the tabs, then the panel
   for (let i = 0; i < 4 && !reached; i++) { await page.keyboard.press("Tab"); reached = await page.evaluate(() => !!document.activeElement.closest("#ipanel-alts")); }
   ok(reached, "Tab goes on into the panel");
+  await page.keyboard.press("Escape"); // the sheet is modal: Esc shuts it and the caret is back in the text
+  await page.locator("#revising[open]").waitFor({ state: "detached", timeout: 5000 });
+  ok(await page.evaluate(() => document.activeElement.closest(".scriobh-prose") !== null), "Esc shuts the sheet and focus returns to the text");
   // Ghost the third paragraph (the others carry alternatives, which a ghost may not overlap) and revive it, by keys: the caret
   // goes back to where it was, which is inside the ghost.
   await page.locator(".scriobh-prose").focus();
@@ -123,21 +129,21 @@ await kit.test("the keyboard alone: select, add an alternative, cycle, panel, gh
   await waitFor(async () => (await page.locator(".scriobh-ghost").count()) === 0, "revived with the same key");
 });
 
-await kit.test("reduced motion: the removal fade and transitions are off, and cycling is unaffected", async () => {
+await step("reduced motion: the removal fade and transitions are off, and cycling is unaffected", async () => {
   const ctx = await kit.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   await ctx.addCookies(await main.cookies());
   const pg = await ctx.newPage();
   kit.watch(pg, "reduced");
   await pg.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await ready(pg);
-  await pg.evaluate(() => window.scriobh.inspector.open("alts", false));
+  await kit.revising(pg, "alts");
   await pg.locator("#ipanel-alts .ap-var").first().waitFor();
   const dur = await pg.locator("#ipanel-alts .ap-var").first().evaluate((e) => getComputedStyle(e).transitionDuration);
   ok(parseFloat(dur) < 0.001, "no transition on a wording: " + dur);
   await ctx.close();
 });
 
-await kit.test("the 390 px phone: the Alternatives tab is a sheet that fits, its buttons are 44 px, no sideways scroll", async () => {
+await step("the 390 px phone: the Alternatives tab is a sheet that fits, its buttons are 44 px, no sideways scroll", async () => {
   const ctx = await kit.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await ctx.addCookies(await main.cookies());
   await page.goto("about:blank"); // one tab holds the writing lease: this one must not be locked out
@@ -145,19 +151,25 @@ await kit.test("the 390 px phone: the Alternatives tab is a sheet that fits, its
   kit.watch(pg, "phone");
   await pg.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await ready(pg);
-  await pg.evaluate(() => window.scriobh.inspector.open("alts", false));
+  await kit.revising(pg, "alts");
   await pg.locator("#ipanel-alts .ap-card").first().waitFor();
   ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no horizontal scroll");
   const small = await pg.locator("#ipanel-alts button, #ipanel-alts input").evaluateAll((els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 43.5).map((e) => (e.textContent || e.placeholder || "").trim() + " " + Math.round(e.getBoundingClientRect().height)));
   eq(small.length, 0, "every control is 44 px tall: " + small.join(", "));
-  const box = await pg.locator("#inspector").boundingBox();
-  ok(box && box.x >= 0 && box.x + box.width <= 390 + 1, "the sheet is inside the screen: " + JSON.stringify(box));
-  await pg.evaluate(() => window.scriobh.inspector.close());
-  // Add an alternative by the toolbar's button on a touch screen.
-  await pg.evaluate(() => { const v = window.scriobh.write.editor.view; let hit; v.state.doc.descendants((n, p) => { if (!hit && n.isText && n.text.includes("tide")) hit = [p + n.text.indexOf("tide"), p + n.text.indexOf("tide") + 4]; }); v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.create(v.state.doc, hit[0], hit[1]))); });
-  await pg.locator("#fmt-aa").tap(); // the strip is behind Aa on a phone (U11.3)
-  await pg.locator('#fmtbar [data-cmd="revise"]').tap();
-  await pg.locator('#revise-menu [data-cmd="alt"]').tap();
+  const box = await pg.locator("#revising").boundingBox();
+  ok(box && box.x >= 0 && box.x + box.width <= 390 + 1 && box.y + box.height <= 844 + 1 && box.y > 0, "the sheet is a bottom sheet inside the screen: " + JSON.stringify(box));
+  ok(box.y + box.height >= 844 - 1, "and it sits on the bottom edge: " + JSON.stringify(box));
+  await kit.revisingClose(pg);
+  // Add an alternative from the docked pill on a touch screen.
+  await pg.evaluate(() => { const v = window.scriobh.write.editor.view; let hit; v.state.doc.descendants((n, p) => { if (!hit && n.isText && n.text.includes("tide")) hit = [p + n.text.indexOf("tide"), p + n.text.indexOf("tide") + 4]; }); v.focus(); v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.create(v.state.doc, hit[0], hit[1]))); });
+  // with a selection on a touch screen the pill is docked in the bar's place (DESIGN.md "The phone"): its Revising… opens the sheet, and
+  // the sheet's button for the selection shuts it and brings the form up over the text
+  await pg.locator('#selbar.dock [data-k="revise"]').scrollIntoViewIfNeeded();
+  await pg.locator('#selbar.dock [data-k="revise"]').tap();
+  await pg.locator("#revising[open]").waitFor({ timeout: 8000 });
+  await pg.locator("#rtab-alts").tap();
+  await pg.locator("#ipanel-alts").getByRole("button", { name: "Add alternative for the selection" }).tap();
+  await pg.locator("#revising[open]").waitFor({ state: "detached", timeout: 5000 });
   await pg.locator("#alt-pop").waitFor();
   const pb = await pg.locator("#alt-pop").boundingBox();
   ok(pb.x >= 0 && pb.x + pb.width <= 391, "the add form is inside the screen: " + JSON.stringify(pb));
@@ -201,7 +213,7 @@ const agree = async (what) => {
   await waitFor(async () => stripAlt(await editorMd()) === stripAlt((await stored()).content), what + ": the editor and the server hold the same text", 8000);
 };
 
-await kit.test("review 1: an answer about the marks that arrives after typing is not drawn on the wrong words", async () => {
+await step("review 1: an answer about the marks that arrives after typing is not drawn on the wrong words", async () => {
   await fresh(PROSE, [{ scope: "word", quote: "quiet", before: "was ", after: " that", variants: ["still", "calm"] }]);
   const slow = async (route) => { if (route.request().method() === "GET") await sleep(450); await route.continue().catch(() => {}); };
   await page.route("**/api/v1/docs/*/alternatives", slow);
@@ -221,7 +233,7 @@ await kit.test("review 1: an answer about the marks that arrives after typing is
   await agree("after the cycle");
 });
 
-await kit.test("review 2: text typed while a change waits for the save is kept or refused, never shown and lost", async () => {
+await step("review 2: text typed while a change waits for the save is kept or refused, never shown and lost", async () => {
   await fresh(PROSE, [{ scope: "word", quote: "quiet", before: "was ", after: " that", variants: ["still", "calm"] }]);
   const slow = async (route) => { if (route.request().method() === "PATCH") await sleep(1500); await route.continue().catch(() => {}); };
   await page.route("**/api/v1/docs/*", slow);
@@ -257,7 +269,7 @@ await kit.test("review 2: text typed while a change waits for the save is kept o
   eq(await count("D"), await accepted("D"), "every D the page took is on the server, and none it refused is");
 });
 
-await kit.test("review 3: typing at the edge of a mark, the server adopts it, and the next cycle still agrees", async () => {
+await step("review 3: typing at the edge of a mark, the server adopts it, and the next cycle still agrees", async () => {
   await fresh(PROSE, [{ scope: "word", quote: "quiet", before: "was ", after: " that", variants: ["still", "calm"] }]);
   await caretIn("quiet", 5);
   await page.keyboard.type("s");
@@ -268,7 +280,7 @@ await kit.test("review 3: typing at the edge of a mark, the server adopts it, an
   await agree("after the cycle at an edited mark");
 });
 
-await kit.test("review 4: Send to the stash removes the text that was stashed, not the text selected later", async () => {
+await step("review 4: Send to the stash removes the text that was stashed, not the text selected later", async () => {
   await fresh(PROSE, []);
   const slow = async (route) => { if (route.request().method() === "POST") await sleep(800); await route.continue().catch(() => {}); };
   await page.route("**/api/v1/projects/*/stash", slow);
@@ -286,7 +298,7 @@ await kit.test("review 4: Send to the stash removes the text that was stashed, n
   await agree("after the stash");
 });
 
-await kit.test("review 5: a wording does not take on the emphasis of the text it replaces", async () => {
+await step("review 5: a wording does not take on the emphasis of the text it replaces", async () => {
   await fresh("*Quiet* harbour, said Mara.\n\nThe tide turned twice before noon.\n", [{ scope: "paragraph", quote: "*Quiet* harbour, said Mara.", variants: ["Still water, said Mara."] }]);
   await caretIn("harbour", 2);
   await page.keyboard.press("Alt+Shift+KeyN");
@@ -296,7 +308,7 @@ await kit.test("review 5: a wording does not take on the emphasis of the text it
 });
 
 
-await kit.test("review 9: the palette opens the project it names when two readable projects share a slug", async () => {
+await step("review 9: the palette opens the project it names when two readable projects share a slug", async () => {
   const ada = await kit.signedIn({ viewport: { width: 1000, height: 800 } }, "admin@dev.scriobh");
   const theirs = (await api(ada.ctx, "POST", "/api/v1/projects", { title: "Shared Name Book", kind: "novel" })).json.item;
   const mine = (await api(main, "POST", "/api/v1/projects", { title: "Shared Name Book", kind: "novel" })).json.item;
@@ -320,7 +332,7 @@ await kit.test("review 9: the palette opens the project it names when two readab
 });
 
 
-await kit.test("review 11: a chord pressed while an input method is composing is left to it", async () => {
+await step("review 11: a chord pressed while an input method is composing is left to it", async () => {
   await fresh(PROSE, []);
   await select("quiet");
   await page.evaluate(() => { const v = window.scriobh.write.editor.view; v.dom.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyA", key: "Å", altKey: true, shiftKey: true, isComposing: true, keyCode: 229, bubbles: true, cancelable: true })); });
@@ -331,17 +343,18 @@ await kit.test("review 11: a chord pressed while an input method is composing is
   await page.keyboard.press("Escape");
 });
 
-await kit.test("review 12: the cycler stays off the line being read, and the panel keeps what is typed in it", async () => {
+await step("review 12: the cycler stays off the line being read, and the panel keeps what is typed in it", async () => {
   await fresh(PROSE + "\nA line below, so there is room.\n\nAnd another, and another.\n", [{ scope: "word", quote: "turned", before: "tide ", after: " twice", variants: ["swung", "came round"] }]);
   await page.locator(".scriobh-alt").first().scrollIntoViewIfNeeded();
   await page.locator(".scriobh-alt").first().click();
   await page.locator("#alt-cyc").waitFor();
-  const r = await page.evaluate(() => { const c = document.querySelector("#alt-cyc").getBoundingClientRect(), m = document.querySelector(".scriobh-alt").getBoundingClientRect(); return { cb: c.bottom, ct: c.top, mt: m.top, mb: m.bottom }; });
-  ok(r.cb <= r.mt + 1 || r.ct >= r.mb - 1, "the cycler is clear of the mark's line: " + JSON.stringify(r));
-  ok(r.cb <= r.mt + 1, "and it is above, not over the next lines: " + JSON.stringify(r));
+  const r = await page.evaluate(() => { const c = document.querySelector("#alt-cyc").getBoundingClientRect(), mk = document.querySelector(".scriobh-alt"), m = mk.getBoundingClientRect(), p = mk.closest(".scriobh-prose > *").getBoundingClientRect(), col = document.querySelector(".scriobh-prose").getBoundingClientRect(); return { cb: c.bottom, ct: c.top, cl: c.left, mt: m.top, mb: m.bottom, pt: p.top, pb: p.bottom, cr: col.right }; });
+  ok(r.cb <= r.mt + 1 || r.ct >= r.mb - 1 || r.cl >= r.cr, "the cycler is clear of the mark's line: " + JSON.stringify(r));
+  // The margin (Instrument I2): beside the line when there is room, else under (or above) the whole paragraph, never on it.
+  ok(r.cl >= r.cr + 60 || r.ct >= r.pb - 1 || r.cb <= r.pt + 1, "and it is beside the column or clear of the mark's paragraph: " + JSON.stringify(r));
   await page.keyboard.press("Escape");
   // The panel: type in the "Another wording" box, let the marks be asked for again, and the box still has its words and focus.
-  await page.evaluate(() => window.scriobh.inspector.open("alts", false));
+  await kit.revising(page, "alts");
   const box = page.locator("#ipanel-alts .ap-add input").first();
   await box.waitFor();
   await box.focus();
@@ -357,7 +370,7 @@ await kit.test("review 12: the cycler stays off the line being read, and the pan
   ok((await page.locator("#toasts").innerText()).includes("Say this once."), "the toast says it");
 });
 
-await kit.test("review 12: the formatting bar says when it is wider than the screen, and the 44 px targets are wide too", async () => {
+await step("review 12: the formatting bar says when it is wider than the screen, and the 44 px targets are wide too", async () => {
   const ctx = await kit.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await ctx.addCookies(await main.cookies());
   await page.goto("about:blank");
@@ -365,9 +378,8 @@ await kit.test("review 12: the formatting bar says when it is wider than the scr
   kit.watch(pg, "phone");
   await pg.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await ready(pg);
-  // On a phone the strip is behind Aa (U11.3): open it, then the "more" button is there to scroll the bar.
+  // On a phone the whole row shows with no tap: the "more" button is there to scroll the bar.
   await pg.waitForFunction(() => performance.getEntriesByType("resource").some((r) => /\/js\/phone\./.test(r.name)), null, { timeout: 8000 });
-  await pg.locator("#fmt-aa").tap();
   await pg.waitForSelector(".fmt-more:not([hidden])", { timeout: 5000 });
   const w0 = await pg.evaluate(() => document.querySelector(".fmt-track").scrollLeft);
   await pg.locator(".fmt-more").tap();
@@ -377,11 +389,11 @@ await kit.test("review 12: the formatting bar says when it is wider than the scr
   const hidden = await pg.evaluate(() => { const bar = document.querySelector(".fmt-track").getBoundingClientRect(), more = document.querySelector(".fmt-more").getBoundingClientRect(); return [...document.querySelectorAll('#fmtbar [data-cmd="alt"], #fmtbar [data-cmd="ghost"], #fmtbar [data-cmd="stash"]')].filter((b) => b.getBoundingClientRect().right > more.left + 1 || b.getBoundingClientRect().left < bar.left - 1).length; });
   eq(hidden, 0, "after scrolling to the end, the new buttons are on screen and not under the arrow");
   // Targets: wide as well as tall.
-  await pg.evaluate(() => window.scriobh.inspector.open("alts", false));
+  await kit.revising(pg, "alts");
   await pg.locator("#ipanel-alts .ap-card").first().waitFor();
   const small = await pg.locator("#ipanel-alts button").evaluateAll((els) => els.filter((e) => e.offsetParent && (e.getBoundingClientRect().width < 43.5 || e.getBoundingClientRect().height < 43.5)).map((e) => (e.textContent || "").trim() + " " + Math.round(e.getBoundingClientRect().width) + "x" + Math.round(e.getBoundingClientRect().height)));
   eq(small.length, 0, "every button of the panel is 44 px both ways: " + small.join(", "));
-  await pg.evaluate(() => window.scriobh.inspector.close());
+  await kit.revisingClose(pg);
   await pg.locator(".scriobh-alt").first().tap();
   await pg.locator("#alt-cyc").waitFor();
   const cs = await pg.locator("#alt-cyc button").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width < 43.5 || e.getBoundingClientRect().height < 43.5).map((e) => (e.textContent || "").trim() + " " + Math.round(e.getBoundingClientRect().width) + "x" + Math.round(e.getBoundingClientRect().height)));
@@ -389,7 +401,7 @@ await kit.test("review 12: the formatting bar says when it is wider than the scr
   await ctx.close();
 });
 
-await kit.test("review 13: if the formatting bar's script does not arrive the bar says so and the text still saves", async () => {
+await step("review 13: if the formatting bar's script does not arrive the bar says so and the text still saves", async () => {
   kit.allowed = [/Failed to load resource/];
   await page.route("**/static/js/format.*.js", (route) => route.abort());
   await fresh(PROSE, []);
@@ -403,7 +415,7 @@ await kit.test("review 13: if the formatting bar's script does not arrive the ba
   await page.unroute("**/static/js/format.*.js");
 });
 
-await kit.test("review 13: a passage that runs across a line break of the saved text is named once the editor's spelling is stored", async () => {
+await step("review 13: a passage that runs across a line break of the saved text is named once the editor's spelling is stored", async () => {
   kit.allowed = [/status of 4\d\d/];
   await fresh("Mara counted the\nboats that had not come in.\n\nThe tide turned twice before noon.\n", []);
   await select("counted");
@@ -421,7 +433,7 @@ await kit.test("review 13: a passage that runs across a line break of the saved 
 });
 
 
-await kit.test("review 2: while a change is held for its save, undo, bold, the toolbar, paste and drop do not change the text either", async () => {
+await step("review 2: while a change is held for its save, undo, bold, the toolbar, paste and drop do not change the text either", async () => {
   await fresh(PROSE, [{ scope: "word", quote: "quiet", before: "was ", after: " that", variants: ["still", "calm"] }]);
   await page.locator(".scriobh-prose").focus();
   await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home");
@@ -451,7 +463,7 @@ await kit.test("review 2: while a change is held for its save, undo, bold, the t
 });
 
 
-await kit.test("review 2: a character typed and deleted leaves nothing to save, and a ghost made at once is still taken whole", async () => {
+await step("review 2: a character typed and deleted leaves nothing to save, and a ghost made at once is still taken whole", async () => {
   await fresh(PROSE, []);
   await caretIn("tide", 4);
   await page.keyboard.type("x");
@@ -464,7 +476,7 @@ await kit.test("review 2: a character typed and deleted leaves nothing to save, 
   await agree("after the ghost");
 });
 
-await kit.test("review 2: the hold lets go when the save fails, and when it never answers", async () => {
+await step("review 2: the hold lets go when the save fails, and when it never answers", async () => {
   kit.allowed = [/Failed to load resource|net::ERR/];
   await fresh(PROSE, []);
   const refuse = async (route) => { if (route.request().method() === "PATCH") await route.abort().catch(() => {}); else await route.continue().catch(() => {}); };
@@ -496,7 +508,7 @@ await kit.test("review 2: the hold lets go when the save fails, and when it neve
   } finally { await page.unroute("**/api/v1/docs/*", never); }
 });
 
-await kit.test("review 2: from the Source view nothing is changed in the text behind the box", async () => {
+await step("review 2: from the Source view nothing is changed in the text behind the box", async () => {
   await fresh(PROSE, [{ scope: "word", quote: "quiet", before: "was ", after: " that", variants: ["still", "calm"] }]);
   await caretIn("quiet", 2);
   await page.evaluate(() => window.scriobh.write.editor.toggleSource(true));
@@ -508,7 +520,7 @@ await kit.test("review 2: from the Source view nothing is changed in the text be
   await page.evaluate(() => window.scriobh.write.editor.toggleSource(false));
 });
 
-await kit.test("review 13: the ghost under the caret is revived by where it is, even when the list is out of date", async () => {
+await step("review 13: the ghost under the caret is revived by where it is, even when the list is out of date", async () => {
   await fresh(PROSE, []);
   let rev = (await stored()).revision;
   for (const [q2, b] of [["Mara counted", ""], ["The tide turned", "Mara"]]) {
@@ -530,7 +542,7 @@ await kit.test("review 13: the ghost under the caret is revived by where it is, 
   eq((await api(main, "GET", `/api/v1/docs/${doc}/ghosts`)).json.items.length, 0, "and the server has none left");
 });
 
-await kit.test("review 13: an 'a' or 'an' before a cycled word is mended even when another change is waiting behind it", async () => {
+await step("review 13: an 'a' or 'an' before a cycled word is mended even when another change is waiting behind it", async () => {
   await fresh("She walked a quiet mile.\n\nThe tide turned twice before noon.\n", [{ scope: "word", quote: "quiet", before: "a ", after: " mile", variants: ["old"] }]);
   const aid = (await list()).items[0].id;
   await caretIn("quiet", 2);
@@ -540,7 +552,7 @@ await kit.test("review 13: an 'a' or 'an' before a cycled word is mended even wh
   await agree("after the cycle and the added wording");
 });
 
-await kit.test("review 8: signing out asks about an old-format draft for a chapter that was not opened, and keeps it when the answer is no", async () => {
+await step("review 8: signing out asks about an old-format draft for a chapter that was not opened, and keeps it when the answer is no", async () => {
   const other = (await api(main, "POST", `/api/v1/projects/${book.id}/docs`, { title: "Other chapter", kind: "chapter", content: "Saved words.\n" })).json.item.id;
   await page.goto(`${base()}/`);
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^scriobh:(draft|held):/.test(k)) localStorage.removeItem(k); });
@@ -559,7 +571,7 @@ await kit.test("review 8: signing out asks about an old-format draft for a chapt
 const patches = () => { const n = { count: 0 }; page.on("request", (r) => { if (r.method() === "PATCH" && /\/api\/v1\/docs\//.test(r.url())) n.count++; }); return n; };
 const bodyOf = (md) => stripAlt(md);
 
-await kit.test("round 2, 1: a pasted lone surrogate is repaired, the save settles without a storm, and an op afterwards works", async () => {
+await step("round 2, 1: a pasted lone surrogate is repaired, the save settles without a storm, and an op afterwards works", async () => {
   await fresh(PROSE, [{ scope: "word", quote: "quiet", before: "was ", after: " that", variants: ["still", "calm"] }]);
   const sent = patches();
   await page.locator(".scriobh-prose").focus();
@@ -580,7 +592,7 @@ await kit.test("round 2, 1: a pasted lone surrogate is repaired, the save settle
   ok(!(await page.evaluate(() => window.scriobh.alts.busy)), "and the editor is free");
 });
 
-await kit.test("round 2, 1: if the server stores something other than was sent, the page takes what it holds as saved", async () => {
+await step("round 2, 1: if the server stores something other than was sent, the page takes what it holds as saved", async () => {
   await fresh(PROSE, [{ scope: "word", quote: "quiet", before: "was ", after: " that", variants: ["still", "calm"] }]);
   const echo = async (route) => {
     if (route.request().method() !== "PATCH") return route.continue().catch(() => {});
@@ -603,7 +615,7 @@ await kit.test("round 2, 1: if the server stores something other than was sent, 
   eq(await page.locator("#nb-draft").count(), 0, "and the bar does not come back on the next load");
 });
 
-await kit.test("round 2, 2: a chapter that holds the old marker characters, an astral character and a repeated sentence is named at the right place", async () => {
+await step("round 2, 2: a chapter that holds the old marker characters, an astral character and a repeated sentence is named at the right place", async () => {
   const body = "Intro  old words  end \u{1F600}.\n\nLater the word target sits here. The tide turned. Mara waited. The tide turned. Mara waited. Done.\n";
   await fresh(body, []);
   const add = async (picked, word) => {
@@ -638,7 +650,7 @@ await kit.test("round 2, 2: a chapter that holds the old marker characters, an a
   eq(md2.slice(first.start, first.end), "target", "the first alternative is where it was");
 });
 
-await kit.test("round 2, 2: a mark that points at the same words in another place is not replaced", async () => {
+await step("round 2, 2: a mark that points at the same words in another place is not replaced", async () => {
   await fresh("The tide turned twice. Then the tide turned back.\n\nSecond paragraph here.\n", [{ scope: "word", quote: "turned", before: "tide ", after: " back", variants: ["swung", "came round"] }]);
   await sleep(1500); // the page's own first ask for the marks has come and gone
   // The page's idea of where the mark is drifts onto the first "turned" (same word, another place).
@@ -654,7 +666,7 @@ await kit.test("round 2, 2: a mark that points at the same words in another plac
   ok((await text()).startsWith("The tide turned twice."), "the first 'turned' was not touched: " + (await text()));
 });
 
-await kit.test("round 2, 3: legacy drafts are adopted for a writer without losing any, and a Discard removes only the copy it names", async () => {
+await step("round 2, 3: legacy drafts are adopted for a writer without losing any, and a Discard removes only the copy it names", async () => {
   await fresh(PROSE, []);
   const user = await page.evaluate(() => document.querySelector('meta[name="scriobh-user"]').content);
   const mk = (md, t) => ({ md, title: "T", rev: 1, t });
@@ -680,7 +692,7 @@ await kit.test("round 2, 3: legacy drafts are adopted for a writer without losin
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^scriobh:(draft|held):/.test(k)) localStorage.removeItem(k); });
 });
 
-await kit.test("round 2, 3: a reader's page leaves a legacy draft where it is", async () => {
+await step("round 2, 3: a reader's page leaves a legacy draft where it is", async () => {
   await fresh(PROSE, []);
   const rory = await kit.signedIn({ viewport: { width: 1000, height: 800 } }, "reader@dev.scriobh");
   ok((await api(main, "POST", `/api/v1/projects/${book.id}/members`, { email: "reader@dev.scriobh", role: "reader" })).status < 300, "Rory can read the chapter");
@@ -695,7 +707,7 @@ await kit.test("round 2, 3: a reader's page leaves a legacy draft where it is", 
   await rory.ctx.close();
 });
 
-await kit.test("round 2, 4: during a held change the Source view cannot be entered and nothing is typed behind the box", async () => {
+await step("round 2, 4: during a held change the Source view cannot be entered and nothing is typed behind the box", async () => {
   await fresh(PROSE, [{ scope: "word", quote: "quiet", before: "was ", after: " that", variants: ["still", "calm"] }]);
   await page.locator(".scriobh-prose").focus();
   await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home");
@@ -714,7 +726,7 @@ await kit.test("round 2, 4: during a held change the Source view cannot be enter
   await agree("after the held choice");
 });
 
-await kit.test("round 2, 5: a chapter spelled differently from the editor still puts a stash item exactly at the cursor", async () => {
+await step("round 2, 5: a chapter spelled differently from the editor still puts a stash item exactly at the cursor", async () => {
   const cases = [
     ["a * b here.\n\nSecond paragraph.\n", "here"],
     ["line one  \nline two here.\n\nSecond paragraph.\n", "here"],
@@ -726,7 +738,7 @@ await kit.test("round 2, 5: a chapter spelled differently from the editor still 
     await fresh(md, []);
     await api(main, "POST", `/api/v1/projects/${book.id}/stash`, { title: "X", kind: "paragraph", content: "XX" });
     await caretIn(word, 2);
-    await page.evaluate(() => window.scriobh.inspector.open("stash", false));
+    await kit.revising(page, "stash");
     const card = page.locator("#ipanel-stash .ap-card").first();
     await card.waitFor();
     await card.getByRole("button", { name: /Put .* in the chapter/ }).click();
@@ -741,7 +753,7 @@ await kit.test("round 2, 5: a chapter spelled differently from the editor still 
   }
 });
 
-await kit.test("round 2, 6: the hold ends once the change has landed, and Tab is never trapped by it", async () => {
+await step("round 2, 6: the hold ends once the change has landed, and Tab is never trapped by it", async () => {
   await fresh(PROSE, []);
   const slow = async (route) => { if (route.request().method() === "GET") await sleep(3000); await route.continue().catch(() => {}); };
   await page.route("**/api/v1/docs/*/alternatives", slow);
@@ -770,7 +782,7 @@ await kit.test("round 2, 6: the hold ends once the change has landed, and Tab is
 });
 
 
-await kit.test("round 2, 5: a sentence that holds a character the stored text spells differently is named once the editor's spelling is stored", async () => {
+await step("round 2, 5: a sentence that holds a character the stored text spells differently is named once the editor's spelling is stored", async () => {
   kit.allowed = [/status of 4\d\d/];
   await fresh("a * b here.\n\nSecond paragraph.\n", []);
   await select("a * b here");
@@ -788,7 +800,7 @@ await kit.test("round 2, 5: a sentence that holds a character the stored text sp
 });
 
 
-await kit.test("round 2, 6: the hold does not start inside a composition: it is taken once the composition has ended", async () => {
+await step("round 2, 6: the hold does not start inside a composition: it is taken once the composition has ended", async () => {
   await fresh(PROSE, []);
   await select("tide");
   await page.evaluate(() => { window.scriobh.write.editor.view.input.composing = true; });
@@ -803,7 +815,7 @@ await kit.test("round 2, 6: the hold does not start inside a composition: it is 
 });
 
 
-await kit.test("round 2, 3: a Discard leaves the draft this page has written, and the oldest ordinary copy goes before an adopted one", async () => {
+await step("round 2, 3: a Discard leaves the draft this page has written, and the oldest ordinary copy goes before an adopted one", async () => {
   await fresh(PROSE, []);
   const user = await page.evaluate(() => document.querySelector('meta[name="scriobh-user"]').content);
   const mk = (md, t, extra) => Object.assign({ md, title: "T", rev: 1, t }, extra || {});
@@ -854,7 +866,7 @@ await kit.test("round 2, 3: a Discard leaves the draft this page has written, an
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^scriobh:(draft|held):/.test(k)) localStorage.removeItem(k); });
 });
 
-await kit.test("round 2, 5: a chapter with Windows line endings is stored one way and named, cycled and put into at the right place", async () => {
+await step("round 2, 5: a chapter with Windows line endings is stored one way and named, cycled and put into at the right place", async () => {
   await fresh("First line of it.\r\nSecond line with target here.\r\n\r\nThird paragraph.\r\n", [{ scope: "word", quote: "target", before: "with ", after: " here", variants: ["goal", "aim"] }]);
   const md = (await stored()).content;
   ok(!md.includes("\r"), "the server stores line endings as LF: " + JSON.stringify(md.slice(0, 60)));
@@ -865,7 +877,7 @@ await kit.test("round 2, 5: a chapter with Windows line endings is stored one wa
   await waitFor(async () => (await stored()).content.includes("with goal here"), "the server has the new wording", 5000);
   await api(main, "POST", `/api/v1/projects/${book.id}/stash`, { title: "X", kind: "paragraph", content: "XX" });
   await caretIn("Third paragraph", 3);
-  await page.evaluate(() => window.scriobh.inspector.open("stash", false));
+  await kit.revising(page, "stash");
   const card = page.locator("#ipanel-stash .ap-card").first();
   await card.waitFor();
   await card.getByRole("button", { name: /Put .* in the chapter/ }).click();

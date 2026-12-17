@@ -96,3 +96,42 @@ func TestTheTabsHaveTheirWords(t *testing.T) {
 		}
 	}
 }
+
+// Instrument I3 C: the window's six tabs are named for where the writer is, and the Writing tab holds the edges: Esc, the rail, focus
+// (which hides even the rail and the dot) and the dot, which is a tap and has no key.
+func TestTheTabsAreNamedForWhereTheWriterIsAndTheWritingTabHoldsTheEdges(t *testing.T) {
+	var names []string
+	for _, tb := range BuildTabs(en, ScopeWrite, true, true) {
+		names = append(names, tb.Name)
+	}
+	if got, want := strings.Join(names, " | "), "Everywhere | Writing | Revising | Arrange | Characters & places | Reading"; got != want {
+		t.Errorf("the tabs are %q, want %q", got, want)
+	}
+	var edges *Section
+	for _, tb := range BuildTabs(en, ScopeWrite, true, true) {
+		if tb.ID != "writing" {
+			continue
+		}
+		for i := range tb.Sections {
+			if tb.Sections[i].ID == "edges" {
+				edges = &tb.Sections[i]
+			}
+		}
+	}
+	if edges == nil {
+		t.Fatal("the Writing tab has no Edges group")
+	}
+	var ids []string
+	for _, r := range edges.Rows {
+		ids = append(ids, r.ID)
+		if r.ID == "dot" && (!r.Tap || len(r.Alts) != 0) {
+			t.Errorf("the dot is a tap with no key: %+v", r)
+		}
+		if r.ID != "dot" && (r.Tap || len(r.Alts) == 0) {
+			t.Errorf("%s is a key: %+v", r.ID, r)
+		}
+	}
+	if got := strings.Join(ids, ","); got != "edges,manuscript,focus_mode,mode_edit,dot" {
+		t.Errorf("the Edges group holds %s", got)
+	}
+}

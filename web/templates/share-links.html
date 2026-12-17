@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/share.css"}}"><script src="{{asset "js/share-links.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/review.css"}}"><script src="{{asset "js/share-links.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "shl.title"}}</span></nav>
 {{end}}
@@ -7,9 +7,11 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "share" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings shl" id="shl">
+<div class="settings rs shl" id="shl">
+  <span class="caps-line">{{$.T "rq.title"}}</span>
   <h1>{{$.T "shl.title"}}</h1>
   <p class="sub">{{.Project.Title}}. {{$.T "shl.intro"}}</p>
+  {{template "review-words" (dict "P" $ "Slug" .Slug "Role" .Project.Role "Cur" "share")}}
   {{if .Flash}}<p class="saved" role="status">{{.Flash}}</p>{{end}}
   {{if .Error}}<p class="field-error" role="alert" id="shl-error">{{.Error}}</p>{{end}}
 

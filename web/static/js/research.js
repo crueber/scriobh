@@ -64,7 +64,7 @@
   function schedule() { clearTimeout(timer); timer = setTimeout(function () { refresh(box()); }, 400); }
   doc.addEventListener("scriobh:event", function (e) {
     var d = e.detail || {}, k = d.type || d.kind || "";
-    if (k && !/research|compendium|project/.test(k)) return;
+    if (k && !/research|canon|project/.test(k)) return;
     schedule();
   });
 

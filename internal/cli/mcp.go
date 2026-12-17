@@ -127,7 +127,7 @@ const mcpHelp = `scriobh-cli mcp: serve the Model Context Protocol over stdio.
 Reads SCRIOBH_URL and SCRIOBH_API_KEY like every other command (or the saved login). For a desktop app,
 SCRIOBH_URL is unix:<path> of its socket, or is left unset and the app's socket is found by itself.
 The client starts this process; it forwards each message to the server's /mcp endpoint.
---groups limits the tools to those op groups (doc, project, compendium, entity, search, ...).
+--groups limits the tools to those op groups (doc, project, canon, entity, search, ...).
 --read-only offers only the tools that cannot change anything.
 --permanent asks for the tools that destroy data beyond the trash; the server offers them only if its administrator allowed it (SCRIOBH_MCP_PERMANENT_TOOLS=1) and the key can write.
 `

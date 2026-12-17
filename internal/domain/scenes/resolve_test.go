@@ -3,22 +3,22 @@ package scenes_test
 import (
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/scenes"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
 // A point of view must be a character: a place with the same name in the
-// primary Compendium must not make "Rose" fail when only one character is
+// primary Canon must not make "Rose" fail when only one character is
 // called Rose; and two characters called Rose are an ambiguity the caller
 // resolves by id, never a silent pick.
 func TestSetPovFiltersByKindThenRefusesAnAmbiguity(t *testing.T) {
 	x := newH(t)
-	other := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Shared"}).(compendiums.Item).Item.ID
+	other := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Shared"}).(canons.Item).Item.ID
 	x.call(x.owner, "entity.create", entities.CreateIn{ID: x.cid, Kind: "place", Name: "Rose"})
 	rose := x.call(x.owner, "entity.create", entities.CreateIn{ID: other, Kind: "character", Name: "Rose"}).(entities.Item).Item.ID
-	x.call(x.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: x.pid, CompendiumID: other})
+	x.call(x.owner, "project.canon.ref.add", canons.RefAddIn{ID: x.pid, CanonID: other})
 	d := x.scene("One", "words")
 	out := x.call(x.owner, "scene.set_pov", scenes.SetIn{ID: d.ID, Entity: "Rose"}).(scenes.SetOut)
 	if out.PovEntity == nil || out.PovEntity.ID != rose {
@@ -30,9 +30,9 @@ func TestSetPovFiltersByKindThenRefusesAnAmbiguity(t *testing.T) {
 		t.Errorf("the error should name both candidates: %+v", e.Data)
 	}
 	// A second character of that name makes the point of view ambiguous too.
-	more := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "More"}).(compendiums.Item).Item.ID
+	more := x.call(x.owner, "canon.create", canons.CreateIn{Name: "More"}).(canons.Item).Item.ID
 	third := x.call(x.owner, "entity.create", entities.CreateIn{ID: more, Kind: "character", Name: "Dame Rose", Aliases: []string{"Rose"}}).(entities.Item).Item.ID
-	x.call(x.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: x.pid, CompendiumID: more})
+	x.call(x.owner, "project.canon.ref.add", canons.RefAddIn{ID: x.pid, CanonID: more})
 	e = x.expect(x.owner, "scene.set_pov", scenes.SetIn{ID: d.ID, Entity: "Rose", BaseRevision: 0}, ops.CodeConflict)
 	if e.Data["reason"] != "ambiguous" {
 		t.Errorf("%+v", e.Data)
@@ -44,10 +44,10 @@ func TestSetPovFiltersByKindThenRefusesAnAmbiguity(t *testing.T) {
 	// A name that only a place answers is "must be a character", not "not found".
 	x.expect(x.owner, "scene.set_pov", scenes.SetIn{ID: d.ID, Entity: "Port Salt"}, ops.CodeInvalid)
 	// Candidates are only entities the caller can read: an editor on the primary
-	// Compendium alone sees one Rose (the place), so there is nothing ambiguous to
+	// Canon alone sees one Rose (the place), so there is nothing ambiguous to
 	// report and nothing to say about the hidden character.
 	x.projectMember(x.editor, ops.ProjectEditor)
-	x.compendiumMember(x.editor, "reader")
+	x.canonMember(x.editor, "reader")
 	out = x.call(x.editor, "scene.set_location", scenes.SetIn{ID: d.ID, Entity: "Rose"}).(scenes.SetOut)
 	if out.LocationEntity == nil || out.LocationEntity.Kind != "place" {
 		t.Errorf("the editor's Rose: %+v", out.LocationEntity)

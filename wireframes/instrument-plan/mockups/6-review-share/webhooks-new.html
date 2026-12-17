@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make a webhook</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid"><div class="head"><div><span class="caps">Book menu</span><h1>Webhooks</h1><p class="sub">Make a webhook. The secret is shown once, after you make it.</p></div></div>
+<div style="height:24px"></div>
+<section class="once"><span class="caps">Shown once</span><h2 style="margin-top:6px">The signing secret of Build server</h2>
+<p>Copy it now and store it where the receiver can read it. It is shown this once and never again; if it is lost, rotate it.</p>
+<div class="keyline"><span class="code">whsec_8c1f4a7d0e93b25c6a18d4f07e3b9c52a61d8f40</span><a class="btn primary" href="#">Copy the secret</a></div>
+<h3 style="font-weight:500;font-size:18px;margin:20px 0 6px">How the receiver checks a notice</h3>
+<p style="font-size:15px">Every notice carries a timestamp and a signature. The receiver computes the signature with the secret and refuses a notice whose signature differs or whose timestamp is more than a few minutes old.</p>
+<span class="code" style="margin-top:10px">Scriobh-Webhook-Timestamp: &lt;unix seconds&gt;
+Scriobh-Webhook-Signature: v1=hex(HMAC-SHA256(secret, timestamp + "." + body))
+Scriobh-Webhook-Id: &lt;the same on every attempt&gt;</span></section>
+<h2 class="h">New webhook</h2>
+<div style="max-width:700px">
+<label class="f"><span class="caps">Name</span><span class="in">Build server</span><span class="help">What it is for, so you know it again.</span></label>
+<label class="f"><span class="caps">Address</span><span class="in mono">https://hooks.example.org/scriobh</span><span class="help">Starts with https://. No user name or password in it. The server refuses addresses inside a private network, the machine itself and cloud metadata addresses. Only the scheme, host and port are shown again; the rest of the address is kept sealed, so a receiver’s token in it stays private.</span></label>
+<div class="f"><span class="caps">Events</span><ul class="evs">
+<li><div class="check"><span class="box on"></span><span><span class="hook-ev">document.updated</span></span></div><span class="help">A document was saved: its id, revision and word count.</span></li>
+<li><div class="check"><span class="box"></span><span><span class="hook-ev">comment.created</span></span></div><span class="help">A comment was made: its id, its thread and document.</span></li>
+<li><div class="check"><span class="box"></span><span><span class="hook-ev">suggestion.created</span></span></div><span class="help">A suggestion was made: its id and document.</span></li>
+<li><div class="check"><span class="box on"></span><span><span class="hook-ev">export.completed</span></span></div><span class="help">An export finished: its id, format, documents and size.</span></li></ul></div>
+<div class="check"><span class="box"></span><span>Comments carry their words</span></div>
+<p class="warnline" style="margin:-4px 0 14px">With this on, every new comment’s words (up to 2,000 characters) leave this server with the notice. Leave it off unless the receiver needs them.</p>
+<p class="sum" style="margin-bottom:6px">Nothing else a webhook sends ever carries text: no document, title, name, note, research or character or place.</p>
+<div class="form-foot" style="margin-top:18px"><a class="btn primary" href="#">Make the webhook</a></div></div></main>
+<p class="mock-cap" style="max-width:1080px;margin:0 auto 40px;padding:12px clamp(22px,4vw,56px) 0;border-top:0">Making a webhook, with the state right after it is made: the signing secret shown once (copy, and how the receiver checks a notice), then the form. Events each say what they carry. Comment words are off by default and a warning says what turning them on sends.</p>
+</body>
+</html>

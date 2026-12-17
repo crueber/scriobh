@@ -14,7 +14,7 @@ import (
 // project.typography.* is the owner's and an editor's to change and any member's to read; a key with write scope may set
 // it (it is a project setting like the others) but it is not an MCP tool: an agent reads and writes text, not how a
 // person's page looks (see the exclusions in internal/mcp). account.typography.* is a person's own, for any signed-in
-// caller; a key pinned to a project or Compendium cannot reach it.
+// caller; a key pinned to a project or Canon cannot reach it.
 func Register(r *ops.Registry) {
 	read := ops.RequireProject(ops.ProjectReader)
 	edit := ops.RequireProject(ops.ProjectEditor)

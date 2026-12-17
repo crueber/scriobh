@@ -13,7 +13,7 @@ import (
 	lib "github.com/crueber/scriobh/internal/ai"
 	"github.com/crueber/scriobh/internal/alts"
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/domain/docref"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/ops"
@@ -31,7 +31,7 @@ import (
 //     would have come in by itself, as the previous chapter or an auto-detected
 //     entity does.
 //   - Entities come from entities.ReadableSheets, the same visibility rule as
-//     every other read: the Compendium's membership, and a project key's pin.
+//     every other read: the Canon's membership, and a project key's pin.
 //   - A private scratchpad is never read here. Nothing in this file touches it.
 //   - Nothing is cut to fit: a piece that is too large is an error that names
 //     it, so what the person approved is whole.
@@ -820,14 +820,14 @@ func (l *loader) outlineText() string {
 }
 
 // loadResearch reads one research note: a note of this project, or a note of
-// the project's primary or referenced Compendium that the caller may read (a
-// project-pinned key reaches the primary Compendium only).
+// the project's primary or referenced Canon that the caller may read (a
+// project-pinned key reaches the primary Canon only).
 func (l *loader) loadResearch(id, field string) (lib.Chip, *ops.Error) {
 	notAvail := ops.Invalid(field, "That research note is not available to you in this project.")
 	var pid, cid sql.NullString
 	var kind, title, body, quote string
 	var ex int
-	err := l.d.Read().QueryRowContext(l.ctx, `SELECT project_id, compendium_id, kind, title, body, quote, ai_exclude FROM research_notes WHERE id = ? AND deleted_at IS NULL`, id).
+	err := l.d.Read().QueryRowContext(l.ctx, `SELECT project_id, canon_id, kind, title, body, quote, ai_exclude FROM research_notes WHERE id = ? AND deleted_at IS NULL`, id).
 		Scan(&pid, &cid, &kind, &title, &body, &quote, &ex)
 	if err != nil || kind == "folder" {
 		return lib.Chip{}, notAvail
@@ -835,12 +835,12 @@ func (l *loader) loadResearch(id, field string) (lib.Chip, *ops.Error) {
 	switch {
 	case pid.Valid && pid.String == l.projectID:
 	case cid.Valid:
-		if !l.s.compendiumInScope(l.ctx, l.d.Read(), l.projectID, cid.String) || !compaccess.CanRead(l.ctx, l.d.Read(), l.p.UserID, cid.String) {
+		if !l.s.canonInScope(l.ctx, l.d.Read(), l.projectID, cid.String) || !canonaccess.CanRead(l.ctx, l.d.Read(), l.p.UserID, cid.String) {
 			return lib.Chip{}, notAvail
 		}
 		if l.p.ProjectID != "" {
 			var primary sql.NullString
-			_ = l.d.Read().QueryRowContext(l.ctx, `SELECT compendium_id FROM projects WHERE id = ?`, l.projectID).Scan(&primary)
+			_ = l.d.Read().QueryRowContext(l.ctx, `SELECT canon_id FROM projects WHERE id = ?`, l.projectID).Scan(&primary)
 			if !primary.Valid || primary.String != cid.String {
 				return lib.Chip{}, notAvail
 			}

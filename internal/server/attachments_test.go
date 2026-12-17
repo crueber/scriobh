@@ -68,7 +68,7 @@ func newAttFixture(t *testing.T, env map[string]string) *attFixture {
 	}
 	f.pid = mk("/api/v1/projects", `{"title":"Attached Book"}`)
 	f.other = mk("/api/v1/projects", `{"title":"Elsewhere"}`)
-	f.cid = mk("/api/v1/compendiums", `{"name":"Attached Bible"}`)
+	f.cid = mk("/api/v1/canons", `{"name":"Attached Bible"}`)
 	s.addMember(t, f.pid, f.editor.userID, ops.ProjectEditor)
 	s.addMember(t, f.pid, f.reader.userID, ops.ProjectReader)
 	return f
@@ -458,18 +458,18 @@ func TestServedHeaders(t *testing.T) {
 	}
 }
 
-func TestCompendiumAttachmentsAreMembersOnly(t *testing.T) {
+func TestCanonAttachmentsAreMembersOnly(t *testing.T) {
 	f := newAttFixture(t, nil)
-	// The reader is on the project, not on the Compendium. The project's primary is the Compendium.
-	if rec := f.s.do(f.owner, "PUT", "/api/v1/projects/"+f.pid+"/compendium", `{"compendium_id":"`+f.cid+`"}`); rec.Code != 200 {
+	// The reader is on the project, not on the Canon. The project's primary is the Canon.
+	if rec := f.s.do(f.owner, "PUT", "/api/v1/projects/"+f.pid+"/canon", `{"canon_id":"`+f.cid+`"}`); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	rec := f.uploadTo(f.owner, "/api/v1/compendiums/"+f.cid+"/attachments", "filename=portrait.png", pngBytes(t, 12, 12, 5), "")
+	rec := f.uploadTo(f.owner, "/api/v1/canons/"+f.cid+"/attachments", "filename=portrait.png", pngBytes(t, 12, 12, 5), "")
 	if rec.Code != 201 {
 		t.Fatalf("upload: %d %s", rec.Code, rec.Body)
 	}
 	a := decodeAtt(t, rec)
-	if a.Item.OwnerKind != "compendium" || a.Item.OwnerID != f.cid {
+	if a.Item.OwnerKind != "canon" || a.Item.OwnerID != f.cid {
 		t.Errorf("%+v", a)
 	}
 	if files := f.dataFiles(t); len(files) != 1 || !strings.HasPrefix(files[0], filepath.Join("compendiums", f.cid)) {
@@ -479,25 +479,25 @@ func TestCompendiumAttachmentsAreMembersOnly(t *testing.T) {
 		t.Errorf("owner: %d", rec.Code)
 	}
 	if rec := f.get(f.reader, a.Item.URL); rec.Code != 404 {
-		t.Errorf("a project reader who is not on the Compendium: %d, want 404", rec.Code)
+		t.Errorf("a project reader who is not on the Canon: %d, want 404", rec.Code)
 	}
-	if rec := f.get(f.reader, "/api/v1/compendiums/"+f.cid+"/attachments"); rec.Code != 404 {
+	if rec := f.get(f.reader, "/api/v1/canons/"+f.cid+"/attachments"); rec.Code != 404 {
 		t.Errorf("list: %d, want 404", rec.Code)
 	}
-	if rec := f.uploadTo(f.reader, "/api/v1/compendiums/"+f.cid+"/attachments", "", pngBytes(t, 8, 8, 6), ""); rec.Code != 404 {
+	if rec := f.uploadTo(f.reader, "/api/v1/canons/"+f.cid+"/attachments", "", pngBytes(t, 8, 8, 6), ""); rec.Code != 404 {
 		t.Errorf("upload by a non-member: %d, want 404", rec.Code)
 	}
-	f.s.addCompendiumMember(t, f.cid, f.reader.userID, ops.ProjectReader)
+	f.s.addCanonMember(t, f.cid, f.reader.userID, ops.ProjectReader)
 	if rec := f.get(f.reader, a.Item.URL); rec.Code != 200 {
 		t.Errorf("a member: %d", rec.Code)
 	}
-	if rec := f.uploadTo(f.reader, "/api/v1/compendiums/"+f.cid+"/attachments", "", pngBytes(t, 8, 8, 6), ""); rec.Code != 403 {
+	if rec := f.uploadTo(f.reader, "/api/v1/canons/"+f.cid+"/attachments", "", pngBytes(t, 8, 8, 6), ""); rec.Code != 403 {
 		t.Errorf("a reader cannot upload: %d, want 403", rec.Code)
 	}
-	// A project's attachment is not reachable through the Compendium's routes, or the reverse.
+	// A project's attachment is not reachable through the Canon's routes, or the reverse.
 	pa := decodeAtt(t, f.upload(f.owner, f.pid, "", pngBytes(t, 8, 8, 7), ""))
-	if rec := f.get(f.owner, "/api/v1/compendiums/"+f.cid+"/attachments/"+pa.Item.ID); rec.Code != 404 {
-		t.Errorf("project attachment through the Compendium: %d", rec.Code)
+	if rec := f.get(f.owner, "/api/v1/canons/"+f.cid+"/attachments/"+pa.Item.ID); rec.Code != 404 {
+		t.Errorf("project attachment through the Canon: %d", rec.Code)
 	}
 }
 
@@ -565,7 +565,7 @@ func TestDeleteIsRefcountAwareAndRemovesTheFile(t *testing.T) {
 func TestPurgeRemovesAttachmentFiles(t *testing.T) {
 	f := newAttFixture(t, nil)
 	a := decodeAtt(t, f.upload(f.owner, f.other, "", pngBytes(t, 9, 9, 11), ""))
-	c := decodeAtt(t, f.uploadTo(f.owner, "/api/v1/compendiums/"+f.cid+"/attachments", "", pngBytes(t, 9, 9, 12), ""))
+	c := decodeAtt(t, f.uploadTo(f.owner, "/api/v1/canons/"+f.cid+"/attachments", "", pngBytes(t, 9, 9, 12), ""))
 	_ = a
 	_ = c
 	if n := len(f.dataFiles(t)); n != 2 {
@@ -591,14 +591,14 @@ func TestPurgeRemovesAttachmentFiles(t *testing.T) {
 	if instance != c.Item.Bytes {
 		t.Errorf("the instance counter is %d, want %d: the purge's cascade must be counted", instance, c.Item.Bytes)
 	}
-	if rec := f.s.do(f.owner, "POST", "/api/v1/compendiums/"+f.cid+"/trash", ""); rec.Code != 200 {
-		t.Fatalf("trash compendium: %d %s", rec.Code, rec.Body)
+	if rec := f.s.do(f.owner, "POST", "/api/v1/canons/"+f.cid+"/trash", ""); rec.Code != 200 {
+		t.Fatalf("trash canon: %d %s", rec.Code, rec.Body)
 	}
-	if rec := f.s.do(f.owner, "DELETE", "/api/v1/compendiums/"+f.cid, `{"confirm_name":"Attached Bible"}`); rec.Code >= 300 {
-		t.Fatalf("purge compendium: %d %s", rec.Code, rec.Body)
+	if rec := f.s.do(f.owner, "DELETE", "/api/v1/canons/"+f.cid, `{"confirm_name":"Attached Bible"}`); rec.Code >= 300 {
+		t.Fatalf("purge canon: %d %s", rec.Code, rec.Body)
 	}
 	if n := len(f.dataFiles(t)); n != 0 {
-		t.Errorf("the Compendium's files remain: %v", f.dataFiles(t))
+		t.Errorf("the Canon's files remain: %v", f.dataFiles(t))
 	}
 }
 

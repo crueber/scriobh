@@ -5,26 +5,31 @@
 {{define "tab-write"}}<a class="tab" href="/studio" aria-current="page">{{template "icon" "goals"}}<span>{{$.T "studio.ui.tab"}}</span></a>{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings studio-sub" id="studio-goals">
+<div class="studio studio-sub" id="studio-goals">
+  <header class="st-head"><span class="caps-line">{{$.T "studio.ui.title"}}</span>
   <h1>{{$.T "studio.ui.goals.title"}}</h1>
-  <p class="sub">{{$.T "studio.ui.goals.intro"}}</p>
+  <p class="sub">{{$.T "studio.ui.goals.intro"}}</p></header>
   {{template "studio-tabs" (dict "P" $ "Tab" "goals")}}
   {{if .Flash}}<p class="saved" role="status" tabindex="-1" autofocus data-result>{{.Flash}}</p>{{end}}
 
-  <section id="goals" aria-labelledby="h-active">
+  <div class="st-grid wide1">
+  <div class="st-col">
+  <section class="st-panel" id="goals" aria-labelledby="h-active">
     <h2 id="h-active">{{$.T "studio.ui.goals.active"}}</h2>
-    <p class="sub" data-goal-counts>{{.Counts}}</p>
+    <p class="st-counts" data-goal-counts>{{.Counts}}</p>
     {{if .Active}}<ul class="st-goals">{{range .Active}}{{template "studio-goal" (dict "P" $ "G" . "W" $d.W)}}{{end}}</ul>
     {{else}}<p class="st-empty">{{$.T "studio.ui.goals.empty"}}</p>{{end}}
   </section>
 
-  <section id="new" aria-labelledby="h-new">
+  </div>
+  <div class="st-col">
+  <section class="st-panel" id="new" aria-labelledby="h-new">
     <h2 id="h-new">{{$.T "studio.ui.goals.new"}}</h2>
-    <p class="sub">{{$.T "studio.ui.goals.new_intro"}}</p>
+    <p class="st-msg">{{$.T "studio.ui.goals.new_intro"}}</p>
     {{if .Error}}<p class="field-error" role="alert" id="st-error" tabindex="-1" autofocus data-result>{{.Error}}{{if .Link}} <a href="{{.Link}}">{{$.T "studio.ui.goals.open_existing"}}</a>{{end}}</p>{{end}}
     <form class="form" method="post" action="/ui/studio/goals">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <div class="field-row st-two">
+      <div class="st-two">
         <div class="field"><label for="ng-measure">{{$.T "studio.ui.goals.f_measure"}}</label>
           <select id="ng-measure" name="measure"{{if eq .Field "measure"}} aria-invalid="true" aria-describedby="st-error"{{end}}>{{$m := .V "measure"}}{{range .Measures}}<option value="{{.Value}}"{{if eq .Value $m}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
         <div class="field"><label for="ng-period">{{$.T "studio.ui.goals.f_period"}}</label>
@@ -42,13 +47,16 @@
     </form>
   </section>
 
-  {{if .Done}}<section id="done" aria-labelledby="h-done">
+  </div>
+  </div>
+
+  {{if .Done}}<section class="st-sec" id="done" aria-labelledby="h-done">
     <h2 id="h-done">{{$.T "studio.ui.goals.done"}}</h2>
     <ul class="st-goals">{{range .Done}}{{template "studio-goal" (dict "P" $ "G" . "W" $d.W)}}{{end}}</ul>
   </section>{{end}}
-  {{if .Archived}}<section id="archived" aria-labelledby="h-arch">
+  {{if .Archived}}<section class="st-sec" id="archived" aria-labelledby="h-arch">
     <h2 id="h-arch">{{$.T "studio.ui.goals.archived_h"}}</h2>
-    <p class="sub">{{$.T "studio.ui.goals.archived_intro"}}</p>
+    <p class="st-msg">{{$.T "studio.ui.goals.archived_intro"}}</p>
     <ul class="st-goals">{{range .Archived}}{{template "studio-goal" (dict "P" $ "G" . "W" $d.W)}}{{end}}</ul>
   </section>{{end}}
 </div>

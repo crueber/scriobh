@@ -16,7 +16,8 @@
 <link rel="apple-touch-icon" href="/pwa/icon-180.png">
 <link rel="preload" href="/static/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{asset "css/app.css"}}">
-<link rel="stylesheet" href="{{asset "css/themes.css"}}">
+{{if or .ThemeLight .ThemeDark .Swatches}}<link rel="stylesheet" href="{{asset "css/themes.css"}}">{{end}}
+{{block "frame" .}}<link rel="stylesheet" href="{{asset "css/frame.css"}}">{{end}}
 <script src="{{asset "js/htmx.min.js"}}" defer></script>
 <script src="{{asset "js/shell.js"}}" defer></script>
 {{if .Gate}}<link rel="stylesheet" href="{{asset "css/gate.css"}}">
@@ -31,7 +32,7 @@
 <header class="topbar">
   <a class="wordmark" href="/">Scríobh</a>
   {{block "crumb" .}}{{end}}
-  {{block "ptabs" .}}{{end}}
+  {{block "ptabs" .}}{{template "otabs" .}}{{end}}
   {{if .User}}
   <div class="topbar-right">
     {{block "topbar-tools" .}}{{end}}
@@ -43,7 +44,7 @@
 </header>
 <div class="shell">
   {{block "rail" .}}{{end}}
-  <main id="main" class="main" tabindex="-1">{{with .Back}}<p class="comp-back"><a href="{{.Href}}"><span aria-hidden="true">&larr;</span> {{if .HasDoc}}{{$.T "nav.back_to_book" "project" .Project "document" (or .Doc ($.T "nav.untitled"))}}{{else}}{{$.T "nav.back_to_book_locked" "project" .Project}}{{end}}</a></p>{{end}}{{with .Banner}}{{template "comp-banner" .}}{{end}}{{template "content" .}}</main>
+  <main id="main" class="main" tabindex="-1">{{with .Back}}<p class="canon-back"><a href="{{.Href}}"><span aria-hidden="true">&larr;</span> {{if .HasDoc}}{{$.T "nav.back_to_book" "project" .Project "document" (or .Doc ($.T "nav.untitled"))}}{{else}}{{$.T "nav.back_to_book_locked" "project" .Project}}{{end}}</a></p>{{end}}{{with .Banner}}{{template "canon-banner" .}}{{end}}{{template "content" .}}</main>
   {{block "inspector" .}}{{end}}
 </div>
 {{if .User}}
@@ -91,8 +92,9 @@
 {{if .User}}
 <dialog id="palette" class="palette" aria-label="Command palette" data-writer="{{.User.IsWriter}}" data-keys="{{.KeyHints}}" data-msg="{{json (.Msgs "palette.js.")}}">
   <div class="palette-field">{{template "icon" "search"}}<input id="palette-input" type="text" role="combobox" aria-expanded="false" aria-controls="palette-list" aria-autocomplete="list" aria-label="Command" placeholder="Type a command" autocomplete="off" spellcheck="false"></div>
-  <ul id="palette-list" role="listbox" aria-label="Commands" tabindex="-1"></ul>
-  <p class="palette-empty" id="palette-empty" hidden>No command matches.</p>
+  <div id="palette-list" role="listbox" aria-label="Commands" tabindex="-1"></div>
+  <div class="palette-empty" id="palette-empty" hidden><p id="palette-empty-h"></p><p class="fine" id="palette-empty-p"></p></div>
+  <p class="palette-foot fine" id="palette-foot"></p>
 </dialog>
 {{end}}
 </body>
@@ -110,6 +112,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>{{.Title}}</title>
 <link rel="stylesheet" href="{{asset "css/app.css"}}">
+<link rel="stylesheet" href="{{asset "css/frame.css"}}">
 {{block "head" .}}{{end}}
 </head>
 <body class="share-body">

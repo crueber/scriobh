@@ -666,3 +666,69 @@ func TestPurgingAProjectLeavesNoHistoryBehind(t *testing.T) {
 		}
 	}
 }
+
+// ---- a chapter's label ----------------------------------------------------------------
+
+func TestLabelRoundTripsThroughUpdate(t *testing.T) {
+	g := newFx2(t)
+	d := g.doc(g.ownA, g.pidA, docs.CreateIn{Title: "Chapter", Kind: "chapter"})
+	if d.Label != "" {
+		t.Fatalf("a new document has no label: %q", d.Label)
+	}
+	lb := "  flash\nback  "
+	out, err := g.call(g.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: d.Revision, Label: &lb})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := out.(docs.Item).Item
+	if u.Label != "flash back" || u.Revision != d.Revision+1 {
+		t.Fatalf("label %q revision %d", u.Label, u.Revision)
+	}
+	if got := g.head(g.ownA, d.ID); got.Label != "flash back" {
+		t.Errorf("doc.get %q", got.Label)
+	}
+	lo, _ := g.call(g.ownA, "doc.list", docs.ListIn{ProjectID: g.pidA})
+	found := false
+	for _, m := range lo.(docs.ListOut).Items {
+		found = found || (m.ID == d.ID && m.Label == "flash back")
+	}
+	if !found {
+		t.Error("doc.list carries the label")
+	}
+	oo, err := g.call(g.ownA, "outline.get", docs.OutlineIn{ProjectID: g.pidA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found = false
+	for _, it := range oo.(docs.OutlineOut).Items {
+		found = found || (it.ID == d.ID && it.Label == "flash back")
+	}
+	if !found {
+		t.Error("outline.get carries the label")
+	}
+	// The same label again changes nothing.
+	same := "flash back"
+	out, _ = g.call(g.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: u.Revision, Label: &same})
+	if out.(docs.Item).Item.Revision != u.Revision {
+		t.Error("an unchanged label must not bump the revision")
+	}
+	// Forty characters are allowed, forty-one are not, and empty clears.
+	long := strings.Repeat("é", 41)
+	if _, err := g.call(g.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: u.Revision, Label: &long}); err == nil {
+		t.Error("a label of 41 characters must be refused")
+	}
+	ok := strings.Repeat("é", 40)
+	out, err = g.call(g.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: u.Revision, Label: &ok})
+	if err != nil || out.(docs.Item).Item.Label != ok {
+		t.Fatalf("40 characters: %v", err)
+	}
+	empty := ""
+	out, err = g.call(g.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: out.(docs.Item).Item.Revision, Label: &empty})
+	if err != nil || out.(docs.Item).Item.Label != "" {
+		t.Fatalf("clearing: %v", err)
+	}
+	// A label alone writes no version of the text.
+	if n := len(g.revs(g.ownA, d.ID)); n != 0 {
+		t.Errorf("versions %d", n)
+	}
+}

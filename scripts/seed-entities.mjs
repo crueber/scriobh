@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Seeds a Compendium with a lot of entities through the REST API, then measures the entity list and the search:
+// Seeds a Canon with a lot of entities through the REST API, then measures the entity list and the search:
 // server time and DOM weight. Deterministic: the same N gives the same names, aliases, fields and relationships.
 //
 //   node scripts/seed-entities.mjs [--n 5000] [--keep] [--batch 25]
 //
 // It builds the binary, starts a server on an ephemeral loopback port with the rate limit raised, signs in through
-// the stub issuer, and creates a Compendium named "Seeded Bible" with N entities (60% characters, 20% places, 10%
+// the stub issuer, and creates a Canon named "Seeded Bible" with N entities (60% characters, 20% places, 10%
 // items, 5% organisations, 5% concepts). About one in seven has aliases, one in five characters has fields, and one
 // in eleven has a relationship to the one before it. With --keep the server stays up and the script prints how to
 // reach it, so a browser walk can follow; stop it with Ctrl-C.
@@ -45,13 +45,13 @@ const kit = await createKit("seed-entities");
 const { api } = kit;
 const { ctx, page } = await kit.signedIn();
 kit.main = page;
-const comp = (await api(ctx, "POST", "/api/v1/compendiums", { name: "Seeded Bible" })).json.item;
+const comp = (await api(ctx, "POST", "/api/v1/canons", { name: "Seeded Bible" })).json.item;
 const t0 = Date.now();
 const ids = new Array(N);
 for (let start = 0; start < N; start += BATCH) {
   const batch = [];
   for (let i = start; i < Math.min(N, start + BATCH); i++) {
-    batch.push(api(ctx, "POST", `/api/v1/compendiums/${comp.id}/entities`, plan(i)).then((r) => {
+    batch.push(api(ctx, "POST", `/api/v1/canons/${comp.id}/entities`, plan(i)).then((r) => {
       if (r.status !== 201) throw new Error(`entity ${i}: ${r.status} ${JSON.stringify(r.json)}`);
       ids[i] = r.json.item.id;
     }));
@@ -105,7 +105,7 @@ const last = await page.evaluate(() => document.querySelectorAll(".ent-row").len
 console.log(JSON.stringify({ n: N, list_first_page: first, list_fragment: frag, list_kind_filter: kindPage, search_alias: search, search_none: miss, sheet, dom_first_page: dom, pages, rows_on_last_page: last }, null, 2));
 
 if (keep) {
-  console.log(`\nSERVER ${kit.base()}  (data ${kit.dataDir})\nCOMPENDIUM /c/${comp.slug}/entities\nSigned in only inside this script's browser; sign in at ${kit.base()}/auth/login with the stub issuer. Ctrl-C to stop.`);
+  console.log(`\nSERVER ${kit.base()}  (data ${kit.dataDir})\nCANON /c/${comp.slug}/entities\nSigned in only inside this script's browser; sign in at ${kit.base()}/auth/login with the stub issuer. Ctrl-C to stop.`);
   await new Promise(() => {});
 }
 await kit.finish("seed-entities");

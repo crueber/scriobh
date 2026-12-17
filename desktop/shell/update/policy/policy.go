@@ -729,11 +729,11 @@ func IsWritingPath(path string) bool {
 }
 
 // CalmPage is whether path is a page with NO place to type, so that a stray key cannot answer a question put over it:
-// the library (its search box is not focused) and the Compendium list. Every page with a form or a text field is left
+// the library (its search box is not focused) and the Canon list. Every page with a form or a text field is left
 // out on purpose, whatever it is for: settings, import (including /import/git), search (its box is focused), the
-// identity page (it has a password field), and every page of a chapter, a project or a Compendium. The first question
+// identity page (it has a password field), and every page of a chapter, a project or a Canon. The first question
 // and the notice of a failed install wait for one of these.
-func CalmPage(path string) bool { return path == "/" || path == "/compendiums" }
+func CalmPage(path string) bool { return path == "/" || path == "/canons" }
 
 // AllCalm is whether every window of the app shows a calm page (and there is at least one): a question is not put while
 // any window is on a page where someone could be typing.

@@ -19,10 +19,10 @@ func TestAddByEmailIsNotAnOracle(t *testing.T) {
 	w := s.newCaller(t, "writer", ops.RoleWriter)
 	testutil.User(t, s.DB, ops.RoleWriter, "someone@test.local")
 	pid := idOf(t, s.do(w, "POST", "/api/v1/projects", `{"title":"Book"}`).Body.Bytes())
-	cid := idOf(t, s.do(w, "POST", "/api/v1/compendiums", `{"name":"World"}`).Body.Bytes())
+	cid := idOf(t, s.do(w, "POST", "/api/v1/canons", `{"name":"World"}`).Body.Bytes())
 	adds := map[string]string{
-		"project":    "/api/v1/projects/" + pid + "/members",
-		"compendium": "/api/v1/compendiums/" + cid + "/members",
+		"project": "/api/v1/projects/" + pid + "/members",
+		"canon":   "/api/v1/canons/" + cid + "/members",
 	}
 	for what, path := range adds {
 		known := s.doDry(w, "POST", path, `{"email":"someone@test.local","role":"reader"}`)
@@ -43,8 +43,8 @@ func TestAddByEmailIsNotAnOracle(t *testing.T) {
 			own = idOf(t, s.do(who, "POST", "/api/v1/projects", `{"title":"Mine"}`).Body.Bytes())
 			path = "/api/v1/projects/" + own + "/members"
 		} else {
-			own = idOf(t, s.do(who, "POST", "/api/v1/compendiums", `{"name":"Mine"}`).Body.Bytes())
-			path = "/api/v1/compendiums/" + own + "/members"
+			own = idOf(t, s.do(who, "POST", "/api/v1/canons", `{"name":"Mine"}`).Body.Bytes())
+			path = "/api/v1/canons/" + own + "/members"
 		}
 		for i := 0; i < 20; i++ {
 			rec := s.do(who, "POST", path, fmt.Sprintf(`{"email":"guess%d@test.local","role":"reader"}`, i))
@@ -63,7 +63,7 @@ func TestAddByEmailIsNotAnOracle(t *testing.T) {
 	}
 }
 
-// whoami names a pinned key's project (and its Compendium) only while the key's
+// whoami names a pinned key's project (and its Canon) only while the key's
 // owner can still open it: a person removed from a project keeps a key pinned to
 // it, and must not learn the project's current title and slug from it.
 func TestWhoamiDoesNotNameAProjectTheOwnerLeft(t *testing.T) {

@@ -77,8 +77,8 @@ func Internal(err error) *Error {
 
 // Reasons carried in data.reason of a trash refusal, so a client can tell it from a stale save.
 const (
-	ReasonProjectTrashed    = "project_trashed"
-	ReasonCompendiumTrashed = "compendium_trashed"
+	ReasonProjectTrashed = "project_trashed"
+	ReasonCanonTrashed   = "canon_trashed"
 )
 
 // ProjectInTrash is the one answer to a write into a project that is in the trash (409, data.reason
@@ -88,9 +88,9 @@ func ProjectInTrash() *Error {
 	return ConflictWith("This project is in the trash. Restore it to change anything in it.", map[string]any{"reason": ReasonProjectTrashed})
 }
 
-// CompendiumInTrash is the same for a Compendium (data.reason "compendium_trashed").
-func CompendiumInTrash() *Error {
-	return ConflictWith("This Compendium is in the trash. Restore it to change anything in it.", map[string]any{"reason": ReasonCompendiumTrashed})
+// CanonInTrash is the same for a Canon (data.reason "canon_trashed").
+func CanonInTrash() *Error {
+	return ConflictWith("This Canon is in the trash. Restore it to change anything in it.", map[string]any{"reason": ReasonCanonTrashed})
 }
 
 // DryRunUnsupported is the refusal for an op that cannot be previewed.

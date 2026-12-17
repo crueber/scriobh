@@ -41,11 +41,12 @@ var AllScopes = []string{ScopeApp, ScopeWrite, ScopeRead, ScopeOutline, ScopeCar
 // Groups, in the order the window lists them. Each has the words kb.g.<ID>.
 var Groups = []Group{
 	{ID: "write", Scopes: []string{ScopeWrite}},
+	{ID: "edges", Scopes: []string{ScopeWrite}},
 	{ID: "undo", Scopes: []string{ScopeWrite}},
 	{ID: "alts", Scopes: []string{ScopeWrite}},
 	{ID: "ai", Scopes: []string{ScopeWrite}},
 	{ID: "chapters", Scopes: []string{ScopeWrite}},
-	{ID: "compendium", Scopes: []string{ScopeWrite}},
+	{ID: "canon", Scopes: []string{ScopeWrite}},
 	{ID: "comments", Scopes: []string{ScopeWrite}},
 	{ID: "tree", Scopes: []string{ScopeWrite}},
 	{ID: "outline", Scopes: []string{ScopeOutline}},
@@ -83,6 +84,9 @@ type Entry struct {
 	// Editor is true for an Alt+Shift chord that the editor's own keymap takes (web/editor/src/rules.js), not a script's claim: a
 	// script that claimed it too would run the command twice. The drift test checks the keymap has it.
 	Editor bool
+	// Tap marks a row with no key: a touch or a pointer does it (the dot). It has no chords, and the window draws the word "Tap" where
+	// the caps would be. Every other entry has at least one chord.
+	Tap bool
 	// Palette marks a key the palette and the format bar show beside a command: its tokens go to the page.
 	Palette bool
 	// F is the feature the key belongs to, where it has one.
@@ -103,10 +107,17 @@ var Entries = []Entry{
 	{ID: "scene_break", Group: "write", Keys: []string{"Mod+Enter"}, Needs: "edit", Palette: true, F: "F-063"},
 	{ID: "line_break", Group: "write", Keys: []string{"Shift+Enter"}, Needs: "edit", F: "F-063"},
 	{ID: "source", Group: "write", Keys: []string{"Mod+E"}, Palette: true, F: "F-063"},
-	{ID: "focus_mode", Group: "write", Keys: []string{"Alt+Shift+F"}, Claim: "KeyF", Palette: true, F: "F-066"},
 	{ID: "save", Group: "write", Keys: []string{"Mod+S"}, Needs: "edit", F: "F-063"},
 	{ID: "list_indent", Group: "write", Keys: []string{"Tab"}, Needs: "edit", F: "F-063"},
 	{ID: "list_outdent", Group: "write", Keys: []string{"Shift+Tab"}, Needs: "edit", F: "F-063"},
+
+	// The edges (Instrument I2, js/edges.js, js/focus.js): what is at the edge of the page and how to bring it in or send it away. Esc
+	// shows or hides the bar and the formatting row; the rail is the chapters' own edge; the dot is the way in on a touch screen.
+	{ID: "edges", Group: "edges", Keys: []string{"Esc"}, Over: []string{"esc"}, F: "F-1356"},
+	{ID: "manuscript", Group: "edges", Keys: []string{"Mod+\\"}, F: "F-1356"},
+	{ID: "focus_mode", Group: "edges", Keys: []string{"Alt+Shift+F"}, Claim: "KeyF", Palette: true, F: "F-066"},
+	{ID: "mode_edit", Group: "edges", Keys: []string{"Alt+Shift+E"}, Claim: "KeyE", Palette: true, F: "F-1369"},
+	{ID: "dot", Group: "edges", Tap: true, F: "F-1357"},
 
 	// Undo and redo (F-1226): the editor's own history, and the two buttons that run it.
 	{ID: "undo", Group: "undo", Keys: []string{"Mod+Z"}, Needs: "edit", Palette: true, F: "F-1226"},
@@ -125,21 +136,20 @@ var Entries = []Entry{
 	{ID: "ai_proposal", Group: "ai", Keys: []string{"Alt+Shift+J"}, Needs: "ai", Claim: "KeyJ", Palette: true, F: "F-654"},
 	{ID: "ai_accept", Group: "ai", Keys: []string{"A"}, Needs: "ai", F: "F-654"},
 	{ID: "ai_keep", Group: "ai", Keys: []string{"L"}, Needs: "ai", F: "F-654"},
-	{ID: "ai_reject", Group: "ai", Keys: []string{"R", "Esc"}, Over: []string{"esc"}, Needs: "ai", F: "F-654"},
+	{ID: "ai_reject", Group: "ai", Keys: []string{"R", "Esc"}, Over: []string{"esc", "edges"}, Needs: "ai", F: "F-654"},
 	{ID: "ai_retry", Group: "ai", Keys: []string{"T"}, Needs: "ai", F: "F-654"},
 	{ID: "ai_chat_send", Group: "ai", Keys: []string{"Mod+Enter"}, Over: []string{"scene_break"}, Needs: "ai", F: "F-654"},
 
 	// Chapters (js/doc.js, js/split.js, js/palette.js, js/tree.js).
 	{ID: "split", Group: "chapters", Keys: []string{"Alt+Shift+B"}, Needs: "edit", Claim: "KeyB", Palette: true, F: "F-1224"},
-	{ID: "chapter_prev", Group: "chapters", Keys: []string{"Alt+PageUp"}, Palette: true, F: "F-063"},
-	{ID: "chapter_next", Group: "chapters", Keys: []string{"Alt+PageDown"}, Palette: true, F: "F-063"},
+	{ID: "chapter_prev", Group: "chapters", Keys: []string{"Mod+Alt+Up", "Alt+PageUp"}, Palette: true, F: "F-063"},
+	{ID: "chapter_next", Group: "chapters", Keys: []string{"Mod+Alt+Down", "Alt+PageDown"}, Palette: true, F: "F-063"},
 	{ID: "switcher", Group: "chapters", Keys: []string{"Mod+O"}, Palette: true, F: "F-164"},
-	{ID: "manuscript", Group: "chapters", Keys: []string{"Mod+\\"}},
 
-	// The Compendium tab of the inspector (js/inspector.js claims the chord, js/lookup.js has the other keys).
-	{ID: "compendium_panel", Group: "compendium", Keys: []string{"Alt+Shift+C"}, Claim: "KeyC", Palette: true, F: "F-1259"},
-	{ID: "compendium_open", Group: "compendium", Keys: []string{"Enter"}, Over: []string{"tree_open"}, F: "F-1253"},
-	{ID: "compendium_esc", Group: "compendium", Keys: []string{"Esc"}, Over: []string{"ai_reject", "esc"}, F: "F-1254"},
+	// The Canon tab of the inspector (js/inspector.js claims the chord, js/lookup.js has the other keys).
+	{ID: "canon_panel", Group: "canon", Keys: []string{"Alt+Shift+C"}, Claim: "KeyC", Palette: true, F: "F-1259"},
+	{ID: "canon_open", Group: "canon", Keys: []string{"Enter"}, Over: []string{"tree_open"}, F: "F-1253"},
+	{ID: "canon_esc", Group: "canon", Keys: []string{"Esc"}, Over: []string{"ai_reject", "esc", "edges"}, F: "F-1254"},
 
 	// The Comments tab of the inspector (js/inspector.js claims the chord, js/cwrite.js writes the comment): for people who can edit.
 	{ID: "comments_panel", Group: "comments", Keys: []string{"Alt+Shift+M"}, Needs: "edit", Claim: "KeyM", Palette: true, F: "F-1284"},
@@ -169,16 +179,28 @@ var Entries = []Entry{
 	{ID: "cards_earlier", Group: "cards", Keys: []string{"Alt+Up", "Alt+Left"}, Needs: "edit"},
 	{ID: "cards_later", Group: "cards", Keys: []string{"Alt+Down", "Alt+Right"}, Needs: "edit"},
 	{ID: "cards_save", Group: "cards", Keys: []string{"Mod+Enter"}, Needs: "edit"},
+	{ID: "cards_pick", Group: "cards", Keys: []string{"Space"}, Needs: "edit", F: "F-1405"},
+	{ID: "cards_flip", Group: "cards", Keys: []string{"F"}, Needs: "edit", F: "F-091"},
+	{ID: "cards_choose", Group: "cards", Keys: []string{"Shift+Space"}, Needs: "edit", F: "F-1366"},
+	{ID: "cards_all", Group: "cards", Keys: []string{"Mod+A"}, Needs: "edit", F: "F-1366"},
+	{ID: "cards_cancel", Group: "cards", Keys: []string{"Esc"}, Over: []string{"esc"}, Needs: "edit", F: "F-1405"},
 
 	// The status board (js/boards.js).
 	{ID: "status_move", Group: "status", Keys: []string{"Up", "Down", "Home", "End"}, Needs: "edit"},
 	{ID: "status_column", Group: "status", Keys: []string{"Left", "Right"}, Needs: "edit"},
+	{ID: "status_pick", Group: "status", Keys: []string{"Space"}, Needs: "edit", F: "F-1406"},
 
 	// The research board (js/research.js).
 	{ID: "research_column", Group: "research", Keys: []string{"Left", "Right"}, Needs: "edit"},
 
 	// The project timeline in its own order (js/timeline.js): the buttons it moves with are there only for someone who can edit.
 	{ID: "event_move", Group: "timeline", Keys: []string{"Alt+Up", "Alt+Down"}, Needs: "edit"},
+
+	// The braid, the same page drawn (js/braid.js): marks on two lines, the book as lived and as told (F-093, F-1407).
+	{ID: "braid_walk", Group: "timeline", Keys: []string{"Left", "Right", "Home", "End"}, Needs: "edit", F: "F-093"},
+	{ID: "braid_pick", Group: "timeline", Keys: []string{"Space"}, Needs: "edit", F: "F-093"},
+	{ID: "braid_line", Group: "timeline", Keys: []string{"Up", "Down"}, Needs: "edit", F: "F-1407"},
+	{ID: "braid_cancel", Group: "timeline", Keys: []string{"Esc"}, Over: []string{"esc"}, Needs: "edit", F: "F-093"},
 
 	// Reading mode and review (js/read.js, js/review.js), F-701.
 	{ID: "read_next", Group: "read", Keys: []string{"Right", "J"}, F: "F-701"},
@@ -208,7 +230,7 @@ var Entries = []Entry{
 var keyNames = map[string]bool{
 	"Enter": true, "Esc": true, "Tab": true, "Delete": true, "Backspace": true, "Menu": true,
 	"PageUp": true, "PageDown": true, "Up": true, "Down": true, "Left": true, "Right": true, "Home": true, "End": true,
-	"F2": true, "F10": true, "Letter": true,
+	"F2": true, "F10": true, "Letter": true, "Space": true,
 }
 
 var modifiers = []string{"Mod", "Ctrl", "Alt", "Shift"}
@@ -287,6 +309,35 @@ func Tokens(id string) (string, error) {
 		return "", fmt.Errorf("shortcuts: no entry %q", id)
 	}
 	return strings.Join(e.Keys, " "), nil
+}
+
+// ariaNames are the keys whose ARIA name is not the registry's.
+var ariaNames = map[string]string{"Up": "ArrowUp", "Down": "ArrowDown", "Left": "ArrowLeft", "Right": "ArrowRight", "Esc": "Escape", "Space": " "}
+
+// AriaKeys is the entry's alternatives as aria-keyshortcuts wants them: space-separated chords of "+"-joined key names, with
+// Control and Meta for Mod (one chord each, as ARIA has no Mod), ArrowUp for Up, and the rest as written. An id that is not in
+// the registry is an error, so the template that names it does not render.
+func AriaKeys(id string) (string, error) {
+	e, ok := ByID(id)
+	if !ok {
+		return "", fmt.Errorf("shortcuts: no entry %q", id)
+	}
+	var out []string
+	for _, c := range e.Keys {
+		toks := Split(c)
+		for i, t := range toks {
+			if n, ok := ariaNames[t]; ok {
+				toks[i] = n
+			}
+		}
+		if toks[0] == "Mod" {
+			rest := strings.Join(toks[1:], "+")
+			out = append(out, "Control+"+rest, "Meta+"+rest)
+			continue
+		}
+		out = append(out, strings.Join(toks, "+"))
+	}
+	return strings.Join(out, " "), nil
 }
 
 // AllChords is every chord the registry names, on every platform, once, sorted.

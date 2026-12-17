@@ -12,8 +12,8 @@ import (
 	"github.com/crueber/scriobh/internal/domain/vocab"
 )
 
-// The timeline as Markdown: timeline.md in a Compendium's mirror folder and in
-// a project's compendium/ folder. Generated, deterministic (the same state is
+// The timeline as Markdown: timeline.md in a Canon's mirror folder and in
+// a project's canon/ folder. Generated, deterministic (the same state is
 // the same bytes, and nothing depends on the clock), never read back.
 
 const timelineHeader = "# Timeline\n\nGenerated from the timeline in Scríobh, in story order. Edit the timeline there: this file is overwritten.\n"
@@ -71,12 +71,12 @@ func writeEvent(b *strings.Builder, e *ev, names map[string]vocab.Brief, told []
 	}
 }
 
-func renderCompendium(ctx context.Context, q entities.Querier, cid string) ([]byte, error) {
+func renderCanon(ctx context.Context, q entities.Querier, cid string) ([]byte, error) {
 	es, err := loadEvents(ctx, q, []string{cid}, false)
 	if err != nil || len(es) == 0 {
 		return nil, err
 	}
-	names, err := compBriefs(ctx, q, []string{cid})
+	names, err := canonBriefs(ctx, q, []string{cid})
 	if err != nil {
 		return nil, err
 	}
@@ -128,17 +128,17 @@ func stampOf(lines []string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// compendiumStamps hashes each Compendium's events (id, revision, update time,
+// canonStamps hashes each Canon's events (id, revision, update time,
 // state): every change to an event, its people or its place moves them.
-func compendiumStamps(ctx context.Context, q entities.Querier, only []string) (map[string]string, error) {
+func canonStamps(ctx context.Context, q entities.Querier, only []string) (map[string]string, error) {
 	where, args := "", []any(nil)
 	if only != nil {
 		if len(only) == 0 {
 			return map[string]string{}, nil
 		}
-		where, args = " WHERE compendium_id IN ("+placeholders(len(only))+")", anys(only)
+		where, args = " WHERE canon_id IN ("+placeholders(len(only))+")", anys(only)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT compendium_id, id, revision, updated_at, trashed_at IS NOT NULL FROM timeline_events`+where, args...)
+	rows, err := q.QueryContext(ctx, `SELECT canon_id, id, revision, updated_at, trashed_at IS NOT NULL FROM timeline_events`+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +161,7 @@ func compendiumStamps(ctx context.Context, q entities.Querier, only []string) (m
 }
 
 // projectStamps hashes what a project's timeline file depends on beyond its
-// Compendiums' events (the mirror carries a project's compendium/ files
+// Canons' events (the mirror carries a project's canon/ files
 // forward while the projection's hash is unchanged, so anything the file shows
 // must move it): which scenes tell which events, the book's own order, and the
 // outline tuple of every live document (id, place, kind, title, story dates,
@@ -175,8 +175,8 @@ func projectStamps(ctx context.Context, q entities.Querier, only string) (map[st
 		pw, dw, args = " AND p.id = ?", " AND project_id = ?", []any{only}
 	}
 	qual, err := q.QueryContext(ctx, `SELECT p.id FROM projects p WHERE p.deleted_at IS NULL`+pw+` AND (
-		EXISTS (SELECT 1 FROM timeline_events e WHERE e.compendium_id = p.compendium_id)
-		OR EXISTS (SELECT 1 FROM compendium_refs r JOIN timeline_events e ON e.compendium_id = r.target_compendium_id WHERE r.owner_kind = 'project' AND r.owner_id = p.id)
+		EXISTS (SELECT 1 FROM timeline_events e WHERE e.canon_id = p.canon_id)
+		OR EXISTS (SELECT 1 FROM canon_refs r JOIN timeline_events e ON e.canon_id = r.target_canon_id WHERE r.owner_kind = 'project' AND r.owner_id = p.id)
 		OR EXISTS (SELECT 1 FROM documents d WHERE d.project_id = p.id AND d.deleted_at IS NULL AND d.story_date <> ''))`, args...)
 	if err != nil {
 		return nil, err

@@ -32,11 +32,11 @@ func unzip(t *testing.T, b []byte) map[string]string {
 	return out
 }
 
-// A Compendium can be exported with no project open, deterministically, and
+// A Canon can be exported with no project open, deterministically, and
 // the export is recorded with a manifest of what it held.
-func TestCompendiumExport(t *testing.T) {
+func TestCanonExport(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "The Salt Road")
+	cid := x.canon(x.owner, "The Salt Road")
 	maire := x.call(x.owner, "entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: "Máire Nolan", Summary: "Keeps the house.", Body: "Walks the harbour.",
 		Aliases: []string{"Maire"}, Fields: map[string]any{"age": 34}}).(entities.Item).Item
 	sorcha := x.ent(x.owner, cid, "character", "Sorcha")
@@ -44,15 +44,15 @@ func TestCompendiumExport(t *testing.T) {
 	x.call(x.owner, "entity.relation.add", entities.RelationAddIn{ID: maire.ID, ToEntityID: sorcha.ID, Kind: "family", Label: "mother of", InverseLabel: "daughter of"})
 	x.call(x.owner, "entity.trash", entities.StateIn{ID: gone.ID})
 	if n := x.count(`SELECT count(*) FROM projects`); n != 0 {
-		t.Fatal("this test is about a Compendium with no project")
+		t.Fatal("this test is about a Canon with no project")
 	}
 
-	first := x.call(x.owner, "compendium.export", entities.ExportIn{ID: cid}).(entities.ExportFile)
-	second := x.call(x.owner, "compendium.export", entities.ExportIn{ID: cid}).(entities.ExportFile)
+	first := x.call(x.owner, "canon.export", entities.ExportIn{ID: cid}).(entities.ExportFile)
+	second := x.call(x.owner, "canon.export", entities.ExportIn{ID: cid}).(entities.ExportFile)
 	if !bytes.Equal(first.Body, second.Body) || first.SHA256 != second.SHA256 || first.ExportID == second.ExportID {
 		t.Fatal("two exports of the same state are not the same bytes (or share an id)")
 	}
-	if first.Entities != 2 || first.Filename != "the-salt-road-compendium.zip" || first.ContentType != "application/zip" {
+	if first.Entities != 2 || first.Filename != "the-salt-road-canon.zip" || first.ContentType != "application/zip" {
 		t.Errorf("%+v", first)
 	}
 	files := unzip(t, first.Body)
@@ -69,15 +69,15 @@ func TestCompendiumExport(t *testing.T) {
 		t.Errorf("entity file:\n%s", got)
 	}
 	var m struct {
-		Format     string
-		Compendium struct{ Name, State string }
-		Entities   []struct{ ID, Path, SHA256 string }
-		Fields     []entities.FieldDef `json:"field_definitions"`
+		Format   string
+		Canon    struct{ Name, State string }
+		Entities []struct{ ID, Path, SHA256 string }
+		Fields   []entities.FieldDef `json:"field_definitions"`
 	}
 	if err := json.Unmarshal([]byte(files["scriobh.json"]), &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Format != "scriobh-compendium-bundle" || m.Compendium.Name != "The Salt Road" || m.Compendium.State != "active" || len(m.Entities) != 2 || len(m.Fields) != 14 {
+	if m.Format != "scriobh-canon-bundle" || m.Canon.Name != "The Salt Road" || m.Canon.State != "active" || len(m.Entities) != 2 || len(m.Fields) != 14 {
 		t.Errorf("manifest: %+v", m)
 	}
 	for _, e := range m.Entities {
@@ -88,7 +88,7 @@ func TestCompendiumExport(t *testing.T) {
 	// What the export recorded.
 	var kept, manifest string
 	var bytesN int
-	if err := x.d.Read().QueryRow(`SELECT sha256, bytes, manifest_json FROM compendium_exports WHERE id = ?`, first.ExportID).Scan(&kept, &bytesN, &manifest); err != nil {
+	if err := x.d.Read().QueryRow(`SELECT sha256, bytes, manifest_json FROM canon_exports WHERE id = ?`, first.ExportID).Scan(&kept, &bytesN, &manifest); err != nil {
 		t.Fatal(err)
 	}
 	if kept != first.SHA256 || bytesN != first.Bytes || !strings.Contains(manifest, maire.ID) || strings.Contains(manifest, gone.ID) {
@@ -96,10 +96,10 @@ func TestCompendiumExport(t *testing.T) {
 	}
 	// Any change gives different bytes; a reader cannot export; a stranger gets a 404.
 	x.call(x.owner, "entity.update", entities.UpdateIn{ID: sorcha.ID, Summary: str("Changed.")})
-	if third := x.call(x.owner, "compendium.export", entities.ExportIn{ID: cid}).(entities.ExportFile); bytes.Equal(third.Body, first.Body) {
+	if third := x.call(x.owner, "canon.export", entities.ExportIn{ID: cid}).(entities.ExportFile); bytes.Equal(third.Body, first.Body) {
 		t.Error("an export after a change is the same bytes")
 	}
 	x.member(cid, x.reader, "reader")
-	x.expect(x.reader, "compendium.export", entities.ExportIn{ID: cid}, ops.CodeForbidden)
-	x.expect(x.stranger, "compendium.export", entities.ExportIn{ID: cid}, ops.CodeNotFound)
+	x.expect(x.reader, "canon.export", entities.ExportIn{ID: cid}, ops.CodeForbidden)
+	x.expect(x.stranger, "canon.export", entities.ExportIn{ID: cid}, ops.CodeNotFound)
 }

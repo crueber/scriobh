@@ -1,0 +1,10 @@
+{{define "crumb"}}
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/canons?state=trashed">Canons</a></nav>
+{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/cast.css"}}">{{end}}
+{{define "content"}}
+<section class="form-page comp" aria-labelledby="dialog-title">
+  <h1 class="sr-only">Delete a Canon for good</h1>
+  {{template "canon-purge" .Data}}
+</section>
+{{end}}

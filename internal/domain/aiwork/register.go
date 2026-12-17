@@ -56,7 +56,7 @@ func Register(r *ops.Registry) *Service {
 	ops.Register(r, ops.Op{Name: "ai.review.delete", Permanent: true, Method: "DELETE", Path: p + "review", Auth: ed,
 		Desc: "Delete one of your reviews and its notes."}, s.reviewDelete)
 	ops.Register(r, ops.Op{Name: "ai.extract.accept", Method: "POST", Path: p + "extract/accept", Auth: ed,
-		Desc: "Create the entity an extraction proposed, in a Compendium the project draws on and you may edit. A name or alias an entity already has there is a 409 that names it (nothing is merged). Proposed fields the Compendium does not define are left out and listed."}, s.extractAccept)
+		Desc: "Create the entity an extraction proposed, in a Canon the project draws on and you may edit. A name or alias an entity already has there is a 409 that names it (nothing is merged). Proposed fields the Canon does not define are left out and listed."}, s.extractAccept)
 	ops.Register(r, ops.Op{Name: "ai.extract.dismiss", Method: "POST", Path: p + "extract/dismiss", Auth: ed,
 		Desc: "Dismiss a proposed entity."}, s.extractDismiss)
 

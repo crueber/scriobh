@@ -1,14 +1,16 @@
 {{define "head"}}<link rel="stylesheet" href="{{asset "css/research.css"}}"><script src="{{asset "js/pad.js"}}" defer></script>{{end}}
-{{define "crumb"}}{{template "res-crumb" (dict "O" .Data "Here" "Scratchpad")}}{{end}}
-{{define "tab-write"}}{{template "res-tab" (dict "O" .Data "Active" "scratch")}}{{end}}
-{{define "ptabs"}}{{template "res-ptabs" (dict "O" .Data "Active" "scratch")}}{{end}}
-{{define "projmore"}}{{template "res-more" (dict "O" .Data "Active" "scratch" "Lang" $.Lang)}}{{end}}
+{{define "crumb"}}{{template "res-crumb" (dict "Pg" . "O" .Data "Here" "Scratchpad")}}{{end}}
+{{define "tab-write"}}{{template "res-tab" (dict "Pg" . "O" .Data "Active" "scratch")}}{{end}}
+{{define "ptabs"}}{{template "res-ptabs" (dict "Pg" . "O" .Data "Active" "scratch")}}{{end}}
+{{define "projmore"}}{{template "res-more" (dict "Pg" . "O" .Data "Active" "scratch" "Lang" $.Lang)}}{{end}}
 {{define "content"}}
 {{with .Data}}
 <div class="research scratch-page" id="research" data-owner="{{.Kind}}">
+  <span class="caps-line">{{.Name}}</span>
   <h1 id="r-title" tabindex="-1">Scratchpad</h1>
+  {{template "res-subnav" (dict "O" . "Active" "scratch")}}
   <p class="r-private" role="note"><strong>Private to you.</strong> Nobody else can read this pad through Scríobh, an administrator included. It is never searched, exported, mirrored, pushed to Git or counted. It is kept in the server's database, so a backup of the database holds it, and it is not encrypted there.</p>
-  <p class="sub">One pad for you on {{if eq .Kind "c"}}this Compendium{{else}}this project{{end}}, up to {{.MaxKB}} KB. It saves by itself a moment after you stop typing, and a copy is kept in this browser until the server has it.</p>
+  <p class="sub">One pad for you on {{if eq .Kind "c"}}this Canon{{else}}this project{{end}}, up to {{.MaxKB}} KB. It saves by itself a moment after you stop typing, and a copy is kept in this browser until the server has it.</p>
   {{if .Error}}<p class="field-error" role="alert" id="r-error">{{.Error}}</p>{{end}}
   {{if .Saved}}<p class="saved" role="status">Saved.</p>{{end}}
   <div id="pad-bars" aria-live="polite"></div>
@@ -17,7 +19,7 @@
     <p class="fine">Your text is in the box below. To keep it, press Save: it replaces what is shown here. To take this version instead, <a href="{{.Base}}/scratch">open the pad again</a>.</p>
     {{if .Conflict.Theirs}}<pre class="r-theirs" tabindex="0" aria-label="The version saved elsewhere, read only">{{.Conflict.Theirs}}</pre>{{end}}
   </section>{{end}}
-  {{if .Compendium.Trashed}}<p class="fine">This Compendium is in the trash, so the scratchpad is read only until it is restored. Your notes are shown so they can be copied.</p>
+  {{if .Canon.Trashed}}<p class="fine">This Canon is in the trash, so the scratchpad is read only until it is restored. Your notes are shown so they can be copied.</p>
   <pre class="r-theirs" tabindex="0" aria-label="Your scratch notes, read only">{{.Content}}</pre>
   {{else}}  <form class="pad scratch-form" id="r-note" method="post" action="{{.UI}}/scratch" data-pad="scratch" data-method="PUT" data-url="{{.API}}/scratchpad" data-draft="{{.DraftKey}}" data-can-edit="true" data-updated="{{.Updated}}">
     <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="rev" value="{{if .Conflict}}{{.Conflict.Revision}}{{else}}{{.Revision}}{{end}}">

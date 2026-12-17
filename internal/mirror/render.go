@@ -47,7 +47,7 @@ imported and will be overwritten the next time the project changes.
   that has children becomes a folder, and its own text is the file that starts
   with 00.
 - notes/ holds the project's notes.
-- compendium/ (only when the project uses a Compendium) is a read-only copy of
+- canon/ (only when the project uses a Canon) is a read-only copy of
   that material (entities, and later research and the timeline) with this
   book's overrides applied. It has a README of its own.
 - project.json lists every document with its id, path, title, status, outline
@@ -87,6 +87,7 @@ type manifestDoc struct {
 	LocationEntity   *export.EntityRef `json:"location_entity,omitempty"`
 	StoryDate        string            `json:"story_date"`
 	StoryDateEnd     string            `json:"story_date_end"`
+	Label            string            `json:"label,omitempty"` // absent when empty, so a book with no labels is the same bytes as before they existed
 	TargetWords      int               `json:"target_words"`
 	IncludeInCompile bool              `json:"include_in_compile"`
 	WordCount        int               `json:"word_count"`
@@ -145,7 +146,7 @@ func renderWith(s *export.Snapshot, att []attachMeta, cov *manifestCover) (map[s
 		files[f.Path] = f.Content
 		m.Documents = append(m.Documents, manifestDoc{ID: f.DocID, Path: f.Path, Kind: f.Kind, Title: f.Title, Status: f.Status,
 			SynopsisShort: f.SynopsisShort, SynopsisLong: f.SynopsisLong, Pov: f.Pov, PovEntity: f.PovEntity, Location: f.Location, LocationEntity: f.LocationEntity,
-			StoryDate: f.StoryDate, StoryDateEnd: f.StoryDateEnd, TargetWords: f.TargetWords, IncludeInCompile: f.IncludeInCompile,
+			StoryDate: f.StoryDate, StoryDateEnd: f.StoryDateEnd, Label: f.Label, TargetWords: f.TargetWords, IncludeInCompile: f.IncludeInCompile,
 			WordCount: f.WordCount, SHA256: f.SHA256})
 	}
 	// Not HTML-escaped: a synopsis with an ampersand or an angle bracket is
@@ -255,17 +256,17 @@ func fingerprints(ctx context.Context, q entities.Querier, only string) (fps, pr
 	}
 	drows, err := q.QueryContext(ctx, `SELECT project_id, id, COALESCE(parent_id,''), kind, title, status, position, content_hash,
 		synopsis_short, synopsis_long, pov, location, story_date, story_date_end, target_words, include_in_compile,
-		COALESCE(pov_entity_id, ''), COALESCE(location_entity_id, '')
-		FROM documents WHERE deleted_at IS NULL AND compendium_id IS NULL AND kind <> 'research'`+dw+` ORDER BY project_id, id`, args...)
+		COALESCE(pov_entity_id, ''), COALESCE(location_entity_id, ''), label
+		FROM documents WHERE deleted_at IS NULL AND canon_id IS NULL AND kind <> 'research'`+dw+` ORDER BY project_id, id`, args...)
 	if err != nil {
 		return nil, nil, err
 	}
 	for drows.Next() {
 		var pid, id, parent, kind, title, status, hash string
-		var synS, synL, pov, loc, sd, se, povE, locE string
+		var synS, synL, pov, loc, sd, se, povE, locE, label string
 		var target, include int
 		var pos float64
-		if err := drows.Scan(&pid, &id, &parent, &kind, &title, &status, &pos, &hash, &synS, &synL, &pov, &loc, &sd, &se, &target, &include, &povE, &locE); err != nil {
+		if err := drows.Scan(&pid, &id, &parent, &kind, &title, &status, &pos, &hash, &synS, &synL, &pov, &loc, &sd, &se, &target, &include, &povE, &locE, &label); err != nil {
 			drows.Close()
 			return nil, nil, err
 		}
@@ -275,6 +276,9 @@ func fingerprints(ctx context.Context, q entities.Querier, only string) (fps, pr
 		}
 		fmt.Fprintf(h, "d\x00%q\x00%q\x00%q\x00%q\x00%q\x00%v\x00%q\x00%q\x00%q\x00%q\x00%q\x00%q\x00%q\x00%d\x00%d\x00%q\x00%q\n",
 			id, parent, kind, title, status, pos, hash, synS, synL, pov, loc, sd, se, target, include, povE, locE)
+		if label != "" { // only a labelled document adds to the fingerprint, so one without labels keeps the one it had
+			fmt.Fprintf(h, "l\x00%q\x00%q\n", id, label)
+		}
 	}
 	if err := drows.Err(); err != nil {
 		_ = drows.Close()
@@ -283,9 +287,9 @@ func fingerprints(ctx context.Context, q entities.Querier, only string) (fps, pr
 	if err := drows.Close(); err != nil {
 		return nil, nil, err
 	}
-	// What the compendium/ projection depends on joins the fingerprint of a
-	// project that has any Compendium material; for one that has none the
-	// fingerprint is exactly what it was before Compendiums existed.
+	// What the canon/ projection depends on joins the fingerprint of a
+	// project that has any Canon material; for one that has none the
+	// fingerprint is exactly what it was before Canons existed.
 	projections, err = entities.ProjectFingerprints(ctx, q, only)
 	if err != nil {
 		return nil, nil, err

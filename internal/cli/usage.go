@@ -112,7 +112,7 @@ func exampleString(f Field) string {
 		return "The Salt Road"
 	case "doc":
 		return "The Salt Road/Chapter 1"
-	case "compendium":
+	case "canon":
 		return "The Salt Road"
 	case "entity":
 		return "Máire Nolan"

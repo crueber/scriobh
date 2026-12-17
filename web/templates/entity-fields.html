@@ -1,30 +1,32 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/entities.css"}}"><link rel="stylesheet" href="{{asset "css/entry.css"}}">{{end}}
-{{define "crumb"}}{{template "ccrumb" (dict "C" .Data.Compendium "Here" "Custom fields")}}{{end}}
-{{define "tab-write"}}{{template "ctab-phone" ctabs .Data.Slug "entities"}}{{end}}
-{{define "ptabs"}}{{template "ctab-desktop" ctabs .Data.Slug "entities"}}{{end}}
-{{define "projmore"}}{{template "cmore" ctabs .Data.Slug "entities"}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/kit.css"}}"><link rel="stylesheet" href="{{asset "css/cast.css"}}">{{end}}
+{{define "crumb"}}{{template "cb-crumb" (dict "Pg" . "C" .Data.Canon "Here" "Custom fields")}}{{end}}
+{{define "tab-write"}}{{template "cb-tab" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
+{{define "ptabs"}}{{template "cb-ptabs" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
+{{define "projmore"}}{{template "cb-more" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="settings ents fields" id="fields">
+<div class="settings cast mid" id="fields">
+  <span class="caps-line">{{.Canon.Name}}</span>
   <h1>Custom fields</h1>
-  <p class="sub">The extra facts each kind of entity in {{.Compendium.Name}} keeps: an age, a birthday, an allegiance. Every entity of the kind gets the field, and a sheet shows it only where it has a value.{{if not .CanEdit}} You can read these, and an owner or an editor can change them.{{end}}</p>
+  <p class="sub">The extra facts each kind of entry in {{.Canon.Name}} keeps: an age, a birthday, an allegiance. Every entry of the kind gets the field, and its page shows it only where it has a value.{{if not .CanEdit}} You can read these, and an owner or an editor can change them.{{end}}</p>
+  {{template "cnav" (dict "Pg" $ "Slug" .Slug "Active" "fields")}}
   {{if .Saved}}<p class="saved" role="status">{{.Saved}}</p>{{end}}
   {{if and .Error (eq .Scope "new")}}<p class="field-error" role="alert" id="fe-error">{{.Error}}</p>{{end}}
   {{range .Groups}}<section id="{{.Kind}}" aria-labelledby="h-{{.Kind}}">
     <h2 id="h-{{.Kind}}">{{.Plural}}</h2>
     {{if .Defs}}{{range .Defs}}{{$sc := printf "%s:%s" .Kind .Key}}
     <div class="fdef" role="group" aria-label="{{.Label}}">
-      <h3>{{.Label}} <span class="ent-kind">{{.Type}}</span> <span class="fine">key {{.Key}}</span></h3>
+      <h3>{{.Label}} <span class="tag">{{.Type}}</span> <span class="fine">key {{.Key}}</span></h3>
       {{if and (eq $.Data.Scope $sc) $.Data.Error}}<p class="field-error" role="alert">{{$.Data.Error}}</p>{{end}}
       {{if $.Data.CanEdit}}
-      <form class="form" method="post" action="/ui/compendiums/{{$.Data.Compendium.ID}}/fields/set">
+      <form class="form" method="post" action="/ui/canons/{{$.Data.Canon.ID}}/fields/set">
         <input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="existing" value="1">
         <div class="field"><label for="fl-{{.Kind}}-{{.Key}}">Name on the sheet</label><input id="fl-{{.Kind}}-{{.Key}}" type="text" name="label" value="{{.Label}}" maxlength="60" autocomplete="off"></div>
         {{if eq .Type "choice"}}<div class="field"><label for="fc-{{.Kind}}-{{.Key}}">Choices, one on each line</label><textarea id="fc-{{.Kind}}-{{.Key}}" name="choices" rows="4">{{range $i, $c := .Choices}}{{if $i}}
 {{end}}{{$c}}{{end}}</textarea><span class="hint">Taking a choice away is refused while an entity uses it.</span></div>{{end}}
         <div class="form-actions"><button class="btn" type="submit" aria-label="Save {{.Label}}">Save</button></div>
       </form>
-      <form class="form" method="post" action="/ui/compendiums/{{$.Data.Compendium.ID}}/fields/remove">
+      <form class="form" method="post" action="/ui/canons/{{$.Data.Canon.ID}}/fields/remove">
         <input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="key" value="{{.Key}}">
         <label class="check"><input type="checkbox" name="drop_values" value="1"><span>Also delete the values entities hold in it, and any project&rsquo;s override of it</span></label>
         <p class="hint">Without this box, removing a field that has values is refused and nothing is lost. With it, those values are deleted and cannot be brought back.</p>
@@ -37,7 +39,7 @@
 
   {{if .CanEdit}}<section id="new" aria-labelledby="h-new">
     <h2 id="h-new">Add a field</h2>
-    <form class="form" method="post" action="/ui/compendiums/{{.Compendium.ID}}/fields/set">
+    <form class="form" method="post" action="/ui/canons/{{.Canon.ID}}/fields/set">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <div class="field"><label for="nf-kind">For</label><select id="nf-kind" name="kind">{{range .Groups}}<option value="{{.Kind}}"{{if eq .Kind (index $.Data.Values "kind")}} selected{{end}}>{{.Plural}}</option>{{end}}</select></div>
       <div class="field"><label for="nf-label">Name on the sheet</label><input id="nf-label" type="text" name="label" value="{{index .Values "label"}}" maxlength="60" autocomplete="off" placeholder="Age"></div>

@@ -1,0 +1,45 @@
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/lab.css"}}"><link rel="stylesheet" href="{{asset "css/labscreen.css"}}"><script src="{{asset "js/labscreen.js"}}" defer></script>{{end}}
+{{define "crumb"}}
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/d/{{.Data.Doc.ID}}">{{.Data.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">Try the wordings</span></nav>
+{{end}}
+{{define "tab-write"}}{{template "ptab-phone" ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role}}{{end}}
+{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role))}}{{end}}
+{{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="labscreen" id="labscreen" data-project="{{.Project.ID}}" data-slug="{{.Slug}}" data-doc="{{.Doc.ID}}" data-alt="{{.AltID}}">
+  <header class="ls-head">
+    <div>
+      <p class="eyebrow">The Lab &middot; {{.Title}}</p>
+      <h1>Try the wordings</h1>
+      <p class="ls-sub">The Lab measures and marks. It never rewrites: the chapter changes only when you press Use this wording.</p>
+    </div>
+    <p class="ls-acts"><a class="btn" href="/p/{{.Slug}}/d/{{.Doc.ID}}">Back to the page</a></p>
+  </header>
+  <p class="ls-status" id="lab-say" role="status" aria-live="polite"></p>
+  <p class="ls-ctx">{{if .Before}}&hellip;{{.Before}}{{end}}{{range .Wordings}}{{if .Current}} <b>{{.Text}}</b> {{end}}{{end}}{{if .After}}{{.After}}&hellip;{{end}}</p>
+  <ul class="ls-cols" aria-label="The wordings of this {{.Scope}}">
+    {{range $i, $w := .Wordings}}<li class="ls-col{{if $w.Current}} is-cur{{end}}">
+      <p class="eyebrow">{{if $w.Current}}In the text now{{else}}Another wording{{end}}{{if $w.Original}} &middot; original{{end}}</p>
+      <p class="ls-txt" lang="{{$.Data.Project.Language}}">{{$w.Text}}</p>
+      <div class="ls-fig">{{template "lab-fig" $w.Fig}}</div>
+      <p class="ls-use">{{if $w.Current}}<span class="btn small is-off" aria-disabled="true">In the text</span>{{else}}<button type="button" class="btn small solid" data-use="{{$w.ID}}">Use this wording</button>{{end}}</p>
+    </li>{{end}}
+  </ul>
+  <form class="ls-own" id="lab-own" novalidate>
+    <label for="lab-own-text" class="eyebrow">Try one of your own</label>
+    <div class="ls-own-row">
+      <textarea id="lab-own-text" name="text" rows="2" maxlength="{{.MaxOwn}}" aria-describedby="lab-own-help lab-own-fig" autocomplete="off" hx-post="/ui/docs/{{.Doc.ID}}/lab/try" hx-trigger="input changed delay:250ms" hx-target="#lab-own-fig" hx-swap="innerHTML" hx-sync="this:replace"></textarea>
+      <button type="button" class="btn" id="lab-add" data-add disabled>Add as another wording</button>
+    </div>
+    <p class="ls-help" id="lab-own-help">Checked as you type, here, with no model. It is kept as another wording only when you press Add.</p>
+    <div class="ls-fig ls-own-fig" id="lab-own-fig" aria-live="polite"></div>
+  </form>
+  <section aria-labelledby="ls-key-h">
+    <h2 id="ls-key-h">What the marks mean</h2>
+    <p class="ls-lede">A line and a letter for each kind, so none rests on colour alone. The first three run here. {{if .AI.On}}The other six use the writing partner, and are run from Revising, Checks, on the page.{{else}}The other six use the writing partner, which is off for this book.{{end}}</p>
+    <ul class="ls-key">{{range .Kinds}}<li{{if not .Local}} class="is-off"{{end}}><span class="ls-kind" aria-hidden="true">{{.Letter}}</span><span class="lab-mark lab-{{.Key}} ls-line" aria-hidden="true">      </span><span>{{.Name}}</span></li>{{end}}</ul>
+  </section>
+</div>
+{{end}}
+{{end}}

@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/share.css"}}"><link rel="stylesheet" href="{{asset "css/connect.css"}}"><script src="{{asset "js/connect.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/connect.css"}}"><link rel="stylesheet" href="{{asset "css/review.css"}}"><script src="{{asset "js/connect.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "wh.title"}}</span></nav>
 {{end}}
@@ -7,7 +7,8 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "webhooks" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings shl cx" id="cx" data-selected="{{$.T "cx.selected"}}">
+<div class="settings rs shl cx" id="cx" data-selected="{{$.T "cx.selected"}}">
+  <span class="caps-line">{{$.T "wh.caps"}}</span>
   <h1>{{$.T "wh.title"}}</h1>
   <p class="sub">{{.Project.Title}}. {{$.T "wh.intro"}}</p>
   <p class="cx-live" id="cx-live" role="status" aria-live="polite"></p>

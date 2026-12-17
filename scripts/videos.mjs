@@ -10,7 +10,7 @@
 //
 // With neither flag it makes both. Each run writes <name>.mp4 (H.264, for uploading) and <name>-poster.png into --out,
 // which defaults to build/videos (ignored by git), and the landing page's copy of the poster (landing/media/film-*.png). The book is A Tithe of Light (scripts/videos/tithe/), invented
-// for these videos. What is too slow to film (the other chapters, the other Compendium entries, the rest of a chapter)
+// for these videos. What is too slow to film (the other chapters, the other Canon entries, the rest of a chapter)
 // is added through the REST ops between shots, and the video cuts there with a card that says so; nothing is shown
 // being typed that was not typed.
 //
@@ -175,7 +175,7 @@ const finish = async (kit, rec, name) => {
   rmSync(join(kit.tmp, "frames-" + name), { recursive: true, force: true });
 };
 
-// The book's structure and Compendium, made through the REST ops (off camera).
+// The book's structure and Canon, made through the REST ops (off camera).
 async function seedStructure(A, project, { firstChapterId, partId }) {
   const ids = {};
   const mk = async (title, kind, parent, synopsis, target) => {
@@ -197,11 +197,11 @@ async function setText(A, id, content) {
   const cur = (await A("GET", `/api/v1/docs/${id}`)).item;
   await A("PATCH", `/api/v1/docs/${id}`, { base_revision: cur.revision, content });
 }
-async function seedEntities(A, compendiumId, skip = []) {
+async function seedEntities(A, canonId, skip = []) {
   for (const e of B.ENTITIES) {
     if (skip.includes(e.name)) continue;
     const { kind, name, ...rest } = e;
-    await A("POST", `/api/v1/compendiums/${compendiumId}/entities`, { kind, name, ...rest });
+    await A("POST", `/api/v1/canons/${canonId}/entities`, { kind, name, ...rest });
   }
 }
 // Only what has been drafted goes into the compiled book.
@@ -243,7 +243,7 @@ async function bookVideo() {
   const swatch = page.locator(`input[name=cover_color][value="${B.COLOR}" i]`);
   if (await swatch.count()) await act.click(swatch.locator("xpath=.."));
   await act.caption("");
-  await act.click(page.getByRole("button", { name: "Create project" }), { after: 300 });
+  await act.click(page.getByRole("button", { name: "Create book" }), { after: 300 });
   await page.waitForURL(/\/p\/[^/]+$/, { timeout: 20000 });
   await page.locator(".scriobh-prose").waitFor();
   await page.evaluate(() => document.fonts.ready);
@@ -263,7 +263,7 @@ async function bookVideo() {
   await act.caption("");
 
   step("outline: add a part");
-  await act.click(page.getByRole("link", { name: "Outline", exact: true }).first(), { after: 300 });
+  await act.click(page.getByRole("link", { name: "Arrange", exact: true }).first(), { after: 300 });
   await page.locator(".orow").first().waitFor();
   await sleep(500);
   await act.caption("Plan it: parts, chapters, a line for each");
@@ -318,24 +318,24 @@ async function bookVideo() {
   await act.hold(3200);
   await act.caption("");
 
-  step("compendium: make one");
-  await act.click(page.getByRole("link", { name: "Compendium", exact: true }).first(), { after: 600 });
-  await act.caption("Keep the book's bible beside it");
-  const make = page.locator("summary", { hasText: "Make a new Compendium for this project" });
+  step("canon: make one");
+  await act.click(page.getByRole("link", { name: "Characters & places", exact: true }).first(), { after: 600 });
+  await act.caption("Keep the book's Canon beside it");
+  const make = page.locator("summary", { hasText: "Make a new Canon for this project" });
   await act.click(make, { after: 500 });
   await page.locator("#pn-name").waitFor({ state: "visible" });
   await page.locator("#pn-name").fill("");
   await act.click(page.locator("#pn-name"));
-  await act.type(B.BIBLE.name);
+  await act.type(B.CANON.name);
   await act.click(page.getByRole("button", { name: "Create it" }), { after: 600 });
   await page.locator("#primary .bigline a").waitFor({ timeout: 15000 });
   await act.hold(900);
-  const compHref = await page.locator("#primary .bigline a").first().getAttribute("href");
-  const cslug = compHref.split("/")[2];
-  const compendium = (await A("GET", "/api/v1/compendiums")).items.find((x) => x.name === B.BIBLE.name);
-  if (!compendium) throw new Error("the new Compendium is not in the list");
+  const canonHref = await page.locator("#primary .bigline a").first().getAttribute("href");
+  const cslug = canonHref.split("/")[2];
+  const canon = (await A("GET", "/api/v1/canons")).items.find((x) => x.name === B.CANON.name);
+  if (!canon) throw new Error("the new Canon is not in the list");
 
-  step("compendium: the first entry");
+  step("canon: the first entry");
   await go(`/c/${cslug}/entities`, "#ea-name");
   const ilse = B.ENTITIES[0];
   await act.click(page.locator("#ea-name"));
@@ -350,11 +350,11 @@ async function bookVideo() {
   await act.hold(1400);
   await act.caption("");
 
-  await offCamera("The rest of the bible", "Characters, places, factions and the machines", async () => {
-    await seedEntities(A, compendium.id, [ilse.name]);
+  await offCamera("The rest of the Canon", "Characters, places, factions and the machines", async () => {
+    await seedEntities(A, canon.id, [ilse.name]);
     await go(`/c/${cslug}/entities`, "#ent-list");
   });
-  step("compendium: the list");
+  step("canon: the list");
   await act.caption("People, places, factions and things, each a page");
   await act.moveXY(W * 0.5, H * 0.55, 500);
   await act.scroll(600, 3000);
@@ -393,7 +393,7 @@ async function bookVideo() {
     await setText(A, firstChapterId, full.slice(0, cutAt).trimEnd() + "\n");
     await go(`/p/${slug}/d/${firstChapterId}`, ".scriobh-prose");
     await page.evaluate(() => window.scriobh.inspector.close());
-    // Names from the bible are marked a little after the entries exist.
+    // Names from the Canon are marked a little after the entries exist.
     await page.locator(".scriobh-prose .mention").first().waitFor({ timeout: 45000 });
     await page.locator(".scriobh-prose p").last().scrollIntoViewIfNeeded();
     await sleep(600);
@@ -409,9 +409,9 @@ async function bookVideo() {
   await poster("book-from-scratch");
   await act.moveTo(page.locator("#st-today"), { pause: 1600 });
 
-  step("write: a name from the bible");
+  step("write: a name from the Canon");
   const mention = page.locator(".scriobh-prose .mention", { hasText: "Kessandry" }).first();
-  await act.caption("Names from the bible are marked as you write");
+  await act.caption("Names from the Canon are marked as you write");
   await act.moveTo(mention, { pause: 300 });
   await page.locator("#men-card").waitFor({ state: "visible", timeout: 8000 });
   await act.hold(3000);
@@ -431,7 +431,7 @@ async function bookVideo() {
   await act.caption("");
 
   step("compile: EPUB");
-  await act.click(page.getByRole("link", { name: "Compile", exact: true }).first(), { after: 300 });
+  await act.click(page.getByRole("link", { name: "Finish", exact: true }).first(), { after: 300 });
   await page.locator("#cmp-preset option").first().waitFor({ state: "attached" });
   await sleep(500);
   await act.caption("Make the book");
@@ -490,9 +490,9 @@ async function editVideo() {
   await A("POST", `/api/v1/docs/${firstChapterId}/trash`); // the empty chapter every new project starts with
   for (const part of B.PARTS) for (const c of part.chapters) if (c.file) await setText(A, ids[c.title], B.chapterText(c));
   await compileOnlyDrafted(A, ids);
-  const bible = (await A("POST", "/api/v1/compendiums", { name: B.BIBLE.name, kind: "fiction", description: B.BIBLE.description })).item;
-  await seedEntities(A, bible.id);
-  await A("PUT", `/api/v1/projects/${project.id}/compendium`, { compendium_id: bible.id });
+  const canonRec = (await A("POST", "/api/v1/canons", { name: B.CANON.name, kind: "fiction", description: B.CANON.description })).item;
+  await seedEntities(A, canonRec.id);
+  await A("PUT", `/api/v1/projects/${project.id}/canon`, { canon_id: canonRec.id });
   await A("PUT", `/api/v1/projects/${project.id}/goals`, { kind: "daily", target_words: B.DAILY_GOAL });
   const slug = project.slug;
   const figure = ids["The Figure"];
@@ -582,11 +582,14 @@ async function editVideo() {
   await act.press("Enter", 600);
   await page.locator("#alt-pop").waitFor({ state: "detached", timeout: 8000 });
   await page.locator(".scriobh-prose .scriobh-alt").first().waitFor({ timeout: 8000 });
-  await act.click(page.locator("#itab-alts"), { after: 600 });
+  await page.evaluate(() => window.scriobh.revising.open("alts")); // the Revising sheet: Other wordings
+  await page.locator("#revising[open] #ipanel-alts .ap-card").first().waitFor({ timeout: 8000 });
+  await act.hold(600);
   const add = page.locator("#ipanel-alts .ap-card .ap-add input").first();
   await act.click(add);
   await act.type("Of everything on Kessandry, only the Standard remembered the old sun.", { wpm: 85 });
   await act.press("Enter", 800);
+  await act.click(page.locator("#rev-close"), { after: 400 });
   await act.caption("Cycle through them; the first wording is never lost");
   await clickIn(page, act, "the only thing on");
   const ks = ["Alt+Shift+KeyN", "Alt+Shift+KeyN", "Alt+Shift+KeyN"];
@@ -609,8 +612,8 @@ async function editVideo() {
   await act.hold(1200);
   await act.caption("");
 
-  step("the bible beside the page");
-  await act.caption("Check the bible without leaving the page");
+  step("the Canon beside the page");
+  await act.caption("Check the Canon without leaving the page");
   const standard = page.locator(".scriobh-prose .mention", { hasText: "Standard" }).first();
   await standard.waitFor({ timeout: 45000 });
   await act.moveTo(standard, { pause: 300 });
@@ -628,13 +631,14 @@ async function editVideo() {
   const kept = page.locator("#ipanel-versions .ver-item", { hasText: "First draft" }).first();
   await kept.waitFor({ timeout: 10000 });
   await act.click(kept.getByRole("button", { name: /^Compare the version/ }), { after: 600 });
-  await page.locator(".ver-diff").waitFor({ timeout: 10000 });
+  await page.locator("#cmp-page").waitFor({ timeout: 10000 });
   await act.hold(1200);
-  const firstDel = page.locator(".ver-diff del").first();
+  const firstDel = page.locator("#cmp-page del").first();
   if (await firstDel.count()) await act.moveTo(firstDel, { pause: 1800 });
   await act.moveXY(W - 160, H * 0.55, 300);
   await act.scroll(500, 2600);
   await act.hold(2000);
+  await act.press("Escape", 400); // back to the text: the page was read only
   await act.caption("");
 
   step("reading view");

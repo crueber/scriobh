@@ -16,8 +16,8 @@ import (
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
 	"github.com/crueber/scriobh/internal/domain/aiwork"
 	"github.com/crueber/scriobh/internal/domain/attachments"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/compile"
 	"github.com/crueber/scriobh/internal/domain/coverlayout"
 	"github.com/crueber/scriobh/internal/domain/desktop"
@@ -92,10 +92,10 @@ func BuildWith(d *db.DB, sink ops.Sink, dataDir string, o Options) *ops.Registry
 		env.ProjectGate = gate.Check
 		env.ProjectRole = ops.GateRole(env.ProjectMember, env.ProjectGate)
 		env.SetPreviewService(projectgate.ServiceName, gate) // a preview filters locked projects exactly as the real call does
-		env.CompendiumRole = compaccess.RoleFunc(d)
-		env.CompendiumTrashed = func(ctx context.Context, id string) bool {
+		env.CanonRole = canonaccess.RoleFunc(d)
+		env.CanonTrashed = func(ctx context.Context, id string) bool {
 			var n int
-			_ = d.Read().QueryRowContext(ctx, `SELECT count(*) FROM compendiums WHERE id = ? AND trashed_at IS NOT NULL`, id).Scan(&n)
+			_ = d.Read().QueryRowContext(ctx, `SELECT count(*) FROM canons WHERE id = ? AND trashed_at IS NOT NULL`, id).Scan(&n)
 			return n > 0
 		}
 		env.ProjectTrashed = func(ctx context.Context, id string) bool {
@@ -105,7 +105,7 @@ func BuildWith(d *db.DB, sink ops.Sink, dataDir string, o Options) *ops.Registry
 		}
 		env.ProjectPrimary = func(ctx context.Context, projectID string) string {
 			var cid sql.NullString
-			_ = d.Read().QueryRowContext(ctx, `SELECT compendium_id FROM projects WHERE id = ? AND deleted_at IS NULL`, projectID).Scan(&cid)
+			_ = d.Read().QueryRowContext(ctx, `SELECT canon_id FROM projects WHERE id = ? AND deleted_at IS NULL`, projectID).Scan(&cid)
 			return cid.String
 		}
 	}
@@ -120,7 +120,7 @@ func BuildWith(d *db.DB, sink ops.Sink, dataDir string, o Options) *ops.Registry
 	gate.SetOnRelock(pres.InvalidateGate) // a lock or a new passphrase is seen at once, not after the presence service's 5 seconds
 	typography.Register(r)                // F-085
 	docs.Register(r)
-	compendiums.Register(r)
+	canons.Register(r)
 	entities.Register(r)
 	mentions.Register(r)
 	scenes.Register(r)

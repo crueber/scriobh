@@ -1,6 +1,6 @@
 # README media
 
-The screenshots and the demo video used by the README (and free to reuse on a landing page). Everything shown is invented: a small novel called *The Long Slack* by an invented author, with an invented Compendium, comment and writing history. No real person, account or host appears in any of it.
+The screenshots and the demo video used by the README (and free to reuse on a landing page). Everything shown is invented: a small novel called *The Long Slack* by an invented author, with an invented Canon, comment and writing history. No real person, account or host appears in any of it.
 
 Made by `node scripts/readme-media.mjs` from a seeded throwaway instance (`scripts/readme-seed.mjs`); see "Remaking them" below. File names are stable: link to them by name.
 
@@ -26,7 +26,7 @@ Desktop shots are 1440x900. Each comes in a light and a dark theme: `NAME-light.
 | `alternatives` | A word with three wordings being cycled in place; the text holds the chosen one. |
 | `review` | The reading view with a comment anchored to a phrase, in the margin. |
 | `outline` | The outline: synopses, status and word targets per part and chapter. |
-| `compendium` | The Compendium: the entities of the book's bible. |
+| `canon` | The Canon: the entities of the book's Canon. |
 | `studio` | The Writing Studio dashboard: words by period, streak, and the year's calendar. |
 | `compile` | The Compile page with the EPUB 3 preset and a preview of the title page. |
 | `phone-write` | The writing view at phone width (390 px wide, drawn at twice the resolution, 780x1688). |
@@ -49,10 +49,10 @@ There are two longer videos alongside the short demo, recorded at 1920x1080 and 
 
 | Name | What it shows |
 | --- | --- |
-| `book-from-scratch` | About four minutes. It starts with an empty library and a new project. Then it makes the outline: a part, the first chapter moved into it with the keyboard, a synopsis and a target. It shows the index cards, a new Compendium and its first entry, and the daily goal. In the writing view it types the first sentence, and later a line further on, while today's count goes up. A name from the Compendium is shown on hover. It ends by compiling Part One to an EPUB and previewing a 6x9 paperback. |
+| `book-from-scratch` | About four minutes. It starts with an empty library and a new project. Then it makes the outline: a part, the first chapter moved into it with the keyboard, a synopsis and a target. It shows the index cards, a new Canon and its first entry, and the daily goal. In the writing view it types the first sentence, and later a line further on, while today's count goes up. A name from the Canon is shown on hover. It ends by compiling Part One to an EPUB and previewing a 6x9 paperback. |
 | `revising-a-draft` | About two and a half minutes. The same book with Part One drafted. It keeps a named version, comments on a phrase, cuts a sentence and ghosts a paragraph. It adds two alternative wordings and cycles through them, rewrites a line and opens an entry from the text. Then it compares the chapter with the kept version, shows the reading view with the note in the margin, searches the book, and makes a standard manuscript (DOCX). |
 
-The book in both is *A Tithe of Light* by Corwen Hale. The book, the author and every name in it are invented for these videos, and every word of it was written for them. Its outline, Compendium and the four drafted chapters of Part One are in `scripts/videos/tithe/`.
+The book in both is *A Tithe of Light* by Corwen Hale. The book, the author and every name in it are invented for these videos, and every word of it was written for them. Its outline, Canon and the four drafted chapters of Part One are in `scripts/videos/tithe/`.
 
 ```sh
 node scripts/videos.mjs              # both, into build/videos (ignored by git)
@@ -60,7 +60,7 @@ node scripts/videos.mjs --book       # the first only
 node scripts/videos.mjs --edit       # the second only
 ```
 
-Each video is written as `NAME.mp4` (H.264 at a high quality, since the video site encodes it again) and `NAME-poster.png`. The recording is the page's own frames, taken through the browser's screencast at full size. Playwright's own recorder would scale them and blur small text. Some work is too slow to film, such as the other eleven chapters, the other Compendium entries or the rest of a chapter. That work is done through the REST ops between shots, and the video cuts there with a card that says so. Nothing is shown being typed that was not typed. Every step waits for what it expects to see and stops the run if it doesn't appear, so a change to the app stops the recording rather than filming the wrong screen. When a step fails, the script saves a picture of the screen at that moment as `NAME-failed.png`. It needs `ffmpeg` with libx264 and makes no request outside the machine.
+Each video is written as `NAME.mp4` (H.264 at a high quality, since the video site encodes it again) and `NAME-poster.png`. The recording is the page's own frames, taken through the browser's screencast at full size. Playwright's own recorder would scale them and blur small text. Some work is too slow to film, such as the other eleven chapters, the other Canon entries or the rest of a chapter. That work is done through the REST ops between shots, and the video cuts there with a card that says so. Nothing is shown being typed that was not typed. Every step waits for what it expects to see and stops the run if it doesn't appear, so a change to the app stops the recording rather than filming the wrong screen. When a step fails, the script saves a picture of the screen at that moment as `NAME-failed.png`. It needs `ffmpeg` with libx264 and makes no request outside the machine.
 
 ## The social card
 

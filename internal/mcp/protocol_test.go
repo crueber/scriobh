@@ -72,7 +72,7 @@ func smallSchema() ops.Schema {
 			Input: schemaOf(map[string]any{"id": str("path"), "title": str(""), "base_revision": map[string]any{"type": "integer"}, "tags": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}, "id", "base_revision")},
 		{Name: "doc.send", Method: "POST", Path: "/api/v1/docs/{id}/send", Desc: "Not previewable.", Scope: "write", NoDryRun: true, Auth: ops.Auth{Kind: ops.AuthProject, Role: "editor"},
 			Input: schemaOf(map[string]any{"id": str("path")}, "id")},
-		{Name: "entity.merge", Method: "POST", Path: "/api/v1/entities/{id}/merge", Desc: "Merge.", Scope: "write", Auth: ops.Auth{Kind: ops.AuthCompendium, Role: "editor"},
+		{Name: "entity.merge", Method: "POST", Path: "/api/v1/entities/{id}/merge", Desc: "Merge.", Scope: "write", Auth: ops.Auth{Kind: ops.AuthCanon, Role: "editor"},
 			Input: schemaOf(map[string]any{"id": str("path"), "dry_run": map[string]any{"type": "boolean"}}, "id")},
 		{Name: "project.list", Method: "GET", Path: "/api/v1/projects", Desc: "List projects.", Scope: "read", Auth: ops.Auth{Kind: ops.AuthAuthenticated},
 			Input: schemaOf(map[string]any{"q": str("query")})},
@@ -460,8 +460,8 @@ func TestToolListByPrincipal(t *testing.T) {
 	if got := join(names(mcp.Identity{Scope: "write", ProjectID: "prj_1"}, mcp.Filters{})); got != "doc_get,doc_send,doc_update,entity_merge,export_markdown" {
 		t.Errorf("project key: %s", got)
 	}
-	if got := join(names(mcp.Identity{Scope: "write", CompendiumID: "cmp_1"}, mcp.Filters{})); got != "entity_merge" {
-		t.Errorf("compendium key: %s", got)
+	if got := join(names(mcp.Identity{Scope: "write", CanonID: "cmp_1"}, mcp.Filters{})); got != "entity_merge" {
+		t.Errorf("canon key: %s", got)
 	}
 	// Filters only narrow.
 	if got := join(names(mcp.Identity{Scope: "write"}, mcp.Filters{ReadOnly: true})); got != "doc_get,project_list" {
@@ -834,7 +834,7 @@ func TestResourceURIsAreContained(t *testing.T) {
 	for _, uri := range []string{
 		"scriobh://project/../etc/passwd/outline", "scriobh://project/prj_1/../../x/outline", "scriobh://project/prj_1/doc/doc_1/../..",
 		"file:///etc/passwd", "http://127.0.0.1/", "scriobh://project//outline", "scriobh://project/prj_1/outline?x=1", "scriobh://project/prj_1/outline#f",
-		"scriobh://project/prj%2F1/outline", "scriobh://compendium/cmp_1/nothing", "scriobh://", "", strings.Repeat("a", 1000),
+		"scriobh://project/prj%2F1/outline", "scriobh://canon/cmp_1/nothing", "scriobh://", "", strings.Repeat("a", 1000),
 		"scriobh://project/prj_1/doc/doc 1", "scriobh://project/prj_1/outline/extra",
 	} {
 		before := inv.saw.Load()

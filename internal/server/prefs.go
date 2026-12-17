@@ -8,24 +8,39 @@ import (
 
 // theme is one named colour theme as the server knows it: its label for Settings and the colour the
 // browser paints its own chrome with (the theme's page background; a test keeps it equal to --bg in
-// the stylesheet). The first theme of each scheme is drawn by app.css, the rest by themes.css.
+// the stylesheet). The first theme of each scheme is drawn by app.css, the rest by themes.css. High contrast is one theme with a row in each scheme.
 type theme struct{ ID, Label, Scheme, Color string }
 
 var themeTable = []theme{
-	{"paper", "Paper", "light", "#FBFAF7"},
-	{"sepia", "Sepia", "light", "#F1E7D0"},
-	{"ink", "Ink", "dark", "#131311"},
+	{"paper", "Paper", "light", "#F4EDDD"},
+	{"sepia", "Sepia", "light", "#E9DABB"},
+	{"ink", "Ink", "dark", "#1B1814"},
 	{"slate", "Slate", "dark", "#1A1F26"},
 	{"moss", "Moss", "dark", "#161E19"},
+	{"contrast", "High contrast", "light", "#FFFFFF"},
+	{"contrast", "High contrast", "dark", "#000000"},
 }
 
-func themeByID(id string) theme {
+// themeByID is the theme of a scheme by its id; High contrast has a row in each, so the scheme says which. An id that is
+// not one of that scheme's themes is its default.
+func themeByID(id, scheme string) theme {
 	for _, t := range themeTable {
-		if t.ID == id {
+		if t.ID == id && t.Scheme == scheme {
 			return t
 		}
 	}
-	return themeTable[0]
+	return themesOf(scheme)[0]
+}
+
+// themeSwatch is the name the Settings swatch of a theme goes by: its id, and for a theme that has a row in both schemes the
+// scheme after it (contrast-light, contrast-dark), as the stylesheet names them.
+func themeSwatch(t theme) string {
+	for _, o := range themeTable {
+		if o.ID == t.ID && o.Scheme != t.Scheme {
+			return t.ID + "-" + t.Scheme
+		}
+	}
+	return t.ID
 }
 
 // themesOf lists the themes of one scheme, default first.
@@ -56,7 +71,7 @@ func themeChoice(p map[string]string) (light, dark string) {
 type themeMeta struct{ Color, Media string }
 
 func themeMetas(p map[string]string) []themeMeta {
-	l, d := themeByID(p["theme_light"]), themeByID(p["theme_dark"])
+	l, d := themeByID(p["theme_light"], "light"), themeByID(p["theme_dark"], "dark")
 	switch p["theme"] {
 	case "light":
 		return []themeMeta{{Color: l.Color}}

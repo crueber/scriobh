@@ -1,6 +1,6 @@
 {{define "head"}}
-<link rel="stylesheet" href="{{asset "css/boards.css"}}">
-{{if .Data.CanEdit}}<script src="{{asset "js/boards.js"}}" defer></script>{{end}}
+<link rel="stylesheet" href="{{asset "css/arrange.css"}}">
+{{if .Data.CanEdit}}<script src="{{asset "js/boards.js"}}" defer></script><script src="{{asset "js/hand.js"}}" defer></script><script src="{{asset "js/choose.js"}}" defer></script>{{end}}
 {{end}}
 
 {{define "crumb"}}
@@ -12,13 +12,16 @@
 
 {{define "content"}}
 {{with .Data}}
-<section class="boards" id="cards" aria-labelledby="b-title" data-view="cards" data-project="{{.ProjectID}}" data-slug="{{.Slug}}" data-can-edit="{{.CanEdit}}" data-filter="{{.Filter}}" data-targets="{{.TargetsJSON}}">
-  <h1 id="b-title" tabindex="-1">Corkboard</h1>
-  {{if .Cards}}<form class="b-filter" method="get" action="/p/{{.Slug}}/cards" aria-label="Filter the cards">
-    <div class="field"><label for="b-status">Show</label>
-      <select id="b-status" name="status"><option value="">Every status</option>{{range .Statuses}}<option value="{{.Value}}"{{if eq .Value $.Data.Filter}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-    <button class="btn" type="submit">Show</button>
-  </form>{{end}}
+<section class="boards" id="cards" aria-labelledby="b-title" data-view="cards" data-project="{{.ProjectID}}" data-slug="{{.Slug}}" data-can-edit="{{.CanEdit}}" data-filter="{{.FilterKey}}" data-targets="{{.TargetsJSON}}" data-labels="{{.LabelsJSON}}">
+  {{template "arrange-head" (dict "Slug" .Slug "Here" "cards" "ID" "b-title" "Title" "Cards" "Tip" "Each card is a chapter, scene or note, in the order of the book. Pick one up to move it.")}}
+  {{if .Cards}}<div class="a-tools b-filter">
+    <div class="g"><span class="caps" id="b-show">Show</span><nav class="seg" aria-label="Filter the cards">
+      <a href="{{index .StatusHref ""}}"{{if not .Filter}} aria-current="true"{{end}}>Every status</a>{{range .Statuses}}
+      <a href="{{index $.Data.StatusHref .Value}}"{{if eq .Value $.Data.Filter}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+    </nav></div>
+    {{template "label-chips" .}}
+    <div class="end" id="b-ends"></div>
+  </div>{{end}}
   <div id="b-body">{{template "cards-body" .}}</div>
   <div id="b-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   {{template "live-marker" (dict "Scope" "project" "ID" .ProjectID)}}

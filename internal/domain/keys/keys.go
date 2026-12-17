@@ -1,6 +1,6 @@
 // Package keys holds the API-key ops: create, list and revoke. A key acts as
 // its owner, narrowed by a scope (read, write, admin) and optionally pinned to
-// one project or one compendium. The secret is shown exactly once, in the
+// one project or one canon. The secret is shown exactly once, in the
 // response that creates the key; only its hash is stored.
 //
 // Key management needs the admin scope when it is done with a key, so an agent
@@ -43,28 +43,28 @@ type Limits struct {
 	MaxKeysPerUser int
 }
 
-// CompendiumAccess says whether a person may pin a key to a compendium: they
-// must be able to read it. The compendium domain installs it (a server without
-// the compendium ops refuses a compendium pin).
-var CompendiumAccess func(ctx context.Context, d *db.DB, userID, compendiumID string) bool
+// CanonAccess says whether a person may pin a key to a canon: they
+// must be able to read it. The canon domain installs it (a server without
+// the canon ops refuses a canon pin).
+var CanonAccess func(ctx context.Context, d *db.DB, userID, canonID string) bool
 
 // Key is a key as listed. The secret is never part of it.
 type Key struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Label        string `json:"label"`
-	Prefix       string `json:"prefix" desc:"The first characters of the key, to recognise it by."`
-	Scope        string `json:"scope" enum:"read,write,admin"`
-	ProjectID    string `json:"project_id,omitempty" desc:"The one project the key is restricted to."`
-	CompendiumID string `json:"compendium_id,omitempty" desc:"The one compendium the key is restricted to."`
-	ParentKeyID  string `json:"parent_key_id,omitempty" desc:"The key that created this one, when a key did. Revoking a key revokes the keys it made, and a child never outlives its parent."`
-	Agent        bool   `json:"agent"`
-	OwnerID      string `json:"owner_id"`
-	CreatedAt    string `json:"created_at"`
-	LastUsedAt   string `json:"last_used_at,omitempty"`
-	ExpiresAt    string `json:"expires_at,omitempty" desc:"Empty when the key never expires."`
-	RevokedAt    string `json:"revoked_at,omitempty"`
-	Live         bool   `json:"live" desc:"True while the key can still sign in: not revoked, not expired."`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Label       string `json:"label"`
+	Prefix      string `json:"prefix" desc:"The first characters of the key, to recognise it by."`
+	Scope       string `json:"scope" enum:"read,write,admin"`
+	ProjectID   string `json:"project_id,omitempty" desc:"The one project the key is restricted to."`
+	CanonID     string `json:"canon_id,omitempty" desc:"The one canon the key is restricted to."`
+	ParentKeyID string `json:"parent_key_id,omitempty" desc:"The key that created this one, when a key did. Revoking a key revokes the keys it made, and a child never outlives its parent."`
+	Agent       bool   `json:"agent"`
+	OwnerID     string `json:"owner_id"`
+	CreatedAt   string `json:"created_at"`
+	LastUsedAt  string `json:"last_used_at,omitempty"`
+	ExpiresAt   string `json:"expires_at,omitempty" desc:"Empty when the key never expires."`
+	RevokedAt   string `json:"revoked_at,omitempty"`
+	Live        bool   `json:"live" desc:"True while the key can still sign in: not revoked, not expired."`
 	// Protected lists the projects with a passphrase this key has reached or been refused at (F-252).
 	Protected []ProtectedUse `json:"protected_projects,omitempty" desc:"Projects with a passphrase this key has reached while its owner accepts keys there, or been refused at."`
 }
@@ -83,8 +83,8 @@ type CreateIn struct {
 	Name          string `json:"name" desc:"What the key is for, up to 80 characters, for example the agent's name."`
 	Label         string `json:"label,omitempty" desc:"A longer note, up to 200 characters."`
 	Scope         string `json:"scope,omitempty" enum:"read,write,admin" desc:"read to look, write to build (default), admin only when needed. A key can never exceed the scope of whoever creates it."`
-	ProjectID     string `json:"project_id,omitempty" ref:"project" desc:"Restrict the key to this one project and to that project's primary compendium: one key can then fill a book's Compendium and draft its chapters. A project key can create and attach that compendium with project.compendium.create."`
-	CompendiumID  string `json:"compendium_id,omitempty" ref:"compendium" desc:"Restrict the key to this one compendium and no project. You must be able to read it, and the key can never do more there than you can."`
+	ProjectID     string `json:"project_id,omitempty" ref:"project" desc:"Restrict the key to this one project and to that project's primary canon: one key can then fill a book's Canon and draft its chapters. A project key can create and attach that canon with project.canon.create."`
+	CanonID       string `json:"canon_id,omitempty" ref:"canon" desc:"Restrict the key to this one canon and no project. You must be able to read it, and the key can never do more there than you can."`
 	ExpiresInDays *int   `json:"expires_in_days,omitempty" desc:"Days until the key stops working. Default 90; 0 for a key that never expires; at most 3650."`
 	Agent         *bool  `json:"agent,omitempty" desc:"Mark the key as an agent's, so the audit log and the UI can tell it from a person. Default true."`
 }
@@ -106,8 +106,8 @@ func (in *CreateIn) Validate() error {
 	if !contains(Scopes, in.Scope) {
 		return ops.Invalid("scope", "Scope must be read, write or admin.")
 	}
-	if in.ProjectID != "" && in.CompendiumID != "" {
-		return ops.Invalid("compendium_id", "A key can be restricted to a project or a compendium, not both.")
+	if in.ProjectID != "" && in.CanonID != "" {
+		return ops.Invalid("canon_id", "A key can be restricted to a project or a canon, not both.")
 	}
 	if d := in.ExpiresInDays; d != nil && (*d < 0 || *d > MaxExpiryDays) {
 		return ops.Invalid("expires_in_days", "Use 0 for no expiry, or up to 3650 days.")
@@ -155,7 +155,7 @@ type RevokeOut struct {
 // Register adds the key ops.
 func Register(r *ops.Registry) {
 	ops.Register(r, ops.Op{Name: "key.create", Method: "POST", Path: "/api/v1/keys", Status: 201, Scope: ops.ScopeAdmin, UI: "POST /ui/keys",
-		Desc: "Create an API key for yourself, with a scope and an optional restriction to one project (and that project's primary compendium) or to one compendium. The secret is in this response and nowhere else.",
+		Desc: "Create an API key for yourself, with a scope and an optional restriction to one project (and that project's primary canon) or to one canon. The secret is in this response and nowhere else.",
 		Auth: ops.Writer(), NoDryRun: true, SecretOutput: true}, create)
 	ops.Register(r, ops.Op{Name: "key.list", Method: "GET", Path: "/api/v1/keys", Scope: ops.ScopeAdmin,
 		Desc: "List your API keys, newest first, with their scope, restriction, last use and expiry. Never includes a secret. Administrators may list everyone's.",
@@ -199,8 +199,8 @@ func create(c *ops.Ctx, in CreateIn) (CreateOut, error) {
 	// A pinned key cannot make a key with a wider reach than its own. (A pinned
 	// key is kept away from key management by the registry; this holds if that
 	// ever changes.)
-	if c.P.ProjectID != "" && in.ProjectID != c.P.ProjectID || c.P.CompendiumID != "" && in.CompendiumID != c.P.CompendiumID {
-		return CreateOut{}, ops.Forbidden("A key restricted to one project or compendium can only make keys with the same restriction.")
+	if c.P.ProjectID != "" && in.ProjectID != c.P.ProjectID || c.P.CanonID != "" && in.CanonID != c.P.CanonID {
+		return CreateOut{}, ops.Forbidden("A key restricted to one project or canon can only make keys with the same restriction.")
 	}
 	if in.ProjectID != "" {
 		member := c.Env.ProjectMember
@@ -216,18 +216,18 @@ func create(c *ops.Ctx, in CreateIn) (CreateOut, error) {
 	}
 	// A key is its own credential, so one cannot be made by a person who has not unlocked what it would reach (F-252).
 	var approve []string
-	if in.CompendiumID == "" {
+	if in.CanonID == "" {
 		var err error
 		if approve, err = projectgate.CheckMint(c, in.ProjectID); err != nil {
 			return CreateOut{}, err
 		}
 	}
-	if in.CompendiumID != "" {
-		if CompendiumAccess == nil {
-			return CreateOut{}, ops.Invalid("compendium_id", "Keys restricted to a compendium are not available on this server yet.")
+	if in.CanonID != "" {
+		if CanonAccess == nil {
+			return CreateOut{}, ops.Invalid("canon_id", "Keys restricted to a canon are not available on this server yet.")
 		}
-		if !CompendiumAccess(c, c.DB(), c.P.UserID, in.CompendiumID) {
-			return CreateOut{}, ops.NotFound("compendium")
+		if !CanonAccess(c, c.DB(), c.P.UserID, in.CanonID) {
+			return CreateOut{}, ops.NotFound("canon")
 		}
 	}
 	secret, display, hash, err := auth.NewKey()
@@ -244,7 +244,7 @@ func create(c *ops.Ctx, in CreateIn) (CreateOut, error) {
 	}
 	now := db.NowTime()
 	k := Key{ID: db.NewID("key"), Name: in.Name, Label: in.Label, Prefix: display, Scope: in.Scope, ProjectID: in.ProjectID,
-		CompendiumID: in.CompendiumID, Agent: agent, OwnerID: c.P.UserID, CreatedAt: db.Format(now), Live: true}
+		CanonID: in.CanonID, Agent: agent, OwnerID: c.P.UserID, CreatedAt: db.Format(now), Live: true}
 	if days > 0 {
 		k.ExpiresAt = db.Format(now.Add(time.Duration(days) * 24 * time.Hour))
 	}
@@ -278,9 +278,9 @@ func create(c *ops.Ctx, in CreateIn) (CreateOut, error) {
 		if n >= max {
 			return ops.Invalid("name", "You already hold "+strconv.Itoa(max)+" live keys. Revoke some first.")
 		}
-		if _, err := tx.Exec(`INSERT INTO api_keys(id, user_id, name, label, prefix, secret_hash, scope, project_id, compendium_id, is_agent, created_at, expires_at, parent_key_id)
+		if _, err := tx.Exec(`INSERT INTO api_keys(id, user_id, name, label, prefix, secret_hash, scope, project_id, canon_id, is_agent, created_at, expires_at, parent_key_id)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, k.ID, c.P.UserID, k.Name, k.Label, k.Prefix, hash, k.Scope, nullIfEmpty(k.ProjectID),
-			nullIfEmpty(k.CompendiumID), b2i(agent), k.CreatedAt, expires, nullIfEmpty(k.ParentKeyID)); err != nil {
+			nullIfEmpty(k.CanonID), b2i(agent), k.CreatedAt, expires, nullIfEmpty(k.ParentKeyID)); err != nil {
 			return err
 		}
 		// The projects it was made with unlocked accept it; no other protected project does until its owner approves it by id.
@@ -289,7 +289,7 @@ func create(c *ops.Ctx, in CreateIn) (CreateOut, error) {
 		}
 		// The audit line names the key, never the secret.
 		c.Audit(ops.AuditEntry{Action: "apikey.create", TargetType: "api_key", TargetID: k.ID,
-			Detail: map[string]any{"scope": k.Scope, "agent": agent, "project_id": k.ProjectID, "compendium_id": k.CompendiumID, "via": c.P.Via, "parent_key_id": k.ParentKeyID}})
+			Detail: map[string]any{"scope": k.Scope, "agent": agent, "project_id": k.ProjectID, "canon_id": k.CanonID, "via": c.P.Via, "parent_key_id": k.ParentKeyID}})
 		return c.FlushTo(tx)
 	})
 	if err != nil {
@@ -299,7 +299,7 @@ func create(c *ops.Ctx, in CreateIn) (CreateOut, error) {
 }
 
 func list(c *ops.Ctx, in ListIn) (ListOut, error) {
-	q := `SELECT id, user_id, name, label, prefix, scope, COALESCE(project_id,''), COALESCE(compendium_id,''), is_agent,
+	q := `SELECT id, user_id, name, label, prefix, scope, COALESCE(project_id,''), COALESCE(canon_id,''), is_agent,
 		created_at, COALESCE(last_used_at,''), COALESCE(expires_at,''), COALESCE(revoked_at,''), COALESCE(parent_key_id,'') FROM api_keys`
 	var args []any
 	if !(in.All && c.P.Role == ops.RoleAdmin) {
@@ -317,7 +317,7 @@ func list(c *ops.Ctx, in ListIn) (ListOut, error) {
 	for rows.Next() {
 		var k Key
 		var agent int
-		if err := rows.Scan(&k.ID, &k.OwnerID, &k.Name, &k.Label, &k.Prefix, &k.Scope, &k.ProjectID, &k.CompendiumID, &agent,
+		if err := rows.Scan(&k.ID, &k.OwnerID, &k.Name, &k.Label, &k.Prefix, &k.Scope, &k.ProjectID, &k.CanonID, &agent,
 			&k.CreatedAt, &k.LastUsedAt, &k.ExpiresAt, &k.RevokedAt, &k.ParentKeyID); err != nil {
 			return ListOut{}, err
 		}

@@ -7,7 +7,7 @@ scriobh-cli login --url https://write.example.com --key scr_...
 scriobh-cli whoami
 ```
 
-`login` saves the server and key in the user's config directory with mode 0600 and never prints the key. In a container or CI, set `SCRIOBH_URL` and `SCRIOBH_API_KEY` instead; `--server` and `--key` override both. `whoami` says who the key acts as, its scope, its expiry and any project or Compendium it is restricted to.
+`login` saves the server and key in the user's config directory with mode 0600 and never prints the key. In a container or CI, set `SCRIOBH_URL` and `SCRIOBH_API_KEY` instead; `--server` and `--key` override both. `whoami` says who the key acts as, its scope, its expiry and any project or Canon it is restricted to.
 
 ## How commands work
 
@@ -19,7 +19,7 @@ Every operation is a command: `scriobh-cli <group> <verb>`, from the operation's
 
 ## Names instead of ids
 
-Wherever a command takes the id of a project, document, Compendium or entity, give its name instead. The CLI looks it up through the list commands, on your side, and tells you what it resolved:
+Wherever a command takes the id of a project, document, Canon or entity, give its name instead. The CLI looks it up through the list commands, on your side, and tells you what it resolved:
 
 - `"The Salt Road"` is a project; `"The Salt Road/Part One/Chapter 3"` is a document by its path in the tree (the first part is the project). Inside a project you may write `--project "The Salt Road"` and then the document by its own path.
 - An exact match wins, then a match ignoring case and spacing. If more than one thing matches, the command fails with exit code 2 and code `ambiguous`, listing the candidates with their ids; it never guesses. If nothing matches the error is `not_found` (exit 3) with the nearest names.

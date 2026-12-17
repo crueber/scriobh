@@ -335,7 +335,7 @@ func (s *Server) uiSettingsKindle(w http.ResponseWriter, r *http.Request) {
 	back := func(vals map[string]string) {
 		vals["where"] = "kindle"
 		s.flashSet(r, vals)
-		http.Redirect(w, r, "/settings#kindle", http.StatusSeeOther)
+		http.Redirect(w, r, "/settings/mail#kindle", http.StatusSeeOther)
 	}
 	refuse := func(err error) {
 		e := ops.AsError(err)
@@ -372,7 +372,7 @@ func (s *Server) uiSettingsDigest(w http.ResponseWriter, r *http.Request) {
 	back := func(vals map[string]string) {
 		vals["where"] = "digest"
 		s.flashSet(r, vals)
-		http.Redirect(w, r, "/settings#digest", http.StatusSeeOther)
+		http.Redirect(w, r, "/settings/mail#digest", http.StatusSeeOther)
 	}
 	on := r.PostFormValue("do") == "on"
 	if _, err := s.Reg.Call(ctx, p, "mail.digest.set", mail.DigestSetIn{Enabled: on, Frequency: r.PostFormValue("frequency")}); err != nil {

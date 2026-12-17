@@ -13,13 +13,13 @@ type Tab struct {
 
 // Tabs, in the order the window shows them. The keys that work on every page are Everywhere; the writing view's keys are
 // Writing; the alternatives, the writing partner and the comments are Revising; the tree, the outline, the corkboard and the
-// status board are Manuscript; the Compendium, the timeline and the research board are Story bible; the reading view is Reading.
+// status board are Manuscript; the Canon, the timeline and the research board are Canon; the reading view is Reading.
 var Tabs = []Tab{
 	{ID: "everywhere", Groups: []string{"app"}, Scopes: []string{ScopeApp}},
-	{ID: "writing", Groups: []string{"write", "undo", "chapters"}, Scopes: []string{ScopeWrite}},
+	{ID: "writing", Groups: []string{"write", "edges", "undo", "chapters"}, Scopes: []string{ScopeWrite}},
 	{ID: "revising", Groups: []string{"alts", "ai", "comments"}},
 	{ID: "manuscript", Groups: []string{"tree", "outline", "cards", "status"}, Scopes: []string{ScopeOutline, ScopeCards, ScopeStatus}},
-	{ID: "story", Groups: []string{"compendium", "timeline", "research"}, Scopes: []string{ScopeTimeline, ScopeResearch}},
+	{ID: "story", Groups: []string{"canon", "timeline", "research"}, Scopes: []string{ScopeTimeline, ScopeResearch}},
 	{ID: "reading", Groups: []string{"read"}, Scopes: []string{ScopeRead}},
 }
 

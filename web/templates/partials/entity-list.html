@@ -1,31 +1,42 @@
 {{define "entity-swatch"}}{{if .}}<svg class="ent-sw" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect width="14" height="14" rx="3" fill="{{.}}"/></svg>{{else}}<span class="ent-sw ent-sw-none" aria-hidden="true"></span>{{end}}{{end}}
 
+{{/* A portrait: the entry's colour (an SVG fill, so no style attribute) or one of the book colours by its name, and its initial; the shape says
+   the kind (kit.css, cast.css). Takes Name, Kind, Color and Size (xs, sm, md, lg, xl or empty). */}}
+{{define "portrait"}}<span class="pt{{with .Kind}}{{with ptShape .}} {{.}}{{end}}{{end}}{{with .Size}} {{.}}{{end}}{{if not .Color}} {{avatarClass .Name}}{{end}}" aria-hidden="true">{{if .Color}}<svg viewBox="0 0 10 10" focusable="false"><rect width="10" height="10" fill="{{.Color}}"/><text x="5" y="5.4" text-anchor="middle" dominant-baseline="central" font-size="5.2" fill="{{ptInk .Color}}">{{ptInitial .Name}}</text></svg>{{else}}{{ptInitial .Name}}{{end}}</span>{{end}}
+
 {{define "entity-list"}}
 {{if and .SavedText (ne .Saved "again")}}<p class="saved" role="status">{{.SavedText}}</p>{{end}}
 <p class="ent-count" id="ent-count" role="status">
-  {{if .Searching}}{{num .Total}} {{plural .Total "match" "matches"}} for &ldquo;{{.Q}}&rdquo;{{if .Kind}}, shown here only for {{.Kind}} entities{{end}}.{{if .Degraded}} The search index could not be read, so a slower search answered.{{end}}
-  {{else}}{{num .Total}} {{plural .Total "entity" "entities"}}{{if .Kind}} of this kind{{end}}{{if eq .State "trashed"}} in the trash{{end}}.{{end}}
+  {{if .Searching}}{{num .Total}} {{plural .Total "match" "matches"}} for &ldquo;{{.Q}}&rdquo;{{if .Kind}}, shown here only for {{.KindWord}}{{end}}.{{if .Degraded}} The search index could not be read, so a slower search answered.{{end}}
+  {{else}}{{num .Total}} {{plural .Total "entry" "entries"}}{{if .Kind}} of this kind{{end}}{{if eq .State "trashed"}} in the trash{{end}}.{{end}}
 </p>
 {{if .Rows}}
-<ul class="ent-rows">
-  {{range .Rows}}<li class="ent-row">
-    {{template "entity-swatch" .Color}}
-    <div class="ent-main">
-      <p class="ent-line"><a id="en-{{.ID}}" class="ent-link" href="/c/{{$.Slug}}/e/{{.ID}}"{{if .Summary}} title="{{.Summary}}"{{end}}>{{.Name}}</a><span class="ent-kind">{{.KindLabel}}</span>{{if .Trashed}}<span class="ent-kind">In the trash</span>{{end}}{{if .Summary}}<span class="ent-sum">{{.Summary}}</span>{{end}}{{if .Aliases}}<span class="ent-aka">Also known as: {{range $i, $a := .Aliases}}{{if $i}}, {{end}}{{$a}}{{end}}</span>{{end}}</p>
-      {{if .Parts}}<p class="ent-sub"><span class="ent-via">Matched in the {{.MatchedIn}}:</span> {{range .Parts}}{{if .Mark}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}
-    </div>
+{{if eq .View "list"}}<ul class="crows">
+  {{range .Rows}}<li class="crow">
+    {{template "portrait" (dict "Name" .Name "Kind" .Kind "Color" .Color "Size" "md")}}
+    <div class="x"><a id="en-{{.ID}}" class="ent-link" href="/c/{{$.Slug}}/e/{{.ID}}">{{.Name}}</a>{{if .Summary}}<small>{{.Summary}}</small>{{end}}{{if .Parts}}<small><span class="ent-via">Matched in the {{.MatchedIn}}:</span> {{range .Parts}}{{if .Mark}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</small>{{end}}</div>
+    <span class="meta">{{.KindLabel}}{{if .Trashed}} &middot; in the trash{{end}}{{if .Aliases}} &middot; also {{range $i, $a := .Aliases}}{{if $i}}, {{end}}&ldquo;{{$a}}&rdquo;{{end}}{{end}}</span>
   </li>{{end}}
 </ul>
+{{else}}<ul class="ctiles">
+  {{range .Rows}}<li><a id="en-{{.ID}}" class="ctile ent-link" href="/c/{{$.Slug}}/e/{{.ID}}">
+    <div class="top">{{template "portrait" (dict "Name" .Name "Kind" .Kind "Color" .Color "Size" "lg")}}<div><span class="caps">{{.KindLabel}}{{if .Trashed}}, in the trash{{end}}</span><h3>{{.Name}}</h3></div></div>
+    {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+    {{if .Aliases}}<span class="aka"><span class="caps">Also</span> {{range $i, $a := .Aliases}}{{if $i}}, {{end}}{{$a}}{{end}}</span>{{end}}
+    {{if .Parts}}<span class="ft"><span>Matched in the {{.MatchedIn}}: {{range .Parts}}{{if .Mark}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</span></span>{{end}}
+  </a></li>{{end}}
+</ul>
+{{end}}
 {{else}}
   <div class="ent-empty">
-  {{if .Empty}}<p><strong>No entities yet.</strong> This is the Compendium: the characters, places, items, organisations and ideas of the work, kept once and shared by every book that uses it.</p>
-    {{if .CanEdit}}<p>Add the first one below.</p>{{else}}<p>Whoever owns this Compendium has not added any yet.</p>{{end}}
-  {{else if .Searching}}<p><strong>Nothing matches &ldquo;{{.Q}}&rdquo;.</strong> Names and aliases count, and so do words in a summary or in the notes. Try fewer words, or the start of a name.</p>
+  {{if .Empty}}<p><strong>Nobody is in this Canon yet.</strong> It keeps the people, places, things and groups of the work once, for every book that uses it.</p>
+    {{if .CanEdit}}<p>Add the first one below.</p>{{else}}<p>Whoever owns this Canon has not added any yet.</p>{{end}}
+  {{else if .Searching}}<p><strong>Nothing matches &ldquo;{{.Q}}&rdquo;.</strong> Names and other names count, and so do words in a summary or in the notes. Try fewer words, or the start of a name.</p>
   {{else if eq .State "trashed"}}<p><strong>The trash is empty.</strong></p>
-  {{else}}<p><strong>No {{if .Kind}}entities of this kind{{else}}entities{{end}} here.</strong></p>{{end}}
+  {{else}}<p><strong>No {{if .Kind}}entries of this kind{{else}}entries{{end}} here.</strong></p>{{end}}
   </div>
 {{end}}
-{{if or .Next .Prev}}<nav class="ent-pages" aria-label="More entities">
+{{if or .Next .Prev}}<nav class="ent-pages" aria-label="More entries">
   {{if .Prev}}<a class="btn quiet" rel="prev" href="{{.Prev}}">Earlier</a>{{end}}
   {{if .Next}}<a class="btn" rel="next" href="{{.Next}}">More</a>{{end}}
 </nav>{{end}}
@@ -34,25 +45,32 @@
 {{define "project-entity-list"}}
 {{if .Saved}}<p class="saved" role="status">{{.Saved}}</p>{{end}}
 {{if .Error}}<p class="field-error" role="alert">{{.Error}}</p>{{end}}
-<p class="ent-count" id="ent-count" role="status">{{num .Total}} {{plural .Total "entity" "entities"}} in this project's reach.</p>
-{{if .Hidden}}<p class="ent-note" role="note">Some of what this project draws on belongs to a Compendium you are not a member of. It is not shown here, and it is not counted. Being on a project does not put you on its Compendium; ask the Compendium's owner if you need it.</p>{{end}}
+<p class="ent-count" id="ent-count" role="status">{{num .Total}} {{plural .Total "entry" "entries"}} in this book's reach.</p>
+{{if .Hidden}}<p class="ent-note" role="note">Some of what this book draws on belongs to a Canon you are not a member of. It is not shown here, and it is not counted. Being on a book does not put you on its Canon; ask the Canon's owner if you need it.</p>{{end}}
 {{if .Rows}}
-<ul class="ent-rows">
-  {{range .Rows}}<li class="ent-row">
-    {{template "entity-swatch" .Color}}
-    <div class="ent-main">
-      <p class="ent-line"><a id="en-{{.ID}}" class="ent-link" href="/p/{{$.Slug}}/e/{{.ID}}"{{if .Summary}} title="{{.Summary}}"{{end}}>{{.Name}}</a><span class="ent-kind">{{.KindLabel}}</span>{{if .Overridden}}<span class="ent-kind">This book changes it</span>{{end}}{{if .Summary}}<span class="ent-sum">{{.Summary}}</span>{{end}}<span class="ent-via">{{.ViaLabel}}: {{.Compendium}}</span></p>
-    </div>
+{{if eq .View "list"}}<ul class="crows">
+  {{range .Rows}}<li class="crow">
+    {{template "portrait" (dict "Name" .Name "Kind" .Kind "Color" .Color "Size" "md")}}
+    <div class="x"><a id="en-{{.ID}}" class="ent-link" href="/p/{{$.Slug}}/e/{{.ID}}">{{.Name}}</a>{{if .Summary}}<small>{{.Summary}}</small>{{end}}</div>
+    <span class="meta">{{.KindLabel}}{{if .Overridden}} &middot; this book&rsquo;s version{{end}}<span class="via">{{.ViaLabel}}: {{.Canon}}</span></span>
   </li>{{end}}
 </ul>
+{{else}}<ul class="ctiles">
+  {{range .Rows}}<li><a id="en-{{.ID}}" class="ctile ent-link" href="/p/{{$.Slug}}/e/{{.ID}}">
+    <div class="top">{{template "portrait" (dict "Name" .Name "Kind" .Kind "Color" .Color "Size" "lg")}}<div><span class="caps">{{.KindLabel}}</span><h3>{{.Name}}</h3></div></div>
+    {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+    <span class="ft"><span>{{.ViaLabel}}: {{.Canon}}</span>{{if .Overridden}}<span class="tag on">This book&rsquo;s version</span>{{end}}</span>
+  </a></li>{{end}}
+</ul>
+{{end}}
 {{else}}
   <div class="ent-empty">
-  {{if .NoBible}}<p><strong>This project has no Compendium to show you.</strong> Give it a Compendium, or link single entities, on <a href="/p/{{.Slug}}/compendium">the Compendium page</a>.</p>
-  {{else if .Hidden}}<p><strong>Nothing is shared with you.</strong> The entities this project uses are in a Compendium you are not a member of.</p>
-  {{else}}<p><strong>No entity matches.</strong> Names and aliases count. Try fewer words.</p>{{end}}
+  {{if .NoCanon}}<p><strong>This book has no Canon to show you.</strong> Give it a Canon, or link single entries, on <a href="/p/{{.Slug}}/canon">the Canon page</a>.</p>
+  {{else if .Hidden}}<p><strong>Nothing is shared with you.</strong> The entries this book uses are in a Canon you are not a member of.</p>
+  {{else}}<p><strong>No entry matches.</strong> Names and other names count. Try fewer words.</p>{{end}}
   </div>
 {{end}}
-{{if or .Next .Prev}}<nav class="ent-pages" aria-label="More entities">
+{{if or .Next .Prev}}<nav class="ent-pages" aria-label="More entries">
   {{if .Prev}}<a class="btn quiet" rel="prev" href="{{.Prev}}">Earlier</a>{{end}}
   {{if .Next}}<a class="btn" rel="next" href="{{.Next}}">More</a>{{end}}
 </nav>{{end}}

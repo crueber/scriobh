@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/git.css"}}"><link rel="stylesheet" href="{{asset "css/publish.css"}}"><script src="{{asset "js/arm.js"}}" defer></script><script src="{{asset "js/publish.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/review.css"}}"><script src="{{asset "js/arm.js"}}" defer></script><script src="{{asset "js/publish.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="{{$.T "git.crumb"}}"><a href="/">{{template "icon" "chevron-left"}}<span>{{$.T "git.library"}}</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/git">{{$.T "git.title"}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "git.pub.crumb"}}</span></nav>
 {{end}}
@@ -7,9 +7,12 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "git" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings git pub" id="pub">
+<div class="settings rs git pub" id="pub">
+  <span class="caps-line">{{$.T "rq.title"}}</span>
   <h1>{{$.T "git.publish.title"}}</h1>
   <p class="sub">{{.Project.Title}}. {{$.T "git.publish.intro"}}</p>
+  {{template "review-words" (dict "P" $ "Slug" .Slug "Role" .Project.Role "Cur" "git")}}
+  {{template "git-words" (dict "P" $ "Slug" .Slug "Cur" "publish" "Owner" true "Remote" "")}}
   <ol class="steps pub-steps" aria-label="{{$.T "git.pub.steps"}}">
     <li data-done="{{if .Account}}true{{else}}false{{end}}"><span class="mark" aria-hidden="true"></span><span>{{$.T "git.pub.step1"}}</span></li>
     <li data-done="{{if .Plan}}true{{else}}false{{end}}"><span class="mark" aria-hidden="true"></span><span>{{$.T "git.pub.step2"}}</span></li>
@@ -25,14 +28,14 @@
     <h2 id="h-plan">{{$.T "git.publish.plan_requests"}}</h2>
     <p class="sub">{{$.T "git.pub.plan_sub"}}</p>
     <ol class="plan-requests">{{range .Requests}}<li>{{if eq . "create_repository"}}{{$.T "git.publish.request_create_repository"}}{{else if eq . "register_remote"}}{{$.T "git.publish.request_register_remote"}}{{else}}{{$.T "git.publish.request_push"}}{{end}}</li>{{end}}</ol>
-    <dl class="facts git-facts">
-      <div><dt>{{$.T "git.pub.plan_repo"}}</dt><dd class="wrap">{{.Repository.FullName}} <span class="fine">{{.Repository.Host}}</span></dd></div>
-      <div><dt>{{$.T "git.publish.visibility"}}</dt><dd><strong>{{if eq .Repository.Visibility "public"}}{{$.T "git.pub.public_anyone"}}{{else}}{{$.T "git.pub.private_only"}}{{end}}</strong></dd></div>
-      <div><dt>{{$.T "git.remotes.audience"}}</dt><dd>{{if eq .Audience "public"}}{{$.T "git.audience.public.h"}}{{if .OnlyDone}}, {{$.T "git.remotes.only_done"}}{{end}}{{else}}{{$.T "git.audience.private.h"}}{{end}}</dd></div>
-      <div><dt>{{$.T "git.carries.cover"}}</dt><dd>{{if .IncludeCover}}{{$.T "git.carries.cover_yes"}}{{else}}{{$.T "git.carries.cover_no"}}{{end}}</dd></div>
-      <div><dt>{{$.T "git.pub.plan_files_h"}}</dt><dd>{{$.T "git.publish.plan_files" "n" .FileCount "size" $d.Size}}</dd></div>
-      <div><dt>{{$.T "git.facts.branch"}}</dt><dd>{{.Branch}}{{if .PathPrefix}}, {{$.T "git.status.folder"}} {{.PathPrefix}}{{end}}</dd></div>
-      <div><dt>{{$.T "git.pub.plan_signing"}}</dt><dd>{{if .SignCommits}}{{$.T "git.signing.signs"}}{{else}}{{$.T "git.pub.unsigned"}}{{end}}</dd></div>
+    <dl class="facts">
+      <dt>{{$.T "git.pub.plan_repo"}}</dt><dd class="wrap">{{.Repository.FullName}} <span class="fine">{{.Repository.Host}}</span></dd>
+      <dt>{{$.T "git.publish.visibility"}}</dt><dd><strong>{{if eq .Repository.Visibility "public"}}{{$.T "git.pub.public_anyone"}}{{else}}{{$.T "git.pub.private_only"}}{{end}}</strong></dd>
+      <dt>{{$.T "git.remotes.audience"}}</dt><dd>{{if eq .Audience "public"}}{{$.T "git.audience.public.h"}}{{if .OnlyDone}}, {{$.T "git.remotes.only_done"}}{{end}}{{else}}{{$.T "git.audience.private.h"}}{{end}}</dd>
+      <dt>{{$.T "git.carries.cover"}}</dt><dd>{{if .IncludeCover}}{{$.T "git.carries.cover_yes"}}{{else}}{{$.T "git.carries.cover_no"}}{{end}}</dd>
+      <dt>{{$.T "git.pub.plan_files_h"}}</dt><dd>{{$.T "git.publish.plan_files" "n" .FileCount "size" $d.Size}}</dd>
+      <dt>{{$.T "git.facts.branch"}}</dt><dd>{{.Branch}}{{if .PathPrefix}}, {{$.T "git.status.folder"}} {{.PathPrefix}}{{end}}</dd>
+      <dt>{{$.T "git.pub.plan_signing"}}</dt><dd>{{if .SignCommits}}{{$.T "git.signing.signs"}}{{else}}{{$.T "git.pub.unsigned"}}{{end}}</dd>
     </dl>
     <p class="fine">{{if eq .Audience "public"}}{{$.T "git.audience.public.d"}}{{else}}{{$.T "git.audience.private.d"}}{{end}}</p>
     {{if .Registered}}<p class="fine">{{$.T "git.pub.already_registered"}}</p>{{end}}
@@ -74,7 +77,7 @@
     <h2 id="h-inc">{{$.T "git.pub.incomplete_h"}}</h2>
     <p role="alert">{{.Message}}</p>
     <p>{{$.T "git.pub.incomplete_do" "repo" .Repository}}</p>
-    <dl class="facts git-facts"><div><dt>{{$.T "git.pub.inc_repo"}}</dt><dd>{{.Repository}}</dd></div><div><dt>{{$.T "git.pub.inc_remote"}}</dt><dd>{{if .Registered}}{{$.T "git.pub.inc_yes"}}{{else}}{{$.T "git.pub.inc_no"}}{{end}}</dd></div><div><dt>{{$.T "git.pub.inc_pushed"}}</dt><dd>{{$.T "git.pub.inc_nothing"}}</dd></div></dl>
+    <dl class="facts"><dt>{{$.T "git.pub.inc_repo"}}</dt><dd>{{.Repository}}</dd><dt>{{$.T "git.pub.inc_remote"}}</dt><dd>{{if .Registered}}{{$.T "git.pub.inc_yes"}}{{else}}{{$.T "git.pub.inc_no"}}{{end}}</dd><dt>{{$.T "git.pub.inc_pushed"}}</dt><dd>{{$.T "git.pub.inc_nothing"}}</dd></dl>
   </section>
   {{end}}
 

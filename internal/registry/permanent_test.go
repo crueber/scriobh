@@ -19,12 +19,12 @@ var reversible = map[string]string{
 	"ai.lab.accept_all": "writes the text through the save seam, which keeps a history entry", "ai.lab.dismiss": "marks are dismissed, and show again if asked for",
 	"ai.review.note.dismiss": "a note is marked dismissed, not deleted", "alternative.delete": "resolves an alternative; the other wordings stay in the history",
 	"project.cover_layout.clear": "the layout goes back to the generated cover; the pictures stay as attachments and the layout can be set again",
-	"compendium.member.remove":   "a person is taken off and can be added again; what they wrote stays",
+	"canon.member.remove":        "a person is taken off and can be added again; what they wrote stays",
 	"desktop.idp.cancel":         "a switch of identity provider that waits for a restart is dropped and can be asked for again; nothing was changed yet",
-	"compendium.ref.remove":      "a reference is removed and can be added again; overrides stay dormant",
+	"canon.ref.remove":           "a reference is removed and can be added again; overrides stay dormant",
 	"kindle.address.delete":      "a stored Send-to-Kindle address is removed and can be entered again; nothing else is touched",
 	"studio.card.revoke":         "a progress card's link stops working; the card shows only numbers and a new one can be made at once",
-	"key.revoke":                 "access, not data: a key is revoked and another can be made", "project.compendium.ref.remove": "a reference is removed and can be added again; overrides stay dormant",
+	"key.revoke":                 "access, not data: a key is revoked and another can be made", "project.canon.ref.remove": "a reference is removed and can be added again; overrides stay dormant",
 	"project.passphrase.clear":   "access, not data: the lock is removed and can be set again; no text is touched",
 	"project.entity.link.remove": "a link is removed and can be added again; the override is kept, dormant", "project.member.remove": "a person is taken off and can be added again; what they wrote stays",
 	"review.resolve_all": "threads are resolved and can be reopened", "session.revoke": "access, not data: a session is ended", "session.revoke_others": "access, not data: sessions are ended",
@@ -80,12 +80,12 @@ func TestEveryDestructiveOpIsDecided(t *testing.T) {
 	}
 }
 
-// The ops that destroy a whole project or Compendium, and the ones that destroy
+// The ops that destroy a whole project or Canon, and the ones that destroy
 // the history, are marked.
 func TestKnownPermanentOps(t *testing.T) {
 	r := Build(nil, nil, "")
-	for _, n := range []string{"project.purge", "compendium.purge", "stash.delete", "revision.delete", "revision.prune", "comment.delete", "entity.merge",
-		"entity.field.remove", "project.attachment.delete", "compendium.attachment.delete", "project.tag.merge", "compendium.tag.delete", "webhook.delete"} {
+	for _, n := range []string{"project.purge", "canon.purge", "stash.delete", "revision.delete", "revision.prune", "comment.delete", "entity.merge",
+		"entity.field.remove", "project.attachment.delete", "canon.attachment.delete", "project.tag.merge", "canon.tag.delete", "webhook.delete"} {
 		e, ok := r.Lookup(n)
 		if !ok || !e.Op.Permanent {
 			t.Errorf("%s must be Permanent", n)

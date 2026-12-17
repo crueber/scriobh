@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings: Writing partner</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar lib">
+  <a class="back" href="#"><span class="wm">Scríobh</span></a>
+  <nav><a href="#">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#" aria-current="page">Settings</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="acct">I</span></div>
+</header>
+<main class="stage wide">
+  <div class="head"><div><span class="caps">Settings</span><h1>Writing partner</h1><p class="sub">The providers it can talk to, which books may use them, and what you have used.</p></div></div>
+  <div class="split" style="margin-top:34px">
+  <nav class="side" aria-label="Sections"><span class="caps">You</span><a href="#">Account</a><a href="#">Appearance</a><a href="#">Writing</a><span class="caps">Studio and mail</span><a href="#">Studio</a><a href="#">Mail</a><span class="caps">Connections</span><a href="#" aria-current="page">Writing partner</a><a href="#">Agents & MCP</a><a href="#">Desktop</a></nav>
+  <div class="main">
+  
+  
+    <section>
+      <div class="band"><b>A provider is set up.</b><small>A book uses one only if its owner turns the Writing partner on for that book. Until then nothing is sent anywhere.</small></div>
+      <h2 class="h">Providers</h2>
+      <p class="lede" style="margin-bottom:18px">The model servers you can use: this server’s, and your own.</p>
+      <ul><li class="tile" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline"><h3 style="margin:0;font-size:19px">On this computer</h3><span style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag">Yours</span><span class="tag on">Stays on this computer</span></span></div>
+<dl class="kv" style="margin-top:14px"><dt>Kind</dt><dd>A model on this computer</dd><dt>Address</dt><dd class='mono'>http://localhost:11434</dd><dt>Default model</dt><dd>local-model-8b</dd><dt>Key</dt><dd><span class="state off">None needed</span></dd></dl><div class="acts-row" style="margin-top:14px"><a class="btn sm" href="#">Test</a><a class="btn sm" href="#">Edit</a><a class="btn sm" href="#">Remove</a></div></li><li class="tile" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline"><h3 style="margin:0;font-size:19px">A hosted service</h3><span style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag">Yours</span><span class="tag">Leaves your server</span></span></div>
+<dl class="kv" style="margin-top:14px"><dt>Kind</dt><dd>A hosted service</dd><dt>Default model</dt><dd>hosted-model-large</dd><dt>Models known</dt><dd>14</dd><dt>Key</dt><dd><span class="state">Set</span></dd></dl><div class="acts-row" style="margin-top:14px"><a class="btn sm" href="#">Test</a><a class="btn sm" href="#">Edit</a><a class="btn sm" href="#">Remove</a></div><div class="hr" style="margin:20px 0"></div><span class="caps">Editing: key</span><div style="margin-top:10px">
+<div class="secret"><span class="st">Key is set</span><span class="acts"><a href="#">Replace</a><a href="#">Remove the key</a></span></div>
+<p class="line">Write-only: it is sealed on the server and never shown again. Choose Replace to type a new one.</p></div>
+<div class="acts-row"><a class="btn sm primary" href="#">Save</a><a class="btn sm" href="#">Cancel</a></div></li></ul>
+      <a class="btn" href="#">Add a provider</a>
+    </section>
+    <section>
+      <h2 class="h">Which books may use a provider</h2>
+      <p class="lede" style="margin-bottom:8px">A book uses a provider only if its settings name it. These are the books you can edit.</p>
+      <ul class="rows">
+        <li class="r"><span class="t" style="font-size:17px"><a href="#" class="link">The Long Slack</a><small>Asks before every request. May use: On this computer.</small></span></li>
+        <li class="r"><span class="t" style="font-size:17px"><a href="#" class="link">Hedgerow</a><small>The Writing partner is off.</small></span></li>
+        <li class="r"><span class="t" style="font-size:17px"><a href="#" class="link">The Winter Ledger</a><small>The Writing partner is off.</small></span></li>
+        <li class="r"><span class="t" style="font-size:17px"><a href="#" class="link">Field Notes</a><small>The Writing partner is off.</small></span></li>
+        <li class="r"><span class="t" style="font-size:17px"><a href="#" class="link">Notes from the Tidal Flats</a><small>The Writing partner is off.</small></span></li>
+      </ul>
+    </section>
+    <section>
+      <h2 class="h">Your use this month</h2>
+      <p class="lede" style="margin-bottom:6px">What you ran, from the run log. Prompts and answers are not stored, only counts.</p>
+      <dl class="facts"><div><dt>Requests</dt><dd>38</dd></div><div><dt>Tokens in and out</dt><dd>61,200 and 14,880</dd></div><div><dt>Cost</dt><dd>0.84 USD</dd></div></dl>
+      <div class="prog t" style="margin-top:18px"><i style="width:17%"></i></div>
+      <p class="line">Your cap: 17% of the monthly cap (0.84 USD of 5.00 USD).</p>
+    </section>
+    <section>
+      <h2 class="h">This server <span class="mark-new" style="vertical-align:5px">administrators</span></h2>
+      <p class="lede" style="margin-bottom:16px">For administrators. The switch and the monthly caps for everyone.</p>
+      <div class="check"><span class="box on"></span><span>The Writing partner is allowed on this server<small>Off, and nothing can be sent for any book, whatever its settings say.</small></span></div>
+      <label class="f "><span class="caps">Currency for costs</span><span class="in short">USD</span></label>
+      <h3 style="font-weight:500;font-size:18px;margin:26px 0 6px">Monthly caps</h3>
+      <p class="line" style="margin:0 0 12px">A request that could take the month over a cap is refused before it is sent.</p>
+      <table class="tbl"><thead><tr><th>Applies to</th><th class="num">Tokens</th><th class="num">Cost</th><th></th></tr></thead><tbody><tr><td>Each person</td><td class="num">none</td><td class="num">5.00 USD</td><td><a class="qlink" href="#">Remove</a></td></tr></tbody></table>
+      <div class="row2" style="margin-top:20px"><label class="f "><span class="caps">Tokens a month</span><span class="in ">0</span><span class="help">0 for none</span></label><label class="f "><span class="caps">Cost a month, in USD</span><span class="in ">0</span><span class="help">0 for none</span></label></div>
+      <div class="acts-row" style="margin-top:0"><a class="btn primary" href="#">Save the cap</a></div>
+    </section>
+  </div></div>
+  <p class="mock-cap">Settings, Writing partner (renamed from the page’s old name). One provider is open for editing to show a secret: the key is only ever “Set” with Replace. The “ends in …” hint is dropped. Provider kinds are named by what they are, not by product.</p>
+</main>
+</body>
+</html>

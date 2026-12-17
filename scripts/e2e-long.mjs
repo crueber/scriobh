@@ -104,7 +104,10 @@ await kit.test("phone: everything typed is on the server and survives a reload",
   const mine = await page.evaluate(() => window.scriobh.write.editor.getMarkdown());
   const body = async () => (await api(main, "GET", `/api/v1/docs/${seeded}`)).json.item.content;
   eq(await body(), mine, "the server body vs the editor body (bytes)");
-  ok((mine.match(/The tide had gone out and the boats lay over on their sides\./g) || []).length >= 24, "all three typed runs are in the text");
+  // the Markdown wraps long paragraphs, so a sentence can be split across lines: count it with the whitespace made plain
+  const runs = (mine.replace(/\s+/g, " ").match(/The tide had gone out and the boats lay over on their sides\./g) || []).length;
+  if (runs < 24) { const t = mine.replace(/\s+/g, " "), parts = t.split("The tide had gone out and the boats lay over on their sides."); console.log("      around the runs: " + JSON.stringify(parts.map((x) => x.length > 80 ? x.slice(0, 40) + " … " + x.slice(-40) : x).filter((x, i) => i > 0 && i < parts.length - 1 ? x !== " " : true))); }
+  ok(runs >= 24, `all three typed runs are in the text (${runs} of 24 sentences)`);
   await page.reload({ waitUntil: "load" });
   await interactive();
   eq(await page.evaluate(() => window.scriobh.write.editor.getMarkdown()), mine, "text after a hard reload");

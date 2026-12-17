@@ -76,6 +76,7 @@ await kit.test("a front picture: chosen, added at once, described, saved; the th
   await waitFor(() => pg.locator(".cv-preview img").evaluateAll((a) => a.length === 2 && a.every((i) => i.complete && i.naturalWidth > 0)), "both previews to load");
   // the tree's fixed Cover row, above the first document
   await pg.goto(`${base()}/p/${book.slug}`);
+  await kit.rail(pg); // the cover row is in the rail's open contents (Instrument I2)
   const row = pg.locator("#tree-cover");
   await row.waitFor();
   ok(await row.locator("img").evaluate((i) => i.complete && i.naturalWidth > 0), "the tree row has the thumbnail");
@@ -95,13 +96,14 @@ await kit.test("a front picture: chosen, added at once, described, saved; the th
   await pg.waitForURL(`**/p/${book.slug}/cover`);
   // the library: the picture inside the tile's 3:4 box, on the cover colour, with its description first
   await pg.goto(`${base()}/`);
-  const tile = pg.locator(".tile .cover-image img");
+  // the book you were in faces out, and a face book carries the picture (a spine stays a flat colour)
+  const tile = pg.locator(".book.face .cover-image img");
   await tile.waitFor();
   eq(await tile.getAttribute("alt"), "Cover: A sailing boat at dusk", "the tile's alt text");
   ok(await tile.evaluate((i) => i.complete && i.naturalWidth > 0), "the tile's picture loads");
-  const box = await pg.locator(".tile .cover-image").boundingBox();
+  const box = await pg.locator(".book.face .cover-image").boundingBox();
   ok(Math.abs(box.width / box.height - 0.75) < 0.01, "the tile keeps its 3:4 box: " + box.width / box.height);
-  ok((await pg.locator(".continue .cover-image img").count()) === 1, "the Continue line has it too");
+  ok((await pg.locator(".under .cont .cover-image").count()) === 0, "the Continue line under the shelf is words only");
 });
 
 await kit.test("page mode: the live preview is the server's own placing, to the pixel", async () => {
@@ -324,7 +326,7 @@ await kit.test("use the generated cover: asks first, then the CSS cover is back 
   await pg.goto(`${base()}/p/${book.slug}`);
   ok((await pg.locator("#tree-cover img").count()) === 0 && /Generated/.test(await pg.locator("#tree-cover").innerText()), "the tree row is the swatch");
   await pg.goto(`${base()}/`);
-  ok((await pg.locator(".tile .cover-image").count()) === 0 && (await pg.locator(".tile .cover-title").count()) === 1, "the library tile is the CSS cover");
+  ok((await pg.locator(".book .cover-image").count()) === 0 && (await pg.locator(".book.face .t").count()) === 1, "the library book is the flat colour with its title");
   ok((await api(main, "GET", `/api/v1/projects/${book.id}/attachments`)).json.items.length > 0, "the pictures stay as attachments");
 });
 

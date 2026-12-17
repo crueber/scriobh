@@ -96,7 +96,7 @@ func TestShortcutsFragmentIsMadeFromTheRegistry(t *testing.T) {
 	var ids []string
 	for _, m := range sections.FindAllStringSubmatch(panel, -1) {
 		ids = append(ids, m[2])
-		if (m[1] != "") != (m[2] == "write" || m[2] == "undo" || m[2] == "alts" || m[2] == "ai" || m[2] == "chapters" || m[2] == "compendium" || m[2] == "comments" || m[2] == "tree") {
+		if (m[1] != "") != (m[2] == "write" || m[2] == "edges" || m[2] == "undo" || m[2] == "alts" || m[2] == "ai" || m[2] == "chapters" || m[2] == "canon" || m[2] == "comments" || m[2] == "tree") {
 			t.Errorf("%s: marked as this page or not wrongly: %q", m[2], m[1])
 		}
 	}
@@ -193,8 +193,8 @@ func TestShortcutsEntryPointsAreOnEverySignedInPage(t *testing.T) {
 			continue
 		}
 		checked++
-		for _, want := range []string{`data-cmd="redo"`, `data-keys="Mod+Shift+Z Mod+Y"`, `data-keys="Mod+Z"`, `data-keys="Mod+Alt+2"`, `data-keys="Alt+Shift+A"`, `data-keys="Mod+E"`, `aria-keyshortcuts="Alt+PageDown"`} {
-			if !strings.Contains(body, want) && !strings.Contains(body, strings.Replace(want, "Alt+PageDown", "Alt+PageUp", 1)) {
+		for _, want := range []string{`data-cmd="redo"`, `data-keys="Mod+Shift+Z Mod+Y"`, `data-keys="Mod+Z"`, `data-keys="Mod+Alt+2"`, `data-keys="Alt+Shift+A"`, `data-keys="Mod+E"`, `aria-keyshortcuts="Control+Alt+ArrowDown Meta+Alt+ArrowDown Alt+PageDown"`} {
+			if !strings.Contains(body, want) && !strings.Contains(body, strings.NewReplacer("ArrowDown", "ArrowUp", "PageDown", "PageUp").Replace(want)) {
 				t.Errorf("the writing view lacks %s", want)
 			}
 		}

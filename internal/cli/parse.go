@@ -248,6 +248,9 @@ func (ix *Index) Parse(args []string) (*Invocation, error) {
 			return nil, usagef("unknown option %s", a)
 		}
 		spec, isOp := specs[name]
+		if !isOp && !short && strings.Contains(name, "compendium") {
+			spec, isOp = specs[legacyCanon(name)]
+		}
 		if short {
 			isOp = false
 		}

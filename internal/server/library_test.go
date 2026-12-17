@@ -60,9 +60,9 @@ func TestLibraryViewsAndActions(t *testing.T) {
 		t.Error("/p/slug did not resume at the last document")
 	}
 
-	// Pin: the tile's button flips, through htmx (a fragment) and without (a redirect).
+	// Pin: the book is marked and the menu closes, through htmx (a fragment) and without (a redirect).
 	rec := s.postHX(t, e.owner, "/ui/projects/"+e.pid+"/pin", url.Values{"pinned": {"true"}, "view": {"active"}})
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `id="shelf-wrap"`) || !strings.Contains(rec.Body.String(), `aria-pressed="true"`) {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `id="shelf-wrap"`) || !strings.Contains(rec.Body.String(), `is-pinned`) || !strings.Contains(rec.Header().Get("HX-Trigger"), "scriobh:close") {
 		t.Fatalf("pin: %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.post(t, e.owner, "/ui/projects/"+e.pid+"/pin", url.Values{"pinned": {"false"}}, "", false); rec.Code != http.StatusSeeOther {
@@ -107,7 +107,7 @@ func TestLibraryViewsAndActions(t *testing.T) {
 	}
 	form := s.do(e.owner, "GET", "/ui/projects/"+e.pid+"/purge", "")
 	lint(t, "purge page", form.Body.String())
-	if form.Code != 200 || !strings.Contains(form.Body.String(), "Type the project title to confirm") {
+	if form.Code != 200 || !strings.Contains(form.Body.String(), "Type the book&rsquo;s title to confirm") {
 		t.Fatalf("purge form: %d", form.Code)
 	}
 	rec = s.postHX(t, e.owner, "/ui/projects/"+e.pid+"/purge", url.Values{"confirm_title": {"the salt road"}})
@@ -182,7 +182,7 @@ func TestSettingsPreferencesProfileAndSessions(t *testing.T) {
 	form := url.Values{"theme": {"dark"}, "density": {"spacious"}, "reduced_motion": {"on"}, "editor_font": {"sans"}, "editor_size": {"22"},
 		"editor_measure": {"60"}, "editor_line_height": {"1.45"}, "autosave_ms": {"1000"}, "show_word_count": {"false", "false"}, "typewriter": {"false", "true"}, "focus_dim": {"false"}}
 	rec := s.post(t, e.owner, "/ui/settings/prefs", form, "", false)
-	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "/settings?saved=prefs") {
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "/settings/appearance?saved=prefs") {
 		t.Fatalf("save prefs: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 	body := s.do(e.owner, "GET", "/p/"+e.slug, "").Body.String()
@@ -195,8 +195,8 @@ func TestSettingsPreferencesProfileAndSessions(t *testing.T) {
 	if !strings.Contains(lib, `data-theme="dark"`) {
 		t.Error("the library does not apply the theme")
 	}
-	saved := s.do(e.owner, "GET", "/settings?saved=prefs", "").Body.String()
-	if !strings.Contains(saved, "Settings saved.") || !strings.Contains(saved, `<option value="dark" selected>`) {
+	saved := s.do(e.owner, "GET", "/settings/appearance?saved=prefs", "").Body.String()
+	if !strings.Contains(saved, `class="state saved" role="status">Saved<`) || !strings.Contains(saved, `<option value="dark" selected>`) {
 		t.Error("the settings page does not show what was saved")
 	}
 	// One bad value is refused and the page says which.
@@ -275,7 +275,7 @@ func TestSettingsUsesTheProfileTimeZoneAndOffersZones(t *testing.T) {
 	}
 	s.post(t, e.owner, "/ui/settings/prefs", url.Values{"theme": {"dark"}}, "", false)
 	forced := s.do(e.owner, "GET", "/settings", "").Body.String()
-	if strings.Count(forced, `name="theme-color"`) != 1 || !strings.Contains(forced, `name="theme-color" content="#131311">`) {
+	if strings.Count(forced, `name="theme-color"`) != 1 || !strings.Contains(forced, `name="theme-color" content="#1B1814">`) {
 		t.Error("a forced dark theme must give a single dark theme-color")
 	}
 }

@@ -30,7 +30,7 @@ func OracleList(ctx context.Context, d *sql.DB, p ops.Principal, in ProjectListI
 	k := text.FoldTitle(in.Q)
 	var match []eff
 	for _, r := range rows {
-		if in.Kind != "" && r.Kind != in.Kind || in.Compendium != "" && r.CompendiumID != in.Compendium {
+		if in.Kind != "" && r.Kind != in.Kind || in.Canon != "" && r.CanonID != in.Canon {
 			continue
 		}
 		if k != "" {

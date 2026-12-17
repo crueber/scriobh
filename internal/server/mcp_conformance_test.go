@@ -27,7 +27,7 @@ import (
 //
 // The principals: no key, a stranger, a reader, an editor and the owner (write
 // scope), the owner with a read key, keys pinned to the project, to a project the
-// owner has but the key is not pinned to, and to the Compendium.
+// owner has but the key is not pinned to, and to the Canon.
 
 type mcpPrincipal struct {
 	name   string
@@ -167,13 +167,13 @@ func runMCPConformance(t *testing.T, s *Server, adminTools bool, ownerRole strin
 		{name: "project key (write)", secret: w.projKeys["write"], id: mcp.Identity{Scope: "write", ProjectID: pid}},
 		{name: "project key (read)", secret: w.projKeys["read"], id: mcp.Identity{Scope: "read", ProjectID: pid}},
 		{name: "key pinned to another project", secret: pinnedElsewhere, id: mcp.Identity{Scope: "write", ProjectID: sibling}},
-		{name: "compendium key (write)", secret: w.compKeys["write"], id: mcp.Identity{Scope: "write", CompendiumID: w.universes["compendiums"][0].id}},
+		{name: "canon key (write)", secret: w.canonKeys["write"], id: mcp.Identity{Scope: "write", CanonID: w.universes["canons"][0].id}},
 	}
 	if ownerRole == ops.RoleAdmin {
 		principals = append(principals,
 			mcpPrincipal{name: "owner admin key", secret: mint(w.owner, `{"name":"owner admin","scope":"admin"}`), id: mcp.Identity{Scope: "admin"}},
 			mcpPrincipal{name: "project key (admin)", secret: w.projKeys["admin"], id: mcp.Identity{Scope: "admin", ProjectID: pid}},
-			mcpPrincipal{name: "compendium key (admin)", secret: w.compKeys["admin"], id: mcp.Identity{Scope: "admin", CompendiumID: w.universes["compendiums"][0].id}})
+			mcpPrincipal{name: "canon key (admin)", secret: w.canonKeys["admin"], id: mcp.Identity{Scope: "admin", CanonID: w.universes["canons"][0].id}})
 	}
 	cat := s.MCPCatalog()
 	if cat == nil || len(cat.Tools) < 150 {
@@ -184,7 +184,7 @@ func runMCPConformance(t *testing.T, s *Server, adminTools bool, ownerRole strin
 	for _, p := range principals {
 		p := p
 		var leaks []string // what a pinned key must never be told
-		if p.id.CompendiumID != "" {
+		if p.id.CanonID != "" {
 			leaks = w.leaksComp
 		} else if p.id.ProjectID == pid {
 			leaks = w.leaksProj
@@ -199,10 +199,10 @@ func runMCPConformance(t *testing.T, s *Server, adminTools bool, ownerRole strin
 				tool := &cat.Tools[i]
 				should := scopeOrder[p.id.Scope] >= scopeOrder[tool.Access] && (!tool.AdminTier() || (adminTools && p.id.Scope == "admin")) && !tool.Permanent
 				switch {
-				case p.id.CompendiumID != "":
-					should = should && tool.AuthKind() == "compendium"
+				case p.id.CanonID != "":
+					should = should && tool.AuthKind() == "canon"
 				case p.id.ProjectID != "":
-					should = should && (tool.AuthKind() == "project" || tool.AuthKind() == "compendium")
+					should = should && (tool.AuthKind() == "project" || tool.AuthKind() == "canon")
 				}
 				if listed[tool.Name] != should {
 					t.Errorf("%s: listed=%v, the rules say %v", tool.Name, listed[tool.Name], should)
@@ -214,7 +214,7 @@ func runMCPConformance(t *testing.T, s *Server, adminTools bool, ownerRole strin
 				for pick := 0; pick < 4; pick++ {
 					args, ok := toolArgs(tool, w.universes, pick)
 					if !ok {
-						if pick == 0 && (tool.AuthKind() == "project" || tool.AuthKind() == "compendium") {
+						if pick == 0 && (tool.AuthKind() == "project" || tool.AuthKind() == "canon") {
 							t.Errorf("%s: no universe for its first path parameter", tool.Name)
 						}
 						break

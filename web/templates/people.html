@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/compendium.css"}}"><script src="{{asset "js/compendium.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/review.css"}}"><script src="{{asset "js/canon.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "ppl.title"}}</span></nav>
 {{end}}
@@ -7,17 +7,19 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "people" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings comp" id="comp-page">
+<div class="settings rs comp" id="canon-page">
   {{template "live-marker" (dict "Scope" "project" "ID" .Project.ID)}}
+  <span class="caps-line">{{$.T "rq.title"}}</span>
   <h1>{{$.T "ppl.title"}}</h1>
   <p class="sub">{{.Project.Title}}. {{$.T "mem.intro"}}</p>
+  {{template "review-words" (dict "P" $ "Slug" .Slug "Role" .Project.Role "Cur" "people")}}
   <dl class="roles" id="roles">
     <dt>{{$.T "mem.owner"}}</dt><dd>{{$.T "mem.owner_d"}}</dd>
     <dt>{{$.T "mem.editor"}}</dt><dd>{{$.T "mem.editor_d"}}</dd>
     <dt>{{$.T "mem.reviewer"}}</dt><dd>{{$.T "mem.reviewer_d"}}</dd>
     <dt>{{$.T "mem.reader"}}</dt><dd>{{$.T "mem.reader_d"}}</dd>
   </dl>
-  {{if .Error}}<p class="field-error" role="alert" id="comp-error">{{.Error}}</p>{{end}}
+  {{if .Error}}<p class="field-error" role="alert" id="canon-error">{{.Error}}</p>{{end}}
   {{if .SavedText}}<p class="saved" role="status">{{.SavedText}}</p>{{end}}
   {{if .Result}}<p class="notice-line" role="status" id="grant-result">{{.Result}}</p>{{end}}
 
@@ -26,7 +28,7 @@
   <section id="members" aria-labelledby="h-members">
     <h2 id="h-members">{{$.T "ppl.on"}}</h2>
     <ul class="people">{{range .Members}}<li>
-      <div class="p-who"><strong>{{.DisplayName}}</strong> <span class="fine">{{.Email}}</span>{{if .CompendiumRole}}<span class="fine">{{$.T "ppl.on_comp" "role" .CompendiumRole}}</span>{{end}}</div>
+      <div class="p-who"><strong>{{.DisplayName}}</strong> <span class="fine">{{.Email}}</span>{{if .CanonRole}}<span class="fine">{{$.T "ppl.on_comp" "role" .CanonRole}}</span>{{end}}</div>
       <div class="p-role">{{if eq .Role "owner"}}<span class="ctag">{{$.T "mem.owner"}}</span>{{else}}
         <form class="inline" method="post" action="/ui/projects/{{$d.Project.ID}}/people/role"><input type="hidden" name="_csrf" value="{{$d.CSRF}}"><input type="hidden" name="user_id" value="{{.UserID}}">
           <label class="sr-only" for="pr-{{.UserID}}">{{$.T "ppl.role_of" "name" .DisplayName}}</label>
@@ -41,14 +43,14 @@
     <form class="form" method="post" action="/ui/projects/{{.Project.ID}}/people/add">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <div class="field-row">
-        <div class="field"><label for="pa-email">{{$.T "ppl.email"}}</label><input id="pa-email" type="text" inputmode="email" name="email" value="{{index .Values "email"}}" autocomplete="off" spellcheck="false" required aria-describedby="pa-hint{{if eq .Field "email"}} comp-error{{end}}"{{if eq .Field "email"}} aria-invalid="true"{{end}}></div>
+        <div class="field"><label for="pa-email">{{$.T "ppl.email"}}</label><input id="pa-email" type="text" inputmode="email" name="email" value="{{index .Values "email"}}" autocomplete="off" spellcheck="false" required aria-describedby="pa-hint{{if eq .Field "email"}} canon-error{{end}}"{{if eq .Field "email"}} aria-invalid="true"{{end}}></div>
         <div class="field"><label for="pa-role">{{$.T "ppl.role"}}</label><select id="pa-role" name="role"><option value="editor"{{if or (not (index .Values "role")) (eq (index .Values "role") "editor")}} selected{{end}}>{{$.T "mem.editor"}}</option><option value="reviewer"{{if eq (index .Values "role") "reviewer"}} selected{{end}}>{{$.T "mem.reviewer"}}</option><option value="reader"{{if eq (index .Values "role") "reader"}} selected{{end}}>{{$.T "mem.reader"}}</option></select></div>
       </div>
       <p class="hint" id="pa-hint">{{$.T "ppl.hint"}}</p>
       {{if .HasPrimary}}<fieldset class="field radios"><legend>{{$.T "ppl.c_legend"}}</legend>
-        <label class="check"><input type="radio" name="compendium" value="default"{{if or (not (index .Values "compendium")) (eq (index .Values "compendium") "default")}} checked{{end}}><span>{{$.T "ppl.c_default"}}</span></label>
-        <label class="check"><input type="radio" name="compendium" value="yes"{{if eq (index .Values "compendium") "yes"}} checked{{end}}><span>{{$.T "ppl.c_yes"}}</span></label>
-        <label class="check"><input type="radio" name="compendium" value="no"{{if eq (index .Values "compendium") "no"}} checked{{end}}><span>{{$.T "ppl.c_no"}}</span></label>
+        <label class="check"><input type="radio" name="canon" value="default"{{if or (not (index .Values "canon")) (eq (index .Values "canon") "default")}} checked{{end}}><span>{{$.T "ppl.c_default"}}</span></label>
+        <label class="check"><input type="radio" name="canon" value="yes"{{if eq (index .Values "canon") "yes"}} checked{{end}}><span>{{$.T "ppl.c_yes"}}</span></label>
+        <label class="check"><input type="radio" name="canon" value="no"{{if eq (index .Values "canon") "no"}} checked{{end}}><span>{{$.T "ppl.c_no"}}</span></label>
         <span class="hint">{{$.T "ppl.c_hint"}}</span>
       </fieldset>{{else}}<p class="fine">{{$.T "ppl.no_primary"}}</p>{{end}}
       <div class="form-actions"><button class="btn solid" type="submit">{{$.T "ppl.add"}}</button></div>

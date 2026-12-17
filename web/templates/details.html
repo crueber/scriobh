@@ -1,0 +1,50 @@
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/settings.css"}}">{{end}}
+{{define "crumb"}}
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "i5.bd.side"}}</span></nav>
+{{end}}
+{{define "tab-write"}}{{template "ptab-phone" ptabs .Data.Slug "" "details" .Data.Project.Role}}{{end}}
+{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug "" "details" .Data.Project.Role))}}{{end}}
+{{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "details" .Data.Project.Role}}{{end}}
+{{define "content"}}
+{{with .Data}}{{$d := .}}
+{{$names := dict "cover-0" "Moss" "cover-1" "Walnut" "cover-2" "Harbour" "cover-3" "Plum" "cover-4" "Fern" "cover-5" "Heather" "cover-6" "Ochre" "cover-7" "Peat"}}
+<div class="settings bd" id="bd">
+  <span class="caps-line"><bdi>{{.Project.Title}}</bdi></span>
+  <h1>{{$.T "i5.bd.title"}}</h1>
+  <p class="sub">{{$.T "i5.bd.sub"}}</p>
+  {{template "book-side" (inLang $.Lang (ptabs .Slug "" "details" .Project.Role))}}
+  {{if .Saved}}<p class="saved" role="status">{{$.T "i5.bd.saved"}}</p>{{end}}
+
+  <form method="post" action="/ui/projects/{{.ID}}/details" aria-labelledby="bd-h" novalidate>
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <section>
+      <h2 class="h" id="bd-h">{{$.T "i5.bd.h"}}</h2>
+      <p class="lede">{{$.T "i5.bd.lede"}}</p>
+      <div class="f{{if index .Errors "title"}} bad{{end}}"><label class="caps" for="bd-title">{{$.T "i5.bd.f_title"}}</label><input class="in" id="bd-title" type="text" name="title" value="{{index .Values "title"}}" maxlength="200" required autocomplete="off"{{with index .Errors "title"}} aria-invalid="true" aria-describedby="bd-title-err"{{end}}>{{with index .Errors "title"}}<p class="err" id="bd-title-err" role="alert">{{.}}</p>{{end}}</div>
+      <div class="f{{if index .Errors "subtitle"}} bad{{end}}"><label class="caps" for="bd-sub">{{$.T "i5.bd.f_subtitle"}}</label><input class="in mid" id="bd-sub" type="text" name="subtitle" value="{{index .Values "subtitle"}}" maxlength="200" autocomplete="off" aria-describedby="bd-sub-help{{if index .Errors "subtitle"}} bd-sub-err{{end}}"{{if index .Errors "subtitle"}} aria-invalid="true"{{end}}><p class="help" id="bd-sub-help">{{$.T "i5.bd.h_subtitle"}}</p>{{with index .Errors "subtitle"}}<p class="err" id="bd-sub-err" role="alert">{{.}}</p>{{end}}</div>
+      <div class="row2">
+        <div class="f{{if index .Errors "author_name"}} bad{{end}}"><label class="caps" for="bd-author">{{$.T "i5.bd.f_author"}}</label><input class="in" id="bd-author" type="text" name="author_name" value="{{index .Values "author_name"}}" maxlength="200" autocomplete="off"{{with index .Errors "author_name"}} aria-invalid="true" aria-describedby="bd-author-err"{{end}}>{{with index .Errors "author_name"}}<p class="err" id="bd-author-err" role="alert">{{.}}</p>{{end}}</div>
+        <div class="f{{if index .Errors "kind"}} bad{{end}}"><label class="caps" for="bd-kind">{{$.T "i5.bd.f_kind"}}</label><select class="in" id="bd-kind" name="kind"{{with index .Errors "kind"}} aria-invalid="true" aria-describedby="bd-kind-err"{{end}}>{{range kinds}}<option value="{{.Value}}"{{if eq .Value (index $d.Values "kind")}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{with index .Errors "kind"}}<p class="err" id="bd-kind-err" role="alert">{{.}}</p>{{end}}</div>
+      </div>
+      <fieldset class="swatches bd-colour"><legend class="caps">{{$.T "i5.bd.f_colour"}}</legend>
+        <div class="swatch-row">{{range $i, $sw := palette}}<label class="swatch"><input type="radio" name="cover_color" value="{{$sw.Hex}}"{{if eq $sw.Hex (index $d.Values "cover_color")}} checked{{end}}><span class="chip bk {{$sw.Class}}"></span><span class="sr-only">{{index $names $sw.Class}}</span></label>{{end}}</div>
+        {{with index .Errors "cover_color"}}<p class="err" role="alert">{{.}}</p>{{end}}
+        <p class="line">{{$.T "i5.bd.h_colour"}}</p>
+      </fieldset>
+      <div class="acts-row"><button class="btn solid" type="submit">{{$.T "i5.bd.save"}}</button></div>
+    </section>
+  </form>
+
+  <section aria-labelledby="bd-pass-h">
+    <h2 class="h" id="bd-pass-h">{{$.T "i5.bd.pass_h"}}</h2>
+    <ul class="rows"><li class="r"><span class="t">{{if .Protected}}{{$.T "i5.bd.pass_has"}}{{else}}{{$.T "i5.bd.pass_none"}}{{end}}<small>{{$.T "i5.bd.pass_note"}}</small></span><span class="acts"><a href="/p/{{.Slug}}/passphrase">{{if .Protected}}{{$.T "i5.bd.pass_change"}}{{else}}{{$.T "i5.bd.pass_set"}}{{end}}</a></span></li></ul>
+  </section>
+
+  <section aria-labelledby="bd-del-h">
+    <h2 class="h" id="bd-del-h">{{$.T "i5.bd.del_h"}}</h2>
+    <p class="lede">{{$.T "i5.bd.del_p"}}</p>
+    <a class="btn danger" href="/ui/projects/{{.ID}}/menu">{{$.T "i5.bd.del_go"}}</a>
+  </section>
+</div>
+{{end}}
+{{end}}

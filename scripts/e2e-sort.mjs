@@ -20,8 +20,8 @@ const link = (name) => page.locator(`#o-tools [data-sort-link="${name}"]`);
 
 await kit.test("setup: a book whose scenes have story dates and points of view", async () => {
   book = (await api(main, "POST", "/api/v1/projects", { title: "Sort Book", kind: "novel" })).json.item;
-  cmp = (await api(main, "POST", "/api/v1/compendiums", { name: "Sort Bible", project_id: book.id })).json.item;
-  const mk = async (name) => (await api(main, "POST", `/api/v1/compendiums/${cmp.id}/entities`, { kind: "character", name })).json.item;
+  cmp = (await api(main, "POST", "/api/v1/canons", { name: "Sort Bible", project_id: book.id })).json.item;
+  const mk = async (name) => (await api(main, "POST", `/api/v1/canons/${cmp.id}/entities`, { kind: "character", name })).json.item;
   mara = await mk("Mara Voss");
   joss = await mk("Joss Hale");
   const part = (await api(main, "POST", `/api/v1/projects/${book.id}/docs`, { title: "Part One", kind: "part" })).json.item.id;

@@ -51,10 +51,10 @@ if (DUMP) mkdirSync(DUMP, { recursive: true });
 const ALLOW = [
   { rule: "skip-link", sel: /^input#gate-cover-pass/, page: /^gate-cover /, why: "while a project is locked the cover is the whole page (everything behind it is hidden and inert): it holds one passphrase box, one link and one button, so there is nothing to skip" },
   { rule: "field-contrast", sel: /^textarea#doc-title/, why: "the title is a heading edited in place: it has no box on purpose, so that the page title is not a form field; it is found by its text and shows the focus indicator when edited" },
-  { rule: "field-contrast", sel: /^input#(palette-input|jump-input)\[/, why: "the command palette's and the chapter jump's search rows are a bare input beside a magnifier, set apart by the dialog's own rule: the icon and the placeholder identify them and the focus ring is drawn on the input itself; a box inside the dialog's box would be decoration" },
-  { rule: "target-44", sel: /^textarea#doc-title/, why: "the same in-place heading; its height is the heading's own line, and a taller box would push the chapter text down (the title is also reachable at 44 px through the chapter jump button beside it)" },
-  { rule: "text-spacing", sel: /^(span#crumb-title|\.crumb-project > span) "/, page: /^(write|editor-write|reviewer-write|reader-write|write-note|write-project) /, why: "with the text-spacing override the header's breadcrumb ellipsises before the page tabs do; the same title is the page's h1 directly below and the control's accessible name, so no information is lost (WCAG 1.4.12 loss of content)" },
-  { rule: "text-200", sel: /^(span#crumb-title|\.crumb-project > span|\.crumb-part > span|span\.crumb-here|button#jump-open) "/, why: "at 200% text size the header's breadcrumb ellipsises (the tabs scroll instead of pushing the page sideways); the name of the current page and of the project is also the page's h1 and the control's accessible name, so nothing is lost" },
+  { rule: "field-contrast", sel: /^input#palette-input\[/, why: "the command palette's search row is a bare input beside a magnifier, set apart by the dialog's own rule: the icon and the placeholder identify them and the focus ring is drawn on the input itself; a box inside the dialog's box would be decoration" },
+  { rule: "target-44", sel: /^textarea#doc-title/, why: "the same in-place heading; its height is the heading's own line, and a taller box would push the chapter text down (the chapter is also reached at 44 px through its row in the rail, or Chapters on the phone's strip)" },
+  { rule: "text-spacing", sel: /^(span#crumb-title|\.crumb-project > span) "/, page: /^(write|write-rest|editor-write|reviewer-write|reader-write|write-note|write-project) /, why: "with the text-spacing override the header's breadcrumb ellipsises before the page tabs do; the same title is the page's h1 directly below and the control's accessible name, so no information is lost (WCAG 1.4.12 loss of content)" },
+  { rule: "text-200", sel: /^(span#crumb-title|\.crumb-project > span|\.crumb-part > span|span\.crumb-here) "/, why: "at 200% text size the header's breadcrumb ellipsises (the tabs scroll instead of pushing the page sideways); the name of the current page and of the project is also the page's h1 and the control's accessible name, so nothing is lost" },
 ];
 
 // ---------------------------------------------------------------------------------------------- in-page helpers
@@ -144,11 +144,14 @@ function helpers() {
     info.parentBg = A.backdrop(el, true);
     const b = A.before[k], s = A.sig(el);
     info.changed = b ? { outline: b.outline !== s.outline, shadow: b.shadow !== s.shadow, border: b.border !== s.border, bg: b.bg !== s.bg, bColor: [b.border.split("|")[0], s.border.split("|")[0]], bgColors: [b.bg, s.bg] } : null;
-    const cxp = Math.min(Math.max(r.x + Math.min(r.width / 2, 40), 0), innerWidth - 1), cyp = Math.min(Math.max(r.y + r.height / 2, 0), innerHeight - 1);
-    const top = document.elementFromPoint(cxp, cyp);
+    // A control is covered when what is over it hides the part of it that is in the window. One point is not enough for a box taller than the window (the writing surface in a
+    // long chapter, whose middle falls under a fixed bar while its top and bottom lines are plain): three points down its visible part, and it is covered when all three are.
+    const cxp = Math.min(Math.max(r.x + Math.min(r.width / 2, 40), 0), innerWidth - 1), vt = Math.max(r.top, 0), vb = Math.min(r.bottom, innerHeight - 1);
     const lab = (a, z) => !!(a.closest("label") && a.closest("label").contains(z));
-    info.obscured = !!top && top !== el && !el.contains(top) && !top.contains(el) && !lab(top, el) && !lab(el, top);
-    info.obscuredBy = info.obscured ? A.sel(top) : "";
+    const ys = vb - vt > 120 ? [0.15, 0.5, 0.85].map((f) => vt + (vb - vt) * f) : [Math.min(Math.max(r.y + r.height / 2, 0), innerHeight - 1)];
+    const tops = ys.map((y) => document.elementFromPoint(cxp, y)), cov = (top) => !!top && top !== el && !el.contains(top) && !top.contains(el) && !lab(top, el) && !lab(el, top);
+    info.obscured = tops.every(cov);
+    info.obscuredBy = info.obscured ? A.sel(tops[0]) : "";
     info.offscreen = r.width > 0 && (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth);
     info.editor = !!el.closest(".scriobh-prose, [contenteditable=true]");
     return info;
@@ -277,6 +280,7 @@ function scan(o) {
     if (!bg) continue; // an image is behind it; judged by eye
     let fg = A.rgba(cs.color), op = 1;
     for (let p = e; p && p.nodeType === 1; p = p.parentElement) { const x = parseFloat(getComputedStyle(p).opacity); if (!isNaN(x)) op *= x; }
+    if (op === 0) continue; // not drawn: the writing page's bars at rest (Instrument I2); write-rest checks that each control in them shows on focus
     fg = [fg[0], fg[1], fg[2], fg[3] * op];
     const f = A.over(fg, bg), px = parseFloat(cs.fontSize), bold = +cs.fontWeight >= 700;
     const want = px >= 24 || (px >= 18.66 && bold) ? 3 : 4.5, r = A.ratio(f, bg);
@@ -404,7 +408,7 @@ async function desktopSigned() {
 }
 const deskBase = () => DW.base;
 
-// ---- seed: a book with every role, a Compendium, research, a comment, alternatives, share links, a webhook, an AI provider
+// ---- seed: a book with every role, a Canon, research, a comment, alternatives, share links, a webhook, an AI provider
 const S = {};
 async function seed() {
   const wren = (await pageFor("owner")).ctx, ada = (await pageFor("editor")).ctx;
@@ -423,6 +427,7 @@ async function seed() {
   const cur1 = (await api(wren, "GET", `/api/v1/docs/${first}`)).json.item;
   const alt = await api(wren, "POST", `/api/v1/docs/${first}/alternatives`, { base_revision: cur1.revision, scope: "word", quote: "1.5", variants: ["shingle", "rocks"] });
   if (alt.status >= 300) hard("seed alternatives: " + alt.status + " " + JSON.stringify(alt.json).slice(0, 160));
+  else S.altId = alt.json.alternative.id; // the wordings screen (Instrument I3) is about this one
   await mk(`/api/v1/projects/${book.id}/members`, { email: people.editor, role: "editor" });
   await mk(`/api/v1/projects/${book.id}/members`, { email: people.reviewer, role: "reviewer" });
   // mail on (nothing connects until something is sent) and a Kindle address, so the Send to Kindle pages have their real states
@@ -433,17 +438,17 @@ async function seed() {
     const cm = await api((await pageFor("reviewer")).ctx, "POST", `/api/v1/projects/${book.id}/comments`, { document_id: first, quote: q, plain: true, body: b });
     if (cm.status >= 300) hard("seed comment: " + cm.status + " " + JSON.stringify(cm.json).slice(0, 160));
   }
-  const comp = (await mk("/api/v1/compendiums", { name: "Salt Bible", project_id: book.id })).item;
+  const comp = (await mk("/api/v1/canons", { name: "Salt Bible", project_id: book.id })).item;
   S.cslug = comp.slug;
   S.ents = [];
-  for (const [kind, name, summary] of [["character", "Mara Voss", "A harbour pilot."], ["place", "The quay", "Where the boats come in."], ["character", "Tom Hale", "The ferryman."]]) S.ents.push((await mk(`/api/v1/compendiums/${comp.id}/entities`, { kind, name, summary })).item.id);
+  for (const [kind, name, summary] of [["character", "Mara Voss", "A harbour pilot."], ["place", "The quay", "Where the boats come in."], ["character", "Tom Hale", "The ferryman."]]) S.ents.push((await mk(`/api/v1/canons/${comp.id}/entities`, { kind, name, summary })).item.id);
   S.events = [];
-  for (const [t, d] of [["The tide turns", "1901-03"], ["The ferry sinks", "1903-11"]]) S.events.push(((await api(wren, "POST", `/api/v1/compendiums/${comp.id}/timeline/events`, { title: t, story_date: d, description: "At the quay." })).json.item || {}).id);
+  for (const [t, d] of [["The tide turns", "1901-03"], ["The ferry sinks", "1903-11"]]) S.events.push(((await api(wren, "POST", `/api/v1/canons/${comp.id}/timeline/events`, { title: t, story_date: d, description: "At the quay." })).json.item || {}).id);
   S.users = ((await api(ada, "GET", "/api/v1/admin/users")).json.items || []);
   S.rnote = (await mk(`/api/v1/projects/${book.id}/research`, { kind: "note", title: "Tide tables", body: "High water at six.\n" })).item.id;
   await mk(`/api/v1/projects/${book.id}/research`, { kind: "note", title: "Ferry timetable", body: "Every hour.\n" });
-  S.crnote = (await mk(`/api/v1/compendiums/${comp.id}/research`, { kind: "note", title: "Harbour map", body: "North quay.\n" })).item.id;
-  await mk("/api/v1/compendiums", { name: "Another world" });
+  S.crnote = (await mk(`/api/v1/canons/${comp.id}/research`, { kind: "note", title: "Harbour map", body: "North quay.\n" })).item.id;
+  await mk("/api/v1/canons", { name: "Another world" });
   const pv = await api(ada, "POST", "/api/v1/ai/providers", { kind: "openai_compatible", name: "Fake", base_url: fake.base, local: true, default_model: "fake-model", scope: "instance" });
   if (pv.status >= 300) hard("seed provider: " + pv.status);
   else await api(wren, "PUT", `/api/v1/projects/${book.id}/ai/policy`, { mode: "ask", providers: [pv.json.item.id], actions: ["selection", "alternatives", "chat", "critique", "summaries", "continuity", "extraction", "lab"] });
@@ -536,17 +541,17 @@ async function seed() {
     await mk(`/api/v1/projects/${ap.project_id}/members`, { email: "reader@dev.scriobh", role: "reader" });
   }
 
-  // Phase 7 privacy: a book with a passphrase (Wren has it open; Ada, an editor, has not), a Compendium merge on record, an Ollama-style provider for the index
+  // Phase 7 privacy: a book with a passphrase (Wren has it open; Ada, an editor, has not), a Canon merge on record, an Ollama-style provider for the index
   const locked = (await mk("/api/v1/projects", { title: "The Vault", kind: "novel" })).item;
   S.lslug = locked.slug; S.lpid = locked.id;
   await mk(`/api/v1/projects/${locked.id}/members`, { email: people.editor, role: "editor" });
   const ps = await api(wren, "PUT", `/api/v1/projects/${locked.id}/passphrase`, { passphrase: "correct horse battery", idle_minutes: 30 });
   if (ps.status >= 300) hard("seed passphrase: " + ps.status + " " + JSON.stringify(ps.json).slice(0, 160));
-  const spare = (await mk(`/api/v1/compendiums/${comp.id}/entities`, { kind: "item", name: "Spare lantern", summary: "Moved by a split." })).item.id;
-  const sp = await api(wren, "POST", `/api/v1/compendiums/${comp.id}/split/preview`, { name: "Lanterns", entity_ids: [spare] });
+  const spare = (await mk(`/api/v1/canons/${comp.id}/entities`, { kind: "item", name: "Spare lantern", summary: "Moved by a split." })).item.id;
+  const sp = await api(wren, "POST", `/api/v1/canons/${comp.id}/split/preview`, { name: "Lanterns", entity_ids: [spare] });
   if (sp.status >= 300) hard("seed split preview: " + sp.status);
   else {
-    const sd = await api(wren, "POST", `/api/v1/compendiums/${comp.id}/split`, { name: "Lanterns", entity_ids: [spare], fingerprint: sp.json.plan.fingerprint });
+    const sd = await api(wren, "POST", `/api/v1/canons/${comp.id}/split`, { name: "Lanterns", entity_ids: [spare], fingerprint: sp.json.plan.fingerprint });
     if (sd.status >= 300) hard("seed split: " + sd.status + " " + JSON.stringify(sd.json).slice(0, 160)); else S.change = sd.json.change_id;
   }
   const ol = await api(ada, "POST", "/api/v1/ai/providers", { kind: "ollama", name: "Local embeddings", base_url: fake.base, local: true, default_model: "embed-a", scope: "instance" });
@@ -575,9 +580,15 @@ const P = [
   { id: "library-trash", who: "owner", path: () => "/?state=trashed" },
   { id: "project-new", who: "owner", path: () => "/ui/projects/new" },
   { id: "project-export", who: "owner", path: () => `/ui/projects/${S.pid}/export` },
+  { id: "finish-export", who: "owner", path: () => `/p/${S.slug}/export` },
   { id: "project-purge", who: "owner", path: () => `/ui/projects/${S.pid}/purge` },
-  { id: "compendium-new", who: "owner", path: () => "/ui/compendiums/new" },
+  { id: "canon-new", who: "owner", path: () => "/ui/canons/new" },
   { id: "settings", who: "owner", path: () => "/settings" },
+  { id: "settings-appearance", who: "owner", path: () => "/settings/appearance" },
+  { id: "settings-writing", who: "owner", path: () => "/settings/writing" },
+  { id: "settings-studio", who: "owner", path: () => "/settings/studio" },
+  { id: "settings-mail", who: "owner", path: () => "/settings/mail" },
+  { id: "settings-agents", who: "owner", path: () => "/settings/agents" },
   { id: "settings-ai", who: "owner", path: () => "/settings/ai", wait: ".ai-page" },
   { id: "settings-mcp", who: "owner", path: () => "/settings/mcp" },
   { id: "import", who: "owner", path: () => "/import" },
@@ -666,12 +677,47 @@ const P = [
   { id: "reader-editions", who: "reviewer", path: () => `/p/${S.edSlug}/editions`, titleOk: true },
   { id: "editions-empty", who: "owner", path: () => `/p/${S.slug}/editions`, titleOk: true },
   { id: "search-all", who: "owner", path: () => "/search?q=tide" },
-  { id: "compendiums", who: "owner", path: () => "/compendiums" },
+  { id: "canons", who: "owner", path: () => "/canons" },
   { id: "notfound", who: "owner", path: () => "/p/no-such-book", status: 404, titleOk: true },
   { id: "write-project", who: "owner", path: () => `/p/${S.slug}`, wait: ".scriobh-prose", titleOk: true },
-  { id: "write", who: "owner", expect: [/ERR_INTERNET_DISCONNECTED/], path: () => `/p/${S.slug}/d/${S.doc}`, wait: ".scriobh-prose", titleOk: true, dialogs: ["account", "palette", "inspector", "jump", "aimenu"], write: true, inspectorTabs: true },
+  { id: "write", who: "owner", expect: [/ERR_INTERNET_DISCONNECTED/], path: () => `/p/${S.slug}/d/${S.doc}`, wait: ".scriobh-prose", titleOk: true, dialogs: ["account", "palette", "inspector", "aimenu", "revising"], write: true, inspectorTabs: true },
+  // The Lab's two screens (Instrument I3, part B): the chapter's checks, and one alternative's wordings side by side.
+  { id: "lab", who: "owner", path: () => `/p/${S.slug}/d/${S.doc}/lab`, wait: "#lab-root .lab", titleOk: true },
+  { id: "lab-wordings", who: "owner", path: () => `/p/${S.slug}/d/${S.doc}/lab/wordings/${S.altId}`, wait: ".ls-cols", titleOk: true },
+  { id: "lab-reviewer", who: "reviewer", path: () => `/p/${S.slug}/d/${S.doc}/lab`, status: 403, titleOk: true },
   // The same page in focus mode (UX-FIXES batch B): the header is a strip of "Saved" and Leave focus, the text and the formatting bar are what is left.
   { id: "write-focus", who: "owner", expect: [/ERR_INTERNET_DISCONNECTED/], path: () => `/p/${S.slug}/d/${S.doc}`, wait: ".scriobh-prose", titleOk: true, write: true, focus: true, dialogs: ["palette"], pre: (pg) => pg.evaluate(() => window.scriobh.focus.toggle()) }, // the sidebar and the header's chapter jump are hidden in focus mode, so only the palette is checked here
+  // The same page at rest (Instrument I2): every other walk keeps the bars in (e2e-kit's pinEdges); this one lets them go.
+  // Its hidden bars are skipped by the contrast rule (opacity 0 is not drawn), so pre checks first that every control in them is
+  // fully drawn when it has the focus, as a person tabbing to it sees it.
+  { id: "write-rest", who: "owner", path: () => `/p/${S.slug}/d/${S.doc}`, wait: ".scriobh-prose", titleOk: true, pre: async (pg) => {
+    const bad = await pg.evaluate(() => {
+      window.__atRest = true;
+      window.scriobh.edges.hide();
+      const out = [], drawn = (e) => { let op = 1; for (let p = e; p && p.nodeType === 1; p = p.parentElement) op *= parseFloat(getComputedStyle(p).opacity); return op; };
+      const all = [...document.querySelectorAll(".topbar a[href], .topbar button, .fmtbar button, .fmtbar a[href]")].filter((e) => e.offsetParent && e.tabIndex >= 0 && !e.disabled);
+      for (const e of all) {
+        e.focus();
+        document.getAnimations().forEach((a) => a.finish());
+        const op = drawn(e);
+        if (op < 0.999) out.push(`${e.id || e.className || e.tagName} "${(e.getAttribute("aria-label") || e.textContent).trim().slice(0, 24)}" is drawn at ${op.toFixed(2)} with the focus`);
+      }
+      document.activeElement.blur();
+      document.getAnimations().forEach((a) => a.finish());
+      return { out, n: all.length };
+    });
+    if (!bad.n) throw new Error("write-rest: no control found in the bars");
+    if (bad.out.length) throw new Error("write-rest: " + bad.out.join("; "));
+  } },
+  // The same chapter in Edit (Instrument I6): the margin of every mark (the wording and the comments of the seed), the head card, and the binder over the cast on the left.
+  // The mode is the person's, kept per book, so the preference is set to Edit just before the page is asked for and put back to Write once it is drawn: the walks that follow
+  // see Write as before.
+  { id: "write-edit", who: "owner", path: () => `/p/${S.slug}/d/${S.doc}`, wait: ".scriobh-prose", titleOk: true,
+    before: async () => { await api((await pageFor("owner")).ctx, "PUT", "/api/v1/me/prefs", { items: { [`view.mode.${S.pid}`]: "edit" } }); },
+    pre: async (pg) => {
+      await kit.waitFor(() => pg.evaluate(() => document.body.classList.contains("mode-edit") && !!(window.scriobh.editm && window.scriobh.editm.on) && document.querySelectorAll(".scriobh-prose .mn").length >= 3), "Edit's margin drawn", 30000);
+      await api((await pageFor("owner")).ctx, "PUT", "/api/v1/me/prefs", { items: { [`view.mode.${S.pid}`]: "write" } });
+    } },
   { id: "write-note", who: "owner", path: () => `/p/${S.slug}/d/${S.note}`, wait: ".scriobh-prose" },
   { id: "outline", who: "owner", path: () => `/p/${S.slug}/outline`, wait: "#o-live" },
   { id: "cards", who: "owner", path: () => `/p/${S.slug}/cards`, wait: "#b-live" },
@@ -683,10 +729,12 @@ const P = [
   { id: "research-tags", who: "owner", path: () => `/p/${S.slug}/research/tags` },
   { id: "research-note", who: "owner", path: () => `/p/${S.slug}/research/${S.rnote}` },
   { id: "scratch", who: "owner", path: () => `/p/${S.slug}/scratch` },
-  { id: "compendium", who: "owner", path: () => `/p/${S.slug}/compendium` },
+  { id: "canon", who: "owner", path: () => `/p/${S.slug}/canon` },
   { id: "entities", who: "owner", path: () => `/p/${S.slug}/entities` },
   { id: "entity", who: "owner", path: () => `/p/${S.slug}/e/${S.ents[0]}` },
   { id: "timeline", who: "owner", path: () => `/p/${S.slug}/timeline` },
+  { id: "timeline-braid-check", who: "owner", path: () => `/p/${S.slug}/timeline?view=drawn&check=1`, titleOk: true },
+  { id: "timeline-table", who: "owner", path: () => `/p/${S.slug}/timeline?view=table`, titleOk: true },
   { id: "goals", who: "owner", path: () => `/p/${S.slug}/goals` },
   { id: "studio", who: "owner", path: () => "/studio" },
   { id: "studio-all", who: "owner", path: () => "/studio?range=all&cal=all", titleOk: true },
@@ -809,6 +857,7 @@ const P = [
   { id: "admin-users", who: "editor", path: () => "/admin/users" },
   { id: "admin-quotas", who: "editor", path: () => "/admin/quotas" },
   { id: "admin-diagnostics", who: "editor", path: () => "/admin/diagnostics" },
+  { id: "admin-backups", who: "editor", path: () => "/admin/backups" },
   // the Pandoc page: switched on (seeded), after a test, then off with its path kept (the entries after it see the bridge off)
   { id: "admin-pandoc", who: "editor", path: () => "/admin/pandoc" },
   { id: "admin-pandoc-tested", who: "editor", path: () => "/admin/pandoc", titleOk: true, pre: async (pg) => { await pg.getByRole("button", { name: "Test", exact: true }).click(); await pg.waitForSelector(".pd-result"); } },
@@ -850,7 +899,7 @@ const P = [
   { id: "reader-outline", who: "reviewer", reader: true, path: () => `/p/${S.slug}/outline`, wait: "#o-live", titleOk: true },
   { id: "reader-read", who: "reviewer", reader: true, path: () => `/p/${S.slug}/read/${S.doc}`, titleOk: true },
   { id: "reader-cards", who: "reviewer", reader: true, path: () => `/p/${S.slug}/cards`, wait: "#b-live", titleOk: true },
-  { id: "reader-compendium", who: "reviewer", reader: true, path: () => `/p/${S.slug}/compendium`, titleOk: true },
+  { id: "reader-canon", who: "reviewer", reader: true, path: () => `/p/${S.slug}/canon`, titleOk: true },
   { id: "reader-entities", who: "reviewer", reader: true, path: () => `/p/${S.slug}/entities`, titleOk: true },
   { id: "reader-people", who: "reviewer", reader: true, path: () => `/p/${S.slug}/people`, titleOk: true },
   // desktop mode: its own server (see desktopWorld). The profile form first, while there is no profile; then the pages about
@@ -1154,11 +1203,12 @@ async function text200(entry, pg, tag) {
 const DIALOGS = {
   account: { prep: (pg) => pg.locator("button.avatar-btn").focus(), open: (pg) => pg.keyboard.press("Enter"), root: "#account", kind: "popover" },
   palette: { prep: (pg) => pg.locator("main").focus(), open: (pg) => pg.keyboard.press("Control+k"), root: "#palette", kind: "dialog" },
-  newproject: { prep: (pg) => pg.locator('a[href="/ui/projects/new"], button:has-text("New project")').first().focus(), open: (pg) => pg.keyboard.press("Enter"), root: "#dialog", kind: "dialog" },
+  newproject: { prep: (pg) => pg.locator('a[href="/ui/projects/new"], a:has-text("New book")').first().focus(), open: (pg) => pg.keyboard.press("Enter"), root: "#dialog", kind: "dialog" },
   // the inspector remembers whether it was open, so start from shut
-  inspector: { prep: async (pg) => { if (await pg.locator("#itab-details").isVisible()) { await pg.locator("#insp-close").click(); await pg.waitForTimeout(300); } await pg.locator("#ver-open:visible, .insp-open:visible").first().focus(); }, open: (pg) => pg.keyboard.press("Enter"), root: "#inspector", kind: "panel" },
-  jump: { prep: (pg) => pg.locator("#jump-open").focus(), open: (pg) => pg.keyboard.press("Enter"), root: "dialog[open]", kind: "dialog" },
+  inspector: { prep: async (pg) => { if (await pg.locator("#itab-details").isVisible()) { await pg.locator("#insp-close").click(); await pg.waitForTimeout(300); } if (!(await pg.locator(".insp-open:visible").count()) && (await pg.locator("#pstrip").count())) await pg.locator("#save-state").click(); await pg.locator(".insp-open:visible").first().focus(); }, open: (pg) => pg.keyboard.press("Enter"), root: "#inspector", kind: "panel" },
   aimenu: { prep: async (pg) => { await pg.locator(".scriobh-prose").first().click(); }, open: (pg) => pg.keyboard.press("Alt+Shift+KeyI"), root: "dialog.ai-menu", kind: "dialog" },
+  // the Revising sheet (Instrument I3): by the palette's "Open Revising", with the caret in the text; Esc gives the caret back
+  revising: { prep: async (pg) => { await pg.locator(".scriobh-prose").first().click(); }, open: async (pg) => { await pg.keyboard.press("Control+k"); await pg.locator("#palette-input").fill("Open Revising"); await pg.keyboard.press("Enter"); }, root: "#revising", kind: "dialog" },
 };
 async function dialogs(entry, pg, tag, names, scenarios = DIALOGS, inside = true) {
   for (const name of names) {
@@ -1166,7 +1216,8 @@ async function dialogs(entry, pg, tag, names, scenarios = DIALOGS, inside = true
     try {
       await load(entry, pg, pg.viewportSize());
       await d.prep(pg);
-      const before = await pg.evaluate(() => { const e = document.activeElement; return e ? window.__a11y.key(e) : 0; });
+      // an opener on the phone's strip goes with it, so the way back is the dot the strip came from (DESIGN.md "The phone")
+      const before = await pg.evaluate(() => { const e = document.activeElement; return e ? window.__a11y.key(e.closest("#pstrip") ? document.getElementById("save-state") : e) : 0; });
       await d.open(pg);
       await pg.waitForTimeout(350);
       const root = pg.locator(d.root).first();
@@ -1207,7 +1258,7 @@ async function inspectorTabs(entry, pg, tag) {
   for (const mq of [{ scheme: "light" }, { scheme: "dark" }, { forced: true }]) {
     await load(entry, pg, pg.viewportSize(), mq);
     // the inspector is a column on a wide window and a sheet on a narrow one, and it remembers whether it was open
-    if (!(await pg.locator("#itab-details").isVisible())) { await pg.locator("#ver-open, .insp-open").first().click(); await pg.locator("#itab-details").waitFor({ state: "visible", timeout: 5000 }); }
+    if (!(await pg.locator("#itab-details").isVisible())) { await pg.locator(".insp-open:visible").first().click(); await pg.locator("#itab-details").waitFor({ state: "visible", timeout: 5000 }); }
     await pg.waitForTimeout(400);
     const tabs = await pg.locator('#inspector [role="tab"]').evaluateAll((l) => l.map((e) => e.id));
     if (tabs.length < 4) hard(`${entry.id}: the inspector has only ${tabs.length} tabs`);
@@ -1218,6 +1269,23 @@ async function inspectorTabs(entry, pg, tag) {
       // start the walk at the tab, reached by keyboard (Shift+Tab out and Tab back), so it is judged as a keyboard focus and what follows it is in order
       await pg.locator("#" + id).focus(); await pg.keyboard.press("Shift+Tab"); await pg.keyboard.press("Tab");
       await walk(entry, pg, `inspector ${id.replace("itab-", "")} ${mq.forced ? "forced colors" : mq.scheme}`, { root: "#inspector", forced: !!mq.forced, max: 40 });
+      // The Versions tab with a comparison on the page (a version that differs from the text now): the page, the drawer and the notice are scanned and walked, and Escape gives the text back.
+      if (id === "itab-versions") {
+        const day = pg.locator("#ipanel-versions .ver-day").first();
+        if (await day.count()) { await day.click().catch(() => {}); await pg.waitForTimeout(300); }
+        const cmpBtn = pg.locator('#ipanel-versions button[aria-label^="Compare the version"]').first();
+        if (await cmpBtn.count()) {
+          await cmpBtn.click();
+          if (await pg.locator("#cmp-page").waitFor({ timeout: 8000 }).then(() => true, () => false)) {
+            await pg.waitForTimeout(400);
+            if (!mq.forced && mq.scheme === "light") await structure(entry, pg, "versions comparison on the page", false);
+            await pg.locator("#" + id).focus(); await pg.keyboard.press("Shift+Tab"); await pg.keyboard.press("Tab");
+            await walk(entry, pg, `versions comparison ${mq.forced ? "forced colors" : mq.scheme}`, { root: "#inspector", forced: !!mq.forced, max: 40 });
+            await pg.keyboard.press("Escape");
+            if (!(await pg.locator("#cmp-page").waitFor({ state: "detached", timeout: 4000 }).then(() => true, () => false))) hard(`${entry.id}: Escape did not end the comparison`);
+          }
+        }
+      }
       // The Comments tab with the composer for selected words open (a person who can edit; the quote, the box, the choice of who can see it).
       if (id === "itab-comments" && (await pg.locator(".scriobh-prose").count())) {
         const opened = await pg.evaluate(() => { const S = window.scriobh, ed = S && S.write && S.write.editor; if (!ed || !S.inspector || !S.inspector.want) return false; let p = -1; ed.view.state.doc.descendants((n, pos) => { if (p < 0 && n.isText && n.text.trim().length > 6) p = pos; }); if (p < 0) return false; ed.alts.select(p, p + 5); S.inspector.want("comments"); return true; });
@@ -1229,6 +1297,26 @@ async function inspectorTabs(entry, pg, tag) {
         }
       }
     }
+  }
+}
+
+// The Revising sheet's three words (Other wordings, Put aside, Checks): each panel is loaded, scanned and walked, in light, dark and forced colours
+async function revisingWords(entry, pg, tag) {
+  for (const mq of [{ scheme: "light" }, { scheme: "dark" }, { forced: true }]) {
+    await load(entry, pg, pg.viewportSize(), mq);
+    await pg.evaluate(() => window.scriobh.revising.open("alts"));
+    await pg.locator("#revising[open]").waitFor({ timeout: 8000 });
+    const tabs = await pg.locator('#revising [role="tab"]').evaluateAll((l) => l.map((e) => e.id));
+    if (tabs.length !== 3) hard(`${entry.id}: the Revising sheet has ${tabs.length} words, not 3`);
+    for (const id of tabs) {
+      await pg.locator("#" + id).click();
+      await pg.waitForTimeout(600);
+      const w = id.replace("rtab-", "");
+      if (!mq.forced && mq.scheme === "light") await structure(entry, pg, `revising ${w}`, false, true);
+      await pg.locator("#" + id).focus(); await pg.keyboard.press("Shift+Tab"); await pg.keyboard.press("Tab");
+      await walk(entry, pg, `revising ${w} ${mq.forced ? "forced colors" : mq.scheme}`, { root: "#revising", forced: !!mq.forced, max: 40 });
+    }
+    await pg.keyboard.press("Escape");
   }
 }
 
@@ -1418,7 +1506,7 @@ for (const entry of P) {
     await walk(entry, touch, "390 dark");
     cur.vp = "1280";
     if (entry.dialogs) await dialogs(entry, desk, "1280", entry.dialogs);
-    if (entry.inspectorTabs) await inspectorTabs(entry, desk, "1280");
+    if (entry.inspectorTabs) { await inspectorTabs(entry, desk, "1280"); await revisingWords(entry, desk, "1280"); }
     if (entry.write && !entry.focus) { await dialogs(entry, touch, "390", ["inspector"]); await editorSemantics(entry, desk, "1280"); await aiFlow(entry, desk, "1280", false); await aiFlow(entry, touch, "390", true); await liveRegions(entry, desk, "1280", (await pageFor(entry.who, "desk")).ctx); }
     await load(entry, desk, VP.desk, { reduced: true });
     await desk.waitForTimeout(500);

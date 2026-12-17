@@ -284,8 +284,9 @@ await kit.test("the Export dialog says how many documents marked do not compile 
 await kit.test("the do-not-compile switch of a document is in the inspector and changes the compile", async () => {
   const page = owner.page; kit.main = page;
   await page.goto(`${kit.base()}/p/${slug}/d/${ch[2]}`, { waitUntil: "load" });
-  await page.evaluate(() => document.querySelector("#insp-open").click());
   const box = page.locator("#in-compile");
+  // The sidebar starts open on a chapter (and its button closes it then), so it is opened only when it is not
+  await page.waitForFunction(() => window.scriobh && window.scriobh.inspector); if (!(await box.isVisible())) await kit.tab(page, "details");
   await box.waitFor();
   ok(await box.isChecked(), "the chapter is included");
   await box.uncheck();

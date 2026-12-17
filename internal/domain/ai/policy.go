@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	lib "github.com/crueber/scriobh/internal/ai"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/ops"
 )
@@ -452,15 +452,15 @@ func setExclude(s *Service) func(*ops.Ctx, ExcludeSetIn) (ExcludeOut, error) {
 			case "research":
 				var cid sql.NullString
 				var pid sql.NullString
-				e := tx.QueryRowContext(c, `SELECT project_id, compendium_id FROM research_notes WHERE id = ? AND deleted_at IS NULL`, in.ID).Scan(&pid, &cid)
+				e := tx.QueryRowContext(c, `SELECT project_id, canon_id FROM research_notes WHERE id = ? AND deleted_at IS NULL`, in.ID).Scan(&pid, &cid)
 				if e != nil {
 					return ops.NotFound("research note")
 				}
 				switch {
 				case pid.Valid && pid.String == in.ProjectID:
-				case cid.Valid && s.compendiumInScope(c, tx, in.ProjectID, cid.String):
-					// A shared note: only someone who can edit its Compendium may flag it.
-					if role, ok := compaccess.Role(c, tx, c.P.UserID, cid.String); !ok || !compaccess.AtLeast(role, compaccess.Editor) {
+				case cid.Valid && s.canonInScope(c, tx, in.ProjectID, cid.String):
+					// A shared note: only someone who can edit its Canon may flag it.
+					if role, ok := canonaccess.Role(c, tx, c.P.UserID, cid.String); !ok || !canonaccess.AtLeast(role, canonaccess.Editor) {
 						return ops.NotFound("research note")
 					}
 				default:
@@ -468,12 +468,12 @@ func setExclude(s *Service) func(*ops.Ctx, ExcludeSetIn) (ExcludeOut, error) {
 				}
 				res, err = tx.Exec(`UPDATE research_notes SET ai_exclude = ? WHERE id = ?`, b2i(in.Exclude), in.ID)
 			case "entity":
-				cid, e := entities.ScopeCompendium(c, c.DB(), c.P, in.ProjectID, in.ID)
+				cid, e := entities.ScopeCanon(c, c.DB(), c.P, in.ProjectID, in.ID)
 				if e != nil {
 					return e
 				}
-				if role, ok := compaccess.Role(c, tx, c.P.UserID, cid); !ok || !compaccess.AtLeast(role, compaccess.Editor) {
-					return ops.Forbidden("Only someone who can edit the entity's Compendium can flag it, because the flag applies to every book that uses it.")
+				if role, ok := canonaccess.Role(c, tx, c.P.UserID, cid); !ok || !canonaccess.AtLeast(role, canonaccess.Editor) {
+					return ops.Forbidden("Only someone who can edit the entity's Canon can flag it, because the flag applies to every book that uses it.")
 				}
 				res, err = tx.Exec(`UPDATE entities SET ai_exclude = ? WHERE id = ? AND trashed_at IS NULL`, b2i(in.Exclude), in.ID)
 			}
@@ -493,13 +493,13 @@ func setExclude(s *Service) func(*ops.Ctx, ExcludeSetIn) (ExcludeOut, error) {
 	}
 }
 
-// compendiumInScope reports whether a Compendium is the project's primary or one it references.
-func (s *Service) compendiumInScope(ctx context.Context, q interface {
+// canonInScope reports whether a Canon is the project's primary or one it references.
+func (s *Service) canonInScope(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, projectID, compendiumID string) bool {
+}, projectID, canonID string) bool {
 	var n int
-	_ = q.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT compendium_id AS id FROM projects WHERE id = ?1 AND compendium_id IS NOT NULL
-		UNION SELECT target_compendium_id FROM compendium_refs WHERE owner_kind = 'project' AND owner_id = ?1) WHERE id = ?2`, projectID, compendiumID).Scan(&n)
+	_ = q.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT canon_id AS id FROM projects WHERE id = ?1 AND canon_id IS NOT NULL
+		UNION SELECT target_canon_id FROM canon_refs WHERE owner_kind = 'project' AND owner_id = ?1) WHERE id = ?2`, projectID, canonID).Scan(&n)
 	return n > 0
 }
 

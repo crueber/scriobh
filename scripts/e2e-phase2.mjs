@@ -130,9 +130,19 @@ await kit.test("phone: open a chapter of a 60-chapter book, the editor is intera
   ok(m.mount - m.ed < 250, `editor interactive ${ms(m.mount - m.ed)} after the chunk (budget 250)`);
 });
 
+await kit.test("phone: in a long book the page keeps the phone's width and the current chapter's mark is in view", async () => {
+  await page.goto(url(chapters[50]), { waitUntil: "load" });
+  await ready();
+  const m = await page.evaluate(() => { const b = document.querySelector("#rail .is-current .tree-link").getBoundingClientRect(); return { sw: document.documentElement.scrollWidth, l: b.left, r: b.right }; });
+  ok(m.sw <= 390, `the page is ${m.sw} px wide: the marks are not allowed to widen it, which zooms a phone out`);
+  ok(m.l >= 0 && m.r <= 390 - 64, `the current mark is on screen, clear of the dot (${Math.round(m.l)} to ${Math.round(m.r)})`);
+  await page.goto(url(chapters[0]), { waitUntil: "load" });
+  await ready();
+});
+
 await kit.test("phone: the manuscript drawer lists 66 documents, with the word total", async () => {
   const t0 = Date.now();
-  await page.locator("#tree-toggle").tap();
+  await kit.chapters(page);
   await page.locator("#rail.is-open").waitFor();
   const rows = await page.locator("#tree .tree-row").count();
   console.log(`      drawer open to ${rows} rows in ${Date.now() - t0} ms`);
@@ -170,7 +180,7 @@ await kit.test("phone: versions list and restore of yesterday's text", async () 
   await ready();
   const was = await editorText();
   const t0 = Date.now();
-  await page.getByRole("button", { name: "Versions", exact: true }).tap();
+  await kit.more(page); await page.locator("#account").getByRole("button", { name: "History", exact: true }).tap(); // History in the strip's More (DESIGN.md "The phone")
   await page.getByRole("button", { name: /^Yesterday/ }).waitFor();
   console.log(`      versions list ${Date.now() - t0} ms after the tap`);
   await page.getByRole("button", { name: /^Yesterday/ }).tap();
@@ -189,7 +199,7 @@ await kit.test("phone: reorder a whole part from the outline; no word moves", as
   await page.waitForSelector(".orow");
   const partRow = page.locator(`#o-${parts[0]}`);
   await partRow.locator(".orow-syn").tap();
-  const down = partRow.getByRole("button", { name: /^Move down / });
+  const down = partRow.getByRole("button", { name: /^Move later: / });
   const t0 = Date.now();
   await down.tap();
   await waitFor(async () => (await api(main, "GET", `/api/v1/projects/${book.id}/outline`)).json.items.find((i) => i.kind === "part").title !== "Part 1", "the part to move");

@@ -168,8 +168,8 @@ func TestAPIKeyScopeAndPinReachTheAPI(t *testing.T) {
 	if rec := s.do(other, "POST", "/api/v1/keys", `{"name":"x","project_id":"`+proj.Item.ID+`"}`); rec.Code != 404 {
 		t.Errorf("pinning to someone else's project: %d, want 404", rec.Code)
 	}
-	if rec := s.do(w, "POST", "/api/v1/keys", `{"name":"x","compendium_id":"cmp_x"}`); rec.Code != 404 {
-		t.Errorf("a compendium pin to a compendium that does not exist: %d, want 404", rec.Code)
+	if rec := s.do(w, "POST", "/api/v1/keys", `{"name":"x","canon_id":"cmp_x"}`); rec.Code != 404 {
+		t.Errorf("a canon pin to a canon that does not exist: %d, want 404", rec.Code)
 	}
 
 	// A project-pinned key sees its project and nothing instance-wide, and

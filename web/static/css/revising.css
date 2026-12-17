@@ -1,0 +1,47 @@
+/* The Revising sheet (Instrument I3, part B): one dialog with three words, Other wordings · Put aside · Checks, and the lists the three
+   panels draw (js/altpanel.js, js/stash.js, js/lab.js). Loaded by js/revising.js when the sheet is first opened, never with the page.
+   Over 1024 px a sheet in the middle of the page; under it, a bottom sheet. Tokens only; flat fills and hairlines. */
+.rev { width: min(760px, calc(100% - var(--s-4))); max-height: 84dvh; margin: 8vh auto auto; overflow: hidden; }
+.rev[open] { display: flex; flex-direction: column; }
+.rev-in { display: flex; flex-direction: column; min-height: 0; padding: var(--s-5) var(--s-5) var(--s-4); }
+.rev-head, .rev-tabs, .rev-foot { flex: none; }
+.rev-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3); margin: 0; }
+.rev-esc { font: 400 var(--text-xs)/var(--lh-xs) var(--font-ui); color: var(--muted); white-space: nowrap; }
+.rev-tabs { display: flex; gap: var(--s-5); margin: var(--s-1) 0 var(--s-4); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.rev-tab { flex: none; min-height: var(--target); margin-bottom: -1px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--fg-2); font: 400 var(--text-base)/var(--lh-base) var(--font-ui); cursor: pointer; }
+.rev-tab:hover { color: var(--fg); }
+.rev-tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.rev-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.rev-panel { outline: none; }
+.rev-panel .ver-h { margin: 0 0 var(--s-2); font: 400 var(--text-xl)/var(--lh-xl) var(--font-prose); text-transform: none; letter-spacing: normal; color: var(--fg); }
+.rev-panel .fine { margin: 0 0 var(--s-3); color: var(--fg-2); font-size: var(--text-sm); line-height: var(--lh-sm); max-width: 60ch; }
+.rev-foot { display: flex; justify-content: flex-end; margin: var(--s-4) 0 0; padding-top: var(--s-3); border-top: 1px solid var(--line-2); }
+/* The toasts ride inside the sheet while it is open (js/revising.js); above it, so the sheet's own foot is never under one. */
+.rev > #toasts { position: fixed; z-index: 90; }
+
+/* The lists of the three panels: a hairline between rows, the actions quiet at the end of each. */
+.ap-list, .ap-vars { margin: 0; padding: 0; list-style: none; }
+.ap-card { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) 0; border-top: 1px solid var(--line-2); font-size: var(--text-sm); line-height: var(--lh-sm); }
+.ap-head { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); align-items: baseline; }
+.ap-head strong { font: 500 var(--text-base)/var(--lh-base) var(--font-prose); }
+.ap-var { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); align-items: baseline; padding: var(--s-1) var(--s-2); border-left: 2px solid transparent; transition: opacity .18s; }
+.ap-var.is-chosen { border-left-color: var(--accent); background: var(--accent-soft); }
+.ap-var.is-leaving { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .ap-var { transition: none; } }
+.ap-text { margin: 0; overflow-wrap: anywhere; font: 400 var(--text-base)/var(--lh-base) var(--font-prose); }
+.ap-row, .ap-acts { display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; }
+.ap-acts { margin-left: auto; }
+.ap-add, .ap-put { display: flex; flex-direction: column; gap: var(--s-2); }
+.ap-add input, .ap-put input, .ap-put textarea, .ap-put select, .ap-var textarea { width: 100%; font: inherit; }
+.ap-acts .btn, .ap-add .btn, .ap-row .btn, .ap-undo .btn, .ap-card > .btn { min-width: var(--target); }
+.ap-undo { margin: 0; display: flex; gap: var(--s-2); align-items: center; }
+.ap-wrap > .ver-h:not(:first-child) { margin-top: var(--s-5); }
+.ap-card.is-lost { border-left: 2px dashed var(--muted); padding-left: var(--s-2); }
+.ap-row a.btn { text-decoration: none; }
+
+@media (max-width: 1023px) {
+  .rev { width: 100%; max-width: none; max-height: 90dvh; margin: auto 0 0; border-bottom: 0; border-radius: var(--r-2) var(--r-2) 0 0; }
+  .rev-in { padding: var(--s-4) var(--s-4) calc(var(--s-3) + var(--safe-b)); }
+  .rev-tabs { gap: var(--s-4); }
+  .ap-acts { margin-left: 0; }
+}

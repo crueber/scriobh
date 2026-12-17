@@ -415,12 +415,9 @@ await kit.test("keyboard only at 390 px: the arrows reach Undo, Enter presses it
   const typed = await md(page);
   for (let i = 0; i < 6 && !(await page.evaluate(() => !!document.activeElement.closest("#fmtbar"))); i++) await page.keyboard.press("Shift+Tab");
   eq(await page.evaluate(() => !!document.activeElement.closest("#fmtbar")), true, "Shift+Tab from the text reaches the format bar");
-  // On a phone the strip sits behind Aa (U11.3): Aa is the stop, Enter opens the strip, and the arrows walk it to Bold.
-  eq(await page.evaluate(() => document.activeElement.id), "fmt-aa", "on a phone the Tab stop is Aa");
-  await page.keyboard.press("Enter");
-  eq(await page.evaluate(() => document.getElementById("fmt-aa").getAttribute("aria-expanded")), "true", "Enter on Aa opens the strip");
-  await page.keyboard.press("Tab"); // from Aa into the open strip: its one stop is Bold
-  eq(await page.evaluate(() => document.activeElement.dataset.cmd), "bold", "the arrows reach Bold in the open strip");
+  // On a phone the whole row shows (the dock) and there is no Aa: the Tab stop is Bold, the first enabled button (Undo and Redo are off).
+  eq(await page.locator("#fmt-aa").count(), 0, "there is no Aa button");
+  eq(await page.evaluate(() => document.activeElement.dataset.cmd), "bold", "on a phone the Tab stop is the first enabled formatting button");
   await page.keyboard.press("ArrowLeft");
   eq(await page.evaluate(() => document.activeElement.dataset.cmd), "undo", "ArrowLeft from Bold reaches Undo (Redo is off, so it is passed)");
   const r = await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(), bar = document.querySelector("#fmtbar").getBoundingClientRect(); return { l: b.left, r: b.right, bl: bar.left, br: bar.right, w: b.width, h: b.height }; });

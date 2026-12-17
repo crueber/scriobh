@@ -24,7 +24,7 @@ const V1 = "The harbour was quiet at dawn.\n\nMarta counted the boats twice.\n";
 const V2 = "The harbour was quiet at dawn, and the tide had gone out.\n\nMarta counted the boats twice, then a third time.\n\nNobody came.\n";
 const V3 = "Today's rewrite starts somewhere else entirely.\n";
 
-let book, doc, harbour;
+let book, doc, harbour, cutDoc;
 const text = () => page().evaluate(() => window.scriobh.write.editor.getMarkdown());
 const stored = async (id) => (await api(main, "GET", `/api/v1/docs/${id}`)).json.item;
 const panel = async (p, name) => {
@@ -37,14 +37,8 @@ const panel = async (p, name) => {
     if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
     return;
   }
-  // From 768 px the sidebar starts open and the header has no Versions button: its Versions tab is the way in.
-  if (name === "Versions" && !(await p.locator("#ver-open").isVisible())) {
-    const side = p.getByRole("button", { name: "Sidebar", exact: true });
-    if ((await side.getAttribute("aria-expanded")) !== "true") await side.click();
-    const tab = p.getByRole("tab", { name: "Versions", exact: true });
-    if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
-    return;
-  }
+  // The drawer's Versions tab is the way in: its bar button from 1024 px, Notes on the phone's strip below (e2e-kit's kit.tab).
+  if (name === "Versions") return kit.tab(p, "versions");
   const b = p.getByRole("button", { name, exact: true });
   if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
 };
@@ -84,7 +78,7 @@ await kit.test("setup: a history written yesterday, then a restart on the real c
 kit.only = only; // the setup always runs
 const page = () => globalThis.__pg;
 
-await kit.test("versions: three clicks restore yesterday's chapter", async () => {
+await kit.test("versions: with the drawer open, three clicks restore yesterday's chapter", async () => {
   const p = page();
   await p.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await p.waitForSelector(".scriobh-prose");
@@ -92,7 +86,7 @@ await kit.test("versions: three clicks restore yesterday's chapter", async () =>
   eq(await p.evaluate(() => window.scriobh.write.editor.getMarkdown()), V3.trimEnd() === V3 ? V3 : V3.replace(/\n$/, "") + "\n", "starts on today's text");
   const credit = async () => (await api(main, "GET", `/api/v1/projects/${book.id}/stats/today`)).json.words_added;
   const creditBefore = await credit();
-  await p.getByRole("tab", { name: "Versions", exact: true }).click();                                 // click 1 (the sidebar starts open)
+  await kit.tab(p, "versions");                                                                // click 1 (the drawer starts closed since Instrument I2: kit.tab opens it first)
   await p.getByRole("button", { name: /^Yesterday/ }).click();                            // click 2
   await p.getByRole("button", { name: /^Restore the version/ }).first().click();          // click 3
   await waitFor(async () => (await p.evaluate(() => window.scriobh.write.editor.getMarkdown())).includes("a third time"), "the editor to hold yesterday's text");
@@ -138,16 +132,13 @@ await kit.test("versions: view, compare, name, rename and delete", async () => {
   await waitFor(() => p.evaluate(() => !!(window.scriobh && window.scriobh.inspector)), "the inspector script", 10000);
   await panel(p, "Versions");
   await p.getByRole("button", { name: /^Yesterday/ }).click();
-  await p.getByRole("button", { name: /^View the version/ }).first().click();
-  await p.locator(".ver-text").waitFor();
-  ok((await p.locator(".ver-text").innerText()).length > 10, "the version text is shown");
-  eq(await p.locator(".ver-text").getAttribute("aria-label"), "Text of this version, read only", "read-only label");
-  await p.getByRole("button", { name: /All versions/ }).click();
+  // Compare is drawn on the page itself (see "versions: Compare shows the changes on the page" below); here it opens, and the way back is the drawer's.
   await p.getByRole("button", { name: /^Compare the version/ }).first().click();
-  await p.locator(".ver-diff").waitFor();
-  ok((await p.locator(".ver-diff ins, .ver-diff del").count()) > 0, "the comparison marks insertions or deletions");
+  await p.locator("#cmp-page").waitFor();
+  ok((await p.locator("#cmp-page ins, #cmp-page del").count()) > 0, "the comparison marks insertions or deletions on the page");
   ok(/underlined/.test(await p.locator("#ipanel-versions").innerText()), "the legend says how changes are marked");
   await p.getByRole("button", { name: /All versions/ }).click();
+  await p.locator("#cmp-page").waitFor({ state: "detached" });
   // Name the current text, then delete the named version.
   await p.getByLabel("Name for this version").fill("Before the rewrite");
   await p.getByRole("button", { name: "Keep a version now" }).click();
@@ -164,6 +155,7 @@ await kit.test("versions: a big cut keeps the text before it, and a restore gets
   const made = await api(main, "POST", `/api/v1/projects/${book.id}/docs`, { title: "The cut chapter", kind: "chapter", content: long });
   ok(made.json && made.json.item, "the chapter: " + made.status);
   const cut = made.json.item.id;
+  cutDoc = cut;
   const p = page();
   await p.goto(`${base()}/p/${book.slug}/d/${cut}`);
   await p.waitForSelector(".scriobh-prose");
@@ -180,6 +172,168 @@ await kit.test("versions: a big cut keeps the text before it, and a restore gets
   await row.getByRole("button", { name: /^Restore the version/ }).first().click();
   await waitFor(async () => (await stored(cut)).content.includes("Paragraph 40"), "the server to hold the text back", 10000);
   await waitFor(async () => (await p.evaluate(() => window.scriobh.write.editor.getMarkdown())).includes("Paragraph 40"), "the editor to hold the text back", 10000);
+});
+
+// ---- Compare is drawn on the page: read only, and the way back gives the page as it was ---------------------------
+// The chapter is the long one of the step before (40 paragraphs), so the page scrolls and the caret can be far down it.
+const cmpOpen = async (p, label = "Before a large cut") => {
+  await panel(p, "Versions");
+  await p.locator("li.ver-item", { hasText: label }).first().getByRole("button", { name: /^Compare the version/ }).click();
+  await p.locator("#cmp-page").waitFor();
+};
+const cmpReady = async (p) => {
+  await p.goto(`${base()}/p/${book.slug}/d/${cutDoc}`);
+  await p.waitForSelector(".scriobh-prose");
+  await waitFor(() => p.evaluate(() => !!(window.scriobh && window.scriobh.inspector && window.scriobh.write)), "the inspector script", 10000);
+};
+const caret = (p) => p.evaluate(() => { const st = window.scriobh.write.editor.view.state.selection; return { anchor: st.anchor, head: st.head, y: Math.round(window.scrollY) }; });
+
+await kit.test("versions: Compare shows the changes on the page, read only, and Back to my text gives the page back as it was", async () => {
+  const p = page();
+  await cmpReady(p);
+  // A change to compare, and the caret far down the page.
+  const para = p.locator(".scriobh-prose p", { hasText: "Paragraph 30 " });
+  await para.scrollIntoViewIfNeeded();
+  await para.click();
+  await p.keyboard.press("End");
+  await p.keyboard.type(" Fresh words here.");
+  await waitFor(async () => (await stored(cutDoc)).content.includes("Fresh words here"), "the change to be saved", 10000);
+  await panel(p, "Versions"); // the drawer opens first: the page settles its scroll to keep the caret clear of it, and that is the place to come back to
+  await p.waitForTimeout(800);
+  const before = await caret(p), mdBefore = await text(), revBefore = (await stored(cutDoc)).revision;
+  ok(before.y > 300, "the page is scrolled down: " + before.y);
+  const ways = ["the notice", "the drawer", "Esc from the drawer", "Esc from the page"];
+  for (const way of ways) {
+    await cmpOpen(p);
+    ok(await p.locator("#cmp-page").isVisible() && !(await p.locator(".scriobh-prose").isVisible()), way + ": the comparison stands where the text was");
+    ok((await p.locator("#cmp-page ins").allInnerTexts()).join(" ").includes("Fresh words here"), way + ": what was added is underlined in the text");
+    ok((await p.locator("#cmp-page .chg").count()) >= 1, way + ": the changed paragraph has its bar");
+    const bar = await p.locator("#nb-cmp").innerText();
+    ok(/read only/.test(bar) && /Back to my text/.test(bar), way + ": the notice line says it is read only: " + bar);
+    ok(/underlined/.test(await p.locator("#ipanel-versions").innerText()), way + ": the drawer says how the changes are marked");
+    for (const name of ["Read it", "Changes by word", "By paragraph", "Go back to this version", "Back to my text"]) ok(await p.getByRole("button", { name, exact: true }).first().isVisible(), way + ": the drawer has " + name);
+    eq(await p.locator("#doc-title").evaluate((e) => e.readOnly), true, way + ": the title is read only too");
+    // Nothing typed, no command, no edit from outside gets into the text.
+    await p.locator("#cmp-page").click();
+    await p.keyboard.type("zzz");
+    await p.keyboard.press(`${MOD}+b`);
+    await p.keyboard.press(`${MOD}+e`);
+    await p.evaluate(() => { const ed = window.scriobh.write.editor; ed.view.dispatch(ed.view.state.tr.insertText("QQQ", 1)); ed.exec("bold"); });
+    await p.waitForTimeout(900);
+    eq(await text(), mdBefore, way + ": the text did not change");
+    eq(await p.evaluate(() => window.scriobh.write.editor.mode()), "rich", way + ": still the text view");
+    eq((await stored(cutDoc)).revision, revBefore, way + ": nothing was saved");
+    if (way === "the notice") await p.locator("#nb-cmp").getByRole("button", { name: "Back to my text" }).click();
+    else if (way === "the drawer") await p.locator("#ipanel-versions").getByRole("button", { name: "Back to my text" }).click();
+    else if (way === "Esc from the drawer") { await p.locator("#ipanel-versions .cmp-hd").focus(); await p.keyboard.press("Escape"); }
+    else { await p.locator("#cmp-page").focus(); await p.keyboard.press("Escape"); }
+    await p.locator("#cmp-page").waitFor({ state: "detached" });
+    ok(await p.locator(".scriobh-prose").isVisible(), way + ": the text is back");
+    ok(await p.locator("#inspector.is-open").count() === 1, way + ": the drawer is still open");
+    eq(await p.locator("#nb-cmp").count(), 0, way + ": the notice is gone");
+    eq(await p.locator("#doc-title").evaluate((e) => e.readOnly), false, way + ": the title is writable again");
+    const after = await caret(p);
+    eq(after.anchor + "," + after.head, before.anchor + "," + before.head, way + ": the caret is where it was");
+    ok(Math.abs(after.y - before.y) <= 2, way + ": the page is scrolled as it was: " + before.y + " then " + after.y);
+    ok(await p.evaluate(() => !!document.activeElement.closest(".scriobh-prose")), way + ": the caret is in the text");
+    eq(await text(), mdBefore, way + ": the text is as it was");
+    eq((await stored(cutDoc)).revision, revBefore, way + ": still nothing saved");
+  }
+  // And typing goes on at the caret.
+  await p.keyboard.type("Q");
+  const c = await p.evaluate(() => { const v = window.scriobh.write.editor.view, h = v.state.selection.head; return v.state.doc.textBetween(h - 1, h); });
+  eq(c, "Q", "a typed letter lands at the caret");
+  await waitFor(async () => (await stored(cutDoc)).content.includes("Fresh words here.Q"), "the letter to be saved", 10000);
+});
+
+await kit.test("versions: Read it and By paragraph", async () => {
+  const p = page();
+  await cmpReady(p);
+  await cmpOpen(p);
+  await p.getByRole("button", { name: "By paragraph", exact: true }).click();
+  await waitFor(() => p.getByRole("button", { name: "By paragraph", exact: true }).getAttribute("aria-pressed").then((v) => v === "true"), "paragraph mode");
+  ok((await p.locator("#cmp-page ins, #cmp-page del").count()) > 0, "whole paragraphs are marked");
+  eq(await p.evaluate(() => document.activeElement && document.activeElement.textContent), "By paragraph", "focus stays on the choice");
+  await p.getByRole("button", { name: "Read it", exact: true }).click();
+  await waitFor(() => p.locator("#nb-cmp").innerText().then((t) => /^Reading/.test(t)), "the notice to say Reading");
+  eq(await p.locator("#cmp-page ins, #cmp-page del").count(), 0, "reading has no marks");
+  ok((await p.locator("#cmp-page").innerText()).includes("Paragraph 40 holds"), "the version's own text is on the page");
+  await p.keyboard.press("Escape");
+  await p.locator("#cmp-page").waitFor({ state: "detached" });
+});
+
+await kit.test("versions: text typed a moment ago is saved first; text that cannot be saved stops the comparison and is kept", async () => {
+  const p = page();
+  await cmpReady(p);
+  await p.locator(".scriobh-prose").click();
+  await p.keyboard.press(`${MOD}+End`);
+  await p.keyboard.type(" Typed a moment ago.");
+  await cmpOpen(p); // no wait: the save is still pending when Compare is pressed
+  ok((await p.locator("#cmp-page").innerText()).includes("Typed a moment ago."), "the text typed a moment ago is on the compared page");
+  ok((await stored(cutDoc)).content.includes("Typed a moment ago."), "and it was saved");
+  await p.keyboard.press("Escape");
+  await p.locator("#cmp-page").waitFor({ state: "detached" });
+  ok((await text()).includes("Typed a moment ago."), "and it is in the editor");
+  // The save is refused by the network: Compare does not start, and nothing is lost.
+  kit.allowed.push(/ERR_FAILED/); // the refused saves are the point of this step
+  await p.route("**/api/v1/docs/**", (r) => (r.request().method() === "PATCH" ? r.abort() : r.continue()));
+  await p.locator(".scriobh-prose").click();
+  await p.keyboard.press(`${MOD}+End`);
+  await p.keyboard.type(" Held back words.");
+  await p.locator("li.ver-item", { hasText: "Before a large cut" }).first().getByRole("button", { name: /^Compare the version/ }).click();
+  await p.getByText(/not saved yet, so nothing was compared/).waitFor();
+  eq(await p.locator("#cmp-page").count(), 0, "no comparison");
+  ok(await p.locator(".scriobh-prose").isVisible(), "the text is still the page");
+  ok((await text()).includes("Held back words."), "the unsaved words are still in the editor");
+  await p.unroute("**/api/v1/docs/**");
+  await p.evaluate(() => window.scriobh.write.flushAll());
+  await waitFor(async () => (await stored(cutDoc)).content.includes("Held back words."), "the held-back words to be saved once the network is back", 20000);
+});
+
+await kit.test("versions: Go back to this version, from the comparison, with its Undo", async () => {
+  const p = page();
+  await cmpReady(p);
+  await cmpOpen(p);
+  await p.getByRole("button", { name: "Go back to this version", exact: true }).click();
+  await waitFor(async () => !(await text()).includes("Fresh words here"), "the editor to hold the older text", 10000);
+  await p.locator("#cmp-page").waitFor({ state: "detached" });
+  ok(await p.locator(".scriobh-prose").isVisible(), "the page is the text again");
+  await waitFor(async () => !(await stored(cutDoc)).content.includes("Fresh words here"), "the server to hold the older text", 10000);
+  await p.locator("#toasts").getByRole("button", { name: "Undo", exact: true }).click();
+  await waitFor(async () => (await text()).includes("Fresh words here") && (await text()).includes("Held back words."), "Undo to bring back the text from before", 10000);
+  await waitFor(async () => (await stored(cutDoc)).content.includes("Held back words."), "the server to hold it again", 10000);
+});
+
+await kit.test("phone: Compare on the page with the drawer as the sheet", async () => {
+  const ctx = await kit.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const p = await ctx.newPage();
+  kit.watch(p, "phone compare");
+  await p.goto(`${base()}/auth/login`);
+  await p.goto(`${base()}/p/${book.slug}/d/${cutDoc}`);
+  if (/auth|dev-idp/.test(p.url())) {
+    await p.getByRole("button", { name: /Sign in as writer/ }).click();
+    await p.waitForURL((u) => !/dev-idp|auth/.test(u.pathname));
+    await p.goto(`${base()}/p/${book.slug}/d/${cutDoc}`);
+  }
+  await p.waitForSelector(".scriobh-prose");
+  await waitFor(() => p.evaluate(() => !!(window.scriobh && window.scriobh.inspector)), "the inspector script", 10000);
+  await kit.more(p); await p.locator("#account").getByRole("button", { name: "History", exact: true }).tap(); // History in the strip's More (DESIGN.md "The phone")
+  await p.locator("li.ver-item", { hasText: "Before a large cut" }).first().getByRole("button", { name: /^Compare the version/ }).tap();
+  await p.locator("#cmp-page").waitFor();
+  const box = await p.locator("#inspector").boundingBox();
+  ok(box && box.y > 200, "the drawer is the sheet at the bottom: " + JSON.stringify(box));
+  eq(await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false, "no sideways scroll");
+  ok((await p.locator("#cmp-page ins, #cmp-page del").count()) > 0, "the changes are on the page");
+  const small = await p.evaluate(() => [...document.querySelectorAll("#inspector button")].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (r.height < 43.5 || r.width < 43.5); }).map((b) => b.textContent.trim()));
+  ok(small.length === 0, "touch targets under 44 px: " + small.join(", "));
+  const back = p.locator("#ipanel-versions").getByRole("button", { name: "Back to my text", exact: true });
+  await back.scrollIntoViewIfNeeded();
+  const r = await back.boundingBox();
+  ok(r && r.y + r.height <= 844 && r.x >= 0 && r.x + r.width <= 390, "Back to my text is on the screen: " + JSON.stringify(r));
+  await back.tap();
+  await p.locator("#cmp-page").waitFor({ state: "detached" });
+  ok(await p.locator(".scriobh-prose").isVisible(), "the text is back");
+  await ctx.close();
 });
 
 await kit.test("wiki links: completion, found and missing, create a note, follow", async () => {
@@ -255,7 +409,9 @@ await kit.test("inspector: details are saved with the revision, backlinks and li
   const fromDoc = p.locator("#il-in li");
   await waitFor(async () => (await fromDoc.count()) >= 1, "a backlink from the chapter that links here");
   ok((await fromDoc.first().innerText()).includes("The Quiet Harbour"), "the backlink names the linking chapter: " + (await fromDoc.first().innerText()));
+  await kit.tab(p, "notes"); // the synopsis is in Notes since Instrument I3; the rest stays in Details
   await p.locator("#in-syn-s").fill("Where the boats come in.");
+  await kit.tab(p, "details");
   await p.locator("#in-status").selectOption("revise");
   await p.locator("#in-target").fill("1200");
   await p.locator("#in-pov").fill("Marta");
@@ -276,7 +432,9 @@ await kit.test("inspector: details are saved with the revision, backlinks and li
   await open(`/p/${book.slug}/d/${harbour}`);
   await panel(p, "Details");
   eq(await p.locator("#in-syn-s").inputValue(), "Where the boats come in.", "synopsis after reload");
+  eq(await p.locator("#ipanel-details #in-syn-s").count(), 0, "and it is in Notes, not in Details");
   // Escape closes it and returns focus to the button that opened it.
+  await kit.tab(p, "notes");
   await p.locator("#in-syn-s").focus();
   await p.keyboard.press("Escape");
   eq(await p.evaluate(() => document.activeElement.id), "insp-open", "focus returns to the opener");
@@ -315,12 +473,14 @@ await kit.test("front and back matter come from the add menu and are not numbere
   await p.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await p.waitForSelector(".scriobh-prose");
   await sleep(300);
+  await kit.rail(p); // the add button is in the rail's open contents (Instrument I2)
   await p.locator("#add-btn").click();
   const before = p.url();
   await p.getByRole("menuitem", { name: "Add front matter" }).click();
   await p.waitForURL((u) => u.href !== before && /\/d\/doc_/.test(u.pathname));
   await p.waitForSelector(".scriobh-prose");
   await sleep(300);
+  await kit.rail(p);
   await p.locator("#add-btn").click();
   const before2 = p.url();
   await p.getByRole("menuitem", { name: "Add back matter" }).click();
@@ -340,7 +500,7 @@ await kit.test("the today figure follows the saves and the wiki list does not re
   await p.keyboard.press(`${MOD}+End`);
   const box = await p.locator(".scriobh-prose").boundingBox();
   await p.keyboard.type(" Twenty brand new words to count toward the day: one two three four five six seven eight nine ten.");
-  await waitFor(async () => (await p.locator("#st-today").isVisible()) && /Today \d+/.test(await p.locator("#st-today").innerText()), "the today figure", 12000);
+  await waitFor(async () => /Today \d+/.test(await p.locator("#st-today").textContent()), "the today figure, in the count's menu", 12000);
   const after = await p.locator(".scriobh-prose").boundingBox();
   eq(Math.round(after.x), Math.round(box.x), "the page did not move sideways");
 });
@@ -374,7 +534,7 @@ await kit.test("phone: the inspector is a bottom sheet and the Versions panel fi
   }
   await p.waitForSelector(".scriobh-prose");
   await waitFor(() => p.evaluate(() => !!(window.scriobh && window.scriobh.inspector)), "the inspector script", 10000);
-  await p.getByRole("button", { name: "Versions", exact: true }).tap();
+  await kit.more(p); await p.locator("#account").getByRole("button", { name: "History", exact: true }).tap(); // History in the strip's More (DESIGN.md "The phone")
   const box = await p.locator("#inspector").boundingBox();
   ok(box && box.width >= 380 && box.y > 200, "the inspector is a sheet at the bottom: " + JSON.stringify(box));
   await p.getByRole("button", { name: /^Yesterday/ }).tap();

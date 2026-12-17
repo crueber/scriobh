@@ -1,0 +1,13 @@
+{{/* The words of Finish (docs/DESIGN.md, "Finish"): plain links, one page each, with the word of this page current. Each link keeps the gate of its page:
+  Cover and Editions answer every member of the book, the rest only an owner or an editor, so a reader sees two words and the others are not offered.
+  Takes P (the page, for its words), Slug, At (manuscript, cover, editions, export, kindle or site) and Role. */}}
+{{define "finish-words"}}{{$p := .P}}{{$at := .At}}{{$can := or (eq .Role "") (eq .Role "owner") (eq .Role "editor")}}
+<nav class="words" aria-label="{{$p.T "fin.words"}}">
+  {{if $can}}<a href="/p/{{.Slug}}/compile"{{if eq $at "manuscript"}} aria-current="page"{{end}}>{{$p.T "fin.w.manuscript"}}</a>{{end}}
+  <a href="/p/{{.Slug}}/cover"{{if eq $at "cover"}} aria-current="page"{{end}}>{{$p.T "fin.w.cover"}}</a>
+  <a href="/p/{{.Slug}}/editions"{{if eq $at "editions"}} aria-current="page"{{end}}>{{$p.T "fin.w.editions"}}</a>
+  {{if $can}}<a href="/p/{{.Slug}}/export"{{if eq $at "export"}} aria-current="page"{{end}}>{{$p.T "fin.w.export"}}</a>
+  <a href="/p/{{.Slug}}/kindle"{{if eq $at "kindle"}} aria-current="page"{{end}}>{{$p.T "fin.w.kindle"}}</a>
+  <a href="/p/{{.Slug}}/site"{{if eq $at "site"}} aria-current="page"{{end}}>{{$p.T "fin.w.site"}}</a>
+  <a href="/p/{{.Slug}}/git">{{$p.T "fin.w.git"}}</a>{{end}}
+</nav>{{end}}

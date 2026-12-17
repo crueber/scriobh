@@ -421,13 +421,13 @@ func TestKeyListShowsProjectsWithAPassphrase(t *testing.T) {
 	if r2.Code != http.StatusForbidden {
 		t.Fatalf("a key at a protected project (the owner does not accept keys): %d", r2.Code)
 	}
-	b := s.do(w.editor, "GET", "/settings", "").Body.String()
+	b := s.do(w.editor, "GET", "/settings/agents", "").Body.String()
 	if !strings.Contains(b, "Gate Book") || !strings.Contains(b, "1 refused") || !strings.Contains(b, "unless its owner allows keys") {
 		t.Errorf("the key list does not show the project the key met:\n%s", regexp.MustCompile(`(?s)<section id="keys".*?</section>`).FindString(b))
 	}
 }
 
-// Every word on the passphrase and cover, Compendium management and search-by-meaning screens comes from the catalogue: in the
+// Every word on the passphrase and cover, Canon management and search-by-meaning screens comes from the catalogue: in the
 // pseudo-locale (every letter accented) no run of plain English is left. The right-to-left variant is looked at in
 // scripts/e2e-gate.mjs, since only a browser can say whether it reads right.
 func TestThePseudoLocaleLeavesNoEnglishOnThePhase7PrivacyPages(t *testing.T) {
@@ -470,7 +470,7 @@ func TestThePseudoLocaleLeavesNoEnglishOnThePhase7PrivacyPages(t *testing.T) {
 			return regexp.MustCompile(`(?s)<p>.*?</p>|<span class="fine">.*?</span>`).ReplaceAllString(h, " ")
 		})
 		body = regexp.MustCompile(`(?s)<h1 id="search-title">.*?</h1>`).ReplaceAllString(body, " ")
-		body = strings.ReplaceAll(body, `aria-label="Search this project"`, "") // the words-mode form, older than this work
+		body = strings.ReplaceAll(body, `aria-label="Search this book"`, "") // the words-mode form, older than this work
 		for _, w := range englishIn(body) {
 			t.Errorf("%s: %q is plain English in the pseudo-locale", name, w)
 		}

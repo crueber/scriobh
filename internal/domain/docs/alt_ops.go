@@ -718,6 +718,9 @@ type AltChooseIn struct {
 // DocID lets the registry find the owning project.
 func (in AltChooseIn) DocID() string { return in.ID }
 
+// altRunNote starts the note of every version a choice records: a run of choices keeps one version (commitOpts.Run).
+const altRunNote = "Alternative ("
+
 func altChoose(c *ops.Ctx, l *leases, in AltChooseIn) (AltMut, error) {
 	var out AltMut
 	err := c.DB().WithTx(c, func(tx *sql.Tx) error {
@@ -762,8 +765,8 @@ func altChoose(c *ops.Ctx, l *leases, in AltChooseIn) (AltMut, error) {
 		if err != nil {
 			return err
 		}
-		note := fmt.Sprintf("Alternative (%s): wording %d of %d", it.Scope, target+1, len(it.Variants))
-		out, err = s.finish(body, items, commitOpts{Reason: revisions.ReasonAlternative, Note: note, NoCredit: true}, "choose", it.ID, in.WithContent)
+		note := fmt.Sprintf("%s%s): wording %d of %d", altRunNote, it.Scope, target+1, len(it.Variants))
+		out, err = s.finish(body, items, commitOpts{Reason: revisions.ReasonAlternative, Note: note, NoCredit: true, Run: altRunNote}, "choose", it.ID, in.WithContent)
 		out.Replaced = rep
 		return err
 	})

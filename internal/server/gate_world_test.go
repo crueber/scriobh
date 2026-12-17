@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/auth"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/timeline"
 	"github.com/crueber/scriobh/internal/ops"
@@ -27,7 +27,7 @@ import (
 type gateWorld struct {
 	s                                      *Server
 	owner, owner2, editor, admin, outsider caller
-	pid, slug, docID, compID, entID        string
+	pid, slug, docID, canonID, entID       string
 	pass                                   string
 	needles                                []string
 	wordCount                              *regexp.Regexp
@@ -100,12 +100,12 @@ func newGateWorld(t *testing.T, s *Server) *gateWorld {
 	w.docID = gateID(t, rec)
 	w.must(t, w.post(t, w.owner, base+"/docs", `{"title":"Zqchapter two","kind":"chapter","content":"Zqprivate words."}`), "doc 2")
 	// a bible, an entity the text mentions, a book override and a timeline event told by the chapter
-	comp, err := s.Reg.Call(ctx, ownerP, "compendium.create", compendiums.CreateIn{Name: "Gate Bible", ProjectID: w.pid})
+	comp, err := s.Reg.Call(ctx, ownerP, "canon.create", canons.CreateIn{Name: "Gate Bible", ProjectID: w.pid})
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.compID = comp.(compendiums.Item).Item.ID
-	ent, err := s.Reg.Call(ctx, ownerP, "entity.create", entities.CreateIn{ID: w.compID, Kind: "character", Name: "Heroine"})
+	w.canonID = comp.(canons.Item).Item.ID
+	ent, err := s.Reg.Call(ctx, ownerP, "entity.create", entities.CreateIn{ID: w.canonID, Kind: "character", Name: "Heroine"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func newGateWorld(t *testing.T, s *Server) *gateWorld {
 	}
 	// touch the chapter again so the index sees the entity
 	w.must(t, s.do(w.owner, "PATCH", "/api/v1/docs/"+w.docID, `{"content":`+jsonString(body+" Heroine again.")+`,"base_revision":1}`), "doc update")
-	evOut, err := s.Reg.Call(ctx, ownerP, "timeline.event.create", timeline.CreateIn{ID: w.compID, Title: "The crossing", StoryDate: "1990"})
+	evOut, err := s.Reg.Call(ctx, ownerP, "timeline.event.create", timeline.CreateIn{ID: w.canonID, Title: "The crossing", StoryDate: "1990"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,7 @@
 // Everything goes through the REST API, a few requests at a time.
 //
 // As a module:  import { seedResearch } from "./seed-research.mjs"; await seedResearch({ api, ctx, owner: "projects", id, n })
-// As a script:  node scripts/seed-research.mjs [N]   (starts a server, seeds a project and a Compendium, and prints the
+// As a script:  node scripts/seed-research.mjs [N]   (starts a server, seeds a project and a Canon, and prints the
 //               research page's server time and DOM weight for each at N notes)
 import { pathToFileURL } from "node:url";
 
@@ -53,8 +53,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const kit = await createKit("seed-research");
   const { ctx, page } = await kit.signedIn();
   const p = (await kit.api(ctx, "POST", "/api/v1/projects", { title: "Research at scale", kind: "novel" })).json.item;
-  const c = (await kit.api(ctx, "POST", "/api/v1/compendiums", { name: "Research at scale bible" })).json.item;
-  for (const [owner, o, path] of [["projects", p, `/p/${p.slug}/research`], ["compendiums", c, `/c/${c.slug}/research`]]) {
+  const c = (await kit.api(ctx, "POST", "/api/v1/canons", { name: "Research at scale bible" })).json.item;
+  for (const [owner, o, path] of [["projects", p, `/p/${p.slug}/research`], ["canons", c, `/c/${c.slug}/research`]]) {
     await seedResearch({ api: kit.api, ctx, owner, id: o.id, n, log: (m) => console.log(`${owner}: ${m}`) });
     for (const [label, url] of [["list", path], ["board", path + "/board"], ["tags", path + "/tags"]]) {
       const times = [];

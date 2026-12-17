@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// End-to-end test of research and the scratchpad in a real Chromium, for a project and for a Compendium:
+// End-to-end test of research and the scratchpad in a real Chromium, for a project and for a Canon:
 // folders, notes and clippings; moves by button; trash and restore; tags and the tag filter; the board by
 // keyboard; a save that meets newer text (both choices); a draft that survives a failed save; the clipping
 // click-through; search; the private pad (autosave, reload, conflict, sign-out flush); a reader's read-only
@@ -17,10 +17,10 @@ const { ctx: main, page: pg } = await kit.signedIn();
 kit.main = pg;
 
 const P = (await api(main, "POST", "/api/v1/projects", { title: "Tidewater research", kind: "novel" })).json.item;
-const C = (await api(main, "POST", "/api/v1/compendiums", { name: "Tidewater Bible" })).json.item;
+const C = (await api(main, "POST", "/api/v1/canons", { name: "Tidewater Bible" })).json.item;
 const owners = [
   { name: "project", page: `/p/${P.slug}`, api: `/api/v1/projects/${P.id}`, plural: "projects", id: P.id },
-  { name: "Compendium", page: `/c/${C.slug}`, api: `/api/v1/compendiums/${C.id}`, plural: "compendiums", id: C.id },
+  { name: "Canon", page: `/c/${C.slug}`, api: `/api/v1/canons/${C.id}`, plural: "canons", id: C.id },
 ];
 
 // A reader on both, who has signed in once so that they exist.

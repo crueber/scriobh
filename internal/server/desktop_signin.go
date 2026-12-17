@@ -574,6 +574,25 @@ func (s *Server) signinProve(w http.ResponseWriter, r *http.Request, rec *signin
 	s.signinPlain(w, r, http.StatusOK, "desktop.id_ticket_done_h", "desktop.id_ticket_done_p", "")
 }
 
+// signinPlainStyle is the one inline style block of the plain page. The listener serves no stylesheet, font or picture, so the
+// page carries its own few rules: system fonts, and the kit's paper, ink, quiet ink and accent copied in as colours, with the
+// dark pair under prefers-color-scheme. The response's Content-Security-Policy allows exactly this block, by its hash, and
+// nothing else inline (signinPlainCSP). Change a byte here and the hash follows; a test pins both.
+const signinPlainStyle = `:root{color-scheme:light dark}
+body{margin:0;background:#f4eddd;color:#2a251d;font:18px/1.55 Georgia,"Times New Roman",serif}
+main{max-width:30rem;margin:16vh auto 0;padding:2rem 1.5rem 0;border-top:2px solid #33623f}
+h1{font-weight:400;font-size:2rem;line-height:1.15;letter-spacing:-.01em;margin:0 0 .7rem;overflow-wrap:anywhere}
+p{margin:0;color:#665d4c}
+@media (prefers-color-scheme:dark){body{background:#1b1814;color:#dbd2bf}main{border-top-color:#93bfa0}p{color:#a39a87}}
+`
+
+// signinPlainCSP is the listener's policy for the plain page: the same as every other answer's, except that style-src names
+// the hash of signinPlainStyle in place of 'self'. No script, font or picture is allowed, as before.
+var signinPlainCSP = func() string {
+	sum := sha256.Sum256([]byte(signinPlainStyle))
+	return strings.Replace(csp, "style-src 'self'", "style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'", 1)
+}()
+
 // signinPlainPage is the whole of what the listener shows a browser: a heading and a sentence, with nothing loaded
 // from anywhere (the listener serves no stylesheet, script or picture).
 var signinPlainPage = template.Must(template.New("signin").Parse(`<!doctype html>
@@ -585,6 +604,7 @@ var signinPlainPage = template.Must(template.New("signin").Parse(`<!doctype html
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>{{.Heading}}</title>
+<style>` + signinPlainStyle + `</style>
 </head>
 <body>
 <main>
@@ -604,6 +624,7 @@ func (s *Server) signinPlain(w http.ResponseWriter, r *http.Request, status int,
 	var b strings.Builder
 	_ = signinPlainPage.Execute(&b, map[string]string{"Lang": lang, "Dir": dir, "Heading": i18n.Default.T(lang, headingKey), "Message": message})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", signinPlainCSP)
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(b.String()))
 }

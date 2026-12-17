@@ -30,7 +30,7 @@ func rereviewTitle() string { rereviewN++; return fmt.Sprintf("Rereview %d", rer
 // cannot tell them apart. The first suggestion accepted is applied by its stored
 // position (the revision is unchanged); every later one is found again by context
 // alone, exactly once. If the first accepted is the "dog " deletion, both "cat"s are
-// still there when the second is looked for, and it is refused with "Reject it and
+// still there when the second is looked for, and it is refused with "Dismiss it and
 // ask for a new one". PlaceableAfterOthers asks only about the state with ALL the
 // others applied, where one "cat" is left. Of the six orders, two fail. (A generator
 // of changes 30 to 80 characters apart in repeated text found 1 to 5 such documents

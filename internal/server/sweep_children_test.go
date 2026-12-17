@@ -27,12 +27,12 @@ func childFor(name string) (string, bool) {
 }
 
 // sweepFixtures (re)creates the research note, tag and attachment the sweeps
-// use under one owner, as the owner. kind is "project" or "compendium".
+// use under one owner, as the owner. kind is "project" or "canon".
 func (s *Server) sweepFixtures(t *testing.T, owner caller, kind, id string) {
 	t.Helper()
 	base := "/api/v1/projects/" + id
-	if kind == "compendium" {
-		base = "/api/v1/compendiums/" + id
+	if kind == "canon" {
+		base = "/api/v1/canons/" + id
 	}
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		rec := s.do(owner, method, path, body)
@@ -105,33 +105,33 @@ func (s *Server) sweepFixtures(t *testing.T, owner caller, kind, id string) {
 		s.editionFixtures(t, id)
 		s.importSourceFixture(t, id)
 	}
-	if kind == "compendium" {
+	if kind == "canon" {
 		s.changeFixture(t, owner, id)
 	}
 }
 
-// changeFixture makes one recorded split of the Compendium (once), so the ops that name a change have one to read.
+// changeFixture makes one recorded split of the Canon (once), so the ops that name a change have one to read.
 func (s *Server) changeFixture(t *testing.T, owner caller, cid string) {
 	t.Helper()
 	var l struct{ Items []struct{ ID string } }
-	_ = json.Unmarshal(s.do(owner, "GET", "/api/v1/compendiums/"+cid+"/changes", "").Body.Bytes(), &l)
+	_ = json.Unmarshal(s.do(owner, "GET", "/api/v1/canons/"+cid+"/changes", "").Body.Bytes(), &l)
 	if len(l.Items) == 0 {
-		rec := s.do(owner, "POST", "/api/v1/compendiums/"+cid+"/entities", `{"kind":"item","name":"Moved by the sweep"}`)
+		rec := s.do(owner, "POST", "/api/v1/canons/"+cid+"/entities", `{"kind":"item","name":"Moved by the sweep"}`)
 		var e struct{ Item struct{ ID string } }
 		if rec.Code >= 300 || json.Unmarshal(rec.Body.Bytes(), &e) != nil {
 			t.Fatalf("change fixture entity: %d %s", rec.Code, rec.Body)
 		}
 		body := `{"name":"Split by the sweep","entity_ids":["` + e.Item.ID + `"]}`
 		var pv struct{ Plan struct{ Fingerprint string } }
-		rec = s.do(owner, "POST", "/api/v1/compendiums/"+cid+"/split/preview", body)
+		rec = s.do(owner, "POST", "/api/v1/canons/"+cid+"/split/preview", body)
 		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &pv) != nil {
 			t.Fatalf("change fixture preview: %d %s", rec.Code, rec.Body)
 		}
-		rec = s.do(owner, "POST", "/api/v1/compendiums/"+cid+"/split", `{"name":"Split by the sweep","entity_ids":["`+e.Item.ID+`"],"fingerprint":"`+pv.Plan.Fingerprint+`"}`)
+		rec = s.do(owner, "POST", "/api/v1/canons/"+cid+"/split", `{"name":"Split by the sweep","entity_ids":["`+e.Item.ID+`"],"fingerprint":"`+pv.Plan.Fingerprint+`"}`)
 		if rec.Code != 201 {
 			t.Fatalf("change fixture split: %d %s", rec.Code, rec.Body)
 		}
-		_ = json.Unmarshal(s.do(owner, "GET", "/api/v1/compendiums/"+cid+"/changes", "").Body.Bytes(), &l)
+		_ = json.Unmarshal(s.do(owner, "GET", "/api/v1/canons/"+cid+"/changes", "").Body.Bytes(), &l)
 	}
 	if len(l.Items) > 0 {
 		sweepChildren["change_id"] = l.Items[0].ID

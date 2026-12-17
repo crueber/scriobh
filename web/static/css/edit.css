@@ -1,0 +1,58 @@
+/* Edit mode, the left side (Instrument I6 part A, F-1369). Fetched by js/mode.js only when body.mode-edit is set. From 1280 px, when the page leaves
+   room (js/edit.js sets edit-wide and --edit-left, at most 396 px, always left of the title), the rail is pinned open as one column: the binder (the
+   rail's rows, drawn whole) over the chapter's cast. The page column never moves: the column is fixed and the page is centred as it always was. */
+body.write.edit-wide .rail { top: var(--header-h); width: var(--edit-left); padding: 0; overflow: hidden auto; border-right: 1px solid var(--line); background: var(--surface-2); }
+body.write.edit-wide .notices { left: var(--edit-left); }
+body.write.edit-wide .fmtbar { padding-left: calc(var(--edit-left) + var(--s-4)); } /* the column is over the bar's left end: its first buttons start where the page does */
+body.write.edit-wide .rail :is(.tree-cover, .guide, .twist, .tree-foot, .tree-goal) { display: none; }
+body.write.edit-wide .rail-head { padding: 14px 14px 4px 20px; }
+body.write.edit-wide .rail-filter { padding: 0 14px 6px 20px; }
+body.write.edit-wide .rail .tree-slot { flex: 0 1 auto; max-height: 44%; overflow: auto; }
+body.write.edit-wide .rail .tree-row { min-height: 34px; padding-inline: 14px 14px; border-radius: 0; }
+
+/* the binder: a mark by status (solid, dashed for Outline, dotted for Idea), the whole title, the status and the words. It is the opened rail's own markup,
+   in the column, in the sheet a phone brings up, and in the panel from 1024 px */
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) .tree-row { height: auto; min-height: var(--tree-row-h); padding-block: 5px; }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) .tree-link { gap: 10px; }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) .tree-link::before { content: ""; flex: none; width: 12px; border-top: 1px solid var(--fg-2); }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) [data-status="outline"] .tree-link::before { border-top-style: dashed; }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) [data-status="idea"] .tree-link::before { border-top-style: dotted; }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) [data-kind="part"] .tree-link::before { width: 20px; border-top-width: 2px; }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) [data-kind$="_matter"] .tree-link::before { width: 4px; height: 4px; border: 0; border-radius: 50%; background: var(--fg-2); }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) .tree-row.is-current .tree-link::before { width: 26px; border-top-width: 2px; border-top-color: var(--accent); }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) .tree-title { flex: 1; overflow: visible; white-space: normal; font: 400 16px/1.25 var(--font-prose); }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) .tree-count:not(.tree-goal) { display: inline; visibility: visible; margin: 0 0 0 var(--s-2); font: 400 12px/1 var(--font-ui); color: var(--fg-2); }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) .tree-count[data-st]:not([data-st=""])::before { content: attr(data-st) " \00b7  "; }
+body.write.mode-edit .rail:is(.is-open, .rail-on, :hover, :focus-within) [data-kind="part"] .tree-count { display: none; }
+
+/* the cast */
+.edit-back { display: none; }
+body.write.mode-edit .edit-back:not([hidden]) { display: block; margin: 8px 14px 0 20px; min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--fg-2); font: var(--text-xs)/1 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+.edit-cast:focus { outline: none; }
+.edit-cast { display: none; }
+body.write.edit-wide .edit-cast { display: block; flex: 1 0 12em; overflow: auto; border-top: 1px solid var(--line); font-family: var(--font-ui); }
+.ecast .lh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 20px 8px; }
+.ecast .lh.tight { padding-top: 10px; }
+.ecast .caps { font: 500 var(--text-xs)/var(--lh-xs) var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ecast .lh .r { font-size: var(--text-xs); color: var(--fg-2); }
+.ecast .scene { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; margin: 0; padding: 0 14px 10px 20px; }
+.ecast .scene dd { margin: 0; min-width: 0; }
+.ecast .scene b { font: 500 15px/1.3 var(--font-prose); }
+.ecast button { min-height: 28px; padding: 0 4px; border: 0; background: none; color: var(--fg-2); font: inherit; font-size: var(--text-xs); text-decoration: underline; text-underline-offset: 3px; }
+.ecast button:hover { color: var(--fg); }
+.ecast .ce { padding: 12px 14px 12px 20px; border-top: 1px solid var(--line-2); }
+.ecast .ce .h { display: flex; align-items: center; gap: 10px; }
+.ecast .ce .nm { flex: 1; min-width: 0; }
+.ecast .ce .nm b { display: block; font: 500 16px/1.2 var(--font-prose); }
+.ecast .ce .nm .caps { display: block; margin-top: 2px; font-size: 10px; }
+.ecast .ce .n { font-size: var(--text-xs); color: var(--fg-2); }
+.ecast .ce .s { margin: 7px 0 0; font-size: 14px; line-height: 1.4; }
+.ecast .ce .r { margin: 4px 0 0; font-size: var(--text-xs); line-height: 1.5; color: var(--fg-2); }
+.ecast .ce .w { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--fg-2); font-size: var(--text-xs); }
+.ecast .ce .map { position: relative; flex: none; width: 96px; height: 12px; }
+.ecast .ce .map::before { content: ""; position: absolute; inset: 6px 0 auto; border-top: 1px solid var(--fg-2); }
+.ecast .ce .map i { position: absolute; top: 1px; width: 2px; height: 10px; margin-left: -1px; background: var(--fg); }
+.ecast .ce .open { margin-left: auto; color: var(--fg); }
+.ecast .pad, .ecast .foot { margin: 0; padding: 10px 20px; }
+.ecast #lk-scene { display: none; }
+.edit-cast .lk { padding: 0; }

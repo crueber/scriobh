@@ -40,10 +40,10 @@ type Principal struct {
 	// cookie secret), so the session list can mark the current one.
 	SessionID string
 	// Key restrictions (Phase 3): scope is read, write or admin; a key may be
-	// pinned to one project or one compendium.
-	Scope        string
-	ProjectID    string
-	CompendiumID string
+	// pinned to one project or one canon.
+	Scope     string
+	ProjectID string
+	CanonID   string
 	// KeyID is the API key behind a key principal; empty for a session.
 	KeyID string
 }
@@ -60,10 +60,10 @@ const (
 	AuthWriter        AuthKind = "writer"        // instance writer or admin
 	AuthAdmin         AuthKind = "admin"         // instance admin
 	AuthProject       AuthKind = "project"       // membership with at least Role
-	// AuthCompendium is membership of a Compendium with at least Role.
-	// Compendium membership is separate from project membership: being on a
+	// AuthCanon is membership of a Canon with at least Role.
+	// Canon membership is separate from project membership: being on a
 	// project never grants it.
-	AuthCompendium AuthKind = "compendium"
+	AuthCanon AuthKind = "canon"
 )
 
 // Auth is an op's declared authorization. Every op must declare one; the
@@ -78,14 +78,14 @@ type Auth struct {
 	// the console's ops, whose existence is no business of anyone else.
 	Hidden bool `json:"hidden,omitempty"`
 
-	// Resolve finds the project (or, for AuthCompendium, the Compendium) an op
+	// Resolve finds the project (or, for AuthCanon, the Canon) an op
 	// acts on when its input does not carry that id (a document id, an entity
 	// id). It must look the id up in the database and return ok=false when the
 	// object does not exist; the caller then gets the same 404 as for one they
 	// cannot see. A handler that takes a child id must still scope its queries
 	// by the resolved id.
 	Resolve func(ctx context.Context, env *Env, in any) (id string, ok bool) `json:"-"`
-	// RefuseTrashed makes authorizeInput answer 409 when the project or Compendium is in the trash. The registry
+	// RefuseTrashed makes authorizeInput answer 409 when the project or Canon is in the trash. The registry
 	// sets it for every write op that names one (see trashedOK and projectTrashedOK for the few that must still
 	// work there), after the role check, so a caller who may not see a trashed project still gets the 404.
 	RefuseTrashed bool `json:"-"`
@@ -98,28 +98,28 @@ type Auth struct {
 	GateExempt bool `json:"-"`
 }
 
-// RequireCompendium requires membership of the input's Compendium with at
-// least role. The input type must implement CompendiumRef.
-func RequireCompendium(role string) Auth { return Auth{Kind: AuthCompendium, Role: role} }
+// RequireCanon requires membership of the input's Canon with at
+// least role. The input type must implement CanonRef.
+func RequireCanon(role string) Auth { return Auth{Kind: AuthCanon, Role: role} }
 
-// RequireCompendiumVia is RequireCompendium for inputs that name a child
-// object (an entity): resolve finds the owning Compendium.
-func RequireCompendiumVia(role string, resolve func(ctx context.Context, env *Env, in any) (string, bool)) Auth {
-	return Auth{Kind: AuthCompendium, Role: role, Resolve: resolve}
+// RequireCanonVia is RequireCanon for inputs that name a child
+// object (an entity): resolve finds the owning Canon.
+func RequireCanonVia(role string, resolve func(ctx context.Context, env *Env, in any) (string, bool)) Auth {
+	return Auth{Kind: AuthCanon, Role: role, Resolve: resolve}
 }
 
-// CompendiumRef is implemented by op inputs that name a Compendium.
-type CompendiumRef interface{ CompendiumRef() string }
+// CanonRef is implemented by op inputs that name a Canon.
+type CanonRef interface{ CanonRef() string }
 
-// CompendiumRoleFunc resolves a user's role on a Compendium. ok is false when
+// CanonRoleFunc resolves a user's role on a Canon. ok is false when
 // it does not exist or the user has no access: the two are indistinguishable
 // on purpose. Instance admins act as owners, as they do for projects.
-type CompendiumRoleFunc func(ctx context.Context, userID, compendiumID string) (role string, ok bool)
+type CanonRoleFunc func(ctx context.Context, userID, canonID string) (role string, ok bool)
 
-// Pinned reports whether the key is restricted to one project or Compendium.
-// A project pin reaches that project and its primary Compendium; a Compendium
-// pin reaches that Compendium and no project. A key carries one pin, never both.
-func (p Principal) Pinned() bool { return p.ProjectID != "" || p.CompendiumID != "" }
+// Pinned reports whether the key is restricted to one project or Canon.
+// A project pin reaches that project and its primary Canon; a Canon
+// pin reaches that Canon and no project. A key carries one pin, never both.
+func (p Principal) Pinned() bool { return p.ProjectID != "" || p.CanonID != "" }
 
 // RequireProjectVia is RequireProject for inputs that name a child object.
 func RequireProjectVia(role string, resolve func(ctx context.Context, env *Env, in any) (string, bool)) Auth {
@@ -179,7 +179,7 @@ func GateRole(member ProjectRoleFunc, gate ProjectGateFunc) ProjectRoleFunc {
 }
 
 // needsInput reports whether authorization depends on the op's input.
-func (a Auth) needsInput() bool { return a.Kind == AuthProject || a.Kind == AuthCompendium }
+func (a Auth) needsInput() bool { return a.Kind == AuthProject || a.Kind == AuthCanon }
 
 // authorizeEarly checks everything that does not need the input. It is cheap
 // and runs before any request body is read.
@@ -194,11 +194,11 @@ func (r *Registry) authorizeEarly(p Principal, a Auth) error {
 	if a.SessionOnly && (p.KeyID != "" || (p.Via != "" && p.Via != "session" && p.Via != "cli")) {
 		return Forbidden("this is for a person signed in with a browser; an API key cannot use it")
 	}
-	// A key pinned to one project or Compendium may only call ops that name a
-	// project or a Compendium (and authorizeInput holds it to its own);
+	// A key pinned to one project or Canon may only call ops that name a
+	// project or a Canon (and authorizeInput holds it to its own);
 	// everything instance-wide is out of its reach.
-	if p.Pinned() && a.Kind != AuthProject && a.Kind != AuthCompendium {
-		return Forbidden("this key is restricted to one project or compendium")
+	if p.Pinned() && a.Kind != AuthProject && a.Kind != AuthCanon {
+		return Forbidden("this key is restricted to one project or canon")
 	}
 	switch a.Kind {
 	case AuthWriter:
@@ -217,16 +217,16 @@ func (r *Registry) authorizeEarly(p Principal, a Auth) error {
 }
 
 // authorizeInput checks input-dependent access. Missing access is NotFound so
-// project and Compendium existence does not leak. A pinned key is held to its
+// project and Canon existence does not leak. A pinned key is held to its
 // own object: a project pin reaches only that project (and its primary
-// Compendium), a Compendium pin only that Compendium and no project.
+// Canon), a Canon pin only that Canon and no project.
 func (r *Registry) authorizeInput(ctx context.Context, p Principal, a Auth, in any) error {
-	if a.Kind != AuthProject && a.Kind != AuthCompendium {
+	if a.Kind != AuthProject && a.Kind != AuthCanon {
 		return nil
 	}
 	what := "project"
-	if a.Kind == AuthCompendium {
-		what = "compendium"
+	if a.Kind == AuthCanon {
+		what = "canon"
 	}
 	var id string
 	if a.Resolve != nil {
@@ -234,12 +234,12 @@ func (r *Registry) authorizeInput(ctx context.Context, p Principal, a Auth, in a
 		if id, found = a.Resolve(ctx, r.env, in); !found {
 			return NotFound(what)
 		}
-	} else if a.Kind == AuthCompendium {
-		ref, ok := in.(CompendiumRef)
+	} else if a.Kind == AuthCanon {
+		ref, ok := in.(CanonRef)
 		if !ok {
 			return Internal(nil)
 		}
-		id = ref.CompendiumRef()
+		id = ref.CanonRef()
 	} else {
 		ref, ok := in.(ProjectRef)
 		if !ok {
@@ -248,7 +248,7 @@ func (r *Registry) authorizeInput(ctx context.Context, p Principal, a Auth, in a
 		id = ref.ProjectRef()
 	}
 	if a.Kind == AuthProject {
-		if p.CompendiumID != "" || (p.ProjectID != "" && p.ProjectID != id) { // a key pinned elsewhere
+		if p.CanonID != "" || (p.ProjectID != "" && p.ProjectID != id) { // a key pinned elsewhere
 			return NotFound(what)
 		}
 		if r.env == nil || r.env.ProjectRole == nil {
@@ -282,30 +282,30 @@ func (r *Registry) authorizeInput(ctx context.Context, p Principal, a Auth, in a
 		return nil
 	}
 	switch {
-	case p.CompendiumID != "":
-		if p.CompendiumID != id { // a key pinned to another Compendium
+	case p.CanonID != "":
+		if p.CanonID != id { // a key pinned to another Canon
 			return NotFound(what)
 		}
 	case p.ProjectID != "":
-		// A key pinned to a project reaches that project's primary Compendium
-		// (and only that one), so one scoped key can fill a book's bible and
+		// A key pinned to a project reaches that project's primary Canon
+		// (and only that one), so one scoped key can fill a book's Canon and
 		// draft its chapters.
 		if r.env == nil || r.env.ProjectPrimary == nil || r.env.ProjectPrimary(ctx, p.ProjectID) != id {
 			return NotFound(what)
 		}
 	}
-	if r.env == nil || r.env.CompendiumRole == nil {
+	if r.env == nil || r.env.CanonRole == nil {
 		return NotFound(what)
 	}
-	role, ok := r.env.CompendiumRole(ctx, p.UserID, id)
+	role, ok := r.env.CanonRole(ctx, p.UserID, id)
 	if !ok {
 		return NotFound(what)
 	}
 	if projectRank[role] < projectRank[a.Role] {
-		return Forbidden("your role on this compendium cannot do this")
+		return Forbidden("your role on this canon cannot do this")
 	}
-	if a.RefuseTrashed && r.env.CompendiumTrashed != nil && r.env.CompendiumTrashed(ctx, id) {
-		return CompendiumInTrash()
+	if a.RefuseTrashed && r.env.CanonTrashed != nil && r.env.CanonTrashed(ctx, id) {
+		return CanonInTrash()
 	}
 	return nil
 }

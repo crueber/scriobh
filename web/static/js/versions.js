@@ -1,6 +1,6 @@
 /* Scríobh writing view: the Versions tab of the inspector. Days with versions, the versions of a day,
-   a read-only view of one, a word-level comparison with the current text or the previous version, naming
-   a version, deleting a named one, and restoring (three clicks: Versions, a day, Restore).
+   Compare (the page itself shows the version or its changes, read only: js/compare.js; this panel holds the
+   controls), naming a version, deleting a named one, and restoring (three clicks: Versions, a day, Restore).
 
    Restoring saves what is in the editor first, locks the editor for the length of the request, and keeps
    the text it replaces in history, so nothing typed is ever lost. History is append-only. */
@@ -100,8 +100,7 @@
     li.append(top, meta);
     var acts = el("div", "ver-acts");
     if (canEdit && !v.current) acts.append(button("Restore", function () { restore(v); }, "btn small", "Restore the version from " + t));
-    acts.append(button("View", function () { view(v, false); }, "btn quiet small", "View the version from " + t));
-    if (!v.current) acts.append(button("Compare", function () { view(v, true); }, "btn quiet small", "Compare the version from " + t + " with the text now"));
+    if (!v.current) acts.append(button("Compare", function () { compare(v, "word"); }, "btn quiet small", "Compare the version from " + t + " with the text now"));
     if (canEdit) acts.append(button(v.label ? "Rename" : "Name", function () { rename(v, li); }, "btn quiet small", (v.label ? "Rename" : "Name") + " the version from " + t));
     if (canEdit && v.reason === "manual") acts.append(del(v, t));
     li.append(acts);
@@ -199,88 +198,100 @@
     i.select();
   }
 
-  // ---- view and compare ---------------------------------------------------------------------------------------
-  function page(title, v) {
-    state.sub = { v: v };
-    var h = el("h2", "ver-h", title);
-    h.tabIndex = -1;
-    var back = button("‹ All versions", function () { state.sub = null; load().then(function () { var n = root.querySelector("#ver-h"); if (n) n.focus(); }); }, "btn quiet small");
-    return { h: h, back: back };
-  }
-  function view(v, compare) {
-    var t = time(v.created_at), p = page((compare ? "Changes since " : "Version from ") + dayName(ymd(v.created_at)).toLowerCase() + " " + t, v);
-    var body = el("div", "ver-body");
-    body.setAttribute("aria-busy", "true");
-    root.replaceChildren(p.back, p.h, body);
-    p.h.focus();
-    if (compare) {
-      var unit = "word";
-      var go = function () {
-        api("GET", base + "/revisions/diff?from=" + encodeURIComponent(v.id) + "&to=current&unit=" + unit).then(function (r) {
-          body.setAttribute("aria-busy", "false");
-          if (!r.ok || !r.json) { body.textContent = failure(r); return; }
-          body.replaceChildren(diffView(r.json, function () { unit = unit === "word" ? "paragraph" : "word"; go(); }, unit), actions(v));
-        });
-      };
-      go();
-    } else {
-      api("GET", base + "/revision?revision_id=" + encodeURIComponent(v.id)).then(function (r) {
-        body.setAttribute("aria-busy", "false");
-        if (!r.ok || !r.json) { body.textContent = failure(r); return; }
-        var pre = el("pre", "ver-text", r.json.content);
-        pre.tabIndex = 0;
-        pre.setAttribute("aria-label", "Text of this version, read only");
-        body.replaceChildren(el("p", "fine", words(r.json.item.word_count) + ". Read only."), pre, actions(v));
-      });
-    }
-  }
-  function actions(v) {
-    var d = el("div", "ver-acts");
-    if (canEdit && !v.current) d.append(button("Restore this version", function () { restore(v); }, "btn"));
-    return d;
-  }
-  function diffView(d, toggle, unit) {
-    var wrap = el("div"), s = d.stats || {};
-    wrap.append(el("p", "fine", d.changed ? fmt(s.added_words || 0) + " added, " + fmt(s.removed_words || 0) + " removed. Added text is underlined; removed text is struck through." : "No difference from the text now."));
-    if (d.coarse) wrap.append(el("p", "fine", "This comparison is approximate: a long passage changed too much to compare word by word, so it is shown as one removal and one addition."));
-    var pre = el("pre", "ver-text ver-diff");
-    pre.tabIndex = 0;
-    pre.setAttribute("aria-label", "Changes, read only");
-    (d.segments || []).forEach(function (g) {
-      if (g.op === "equal") pre.append(doc.createTextNode(g.text));
-      else {
-        var n = el(g.op === "insert" ? "ins" : "del", "", g.text);
-        n.prepend(el("span", "sr-only", g.op === "insert" ? "[added: " : "[removed: "));
-        n.append(el("span", "sr-only", "]"));
-        pre.append(n);
-      }
+  // ---- compare ----------------------------------------------------------------------------------------------------
+  // The drawer cannot hold a chapter, so the page shows the comparison (js/compare.js: read only, the editor hidden and held,
+  // a notice with Back to my text) and this panel holds what goes with it: Read it, Changes by word, By paragraph, Go back.
+  // What is in the editor is saved first, so the text compared is the text on the page, and it is never touched.
+  var cmp = null, cbusy = false;
+  function when(v) { return dayName(ymd(v.created_at)) + ", " + time(v.created_at); }
+  function assets() {
+    var href = root.dataset.css, css = new Promise(function (ok, no) {
+      if (!href || doc.querySelector('link[href="' + href + '"]')) return ok();
+      var l = el("link"); l.rel = "stylesheet"; l.href = href; l.onload = ok; l.onerror = no; doc.head.appendChild(l);
     });
-    wrap.append(pre, button(unit === "word" ? "Compare by paragraph" : "Compare by word", toggle, "btn quiet small"));
-    return wrap;
+    return Promise.all([S.compare ? 0 : S.loadScript(doc.getElementById("write").dataset.compareSrc), css]);
   }
+  function compare(v, mode) {
+    if (cbusy) return;
+    cbusy = true;
+    var stop = function (m) { cbusy = false; toast(m || "Could not load the comparison. Your text is unchanged."); };
+    W.flushAll().then(function (ok) {
+      if (!ok) return stop("Your text is not saved yet, so nothing was compared. It is safe in the editor.");
+      assets().then(function () { cmp = { v: v }; return go(mode); }).then(function (ok) { cbusy = false; if (!ok) cmp = null; }, function () { cmp = null; stop(); });
+    }, function () { stop("Could not reach the server. Nothing was changed."); });
+  }
+  // Fetch one way of seeing the version and put it on the page; true when it is there.
+  function go(mode) {
+    var c = cmp, v = c.v, q = base + (mode === "read" ? "/revision?revision_id=" + encodeURIComponent(v.id) : "/revisions/diff?from=" + encodeURIComponent(v.id) + "&to=current&unit=" + mode);
+    return api("GET", q).then(function (r) {
+      if (!r.ok || !r.json) { toast(failure(r)); return false; }
+      var w = when(v), read = mode === "read";
+      var first = !c.mode;
+      c.mode = mode; c.r = r.json;
+      state.sub = { v: v };
+      S.compare.show({
+        segments: read ? [{ op: "equal", text: r.json.content }] : r.json.segments || [],
+        name: (read ? "The version from " : "Comparison with the version from ") + w + ", read only",
+        notice: (read ? "Reading the version from " : "Comparing with ") + w + ". The page is read only until you go back to your text."
+      }, back);
+      drawCmp();
+      if (first) { var sheet = root.closest(".inspector"); if (sheet) sheet.scrollTop = 0; }
+      return true;
+    });
+  }
+  function back() { cmp = null; state.sub = null; if (root) load().catch(function () {}); }
+  function drawCmp() {
+    var c = cmp, v = c.v, r = c.r, s = r.stats || {}, read = c.mode === "read", h = el("h2", "ver-h cmp-hd"), seg = el("div", "cmp-seg"), kids = [];
+    h.tabIndex = -1;
+    h.append(el("span", "", read ? "Reading" : "Comparing with"), " ", el("span", "cmp-when", when(v)));
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", "How to show it");
+    [["read", "Read it"], ["word", "Changes by word"], ["paragraph", "By paragraph"]].forEach(function (m) {
+      var b = button(m[1], function () { if (c.mode !== m[0]) go(m[0]).then(function () { var n = root.querySelector('.cmp-seg [aria-pressed="true"]'); if (n) n.focus(); }); }, "btn small");
+      b.setAttribute("aria-pressed", String(c.mode === m[0]));
+      seg.append(b);
+    });
+    kids.push(button("\u2039 All versions", function () { S.compare.leave(true); }, "btn quiet small"), h, el("p", "ver-meta", words((read ? r.item : v).word_count)), seg);
+    var t = el("p", "fine cmp-key");
+    if (read) t.textContent = "This is the text of that version, on the page. The page is read only while you read it.";
+    else if (!r.changed) t.textContent = "No difference from the text now.";
+    else t.append(words(s.added_words || 0) + " added, " + fmt(s.removed_words || 0) + " taken out. ", el("ins", "", "Added"), " text is underlined; ", el("del", "", "taken-out"), " text is struck through. The page is read only while you compare.");
+    kids.push(t);
+    if (r.coarse) kids.push(el("p", "fine", "This comparison is approximate: a long passage changed too much to compare word by word, so it is shown as one taking out and one adding."));
+    var acts = el("div", "ver-acts");
+    if (canEdit && !v.current) acts.append(button("Go back to this version", function () { goBack(v); }, "btn solid"));
+    acts.append(button("Back to my text", function () { S.compare.leave(true); }, "btn"));
+    kids.push(acts);
+    if (canEdit && !v.current) kids.push(el("p", "fine", "Going back keeps what you have now as a version, and you can undo it."));
+    kids.push(el("p", "fine", "Esc goes back to your text."));
+    root.replaceChildren.apply(root, kids);
+    if (!root.contains(doc.activeElement) && !seg.contains(doc.activeElement)) h.focus({ preventScroll: true });
+  }
+  function goBack(v) { restore(v).then(function (ok) { if (ok) S.compare.leave(true); }); }
 
   // ---- restore --------------------------------------------------------------------------------------------------
   function restore(v) {
-    if (busy) return;
+    if (busy) return Promise.resolve(false);
     busy = true;
     var ed = W.editor, bar = doc.getElementById("save-state");
     function done() { busy = false; ed.setReadOnly(!writable); }
-    W.flushAll().then(function (ok) {
-      if (!ok) { busy = false; return toast("Your text is not saved yet, so nothing was restored. It is safe in the editor."); }
+    return W.flushAll().then(function (ok) {
+      if (!ok) { busy = false; toast("Your text is not saved yet, so nothing was restored. It is safe in the editor."); return false; }
       // Only a chapter this tab may write, with nothing waiting or in conflict, is replaced.
-      if (bar && bar.dataset.state !== "saved") { busy = false; return toast("This chapter is locked, offline or in conflict, so nothing was restored. Sort that out first."); }
+      if (bar && bar.dataset.state !== "saved") { busy = false; toast("This chapter is locked, offline or in conflict, so nothing was restored. Sort that out first."); return false; }
       ed.setReadOnly(true); // nothing is typed into the page while the old text is on its way
       return api("POST", base + "/revisions/restore", { revision_id: v.id, base_revision: W.rev, tab_id: W.tab }).then(function (r) {
         done();
-        if (!r.ok || !r.json) return toast(failure(r));
-        if (r.json.unchanged) { toast("That is already the text on the page."); return; }
+        if (!r.ok || !r.json) { toast(failure(r)); return false; }
+        if (r.json.unchanged) { toast("That is already the text on the page."); return false; }
         W.adopt(r.json.item);
         state.sub = null;
         toast("Restored the version from " + dayName(ymd(v.created_at)).toLowerCase() + " " + time(v.created_at) + ". The text it replaced is kept in the history.", undo);
         state.day = ""; load().then(function () { var n = root && root.querySelector("#ver-h"); if (n) n.focus(); });
         ed.focus();
-      }, function () { done(); toast("Could not reach the server. Nothing was changed."); });
-    }, function () { done(); toast("Could not reach the server. Nothing was changed."); });
+        return true;
+      }, function () { done(); toast("Could not reach the server. Nothing was changed."); return false; });
+    }, function () { done(); toast("Could not reach the server. Nothing was changed."); return false; });
   }
   // Undo of a restore: the text that stood before it is the version just below the one the restore wrote.
   function undo() {
@@ -294,7 +305,7 @@
   }
 
   S.versions = {
-    show: function (panel) { root = panel; state.sub = null; load().catch(function (r) { problem(r && r.status === 404 ? "This chapter is not here any more." : "Versions could not be loaded."); }); },
+    show: function (panel) { root = panel; if (cmp && cmp.r) { drawCmp(); return; } state.sub = null; load().catch(function (r) { problem(r && r.status === 404 ? "This chapter is not here any more." : "Versions could not be loaded."); }); },
     refresh: refresh
   };
   doc.addEventListener("scriobh:saved", function () { if (root && !root.hidden && S.inspector && S.inspector.current === "versions") refresh(); });

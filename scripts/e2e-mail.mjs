@@ -197,7 +197,7 @@ await kit.test("the Kindle allow-list: adding a domain needs the tick, taking aw
 
 await kit.test("the Kindle address and the digest on settings", async () => {
   const page = wren.page; kit.main = page;
-  await page.goto(kit.base() + "/settings", { waitUntil: "load" });
+  await page.goto(kit.base() + "/settings/mail", { waitUntil: "load" });
   ok(/Approved Personal Document/.test(await page.locator("#kindle").innerText()) && (await page.locator("#kindle").innerText()).includes("scriobh@example.org"), "the sender to approve at Amazon");
   await page.fill("#ml-k-addr", "wren@example.com");
   await page.locator('#kindle form[action="/ui/settings/kindle/save"] button').click();
@@ -221,26 +221,26 @@ await kit.test("the Kindle address and the digest on settings", async () => {
   ok(/The digest is off/.test(await page.locator("#ml-d-state").innerText()), "off again");
   // Rory, an instance reader, can store an address too: the sections are on her settings page as well
   const rp = rory.page;
-  await rp.goto(kit.base() + "/settings", { waitUntil: "load" });
+  await rp.goto(kit.base() + "/settings/mail", { waitUntil: "load" });
   await rp.fill("#ml-k-addr", "rory_k@free.kindle.com");
   await rp.locator('#kindle form[action="/ui/settings/kindle/save"] button').click();
   await rp.waitForSelector("#kindle .saved");
-  if (shots) { await page.goto(kit.base() + "/settings#kindle", { waitUntil: "load" }); await page.locator("#kindle").screenshot({ path: `${shots}/settings-kindle-1280.png` }); kit.main = null; }
+  if (shots) { await page.goto(kit.base() + "/settings/mail#kindle", { waitUntil: "load" }); await page.locator("#kindle").screenshot({ path: `${shots}/settings-kindle-1280.png` }); kit.main = null; }
 });
 
 await kit.test("Send to Kindle: preview, then confirm; an EPUB arrives; the same preview cannot be used twice", async () => {
   const page = wren.page; kit.main = page;
   kit.allowed.push(/409/);
   const before = smtp.mails.length;
-  await page.goto(`${kit.base()}/p/${A.slug}/compile`, { waitUntil: "load" });
+  await page.goto(`${kit.base()}/p/${A.slug}/kindle`, { waitUntil: "load" });
   await page.waitForSelector("#kindle");
   const sec = await page.locator("#kindle").innerText();
-  ok(sec.includes("wren_k@kindle.com") && /always an EPUB/.test(sec), "the compile section says where it goes and that the options do not apply: " + sec.slice(0, 160));
-  await page.locator('#kindle button[type=submit]').click();
+  ok(sec.includes("wren_k@kindle.com") && /always an EPUB/.test(sec), "the Kindle page says where it goes and that the options do not apply: " + sec.slice(0, 160));
+  await page.locator('#start button[type=submit]').click();
   await page.waitForSelector("#preview");
   ok(/\/kindle\/preview$/.test(page.url()), "the preview is the answer to the form");
   const t = await page.locator("#preview").innerText();
-  ok(t.includes("wren_k@kindle.com") && /\.epub/.test(t) && /manuscript leaves this server/.test(t) && t.includes("scriobh@example.org"), "the preview says what, where and from whom: " + t.slice(0, 300));
+  ok(t.includes("wren_k@kindle.com") && /\.epub/.test(t) && /manuscript leaves this server/i.test(t) && t.includes("scriobh@example.org"), "the preview says what, where and from whom: " + t.slice(0, 300));
   eq(await page.locator("#preview input[name=token]").count(), 1, "one token field");
   const token = await page.inputValue("#preview input[name=token]"), csrf = await page.inputValue("#preview input[name=_csrf]");
   ok(!page.url().includes(token), "the token is not in the URL");
@@ -276,9 +276,9 @@ await kit.test("an editor who is not the owner sees the domain, not the address;
   eq((await rp.goto(`${kit.base()}/p/${A.slug}/kindle`, { waitUntil: "load" })).status(), 404, "a reviewer");
   const w = wren.page; kit.main = w;
   const before = smtp.mails.length;
-  const cr = await w.goto(`${kit.base()}/p/${B.slug}/compile`, { waitUntil: "load" });
-  ok(cr.status() === 200, `the editor's Compile page answered ${cr.status()}`);
-  await w.locator("#kindle button[type=submit]").click();
+  const cr = await w.goto(`${kit.base()}/p/${B.slug}/kindle`, { waitUntil: "load" });
+  ok(cr.status() === 200, `the editor's Kindle page answered ${cr.status()}`);
+  await w.locator("#start button[type=submit]").click();
   await w.waitForSelector("#preview");
   await w.locator("#preview button[type=submit]").click();
   await w.waitForURL(new RegExp(`/p/${B.slug}/kindle`));
@@ -293,16 +293,16 @@ await kit.test("an editor who is not the owner sees the domain, not the address;
   ok((await a.locator("#log li").first().innerText()).includes("wren_k@kindle.com"), "the book's owner sees the address in full");
 });
 
-await kit.test("with mail off the compile section says so and offers no preview; the restore pause has one switch-on button", async () => {
+await kit.test("with mail off the Kindle page says so and offers no preview; the restore pause has one switch-on button", async () => {
   const page = ada.page; kit.main = page;
   await page.goto(MAIL(), { waitUntil: "load" });
   await page.locator('#switch button').click();
   await page.waitForSelector(".saved");
   ok(await hasText(page, "#state", /Mail is off/) && /switched off by an administrator/.test(await page.locator("#state").innerText()), "off, and why");
   const w = wren.page; kit.main = w;
-  await w.goto(`${kit.base()}/p/${A.slug}/compile`, { waitUntil: "load" });
-  ok(/Email is not switched on/.test(await w.locator("#kindle").innerText()) && (await w.locator("#kindle button").count()) === 0, "mail off on the compile page");
-  await w.goto(kit.base() + "/settings", { waitUntil: "load" });
+  await w.goto(`${kit.base()}/p/${A.slug}/kindle`, { waitUntil: "load" });
+  ok(/Email is not switched on/.test(await w.locator("#start").innerText()) && (await w.locator("#start button").count()) === 0, "mail off on the Kindle page");
+  await w.goto(kit.base() + "/settings/mail", { waitUntil: "load" });
   eq(await w.locator('#digest button[value="on"]').count(), 0, "the digest cannot be turned on while mail is off");
   if (!haveSqlite) { console.log("      (sqlite3 is not installed: the restore-pause step is skipped)"); return; }
   // what a restore leaves
@@ -323,14 +323,14 @@ await kit.test("the queue shows counts and failure classes and no message conten
   const page = ada.page; kit.main = page;
   await page.goto(MAIL() + "#queue", { waitUntil: "load" });
   const q = await page.locator("#queue").innerText();
-  ok(/Sent\s*\n?\s*[2-9]/.test(q) || /Sent/.test(q), "counts: " + q.slice(0, 120));
+  ok(/Sent\s*\n?\s*[2-9]/i.test(q) || /Sent/i.test(q), "counts: " + q.slice(0, 120));
   ok(/Kindle edition/.test(q), "the messages are listed");
   for (const secret of ["wren_k", "rory_k", "Salt Road", "Second Book", "tide came"]) ok(!q.includes(secret), `the queue shows ${secret}`);
 });
 
 await kit.test("the keyboard path: the address saved and the settings reached without a mouse", async () => {
   const page = wren.page; kit.main = page;
-  await page.goto(kit.base() + "/settings", { waitUntil: "load" });
+  await page.goto(kit.base() + "/settings/mail", { waitUntil: "load" });
   await page.focus("#ml-k-addr");
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("wren_k2@kindle.com");
@@ -357,7 +357,7 @@ await kit.test("the keyboard path: the address saved and the settings reached wi
 await kit.test("390 px: every mail page reads, nothing scrolls sideways, and targets are at least 44 px", async () => {
   const phone = async (who) => kit.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: await who.ctx.storageState() });
   const out = [];
-  for (const [who, paths] of [[ada, ["/admin/mail"]], [wren, ["/settings", `/p/${A.slug}/compile`, `/p/${A.slug}/kindle`]]]) {
+  for (const [who, paths] of [[ada, ["/admin/mail"]], [wren, ["/settings/mail", `/p/${A.slug}/kindle`]]]) {
     const ctx = await phone(who);
     const page = await ctx.newPage(); kit.watch(page, "phone"); kit.main = page;
     for (const p of paths) {
@@ -370,7 +370,7 @@ await kit.test("390 px: every mail page reads, nothing scrolls sideways, and tar
           if (r.width && r.height && r.height < 43.5) bad.push(`${e.tagName}.${e.className} ${Math.round(r.height)}px ${(e.textContent || e.name || "").trim().slice(0, 30)}`);
         }
         return bad;
-      }, p === "/settings" ? "#kindle, #digest" : p.endsWith("/compile") ? "#kindle" : "main");
+      }, p === "/settings/mail" ? "#kindle, #digest" : "main");
       out.push(...small.map((s) => `${p}: ${s}`));
       if (shots) await page.screenshot({ path: `${shots}/${p.replace(/\W+/g, "-").replace(/^-/, "")}-390.png`, fullPage: true });
     }
@@ -381,7 +381,7 @@ await kit.test("390 px: every mail page reads, nothing scrolls sideways, and tar
 
 await kit.test("both themes: the pages in the dark scheme (screenshots with --shots)", async () => {
   if (!shots) return;
-  for (const [who, name, path] of [[ada, "admin-mail", "/admin/mail"], [wren, "kindle", `/p/${A.slug}/kindle`], [wren, "compile", `/p/${A.slug}/compile`]]) {
+  for (const [who, name, path] of [[ada, "admin-mail", "/admin/mail"], [wren, "kindle", `/p/${A.slug}/kindle`]]) {
     const ctx = await kit.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "dark", storageState: await who.ctx.storageState() });
     const page = await ctx.newPage(); kit.watch(page, "dark");
     await page.goto(kit.base() + path, { waitUntil: "load" });
@@ -398,7 +398,7 @@ await kit.test("the pseudo-locale, right to left: the pages mirror and nothing s
   ok(await noSideScroll(page), "admin page scrolls sideways in rtl");
   if (shots) { await page.screenshot({ path: `${shots}/admin-mail-rtl-1280.png`, fullPage: true }); kit.main = null; }
   const w = wren.page; kit.main = w;
-  for (const [name, path] of [["kindle", `/p/${A.slug}/kindle`], ["compile", `/p/${A.slug}/compile`], ["settings", "/settings#kindle"]]) {
+  for (const [name, path] of [["kindle", `/p/${A.slug}/kindle`], ["settings", "/settings/mail#kindle"]]) {
     await w.goto(kit.base() + path, { waitUntil: "load" });
     eq(await w.evaluate(() => document.documentElement.dir), "rtl", name + " is right to left");
     ok(await noSideScroll(w), name + " scrolls sideways in rtl");

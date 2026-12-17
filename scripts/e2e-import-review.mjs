@@ -56,8 +56,8 @@ const shot = async (name, page = pg) => {
 };
 const idle = async (page = pg) => { await sleep(150); await page.waitForFunction(() => !document.querySelector(".htmx-request, .htmx-swapping, .htmx-settling, .htmx-added")); await sleep(80); };
 const open = async (page = pg, path = "/import") => { await page.goto(base() + path); await page.waitForSelector("#imp-fmt"); };
-const titles = (page = pg) => page.locator("#imp-review > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
-const rowOf = (title, page = pg) => page.locator(`#imp-review > .imp-tree > .imp-node:has(> .imp-row > .imp-title:text-is("${title}"))`).first();
+const titles = (page = pg) => page.locator("#imp-review .imp-main > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
+const rowOf = (title, page = pg) => page.locator(`#imp-review .imp-main > .imp-tree > .imp-node:has(> .imp-row > .imp-title:text-is("${title}"))`).first();
 const draftId = (page = pg) => new URL(page.url()).pathname.split("/").pop();
 const storage = (page = pg) => page.evaluate(() => ({ local: Object.keys(localStorage).filter((k) => k !== "scriobh:zone-sent").map((k) => k + "=" + localStorage.getItem(k).slice(0, 80)), session: Object.keys(sessionStorage) }));
 const stage = async (file, page = pg) => {
@@ -263,7 +263,7 @@ await kit.test("with no script: choose, review, change, apply, all as plain form
   await p.waitForURL(/\/import\/d\/imd_/);
   eq((await titles(p)).join("|"), "Alpha|Beta|Gamma", "the review with no script");
   // the Edit link opens a row's panel on the page, and its buttons are real buttons
-  await p.locator(`#imp-review > .imp-tree > .imp-node:has(.imp-title:text-is("Beta")) a`).click();
+  await p.locator(`#imp-review .imp-main > .imp-tree > .imp-node:has(.imp-title:text-is("Beta")) a`).click();
   await p.waitForURL(/edit=/);
   await p.locator('button[data-act="up"]').first().click();
   await p.waitForURL(/\/import\/d\/imd_/);

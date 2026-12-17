@@ -1,7 +1,7 @@
 package mirror
 
 import (
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
@@ -38,27 +38,27 @@ func Register(r *ops.Registry) {
 		Auth: ops.RequireProject(ops.ProjectEditor), NoDryRun: true, // writes files
 	}, rebuild)
 	ops.Register(r, ops.Op{
-		Name: "mirror.compendium.status", Method: "GET", Path: "/api/v1/compendiums/{id}/mirror",
-		Desc: "How a Compendium's own Markdown mirror stands (see mirror.status). Only a Compendium that no project uses as its primary has a folder of its own, named compendium-<slug>--<id suffix> under data/mirror; " +
-			"one that is a project's primary is written into that project's compendium/ folder, and this reports an empty directory for it.",
-		Auth: ops.RequireCompendium(compaccess.Reader),
-	}, compendiumStatus)
+		Name: "mirror.canon.status", Method: "GET", Path: "/api/v1/canons/{id}/mirror",
+		Desc: "How a Canon's own Markdown mirror stands (see mirror.status). Only a Canon that no project uses as its primary has a folder of its own, named canon-<slug>--<id suffix> under data/mirror; " +
+			"one that is a project's primary is written into that project's canon/ folder, and this reports an empty directory for it.",
+		Auth: ops.RequireCanon(canonaccess.Reader),
+	}, canonStatus)
 	ops.Register(r, ops.Op{
-		Name: "mirror.compendium.rebuild", Method: "POST", Path: "/api/v1/compendiums/{id}/mirror/rebuild",
-		Desc: "Rewrite a standalone Compendium's Markdown mirror now, comparing every file with what is on disk and repairing any that differ. Refused (409) for a Compendium that is a project's primary: rebuild that project instead.",
-		Auth: ops.RequireCompendium(compaccess.Editor), NoDryRun: true, // writes files
-	}, compendiumRebuild)
+		Name: "mirror.canon.rebuild", Method: "POST", Path: "/api/v1/canons/{id}/mirror/rebuild",
+		Desc: "Rewrite a standalone Canon's Markdown mirror now, comparing every file with what is on disk and repairing any that differ. Refused (409) for a Canon that is a project's primary: rebuild that project instead.",
+		Auth: ops.RequireCanon(canonaccess.Editor), NoDryRun: true, // writes files
+	}, canonRebuild)
 }
 
-// CompendiumStatusIn names the Compendium.
-type CompendiumStatusIn struct {
-	ID string `path:"id" json:"-" desc:"Compendium id."`
+// CanonStatusIn names the Canon.
+type CanonStatusIn struct {
+	ID string `path:"id" json:"-" desc:"Canon id."`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in CompendiumStatusIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in CanonStatusIn) CanonRef() string { return in.ID }
 
-func compendiumStatus(c *ops.Ctx, in CompendiumStatusIn) (Item, error) {
+func canonStatus(c *ops.Ctx, in CanonStatusIn) (Item, error) {
 	m, err := service(c)
 	if err != nil {
 		return Item{}, err
@@ -66,7 +66,7 @@ func compendiumStatus(c *ops.Ctx, in CompendiumStatusIn) (Item, error) {
 	return Item{Item: m.Status(in.ID)}, nil
 }
 
-func compendiumRebuild(c *ops.Ctx, in CompendiumStatusIn) (Item, error) {
+func canonRebuild(c *ops.Ctx, in CanonStatusIn) (Item, error) {
 	m, err := service(c)
 	if err != nil {
 		return Item{}, err
@@ -81,7 +81,7 @@ func compendiumRebuild(c *ops.Ctx, in CompendiumStatusIn) (Item, error) {
 		}
 		return Item{}, ops.Internal(err)
 	}
-	c.Audit(ops.AuditEntry{Action: "mirror.rebuild", TargetType: "compendium", TargetID: in.ID,
+	c.Audit(ops.AuditEntry{Action: "mirror.rebuild", TargetType: "canon", TargetID: in.ID,
 		Detail: map[string]any{"files": st.Files, "ok": st.LastError == ""}})
 	return Item{Item: st}, nil
 }

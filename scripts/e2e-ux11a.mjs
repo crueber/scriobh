@@ -2,7 +2,7 @@
 // End-to-end checks for U11.1 (a slimmer header and grouped tools) in the writing view:
 // the revision tools sit in one labelled "Revise" menu that works by keyboard (Enter or Space opens it, the arrows move, Escape
 // closes it and returns focus to its button) and by mouse (a press on an item keeps the editor's selection); the inspector's
-// tab strip fits at 1280 px without clipping a tab; the Compendium button shows its label at 1280 px and up; "Saved" stays visible;
+// tab strip fits at 1280 px without clipping a tab; the Canon button shows its label at 1280 px and up; "Saved" stays visible;
 // the header's breadcrumb neither overlaps the page tabs nor clips its names; and the chapter title is readable at 390 px.
 // When U11_SHOTS names a folder, the states checked here are saved there as PNG.
 //
@@ -20,10 +20,10 @@ const LONG = "The Long Road Home Through the Northern Mountains: A Novel in Thre
 let book, chapter;
 const only = kit.only;
 kit.only = ""; // the setup always runs, whichever step is named
-await kit.test("setup: a long project title, a chapter with words to select, and a Compendium", async () => {
+await kit.test("setup: a long project title, a chapter with words to select, and a Canon", async () => {
   book = (await api(main, "POST", "/api/v1/projects", { title: LONG, kind: "novel" })).json.item;
   chapter = (await api(main, "POST", `/api/v1/projects/${book.id}/docs`, { title: "The Chapter Title That Is Also Rather Long For A Header", kind: "chapter", content: "Opening words here, and more of them.\n\n## In the chapter\n\nMore words, and the end.\n" })).json.item;
-  await api(main, "POST", "/api/v1/compendiums", { name: "Bible", project_id: book.id });
+  await api(main, "POST", "/api/v1/canons", { name: "Bible", project_id: book.id });
 });
 kit.only = only;
 
@@ -61,9 +61,9 @@ await kit.test("Revise: the four revision tools sit in one labelled menu, not lo
   eq(await btn.count(), 1, "one Revise button");
   ok(/Revise/.test(await btn.innerText()), "the button says Revise");
   eq(await btn.getAttribute("aria-haspopup"), "menu", "it opens a menu");
-  eq(await pg.locator("#revise-menu [role=menuitem]").evaluateAll((xs) => xs.map((x) => x.dataset.cmd).join(",")), "alt,ghost,stash,split", "the four items, in order");
+  eq(await pg.locator("#revise-menu [role=menuitem]").evaluateAll((xs) => xs.map((x) => x.dataset.cmd).join(",")), "alt,ghost,stash,split,revising", "the four tools and Open Revising, in order");
   const keys = await pg.locator("#revise-menu [role=menuitem] .menu-keys").allInnerTexts();
-  ok(keys.length === 4 && keys.every((k) => k.trim().length > 0), "each item shows its shortcut");
+  ok(keys.length === 5 && keys.slice(0, 4).every((k) => k.trim().length > 0), "each of the four tools shows its shortcut");
   await ctx.close();
 });
 
@@ -83,7 +83,7 @@ await kit.test("Revise by keyboard: Enter opens it, the arrows move, Enter runs 
   await pg.keyboard.press("Space");
   await waitFor(() => pg.evaluate(() => document.activeElement.dataset.cmd === "alt"), "the menu to open with Space, focus on its first item", 3000);
   await pg.keyboard.press("ArrowUp");
-  eq(await pg.evaluate(() => document.activeElement.dataset.cmd), "split", "the arrow up wraps to the last item");
+  eq(await pg.evaluate(() => document.activeElement.dataset.cmd), "revising", "the arrow up wraps to the last item (Open Revising)");
   await pg.keyboard.press("Escape");
   await waitFor(async () => !(await menuOpen(pg)), "Escape to close the menu", 3000);
   await waitFor(() => pg.evaluate(() => document.activeElement.dataset.cmd === "revise"), "Escape returns focus to the Revise button", 3000);
@@ -97,7 +97,7 @@ await kit.test("Revise in Source: Alternative, Ghost and Stash are off, and the 
   await pg.locator('#fmtbar [data-cmd="revise"]').click();
   await waitFor(() => menuOpen(pg), "the Revise menu in Source", 3000);
   const off = await pg.evaluate(() => [...document.querySelectorAll("#revise-menu [role=menuitem]")].map((i) => [i.dataset.cmd, i.disabled]));
-  eq(JSON.stringify(off), JSON.stringify([["alt", true], ["ghost", true], ["stash", true], ["split", false]]), "which items are off in Source");
+  eq(JSON.stringify(off), JSON.stringify([["alt", true], ["ghost", true], ["stash", true], ["split", false], ["revising", true]]), "which items are off in Source");
   await pg.keyboard.press("Escape");
   await ctx.close();
 });
@@ -121,36 +121,37 @@ await kit.test("Revise by mouse: a press on an item keeps the editor's selection
 });
 
 // ---- the header and the inspector's tabs -----------------------------------------------------------------------------
-await kit.test("tabs: the inspector's tab strip fits at 1024, 1280 and 1440 px, with no tab clipped mid-word", async () => {
+await kit.test("tabs: the drawer's word row is one line at 1024, 1280 and 1440 px, with no word clipped mid-word and the current one in view", async () => {
   for (const w of [1024, 1280, 1440]) {
     const { ctx, pg } = await open(w, { inspector: true });
     const m = await pg.evaluate(() => {
       const s = document.querySelector(".insp-tabs").getBoundingClientRect();
       const bad = [...document.querySelectorAll(".insp-tab")].filter((t) => {
         const r = t.getBoundingClientRect();
-        return t.scrollWidth > t.clientWidth + 1 || r.left < s.left - 1 || r.right > s.right + 1;
+        return t.scrollWidth > t.clientWidth + 1 || (t.getAttribute("aria-selected") === "true" && (r.left < s.left - 1 || r.right > s.right + 1));
       }).map((t) => t.textContent.trim());
       const strip = document.querySelector(".insp-tabs");
-      return { overflow: strip.scrollWidth - strip.clientWidth, bad };
+      return { overflow: strip.scrollWidth - strip.clientWidth, bad, nowrap: new Set([...document.querySelectorAll(".insp-tab")].map((t) => t.offsetTop)).size };
     });
-    eq(m.overflow <= 1, true, `${w} px: the strip scrolls sideways by ${m.overflow}px`);
-    eq(m.bad.join("|"), "", `${w} px: tabs clipped`);
+    eq(m.nowrap, 1, `${w} px: the words are one row, which scrolls sideways by ${m.overflow}px where the drawer is narrow`);
+    eq(m.bad.join("|"), "", `${w} px: a word cut mid-word, or the current one out of view`);
+    if (w >= 1340) eq(m.overflow <= 1, true, `${w} px: the 440 px drawer holds all five words, so the row does not scroll (${m.overflow}px over)`);
     if (w === 1280) await shot(pg, "tabs-1280");
     await ctx.close();
   }
 });
 
-await kit.test("Compendium: its button shows the word at 1280 px and up, and its accessible name stays Compendium", async () => {
+await kit.test("Canon: its button shows the word at 1280 px and up, and its accessible name stays Canon", async () => {
   for (const w of [1280, 1440]) {
     const { ctx, pg } = await open(w);
     const m = await pg.evaluate(() => {
-      const b = document.querySelector("#comp-open");
-      const l = b && b.querySelector(".comp-label");
+      const b = document.querySelector("#canon-open");
+      const l = b && b.querySelector(".canon-label");
       const r = l && l.getBoundingClientRect();
-      return { shown: !!b && b.getBoundingClientRect().width > 0, label: !!r && r.width > 40 && getComputedStyle(l).display !== "none", name: b && b.getAttribute("aria-label") };
+      return { shown: !!b && b.getBoundingClientRect().width > 0, label: !!r && r.width > 20 && getComputedStyle(l).display !== "none", name: b && b.getAttribute("aria-label") };
     });
-    ok(m.shown && m.label, `${w} px: the Compendium button has a visible label`);
-    eq(m.name, "Compendium", `${w} px: its accessible name`);
+    ok(m.shown && m.label, `${w} px: the Canon button has a visible label`);
+    eq(m.name, "Canon", `${w} px: its accessible name`);
     await ctx.close();
   }
 });
@@ -219,10 +220,10 @@ await kit.test("header: the breadcrumb in a part shows no empty crumb and cuts n
   }
 });
 
-await kit.test("phone: the header stays one line at 390 px", async () => {
+await kit.test("phone: no header row at 390 px, only the dot in the corner (DESIGN.md \"The phone\")", async () => {
   const { ctx, pg } = await open(390, { touch: true });
-  const h = await pg.evaluate(() => document.querySelector(".topbar").getBoundingClientRect().height);
-  ok(h <= 56, `the header is ${Math.round(h)} px tall`);
+  const b = await pg.evaluate(() => { const r = document.querySelector(".topbar").getBoundingClientRect(); return { w: r.width, h: r.height, right: r.right }; });
+  ok(b.w <= 72 && b.h <= 64 && b.right >= 390 - 1, `the bar is only the dot's corner (${Math.round(b.w)} by ${Math.round(b.h)}, right edge ${Math.round(b.right)})`);
   await shot(pg, "header-390");
   await ctx.close();
 });

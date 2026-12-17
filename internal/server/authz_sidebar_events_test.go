@@ -5,16 +5,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/research"
 	"github.com/crueber/scriobh/internal/domain/timeline"
 )
 
-// What the events and notes views of the Compendium tab show and do for a person the ops would refuse (F-1262, F-1263).
+// What the events and notes views of the Canon tab show and do for a person the ops would refuse (F-1262, F-1263).
 
-// A project editor who is not on the book's Compendium is shown "not shared with you" and nothing of it: no event, no Compendium name,
+// A project editor who is not on the book's Canon is shown "not shared with you" and nothing of it: no event, no Canon name,
 // and every change answers as for an event that does not exist.
-func TestAuthzSidebarEventsNameNothingToAStrangerToTheCompendium(t *testing.T) {
+func TestAuthzSidebarEventsNameNothingToAStrangerToTheCanon(t *testing.T) {
 	e := newLkEnv(t)
 	d := e.doc(t, "The arrival")
 	ev := e.event(t, "Zqwedding", "1998")
@@ -25,7 +25,7 @@ func TestAuthzSidebarEventsNameNothingToAStrangerToTheCompendium(t *testing.T) {
 			t.Errorf("events%s: %d %.300s", q, code, body)
 		}
 		if strings.Contains(body, "Zqwedding") || strings.Contains(body, "Salt Bible") || strings.Contains(body, "/c/"+e.slug) {
-			t.Errorf("events%s names the Compendium or its event: %.500s", q, body)
+			t.Errorf("events%s names the Canon or its event: %.500s", q, body)
 		}
 	}
 	for _, a := range []struct {
@@ -44,32 +44,32 @@ func TestAuthzSidebarEventsNameNothingToAStrangerToTheCompendium(t *testing.T) {
 		}
 	}
 	if got := e.call(t, "timeline.event.list", timeline.ListIn{ID: e.cid}).(timeline.ListOut); len(got.Items) != 1 || len(got.Items[0].Scenes) != 1 {
-		t.Errorf("the stranger changed the Compendium's events: %+v", got.Items)
+		t.Errorf("the stranger changed the Canon's events: %+v", got.Items)
 	}
 }
 
-// A Compendium the book references and the caller is not on: its events are never named, and linking one of them is refused.
-func TestAuthzSidebarEventsOfAReferencedCompendiumTheCallerIsNotOn(t *testing.T) {
+// A Canon the book references and the caller is not on: its events are never named, and linking one of them is refused.
+func TestAuthzSidebarEventsOfAReferencedCanonTheCallerIsNotOn(t *testing.T) {
 	e := newLkEnv(t)
 	d := e.doc(t, "The arrival")
-	ref := e.call(t, "compendium.create", compendiums.CreateIn{Name: "Zqsecretbible"}).(compendiums.Item).Item
-	e.call(t, "project.compendium.ref.add", compendiums.RefAddIn{ID: e.pid, CompendiumID: ref.ID})
+	ref := e.call(t, "canon.create", canons.CreateIn{Name: "Zqsecretbible"}).(canons.Item).Item
+	e.call(t, "project.canon.ref.add", canons.RefAddIn{ID: e.pid, CanonID: ref.ID})
 	secret := e.call(t, "timeline.event.create", timeline.CreateIn{ID: ref.ID, Title: "Zqsecretevent", StoryDate: "1990"}).(timeline.EventItem).Item.ID
 	e.call(t, "timeline.scene.link", timeline.LinkIn{ID: d, EventID: secret})
 	_, mine := e.scene(e.owner, d, "")
 	if !strings.Contains(mine, "Zqsecretevent") {
-		t.Fatalf("the control: the owner is on both Compendiums and reads the event: %.500s", mine)
+		t.Fatalf("the control: the owner is on both Canons and reads the event: %.500s", mine)
 	}
 	for _, q := range []string{"", "&part=hits&eq=Zqsecret"} {
 		_, body := e.scene(e.peReader, d, q)
 		if strings.Contains(body, "Zqsecret") {
-			t.Errorf("events%s of a Compendium the caller is not on: %.500s", q, body)
+			t.Errorf("events%s of a Canon the caller is not on: %.500s", q, body)
 		}
 	}
 	// Linking and unlinking its event from the panel is refused, and the owner's link is still there.
 	for _, act := range []string{"event-link", "event-unlink"} {
 		if code, body, _ := e.postFrag(t, e.peReader, act, url.Values{"doc": {d}, "event_id": {secret}}); code == 200 || strings.Contains(body, "Zqsecret") {
-			t.Errorf("%s of an event of a Compendium the caller is not on: %d %.200s", act, code, body)
+			t.Errorf("%s of an event of a Canon the caller is not on: %d %.200s", act, code, body)
 		}
 	}
 	if got := e.call(t, "timeline.event.get", timeline.GetIn{ID: secret}).(timeline.EventItem).Item; len(got.Scenes) != 1 {

@@ -283,10 +283,10 @@ func TestOtherProjectsAndOtherTypesAreNotDelivered(t *testing.T) {
 	w.emit(
 		docUpdated(other, "doc_x", 1),
 		ops.Event{Type: "entity.updated", ProjectID: w.project, Payload: map[string]any{"entity_id": "ent_1"}},
-		ops.Event{Type: "compendium.changed", ProjectID: w.project},
+		ops.Event{Type: "canon.changed", ProjectID: w.project},
 		ops.Event{Type: "doc.created", ProjectID: w.project, DocumentID: "doc_1"},
 		ops.Event{Type: "ai.run.finished", ProjectID: w.project, Payload: map[string]any{"run_id": "run_1"}},
-		ops.Event{Type: "doc.updated", CompendiumID: "cmp_1", Payload: map[string]any{"revision": 1}}, // no project
+		ops.Event{Type: "doc.updated", CanonID: "cmp_1", Payload: map[string]any{"revision": 1}}, // no project
 		ops.Event{Type: "share.viewed", ProjectID: w.project},
 	)
 	w.pump()

@@ -184,8 +184,8 @@ await kit.test("outline: reorder by key, announced; a whole part moves with its 
   await focusRow(pg, B.ids.ebb);
   await pg.keyboard.press("Tab"); // the title link
   await pg.keyboard.press("Tab"); // Edit
-  await pg.keyboard.press("Tab"); // Move up
-  eq(await pg.evaluate(() => document.activeElement.getAttribute("aria-label")), "Move up Ebb", "Tab reaches the row's buttons");
+  await pg.keyboard.press("Tab"); // Earlier
+  eq(await pg.evaluate(() => document.activeElement.getAttribute("aria-label")), "Move earlier: Ebb", "Tab reaches the row's buttons");
   await pg.keyboard.press("Enter");
   await waitFor(async () => (await order(B.id)).slice(1, 4).join() === "Part Two,Ebb,Slack Water", "Ebb to move up by button");
 });
@@ -267,9 +267,9 @@ await kit.test("outline: phone, 390 px: no sideways scroll, targets of 44 px, bu
   const small = await row(p, last.id).locator(".orow-tools button").evaluateAll((bs) => bs.filter((b) => { const r = b.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((b) => b.getAttribute("aria-label")));
   eq(small.length, 0, "tools under 44 px: " + small.join(", "));
   const was = (await order(B.id)).join();
-  const up = row(p, last.id).getByRole("button", { name: /^Move up / });
+  const up = row(p, last.id).getByRole("button", { name: /^Move earlier: / });
   if (await up.isEnabled()) await up.tap();
-  await waitFor(async () => (await order(B.id)).join() !== was, "the tap on Move up to move the row");
+  await waitFor(async () => (await order(B.id)).join() !== was, "the tap on Earlier to move the row");
   await p.screenshot({ path: `${kit.tmp}/outline-phone.png` });
   await ph.close();
 });

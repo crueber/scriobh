@@ -48,6 +48,7 @@ const (
 	maxContent  = 2 << 20 // bytes of Markdown in one document
 	maxTitle    = 300
 	maxSynopsis = 300
+	maxLabel    = 40
 )
 
 var errNoSibling = ops.Invalid("after", "The document to place after is not in that folder.")
@@ -60,6 +61,7 @@ type Meta struct {
 	Kind          string  `json:"kind"`
 	Title         string  `json:"title"`
 	SynopsisShort string  `json:"synopsis_short"`
+	Label         string  `json:"label" desc:"One short label of the author's own (up to 40 characters), such as flashback; empty for none."`
 	Status        string  `json:"status"`
 	Position      float64 `json:"position"`
 	Revision      int     `json:"revision"`
@@ -70,7 +72,7 @@ type Meta struct {
 	Trashed       bool    `json:"trashed"`
 	UpdatedAt     string  `json:"updated_at"`
 	// Scene metadata. Pov and Location are free text: the display fallback.
-	// PovEntity and LocationEntity say which entity of the bible each means,
+	// PovEntity and LocationEntity say which entity of the Canon each means,
 	// when one is linked (scene.set_pov, scene.link_entities) and the caller
 	// may read it; they are filled by doc.list and outline.get only.
 	// StoryDate and StoryDateEnd are when the scene happens in the story;
@@ -160,6 +162,7 @@ type UpdateIn struct {
 	Content          *string `json:"content,omitempty" desc:"Markdown body."`
 	SynopsisShort    *string `json:"synopsis_short,omitempty"`
 	SynopsisLong     *string `json:"synopsis_long,omitempty"`
+	Label            *string `json:"label,omitempty" desc:"One short label (up to 40 characters); empty clears it."`
 	Status           *string `json:"status,omitempty" enum:"idea,outline,draft,revise,done"`
 	TargetWords      *int    `json:"target_words,omitempty"`
 	IncludeInCompile *bool   `json:"include_in_compile,omitempty"`
@@ -286,7 +289,7 @@ func Register(r *ops.Registry) {
 
 const metaCols = `d.id, d.project_id, COALESCE(d.parent_id,''), d.kind, d.title, d.synopsis_short, d.status, d.position,
 	d.revision, d.word_count, d.char_count, d.target_words, d.deleted_at IS NOT NULL, d.updated_at,
-	d.pov, d.location, d.story_date, d.story_date_end`
+	d.pov, d.location, d.story_date, d.story_date_end, d.label`
 
 type scanner interface{ Scan(...any) error }
 
@@ -294,7 +297,7 @@ func scanMeta(s scanner) (Meta, error) {
 	var m Meta
 	err := s.Scan(&m.ID, &m.ProjectID, &m.ParentID, &m.Kind, &m.Title, &m.SynopsisShort, &m.Status, &m.Position,
 		&m.Revision, &m.WordCount, &m.CharCount, &m.TargetWords, &m.Trashed, &m.UpdatedAt,
-		&m.Pov, &m.Location, &m.StoryDate, &m.StoryDateEnd)
+		&m.Pov, &m.Location, &m.StoryDate, &m.StoryDateEnd, &m.Label)
 	m.Progress = progress(m.WordCount, m.TargetWords)
 	return m, err
 }
@@ -339,6 +342,14 @@ func cleanSynopsis(s string) (string, error) {
 	return s, nil
 }
 
+func cleanLabel(s string) (string, error) {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) > maxLabel {
+		return "", ops.Invalid("label", fmt.Sprintf("A label is limited to %d characters.", maxLabel))
+	}
+	return s, nil
+}
+
 func checkContent(s string) error {
 	if len(s) > maxContent {
 		return ops.TooLarge()
@@ -377,7 +388,7 @@ func fullDoc(ctx context.Context, d *db.DB, id string) (Doc, error) {
 	var m Meta
 	err := row.Scan(&m.ID, &m.ProjectID, &m.ParentID, &m.Kind, &m.Title, &m.SynopsisShort, &m.Status, &m.Position,
 		&m.Revision, &m.WordCount, &m.CharCount, &m.TargetWords, &m.Trashed, &m.UpdatedAt,
-		&m.Pov, &m.Location, &m.StoryDate, &m.StoryDateEnd,
+		&m.Pov, &m.Location, &m.StoryDate, &m.StoryDateEnd, &m.Label,
 		&doc.Content, &doc.SynopsisLong, &include, &doc.ContentHash)
 	m.Progress = progress(m.WordCount, m.TargetWords)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -598,16 +609,16 @@ func updateTx(c *ops.Ctx, tx *sql.Tx, l *leases, in UpdateIn, noticesOut *[]stri
 	{
 		var (
 			projectID, title, content, hash, synS, synL, status string
-			pov, location, storyDate, storyEnd                  string
+			pov, location, storyDate, storyEnd, label           string
 			contentAt, updatedAt                                string
 			rev, target, include, wordCount                     int
 			deleted, contentBy                                  sql.NullString
 		)
 		err := tx.QueryRow(`SELECT project_id, title, content, content_hash, synopsis_short, synopsis_long, status, revision, target_words,
-			include_in_compile, deleted_at, pov, location, story_date, story_date_end, content_at, updated_at, content_by, word_count
+			include_in_compile, deleted_at, pov, location, story_date, story_date_end, label, content_at, updated_at, content_by, word_count
 			FROM documents WHERE id = ?`, in.ID).
 			Scan(&projectID, &title, &content, &hash, &synS, &synL, &status, &rev, &target, &include, &deleted,
-				&pov, &location, &storyDate, &storyEnd, &contentAt, &updatedAt, &contentBy, &wordCount)
+				&pov, &location, &storyDate, &storyEnd, &label, &contentAt, &updatedAt, &contentBy, &wordCount)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ops.NotFound("document")
 		}
@@ -649,6 +660,14 @@ func updateTx(c *ops.Ctx, tx *sql.Tx, l *leases, in UpdateIn, noticesOut *[]stri
 		if in.SynopsisLong != nil {
 			changed = changed || *in.SynopsisLong != synL
 			synL = *in.SynopsisLong
+		}
+		if in.Label != nil {
+			lb, err := cleanLabel(*in.Label)
+			if err != nil {
+				return err
+			}
+			changed = changed || lb != label
+			label = lb
 		}
 		prevStatus := status
 		if in.Status != nil {
@@ -705,10 +724,10 @@ func updateTx(c *ops.Ctx, tx *sql.Tx, l *leases, in UpdateIn, noticesOut *[]stri
 		bigCut := contentChanged && revisions.IsBigCut(before.Words, words)
 		if _, err := tx.Exec(`UPDATE documents SET title = ?, content = ?, content_hash = ?, synopsis_short = ?, synopsis_long = ?, status = ?,
 			target_words = ?, include_in_compile = ?, revision = revision + 1, word_count = ?, char_count = ?, updated_at = ?,
-			pov = ?, location = ?, story_date = ?, story_date_end = ?,
+			pov = ?, location = ?, story_date = ?, story_date_end = ?, label = ?,
 			content_at = CASE WHEN ? THEN ? ELSE content_at END, content_by = CASE WHEN ? THEN ? ELSE content_by END WHERE id = ?`,
 			title, content, hash, synS, synL, status, target, include, words, text.CharCount(content), now,
-			pov, location, storyDate, storyEnd, contentChanged, now, contentChanged, nullIfEmpty(c.P.UserID), in.ID); err != nil {
+			pov, location, storyDate, storyEnd, label, contentChanged, now, contentChanged, nullIfEmpty(c.P.UserID), in.ID); err != nil {
 			return err
 		}
 		// doc_text and its index follow the search text. The index is updated on every UPDATE of doc_text, whatever column moved, so a
@@ -1076,13 +1095,13 @@ func split(c *ops.Ctx, l *leases, in SplitIn) (SplitOut, error) {
 		var (
 			projectID, headTitle, content, synS, kind string
 			contentAt, updatedAt                      string
-			parent, compendium, contentBy             sql.NullString
+			parent, canon, contentBy                  sql.NullString
 			rev, include, aiExclude, wordCount        int
 			deleted                                   sql.NullString
 		)
 		err := tx.QueryRow(`SELECT project_id, title, content, synopsis_short, kind, parent_id, revision, deleted_at,
-			include_in_compile, ai_exclude, compendium_id, content_at, updated_at, content_by, word_count FROM documents WHERE id = ?`, in.ID).
-			Scan(&projectID, &headTitle, &content, &synS, &kind, &parent, &rev, &deleted, &include, &aiExclude, &compendium,
+			include_in_compile, ai_exclude, canon_id, content_at, updated_at, content_by, word_count FROM documents WHERE id = ?`, in.ID).
+			Scan(&projectID, &headTitle, &content, &synS, &kind, &parent, &rev, &deleted, &include, &aiExclude, &canon,
 				&contentAt, &updatedAt, &contentBy, &wordCount)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ops.NotFound("document")
@@ -1179,8 +1198,8 @@ func split(c *ops.Ctx, l *leases, in SplitIn) (SplitOut, error) {
 			par = parent.String
 		}
 		if _, err := tx.Exec(`INSERT INTO documents(id, project_id, parent_id, kind, title, content, content_hash,
-			position, revision, word_count, char_count, include_in_compile, ai_exclude, compendium_id, content_at, content_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			newID, projectID, par, kind, title, tail, hashContent(tail), pos, 1, tw, text.CharCount(tail), include, aiExclude, compendium, now, nullIfEmpty(c.P.UserID), now, now); err != nil {
+			position, revision, word_count, char_count, include_in_compile, ai_exclude, canon_id, content_at, content_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			newID, projectID, par, kind, title, tail, hashContent(tail), pos, 1, tw, text.CharCount(tail), include, aiExclude, canon, now, nullIfEmpty(c.P.UserID), now, now); err != nil {
 			return err
 		}
 		if err := writeText(tx, newID, projectID, title, "", tail); err != nil {

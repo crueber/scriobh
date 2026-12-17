@@ -1,45 +1,60 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/entities.css"}}"><link rel="stylesheet" href="{{asset "css/entry.css"}}"><script src="{{asset "js/entity.js"}}" defer></script>{{end}}
-{{define "crumb"}}{{template "ccrumb" (dict "C" .Data.Compendium "Here" "Entities")}}{{end}}
-{{define "tab-write"}}{{template "ctab-phone" ctabs .Data.Slug "entities"}}{{end}}
-{{define "ptabs"}}{{template "ctab-desktop" ctabs .Data.Slug "entities"}}{{end}}
-{{define "projmore"}}{{template "cmore" ctabs .Data.Slug "entities"}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/kit.css"}}"><link rel="stylesheet" href="{{asset "css/cast.css"}}"><script src="{{asset "js/entity.js"}}" defer></script>{{end}}
+{{define "crumb"}}{{template "cb-crumb" (dict "Pg" . "C" .Data.Canon "Here" "Everyone")}}{{end}}
+{{define "tab-write"}}{{template "cb-tab" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
+{{define "ptabs"}}{{template "cb-ptabs" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
+{{define "projmore"}}{{template "cb-more" (dict "Pg" . "Slug" .Data.Slug "Active" "entities")}}{{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="settings ents" id="ents" data-compendium="{{.Compendium.ID}}" data-slug="{{.Slug}}">
-  {{template "live-marker" (dict "Scope" "compendium" "ID" .Compendium.ID)}}
-  <h1>Entities</h1>
-  <p class="sub">{{.Compendium.Name}}. You are {{.RoleWords}} of this Compendium{{if not .CanEdit}}, so everything here is read only{{end}}.{{if .Compendium.Trashed}} It is in the trash: restore it to change anything.{{end}}</p>
+<div class="settings cast" id="ents" data-canon="{{.Canon.ID}}" data-slug="{{.Slug}}">
+  {{template "live-marker" (dict "Scope" "canon" "ID" .Canon.ID)}}
+  <div class="head">
+    <div><span class="caps-line">{{.Canon.Name}}</span><h1>Everyone</h1>
+    <p class="sub">The people, places, things and groups of this Canon. You are {{.RoleWords}} of it{{if not .CanEdit}}, so everything here is read only{{end}}.{{if .Canon.Trashed}} It is in the trash: restore it to change anything.{{end}}</p></div>
+    <div class="acts">
+      {{if or (eq .Canon.Role "owner") (eq .Canon.Role "editor")}}<form method="post" action="/c/{{.Slug}}/export"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn" type="submit">Export as Markdown (zip)</button></form>{{end}}
+      {{if .CanEdit}}<a class="btn solid" href="#add">New entry</a>{{end}}
+    </div>
+  </div>
+  {{template "cnav" (dict "Pg" $ "Slug" .Slug "Active" "entities")}}
   <p class="sr-only" id="ent-announce" role="status" aria-live="polite"></p>
   {{if .Error}}<p class="field-error" role="alert" id="ent-error" tabindex="-1">{{.Error}}</p>{{end}}
 
-  <form class="ent-search" role="search" aria-label="Find an entity" method="get" action="/c/{{.Slug}}/entities">
-    <div class="field"><label class="sr-only" for="ent-q">Find an entity</label><input id="ent-q" type="search" name="q" value="{{.Q}}" placeholder="A name, another name or a word from its notes" autocomplete="off" spellcheck="false"{{if eq .Field "q"}} aria-invalid="true" aria-describedby="ent-error"{{end}}></div>
-    {{if .Kind}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}
-    <button class="btn" type="submit">Search</button>
-    {{if .Q}}<a class="btn quiet" href="/c/{{.Slug}}/entities{{if .Kind}}?kind={{.Kind}}{{end}}">Clear</a>{{end}}
-  </form>
+  <div class="toolrow">
+    <nav class="kinds" aria-label="Kind of entry">
+      <a href="/c/{{.Slug}}/entities{{template "ent-q" (dict "Q" .QEsc "View" .View)}}"{{if not .Kind}} aria-current="true"{{end}}>All</a>
+      {{range .Kinds}}<a href="/c/{{$.Data.Slug}}/entities?kind={{.ID}}{{if $.Data.Q}}&amp;q={{$.Data.QEsc}}{{end}}{{if eq $.Data.View "list"}}&amp;view=list{{end}}"{{if eq .ID $.Data.Kind}} aria-current="true"{{end}}>{{.Plural}}</a>{{end}}
+    </nav>
+    <form class="ent-search" role="search" aria-label="Find an entry" method="get" action="/c/{{.Slug}}/entities">
+      <div class="field"><label class="sr-only" for="ent-q">Find an entry</label><input id="ent-q" type="search" name="q" value="{{.Q}}" placeholder="A name, another name or a word from its notes" autocomplete="off" spellcheck="false"{{if eq .Field "q"}} aria-invalid="true" aria-describedby="ent-error"{{end}}></div>
+      {{if .Kind}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}{{if eq .View "list"}}<input type="hidden" name="view" value="list">{{end}}
+      <button class="btn" type="submit">Search</button>
+      {{if .Q}}<a class="btn quiet" href="/c/{{.Slug}}/entities{{if .Kind}}?kind={{.Kind}}{{end}}">Clear</a>{{end}}
+    </form>
+    <div class="twoway" role="group" aria-label="How to show them">
+      <a href="/c/{{.Slug}}/entities?{{if .Kind}}kind={{.Kind}}&amp;{{end}}{{if .Q}}q={{.QEsc}}&amp;{{end}}view=tiles"{{if ne .View "list"}} aria-current="true"{{end}}>Tiles</a>
+      <a href="/c/{{.Slug}}/entities?{{if .Kind}}kind={{.Kind}}&amp;{{end}}{{if .Q}}q={{.QEsc}}&amp;{{end}}view=list"{{if eq .View "list"}} aria-current="true"{{end}}>List</a>
+    </div>
+  </div>
 
-  <nav class="ent-kinds" aria-label="Kind of entity">
-    <a href="/c/{{.Slug}}/entities{{if .Q}}?q={{.QEsc}}{{end}}"{{if not .Kind}} aria-current="true"{{end}}>All</a>
-    {{range .Kinds}}<a href="/c/{{$.Data.Slug}}/entities?kind={{.ID}}{{if $.Data.Q}}&amp;q={{$.Data.QEsc}}{{end}}"{{if eq .ID $.Data.Kind}} aria-current="true"{{end}}>{{.Plural}}</a>{{end}}
-  </nav>
-
+  <h2 class="sr-only" id="h-list">The entries</h2>
   <div id="ent-list" data-src="{{.Src}}">{{template "entity-list" .}}</div>
 
-  <div class="ent-tools">
-    {{if .CanEdit}}<a class="btn quiet" href="/c/{{.Slug}}/entities?state={{if eq .State "trashed"}}live{{else}}trashed{{end}}">{{if eq .State "trashed"}}Back to the live entities{{else}}Show the trash{{end}}</a>{{end}}
-    <a class="btn quiet" href="/c/{{.Slug}}/fields">Custom fields</a>
-    {{if or (eq .Compendium.Role "owner") (eq .Compendium.Role "editor")}}<form method="post" action="/c/{{.Slug}}/export"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn quiet" type="submit">Export as Markdown (zip)</button></form>{{end}}
+  <div class="foot-links">
+    {{if .CanEdit}}<a href="/c/{{.Slug}}/entities?state={{if eq .State "trashed"}}live{{else}}trashed{{end}}">{{if eq .State "trashed"}}Back to the live entries{{else}}Show the trash{{end}}</a>{{end}}
+    <a href="/c/{{.Slug}}/fields">Custom fields</a>
+    <a href="/c/{{.Slug}}/changes">Merges and splits</a>
   </div>
 
   {{if .CanEdit}}
   <section id="add" aria-labelledby="h-add">
-    <h2 id="h-add">Add an entity</h2>
+    <h2 id="h-add">Add an entry</h2>
     {{if eq .Saved "again"}}<p class="saved" role="status" aria-live="polite">{{.SavedText}}</p>{{end}}
-    <form class="form ent-add" method="post" action="/ui/compendiums/{{.Compendium.ID}}/entities">
+    <form class="form ent-add" method="post" action="/ui/canons/{{.Canon.ID}}/entities">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <div class="field"><label for="ea-name">Name</label><input id="ea-name" type="text" name="name" value="{{index .Values "name"}}" maxlength="200" required autocomplete="off"{{if eq .Field "name"}} aria-invalid="true" aria-describedby="ent-error"{{end}}{{if eq .Saved "again"}} autofocus{{end}}></div>
-      <div class="field"><label for="ea-kind">Kind</label><select id="ea-kind" name="kind">{{range .Kinds}}<option value="{{.ID}}"{{if eq .ID (index $.Data.Values "kind")}} selected{{else if and (eq .ID $.Data.Kind) (not (index $.Data.Values "kind"))}} selected{{end}}>{{.Singular}}</option>{{end}}</select></div>
+      <div class="row2">
+        <div class="field"><label for="ea-name">Name</label><input id="ea-name" type="text" name="name" value="{{index .Values "name"}}" maxlength="200" required autocomplete="off"{{if eq .Field "name"}} aria-invalid="true" aria-describedby="ent-error"{{end}}{{if eq .Saved "again"}} autofocus{{end}}></div>
+        <div class="field"><label for="ea-kind">Kind</label><select id="ea-kind" name="kind">{{range .Kinds}}<option value="{{.ID}}"{{if eq .ID (index $.Data.Values "kind")}} selected{{else if and (eq .ID $.Data.Kind) (not (index $.Data.Values "kind"))}} selected{{end}}>{{.Singular}}</option>{{end}}</select></div>
+      </div>
       <div class="form-actions"><button class="btn solid" type="submit">Add</button> <button class="btn" type="submit" name="again" value="1">{{$.T "ent.again"}}</button></div>
     </form>
   </section>
@@ -47,3 +62,4 @@
 </div>
 {{end}}
 {{end}}
+{{define "ent-q"}}{{if or .Q (eq .View "list")}}?{{if .Q}}q={{.Q}}{{end}}{{if and .Q (eq .View "list")}}&amp;{{end}}{{if eq .View "list"}}view=list{{end}}{{end}}{{end}}

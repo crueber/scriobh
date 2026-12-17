@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Long Slack: Passphrase</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">I</span></div>
+</header>
+<main class="stage wide">
+  <div class="head"><div><span class="caps">The Long Slack · book menu</span><h1>Passphrase</h1><p class="sub">Locks the book on this screen, not on the server.</p></div></div>
+  <div class="split" style="margin-top:34px">
+  <nav class="side" aria-label="Sections"><span class="caps">The Long Slack</span><a href="#">Goals</a><a href="#">Details</a><a href="#" aria-current="page">Passphrase</a><a href="#">Writing partner</a><a href="#">Search by meaning</a><a href="#">Webhooks</a><a href="#">Import into this book</a></nav>
+  <div class="main">
+  
+    <section>
+      <div class="band"><b>This book has a passphrase.</b><small>Every browser that opens it types it first. It asks again after 30 idle minutes, on Lock now, on sign out, and when the passphrase changes.</small></div>
+      <h2 class="h">What a passphrase does</h2>
+      <p class="lede" style="margin-bottom:14px">It locks the book on this screen. It keeps a shared screen, a borrowed laptop or someone using your session out. <b style="font-weight:500">It is not encryption.</b></p>
+      <div class="two"><div><span class="caps">It keeps out</span><ul><li>someone at a shared screen</li><li>a borrowed laptop where you are still signed in</li><li>someone using your session</li><li>a reader or member who has the book but not the passphrase</li></ul></div>
+      <div class="no"><span class="caps">It does not keep out</span><ul><li>the server’s administrator, and anyone with the database file</li><li>backups, the Markdown folder, Git pushes</li><li>exports made from an unlocked browser</li><li>a share link made earlier</li><li>the book’s Canon, which has its own members</li><li>the browser’s developer tools after you unlock</li></ul></div></div>
+    </section>
+    <section>
+      <h2 class="h">Change the passphrase</h2>
+      <label class="f "><span class="caps">Current passphrase</span><span class="in short"></span></label>
+      <label class="f "><span class="caps">New passphrase</span><span class="in short"></span><span class="help">8 to 200 characters. Keep it somewhere safe: if it is forgotten, only an administrator of this server can remove it.</span></label>
+      <label class="f "><span class="caps">Type it again</span><span class="in short"></span></label>
+      <a class="btn primary" href="#">Save the new passphrase</a>
+    </section>
+    <section>
+      <h2 class="h">Options</h2>
+      <label class="f "><span class="caps">Lock again after this many idle minutes</span><span class="in short">30</span><span class="help">1 to 720. Typing, saving and moving around count as use. A page left open does not.</span></label>
+      <p class="caps" style="margin:6px 0 10px">Keys</p>
+      <div class="check"><span class="box on"></span><span>Let approved keys open this book<small>A key you approve can read and write here without the passphrase.</small></span></div>
+      <div class="pick"><div class="check"><span class="box on"></span><span>For the research agent<small>Yours · read and write</small></span></div><div class="check"><span class="box"></span><span>Backup script<small>Yours · read only</small></span></div></div>
+      <label class="f "><span class="caps">Current passphrase</span><span class="in short"></span></label>
+      <a class="btn" href="#">Save the options</a>
+    </section>
+    <section>
+      <h2 class="h">Take the passphrase off</h2>
+      <p class="lede" style="margin-bottom:14px">The book opens for everyone who could open it before.</p>
+      <label class="f "><span class="caps">Current passphrase</span><span class="in short"></span></label>
+      <a class="btn danger" href="#">Take it off</a>
+    </section>
+    <section>
+      <h2 class="h">If it is forgotten</h2>
+      <p class="lede" style="margin-bottom:14px">Only an administrator can remove a forgotten passphrase. Type the title to confirm.</p>
+      <label class="f "><span class="caps">Type “The Long Slack”</span><span class="in mid focus">The Long Sl</span></label>
+      <a class="btn danger off" href="#">Remove the passphrase</a>
+    </section>
+  </div></div>
+  <p class="mock-cap">Passphrase (F-955), in the on state. With none set the page shows the explanation and one “Set a passphrase” form instead of the Change, Options, Take off and Forgotten blocks. Fields are empty: a passphrase is never shown.</p>
+</main>
+</body>
+</html>

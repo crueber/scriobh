@@ -68,18 +68,20 @@
     hint.classList.toggle("is-bad", bad);
     if (bad) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid");
   }
-  $$("[data-date]").forEach(function (inp) {
-    var t = 0, run = function () { dateHint(inp); var p = inp.dataset.pair && doc.getElementById(inp.dataset.pair); if (p && p.value) dateHint(p); };
-    inp.addEventListener("input", function () { win.clearTimeout(t); t = win.setTimeout(run, 250); });
-    inp.addEventListener("blur", function () { win.clearTimeout(t); run(); });
-    if (inp.value && !inp.hasAttribute("aria-invalid")) dateHint(inp); // a date the server refused keeps its message until the writer types
-  });
+  function wireDates(root) {
+    $$("[data-date]", root).forEach(function (inp) {
+      var t = 0, run = function () { dateHint(inp); var p = inp.dataset.pair && doc.getElementById(inp.dataset.pair); if (p && p.value) dateHint(p); };
+      inp.addEventListener("input", function () { win.clearTimeout(t); t = win.setTimeout(run, 250); });
+      inp.addEventListener("blur", function () { win.clearTimeout(t); run(); });
+      if (inp.value && !inp.hasAttribute("aria-invalid")) dateHint(inp); // a date the server refused keeps its message until the writer types
+    });
+  }
 
-  // ---- the entity picker: a combobox over the Compendium's own entity list ---------------------------------------
+  // ---- the entity picker: a combobox over the Canon's own entity list ---------------------------------------
   function picker(inp) {
     var wrap = el("div", "tl-cb"), lb = el("ul", "tl-lb"), id = "tl-lb-" + (++seq), items = [], sel = -1, timer = 0, asked = 0;
     inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp); wrap.appendChild(lb);
-    lb.id = id; lb.hidden = true; lb.setAttribute("role", "listbox"); lb.setAttribute("aria-label", "Matches in this Compendium");
+    lb.id = id; lb.hidden = true; lb.setAttribute("role", "listbox"); lb.setAttribute("aria-label", "Matches in this Canon");
     inp.setAttribute("role", "combobox"); inp.setAttribute("aria-autocomplete", "list"); inp.setAttribute("aria-expanded", "false"); inp.setAttribute("aria-controls", id);
     function mark(i) {
       sel = i;
@@ -103,7 +105,7 @@
     function ask() {
       var q = inp.value.trim(), mine = ++asked;
       if (!q) { close(); return; }
-      var url = "/api/v1/compendiums/" + encodeURIComponent(inp.dataset.compendium) + "/entities?limit=8&q=" + encodeURIComponent(q) + (inp.dataset.kind ? "&kind=" + encodeURIComponent(inp.dataset.kind) : "");
+      var url = "/api/v1/canons/" + encodeURIComponent(inp.dataset.canon) + "/entities?limit=8&q=" + encodeURIComponent(q) + (inp.dataset.kind ? "&kind=" + encodeURIComponent(inp.dataset.kind) : "");
       fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : { items: [] }; })
         .then(function (j) { if (mine === asked) draw(j.items || []); }, function () { if (mine === asked) close(); });
     }
@@ -119,13 +121,14 @@
     });
     inp.addEventListener("blur", function () { win.setTimeout(close, 120); });
   }
-  $$("[data-picker]").forEach(picker);
-
-  var add = $("#tl-addp");
-  if (add) {
+  function wire(root) {
+    wireDates(root);
+    $$("[data-picker]", root).forEach(picker);
+    var add = $("#tl-addp", root);
+    if (!add) return;
     add.hidden = false;
     add.addEventListener("click", function () {
-      var list = $("#tl-prows"), rows = $$(".tl-prow", list);
+      var list = $("#tl-prows", root), rows = $$(".tl-prow", list);
       if (rows.length >= 100) return;
       var n = rows.length, c = rows[rows.length - 1].cloneNode(true), a = $("[name=person_name]", c), r = $("[name=person_role]", c), w = $(".tl-cb", c);
       if (w) { w.parentNode.insertBefore(a, w); w.remove(); }
@@ -135,6 +138,8 @@
       list.appendChild(c); picker(a); a.focus(); say("Another row added.");
     });
   }
+  wire(doc);
+  win.scriobhTimeline = { wire: wire }; // the braid's sheet draws a form after the page has loaded, and asks for the same wiring
 
   // ---- a book's own order: Earlier and Later, or Alt with the arrow keys, queued so quick moves cannot cross ------
   var root = $("#tl[data-kind=project]");

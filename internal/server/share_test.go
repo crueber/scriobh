@@ -235,7 +235,11 @@ func TestNoPublicRouteLeaksAndEveryAnswerIsLockedDown(t *testing.T) {
 			if e.Path == "/s/{token}/api/comments" && method == "GET" {
 				path += "?document_id=" + w.doc1
 			}
-			rec := w.pub(method, path, map[bool]string{true: `{"document_id":"` + w.doc1 + `","body":"hi","name":"Sam"}`, false: ""}[method == "POST"])
+			body := `{"document_id":"` + w.doc1 + `","body":"hi","name":"Sam"}`
+			if e.Path == "/s/{token}/api/suggestions" {
+				body = sugBody(w.doc1, "stood alone on the hill", "replace", "waited on the hill", "Sam")
+			}
+			rec := w.pub(method, path, map[bool]string{true: body, false: ""}[method == "POST"])
 			hits++
 			noLeak(t, method+" "+e.Path, rec.Body.String())
 			h := rec.Header()
@@ -319,7 +323,7 @@ func TestEveryTokenThatOpensNothingGetsTheSameAnswer(t *testing.T) {
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		for _, p := range []string{"/api/manifest", "/api/docs/" + w.doc1, "/api/comments?document_id=" + w.doc1, "/api/download", "/api/unlock"} {
+		for _, p := range []string{"/api/manifest", "/api/docs/" + w.doc1, "/api/comments?document_id=" + w.doc1, "/api/suggestions", "/api/download", "/api/unlock"} {
 			for _, method := range []string{"GET", "POST"} {
 				if n == "empty" {
 					continue

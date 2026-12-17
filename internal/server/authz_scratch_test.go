@@ -13,7 +13,7 @@ func TestScratchpadsRefuseKeys(t *testing.T) {
 	s := pw.s
 	unpinned, _ := s.mintKey(t, pw.w, `{"name":"plain write key","scope":"write"}`)
 	unpinnedRead, _ := s.mintKey(t, pw.w, `{"name":"plain read key","scope":"read"}`)
-	paths := []string{"/api/v1/projects/" + pw.proj + "/scratchpad", "/api/v1/compendiums/" + pw.oneID + "/scratchpad"}
+	paths := []string{"/api/v1/projects/" + pw.proj + "/scratchpad", "/api/v1/canons/" + pw.oneID + "/scratchpad"}
 	// The person, with a session, can.
 	for _, path := range paths {
 		if rec := s.do(pw.w, "PUT", path, `{"content":"private words","base_revision":0}`); rec.Code != 200 {
@@ -21,7 +21,7 @@ func TestScratchpadsRefuseKeys(t *testing.T) {
 		}
 	}
 	keys := map[string]string{"unpinned write": unpinned, "unpinned read": unpinnedRead,
-		"project read": pw.readP, "project write": pw.writeP, "compendium read": pw.readC, "compendium write": pw.writeC}
+		"project read": pw.readP, "project write": pw.writeP, "canon read": pw.readC, "canon write": pw.writeC}
 	for who, key := range keys {
 		for _, path := range paths {
 			rec := s.doKey(key, "GET", path, "")

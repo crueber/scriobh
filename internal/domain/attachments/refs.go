@@ -11,7 +11,7 @@ import (
 // research note is saved: any link or image whose address is /files/att_<id>.
 // The rows are what attachment.refs reports and what keeps attachment.delete
 // from removing an image something still shows. Only an attachment of the
-// writer's own project (or Compendium) counts, so a pasted address from
+// writer's own project (or Canon) counts, so a pasted address from
 // elsewhere neither records a reference nor reveals that the attachment exists.
 
 // Kinds of thing that can hold a reference.
@@ -24,8 +24,8 @@ const (
 
 // Owner kinds.
 const (
-	OwnerProject    = "project"
-	OwnerCompendium = "compendium"
+	OwnerProject = "project"
+	OwnerCanon   = "canon"
 )
 
 const marker = "/files/att_"
@@ -52,7 +52,7 @@ func IDs(content string) []string {
 
 // SyncRefs makes the references of one document or note match its text. It
 // runs inside the caller's transaction; for text with no attachment it is one
-// indexed delete that finds nothing. owner is OwnerProject or OwnerCompendium.
+// indexed delete that finds nothing. owner is OwnerProject or OwnerCanon.
 func SyncRefs(tx *sql.Tx, refKind, refID, owner, ownerID, content string) error {
 	if _, err := tx.Exec(`DELETE FROM attachment_refs WHERE ref_kind = ? AND ref_id = ?`, refKind, refID); err != nil {
 		return err
@@ -62,8 +62,8 @@ func SyncRefs(tx *sql.Tx, refKind, refID, owner, ownerID, content string) error 
 		return nil
 	}
 	col := "project_id"
-	if owner == OwnerCompendium {
-		col = "compendium_id"
+	if owner == OwnerCanon {
+		col = "canon_id"
 	}
 	const chunk = 200
 	for len(ids) > 0 {

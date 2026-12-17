@@ -21,8 +21,8 @@ func TestNumbers(t *testing.T) {
 	}
 	e := newEnv(t, nil)
 	e.ready()
-	cid := e.compendium("Bible")
-	e.setCompendium(cid)
+	cid := e.canon("Bible")
+	e.setCanon(cid)
 	for i := 0; i < 200; i++ {
 		e.entity(cid, "Person Number"+strings.Repeat("x", i%7)+string(rune('A'+i%26))+string(rune('a'+i/26)), "Alias"+string(rune('A'+i%26))+string(rune('a'+i/26)))
 	}

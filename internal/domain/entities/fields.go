@@ -15,12 +15,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/ops"
 	"github.com/crueber/scriobh/internal/text"
 )
 
-// Custom fields are defined per Compendium and per entity kind, and typed:
+// Custom fields are defined per Canon and per entity kind, and typed:
 // text, number, date or choice. A value is stored as a canonical string, so the
 // same value is always the same bytes (the mirror and the export depend on it).
 //
@@ -55,7 +55,7 @@ type FieldDef struct {
 	Choices []string `json:"choices" desc:"The allowed values of a choice field; empty for the other types."`
 }
 
-// starter fields: what a new Compendium offers out of the box.
+// starter fields: what a new Canon offers out of the box.
 var starterFields = []FieldDef{
 	{Kind: "character", Key: "role", Label: "Role", Type: "text"},
 	{Kind: "character", Key: "age", Label: "Age", Type: "text"},
@@ -73,18 +73,18 @@ var starterFields = []FieldDef{
 	{Kind: "org", Key: "leader", Label: "Leader", Type: "text"},
 }
 
-// SeedStarterFields writes the starter field definitions of a new Compendium.
-func SeedStarterFields(tx *sql.Tx, compendiumID, now string) error {
+// SeedStarterFields writes the starter field definitions of a new Canon.
+func SeedStarterFields(tx *sql.Tx, canonID, now string) error {
 	for i, f := range starterFields {
-		if _, err := tx.Exec(`INSERT INTO entity_field_defs(id, compendium_id, kind, key, label, type, choices_json, position, created_at)
-			VALUES (?,?,?,?,?,?,?,?,?)`, db.NewID("fld"), compendiumID, f.Kind, f.Key, f.Label, f.Type, "[]", float64(i+1)*65536, now); err != nil {
+		if _, err := tx.Exec(`INSERT INTO entity_field_defs(id, canon_id, kind, key, label, type, choices_json, position, created_at)
+			VALUES (?,?,?,?,?,?,?,?,?)`, db.NewID("fld"), canonID, f.Kind, f.Key, f.Label, f.Type, "[]", float64(i+1)*65536, now); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// defs is a Compendium's definitions of one kind, by key.
+// defs is a Canon's definitions of one kind, by key.
 type defs map[string]FieldDef
 
 // Querier is what *sql.DB and *sql.Tx share.
@@ -95,8 +95,8 @@ type Querier interface {
 
 type queryer = Querier
 
-func loadDefs(ctx context.Context, q queryer, compendiumID, kind string) (defs, error) {
-	rows, err := q.QueryContext(ctx, `SELECT kind, key, label, type, choices_json FROM entity_field_defs WHERE compendium_id = ? AND kind = ?`, compendiumID, kind)
+func loadDefs(ctx context.Context, q queryer, canonID, kind string) (defs, error) {
+	rows, err := q.QueryContext(ctx, `SELECT kind, key, label, type, choices_json FROM entity_field_defs WHERE canon_id = ? AND kind = ?`, canonID, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +196,7 @@ func applyFields(d defs, current map[string]string, in map[string]any, keepEmpty
 	for _, k := range keys {
 		def, ok := d[k]
 		if !ok {
-			return nil, ops.Invalid("fields."+k, fmt.Sprintf("No field %q is defined for this kind of entity in this Compendium. Define it with entity.field.set first.", k))
+			return nil, ops.Invalid("fields."+k, fmt.Sprintf("No field %q is defined for this kind of entity in this Canon. Define it with entity.field.set first.", k))
 		}
 		v, err := def.normalize(in[k])
 		if err != nil {
@@ -232,14 +232,14 @@ func parseFields(s string) map[string]string {
 
 // ---- ops ---------------------------------------------------------------------------------------------
 
-// FieldListIn lists a Compendium's field definitions.
+// FieldListIn lists a Canon's field definitions.
 type FieldListIn struct {
-	ID   string `path:"id" json:"-" desc:"Compendium id."`
+	ID   string `path:"id" json:"-" desc:"Canon id."`
 	Kind string `query:"kind" desc:"Only one kind of entity." enum:"character,place,item,org,concept"`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in FieldListIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in FieldListIn) CanonRef() string { return in.ID }
 
 // FieldListOut lists the definitions, by kind then position.
 type FieldListOut struct {
@@ -247,7 +247,7 @@ type FieldListOut struct {
 }
 
 func fieldList(c *ops.Ctx, in FieldListIn) (FieldListOut, error) {
-	q := `SELECT kind, key, label, type, choices_json FROM entity_field_defs WHERE compendium_id = ?`
+	q := `SELECT kind, key, label, type, choices_json FROM entity_field_defs WHERE canon_id = ?`
 	args := []any{in.ID}
 	if in.Kind != "" {
 		q += ` AND kind = ?`
@@ -274,7 +274,7 @@ func fieldList(c *ops.Ctx, in FieldListIn) (FieldListOut, error) {
 
 // FieldSetIn creates or updates a field definition.
 type FieldSetIn struct {
-	ID      string   `path:"id" json:"-" desc:"Compendium id."`
+	ID      string   `path:"id" json:"-" desc:"Canon id."`
 	Kind    string   `json:"kind" enum:"character,place,item,org,concept"`
 	Key     string   `json:"key" desc:"Lower-case letters, digits and underscores; starts with a letter; up to 32 characters."`
 	Label   string   `json:"label,omitempty" desc:"What the field is called on a sheet. Defaults to the key."`
@@ -282,8 +282,8 @@ type FieldSetIn struct {
 	Choices []string `json:"choices,omitempty" desc:"Required for choice fields: the allowed values, up to 50. Removing a value that entities use is refused."`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in FieldSetIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in FieldSetIn) CanonRef() string { return in.ID }
 
 // Validate checks the shape.
 func (in *FieldSetIn) Validate() error {
@@ -338,22 +338,22 @@ func fieldSet(c *ops.Ctx, in FieldSetIn) (FieldItem, error) {
 		}
 		chJSON, _ := json.Marshal(ch)
 		var oldType, oldChoices string
-		err := tx.QueryRow(`SELECT type, choices_json FROM entity_field_defs WHERE compendium_id = ? AND kind = ? AND key = ?`, in.ID, in.Kind, in.Key).Scan(&oldType, &oldChoices)
+		err := tx.QueryRow(`SELECT type, choices_json FROM entity_field_defs WHERE canon_id = ? AND kind = ? AND key = ?`, in.ID, in.Kind, in.Key).Scan(&oldType, &oldChoices)
 		now := db.Now()
 		switch {
 		case err == sql.ErrNoRows:
 			var n int
-			if err := tx.QueryRow(`SELECT count(*) FROM entity_field_defs WHERE compendium_id = ? AND kind = ?`, in.ID, in.Kind).Scan(&n); err != nil {
+			if err := tx.QueryRow(`SELECT count(*) FROM entity_field_defs WHERE canon_id = ? AND kind = ?`, in.ID, in.Kind).Scan(&n); err != nil {
 				return err
 			}
 			if n >= maxFieldsDefs {
 				return ops.Invalid("key", "That kind already has 60 fields.")
 			}
 			var pos float64
-			if err := tx.QueryRow(`SELECT COALESCE(max(position), 0) + 65536 FROM entity_field_defs WHERE compendium_id = ? AND kind = ?`, in.ID, in.Kind).Scan(&pos); err != nil {
+			if err := tx.QueryRow(`SELECT COALESCE(max(position), 0) + 65536 FROM entity_field_defs WHERE canon_id = ? AND kind = ?`, in.ID, in.Kind).Scan(&pos); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`INSERT INTO entity_field_defs(id, compendium_id, kind, key, label, type, choices_json, position, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+			if _, err := tx.Exec(`INSERT INTO entity_field_defs(id, canon_id, kind, key, label, type, choices_json, position, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
 				db.NewID("fld"), in.ID, in.Kind, in.Key, in.Label, in.Type, string(chJSON), pos, now); err != nil {
 				return err
 			}
@@ -381,7 +381,7 @@ func fieldSet(c *ops.Ctx, in FieldSetIn) (FieldItem, error) {
 					}
 					var inOverrides int
 					if err := tx.QueryRow(`SELECT count(*) FROM project_entity_overrides o JOIN entities e ON e.id = o.entity_id
-						WHERE e.compendium_id = ? AND e.kind = ? AND json_extract(o.fields_json, '$.' || ?) = ?`, in.ID, in.Kind, in.Key, r).Scan(&inOverrides); err != nil {
+						WHERE e.canon_id = ? AND e.kind = ? AND json_extract(o.fields_json, '$.' || ?) = ?`, in.ID, in.Kind, in.Key, r).Scan(&inOverrides); err != nil {
 						return err
 					}
 					if used+inOverrides > 0 {
@@ -389,12 +389,12 @@ func fieldSet(c *ops.Ctx, in FieldSetIn) (FieldItem, error) {
 					}
 				}
 			}
-			if _, err := tx.Exec(`UPDATE entity_field_defs SET label = ?, choices_json = ? WHERE compendium_id = ? AND kind = ? AND key = ?`,
+			if _, err := tx.Exec(`UPDATE entity_field_defs SET label = ?, choices_json = ? WHERE canon_id = ? AND kind = ? AND key = ?`,
 				in.Label, string(chJSON), in.ID, in.Kind, in.Key); err != nil {
 				return err
 			}
 		}
-		c.Emit(ops.Event{Type: "entity.field.set", CompendiumID: in.ID, Payload: map[string]any{"kind": in.Kind, "key": in.Key}})
+		c.Emit(ops.Event{Type: "entity.field.set", CanonID: in.ID, Payload: map[string]any{"kind": in.Kind, "key": in.Key}})
 		if err := c.FlushTo(tx); err != nil {
 			return err
 		}
@@ -405,23 +405,23 @@ func fieldSet(c *ops.Ctx, in FieldSetIn) (FieldItem, error) {
 }
 
 // countValue counts live and trashed entities of a kind holding a value.
-func countValue(tx *sql.Tx, compendiumID, kind, key, value string) (int, error) {
+func countValue(tx *sql.Tx, canonID, kind, key, value string) (int, error) {
 	var n int
-	err := tx.QueryRow(`SELECT count(*) FROM entities WHERE compendium_id = ? AND kind = ? AND json_extract(fields_json, '$.' || ?) = ?`,
-		compendiumID, kind, key, value).Scan(&n)
+	err := tx.QueryRow(`SELECT count(*) FROM entities WHERE canon_id = ? AND kind = ? AND json_extract(fields_json, '$.' || ?) = ?`,
+		canonID, kind, key, value).Scan(&n)
 	return n, err
 }
 
 // FieldRemoveIn removes a field definition.
 type FieldRemoveIn struct {
-	ID         string `path:"id" json:"-" desc:"Compendium id."`
+	ID         string `path:"id" json:"-" desc:"Canon id."`
 	Kind       string `query:"kind" desc:"The entity kind." enum:"character,place,item,org,concept"`
 	Key        string `query:"key" desc:"The field's key."`
 	DropValues bool   `query:"drop_values" desc:"Also delete the values entities hold under this key. Without it, a field that is in use is refused."`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in FieldRemoveIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in FieldRemoveIn) CanonRef() string { return in.ID }
 
 // Validate checks the shape.
 func (in *FieldRemoveIn) Validate() error {
@@ -445,7 +445,7 @@ func fieldRemove(c *ops.Ctx, in FieldRemoveIn) (FieldRemoveOut, error) {
 	var out FieldRemoveOut
 	err := c.DB().WithTx(c, func(tx *sql.Tx) error {
 		var one int
-		if err := tx.QueryRow(`SELECT 1 FROM entity_field_defs WHERE compendium_id = ? AND kind = ? AND key = ?`, in.ID, in.Kind, in.Key).Scan(&one); err != nil {
+		if err := tx.QueryRow(`SELECT 1 FROM entity_field_defs WHERE canon_id = ? AND kind = ? AND key = ?`, in.ID, in.Kind, in.Key).Scan(&one); err != nil {
 			if err == sql.ErrNoRows {
 				return nil
 			}
@@ -453,11 +453,11 @@ func fieldRemove(c *ops.Ctx, in FieldRemoveIn) (FieldRemoveOut, error) {
 		}
 		path := `$.` + in.Key
 		var used, overridden int
-		if err := tx.QueryRow(`SELECT count(*) FROM entities WHERE compendium_id = ? AND kind = ? AND json_type(fields_json, ?) IS NOT NULL`, in.ID, in.Kind, path).Scan(&used); err != nil {
+		if err := tx.QueryRow(`SELECT count(*) FROM entities WHERE canon_id = ? AND kind = ? AND json_type(fields_json, ?) IS NOT NULL`, in.ID, in.Kind, path).Scan(&used); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(`SELECT count(*) FROM project_entity_overrides o JOIN entities e ON e.id = o.entity_id
-			WHERE e.compendium_id = ? AND e.kind = ? AND json_type(o.fields_json, ?) IS NOT NULL`, in.ID, in.Kind, path).Scan(&overridden); err != nil {
+			WHERE e.canon_id = ? AND e.kind = ? AND json_type(o.fields_json, ?) IS NOT NULL`, in.ID, in.Kind, path).Scan(&overridden); err != nil {
 			return err
 		}
 		if (used > 0 || overridden > 0) && !in.DropValues {
@@ -466,7 +466,7 @@ func fieldRemove(c *ops.Ctx, in FieldRemoveIn) (FieldRemoveOut, error) {
 		}
 		now := db.Now()
 		if used > 0 {
-			rows, err := tx.QueryContext(c, `SELECT id FROM entities WHERE compendium_id = ? AND kind = ? AND json_type(fields_json, ?) IS NOT NULL`, in.ID, in.Kind, path)
+			rows, err := tx.QueryContext(c, `SELECT id FROM entities WHERE canon_id = ? AND kind = ? AND json_type(fields_json, ?) IS NOT NULL`, in.ID, in.Kind, path)
 			if err != nil {
 				return err
 			}
@@ -494,28 +494,28 @@ func fieldRemove(c *ops.Ctx, in FieldRemoveIn) (FieldRemoveOut, error) {
 		}
 		if overridden > 0 {
 			if _, err := tx.Exec(`UPDATE project_entity_overrides SET fields_json = json_remove(fields_json, ?), updated_at = ?
-				WHERE json_type(fields_json, ?) IS NOT NULL AND entity_id IN (SELECT id FROM entities WHERE compendium_id = ? AND kind = ?)`, path, now, path, in.ID, in.Kind); err != nil {
+				WHERE json_type(fields_json, ?) IS NOT NULL AND entity_id IN (SELECT id FROM entities WHERE canon_id = ? AND kind = ?)`, path, now, path, in.ID, in.Kind); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.Exec(`DELETE FROM entity_field_defs WHERE compendium_id = ? AND kind = ? AND key = ?`, in.ID, in.Kind, in.Key); err != nil {
+		if _, err := tx.Exec(`DELETE FROM entity_field_defs WHERE canon_id = ? AND kind = ? AND key = ?`, in.ID, in.Kind, in.Key); err != nil {
 			return err
 		}
 		out = FieldRemoveOut{Removed: true, ValuesDropped: used, OverridesCount: overridden}
-		c.Emit(ops.Event{Type: "entity.field.removed", CompendiumID: in.ID, Payload: map[string]any{"kind": in.Kind, "key": in.Key, "values": used, "overrides": overridden}})
+		c.Emit(ops.Event{Type: "entity.field.removed", CanonID: in.ID, Payload: map[string]any{"kind": in.Kind, "key": in.Key, "values": used, "overrides": overridden}})
 		if overridden > 0 {
-			rows, err := tx.QueryContext(c, `SELECT DISTINCT project_id FROM project_entity_overrides o JOIN entities e ON e.id = o.entity_id WHERE e.compendium_id = ?`, in.ID)
+			rows, err := tx.QueryContext(c, `SELECT DISTINCT project_id FROM project_entity_overrides o JOIN entities e ON e.id = o.entity_id WHERE e.canon_id = ?`, in.ID)
 			if err == nil {
 				for rows.Next() {
 					var pid string
 					if rows.Scan(&pid) == nil {
-						c.Emit(ops.Event{Type: "entity.field.removed", ProjectID: pid, Payload: map[string]any{"compendium_id": in.ID}})
+						c.Emit(ops.Event{Type: "entity.field.removed", ProjectID: pid, Payload: map[string]any{"canon_id": in.ID}})
 					}
 				}
 				rows.Close()
 			}
 		}
-		c.Audit(ops.AuditEntry{Action: "entity.field.remove", TargetType: "compendium", TargetID: in.ID,
+		c.Audit(ops.AuditEntry{Action: "entity.field.remove", TargetType: "canon", TargetID: in.ID,
 			Detail: map[string]any{"kind": in.Kind, "key": in.Key, "entities": used, "overrides": overridden}})
 		return c.FlushTo(tx)
 	})
@@ -524,19 +524,19 @@ func fieldRemove(c *ops.Ctx, in FieldRemoveIn) (FieldRemoveOut, error) {
 
 func registerFields(r *ops.Registry) {
 	ops.Register(r, ops.Op{
-		Name: "entity.field.list", Method: "GET", Path: "/api/v1/compendiums/{id}/entity-fields",
-		Desc: "List a Compendium's custom entity fields, by kind: key, label, type (text, number, date or choice) and the choices of a choice field. A new Compendium starts with a few starter fields (a character's role, age, appearance, voice, wants, fears, secrets and arc).",
-		Auth: ops.RequireCompendium(compaccess.Reader),
+		Name: "entity.field.list", Method: "GET", Path: "/api/v1/canons/{id}/entity-fields",
+		Desc: "List a Canon's custom entity fields, by kind: key, label, type (text, number, date or choice) and the choices of a choice field. A new Canon starts with a few starter fields (a character's role, age, appearance, voice, wants, fears, secrets and arc).",
+		Auth: ops.RequireCanon(canonaccess.Reader),
 	}, fieldList)
 	ops.Register(r, ops.Op{
-		Name: "entity.field.set", Method: "PUT", Path: "/api/v1/compendiums/{id}/entity-fields",
+		Name: "entity.field.set", Method: "PUT", Path: "/api/v1/canons/{id}/entity-fields",
 		Desc: "Define a custom field for one kind of entity, or change an existing one's label and choices (its type is fixed once defined). Entities can only hold values for fields defined here. Editor.",
-		Auth: ops.RequireCompendium(compaccess.Editor),
+		Auth: ops.RequireCanon(canonaccess.Editor),
 	}, fieldSet)
 	ops.Register(r, ops.Op{
-		Name: "entity.field.remove", Permanent: true, Method: "DELETE", Path: "/api/v1/compendiums/{id}/entity-fields",
+		Name: "entity.field.remove", Permanent: true, Method: "DELETE", Path: "/api/v1/canons/{id}/entity-fields",
 		Desc: "Remove a custom field definition. Refused while entities or project overrides hold a value for it, unless drop_values is set, which deletes those values too. Editor.",
-		Auth: ops.RequireCompendium(compaccess.Editor),
+		Auth: ops.RequireCanon(canonaccess.Editor),
 	}, fieldRemove)
 }
 

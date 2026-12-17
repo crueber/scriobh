@@ -137,9 +137,9 @@ func TestTrashedProjectIsReadOnlyForItsOwnerForEveryWritingOp(t *testing.T) {
 			t.Errorf("owner %s %s on a trashed project: %d %s", c.method, c.path, rec.Code, rec.Body)
 		}
 	}
-	// compendium.create names the project in its body, where the registry does not look: its own check refuses too.
-	if rec := s.do(owner, "POST", "/api/v1/compendiums", `{"name":"Bible for a frozen book","project_id":"`+pid+`"}`); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "project_trashed") {
-		t.Errorf("compendium.create with a trashed project_id: %d %s", rec.Code, rec.Body)
+	// canon.create names the project in its body, where the registry does not look: its own check refuses too.
+	if rec := s.do(owner, "POST", "/api/v1/canons", `{"name":"Bible for a frozen book","project_id":"`+pid+`"}`); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "project_trashed") {
+		t.Errorf("canon.create with a trashed project_id: %d %s", rec.Code, rec.Body)
 	}
 	// A dry run is refused the same way: a preview must not promise what the real call would refuse.
 	dry := httptest.NewRequest("PATCH", "/api/v1/docs/"+did, strings.NewReader(`{"base_revision":`+rev()+`,"content":"x"}`))

@@ -14,7 +14,7 @@ import "context"
 //
 //   - authorizeInput, for every op that names a project (or a document, comment, tag, attachment or anything
 //     else that belongs to one): after the role check, before the trash check;
-//   - Env.ProjectRole, the function every op that checks a role by hand (the Compendium ops that read a
+//   - Env.ProjectRole, the function every op that checks a role by hand (the Canon ops that read a
 //     project's text, AI, review, Git) goes through. It is gate-aware: it answers "no access" to a person whose
 //     session has not unlocked the project. The caller is found in the context (see WithPrincipal), and a
 //     context with no caller is background work, which the gate is not for;

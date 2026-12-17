@@ -1,3 +1,5 @@
+{{define "frame"}}{{/* The writing page keeps its own bar until phase I2, so it loads no frame.css. A definition holding only a
+  comment would not replace the layout's, so it holds an action that writes nothing. */}}{{if false}}{{end}}{{end}}
 {{define "head"}}
 <link rel="stylesheet" href="{{asset "css/write.css"}}">
 {{if .Data.Prefs.TypoAttrs}}<link rel="stylesheet" href="{{asset "css/typography.css"}}">{{end}}
@@ -6,29 +8,31 @@
 <script src="{{asset "js/editor.js"}}" defer></script>
 <script src="{{asset "js/doc.js"}}" defer></script>
 <script src="{{asset "js/tree.js"}}" defer></script>
-{{if .Data.Find}}<script src="{{asset "js/jump.js"}}" defer></script>{{end}}
+<script src="{{asset "js/edges.js"}}" defer></script>
+<script src="{{asset "js/mode.js"}}" defer></script>
+{{if .Data.Find}}<script src="{{asset "js/passage.js"}}" defer></script>{{end}}
 {{if or .Data.Prefs.Typewriter .Data.Prefs.FocusDim}}<script src="{{asset "js/modes.js"}}" defer></script>{{end}}{{end}}
 {{end}}
-{{define "bodyclass"}} write{{if .Data.Focus}} focus-mode{{end}}{{end}}
+{{define "bodyclass"}} write{{if .Data.Focus}} focus-mode{{end}}{{if .Data.Edit}} mode-edit{{end}}{{if not .Data.Focus}} edges{{end}}{{end}}
 
 {{define "crumb"}}
 <nav class="crumb crumb-write" aria-label="Breadcrumb">
-  {{if .Data.Doc}}<button type="button" class="icon-btn tree-toggle" id="tree-toggle" aria-label="Open the manuscript" aria-controls="rail" aria-expanded="false">{{template "icon" "menu"}}</button>{{end}}
   <a class="crumb-lib" href="/">{{template "icon" "chevron-left"}}<span>Library</span></a>
   <span class="crumb-sep" aria-hidden="true">/</span>
-  <a class="crumb-project" href="/p/{{.Data.Slug}}"><span>{{.Data.Project.Title}}</span></a>{{if .Data.CanEdit}}<a class="ai-chip" href="/p/{{.Data.Slug}}/ai" data-state="{{.Data.AI.State}}" title="{{if .Data.AI.On}}The writing partner is on for this project. Open its AI page.{{else if eq .Data.AI.State "unavailable"}}AI is turned off for this server. Open this project's AI page.{{else}}The writing partner is off for this project. Open its AI page.{{end}}"><span class="ai-chip-box"><span class="ai-chip-l">{{if .Data.AI.On}}AI: {{if eq .Data.AI.Mode "local_only"}}local only{{else}}ask first{{end}}{{else if eq .Data.AI.State "unavailable"}}AI off: server{{else}}AI off{{end}}</span><span class="ai-chip-s">{{if .Data.AI.On}}AI {{if eq .Data.AI.Mode "local_only"}}local{{else}}on{{end}}{{else}}AI off{{end}}</span></span></a>{{end}}
+  <a class="crumb-project" href="/p/{{.Data.Slug}}"><span>{{.Data.Project.Title}}</span></a>{{if .Data.CanEdit}}<a class="ai-chip" href="/p/{{.Data.Slug}}/ai" data-state="{{.Data.AI.State}}" title="{{if .Data.AI.On}}The writing partner is on for this project. Open its AI page.{{else if eq .Data.AI.State "unavailable"}}AI is turned off for this server. Open this project's AI page.{{else}}The writing partner is off for this project. Open its AI page.{{end}}"><span class="ai-chip-box"><span class="ai-chip-l">{{if .Data.AI.On}}AI: {{if eq .Data.AI.Mode "local_only"}}local only{{else}}ask first{{end}}{{else if eq .Data.AI.State "unavailable"}}AI off: server{{else}}AI off{{end}}</span></span></a>{{end}}
   {{range .Data.Crumbs}}<span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-part"><span>{{if .Title}}{{.Title}}{{else}}Untitled{{end}}</span></span>{{end}}
   {{if .Data.Doc}}<span class="crumb-sep" aria-hidden="true">/</span>
-  <button type="button" class="crumb-here" id="jump-open" aria-haspopup="dialog" title="Go to another chapter"><span id="crumb-title">{{if .Data.Doc.Title}}{{.Data.Doc.Title}}{{else}}Untitled{{end}}</span>{{template "icon" "chevron-down"}}</button>{{end}}
+  <span class="crumb-here" aria-current="page"><span id="crumb-title">{{if .Data.Doc.Title}}{{.Data.Doc.Title}}{{else}}Untitled{{end}}</span></span>{{end}}
 </nav>
 {{end}}
 
 {{define "topbar-tools"}}
-{{if .Data.Doc}}<button type="button" class="icon-btn" id="focus-open" aria-label="{{.T "focus.open"}}" title="{{.T "focus.open_tip"}} ({{keys "focus_mode"}})" aria-keyshortcuts="{{keys "focus_mode"}}" hidden>{{template "icon" "focus"}}<span class="comp-label">{{.T "focus.open"}}</span></button><button type="button" class="focus-leave" id="focus-leave" title="{{.T "focus.leave_tip"}} ({{keys "focus_mode"}})" aria-keyshortcuts="{{keys "focus_mode"}}">{{.T "focus.leave"}}</button><button type="button" class="icon-btn insp-open" id="comp-open" data-panel="compendium" aria-label="{{.T "lk.tab"}}" aria-controls="inspector" aria-expanded="false" title="{{.T "lk.tab"}} ({{keys "compendium_panel"}})" hidden>{{template "icon" "compendium"}}<span class="comp-label">{{.T "lk.tab"}}</span></button><button type="button" class="icon-btn insp-open" id="ver-open" data-panel="versions" aria-label="Versions" aria-controls="inspector" aria-expanded="false" hidden>{{template "icon" "history"}}</button><button type="button" class="icon-btn insp-open" id="insp-open" aria-label="{{.T "insp.toggle"}}" title="{{.T "insp.toggle_tip"}}" aria-controls="inspector" aria-expanded="false" hidden>{{template "icon" "info"}}</button><p class="savestate" id="save-state" data-state="saved" hidden><span class="savestate-dot" aria-hidden="true"></span><span id="save-word">Saved</span></p>{{end}}
+{{if .Data.Doc}}<span class="modesw" role="group" aria-label="{{.T "edit.group"}}" aria-keyshortcuts="{{keys "mode_edit"}}"><button type="button" data-mode="write" aria-pressed="{{not .Data.Edit}}">{{.T "edit.write"}}</button><span aria-hidden="true">&middot;</span><button type="button" data-mode="edit" aria-pressed="{{.Data.Edit}}">{{.T "edit.edit"}}</button></span><button type="button" class="focus-leave" id="focus-leave" title="{{.T "focus.leave_tip"}} ({{keys "focus_mode"}})" aria-keyshortcuts="{{keys "focus_mode"}}">{{.T "focus.leave"}}</button><button type="button" class="icon-btn insp-open" id="canon-open" data-panel="canon" aria-label="{{.T "lk.tab"}}" aria-controls="inspector" aria-expanded="false" title="{{.T "lk.tab"}} ({{keys "canon_panel"}})" hidden>{{template "icon" "canon"}}<span class="canon-label">{{.T "lk.tab"}}</span></button><button type="button" class="icon-btn insp-open" id="insp-open" aria-label="{{.T "insp.toggle"}}" title="{{.T "insp.toggle_tip"}}" aria-controls="inspector" aria-expanded="false" hidden>{{template "icon" "info"}}</button><button type="button" class="savestate" id="save-state" data-state="saved" hidden><span class="savestate-dot" aria-hidden="true"></span><span id="save-word">Saved</span><span id="save-time"></span></button>{{end}}
+{{if .Data.Doc}}{{if .Data.Sprint}}<button type="button" class="st-btn st-sprint" id="st-sprint" popovertarget="sprint-menu" aria-haspopup="true" title="{{$.T "studio.ui.sprint.tip"}}"{{if not .Data.Sprint.Running}} hidden{{end}}><span class="sp-now" data-sprint-now>{{.Data.Sprint.Text}}</span>{{range .Data.Sprint.Sizers}}<span class="sp-sz" aria-hidden="true">{{.}}</span>{{end}}</button>{{end}}<button type="button" class="st-btn count-btn" id="st-counts" popovertarget="count-menu" aria-haspopup="true" hidden><span id="st-words">{{num .Data.Doc.WordCount}} {{plural .Data.Doc.WordCount "word" "words"}}</span></button>{{end}}
 {{end}}
 
 {{define "tab-write"}}{{template "ptab-phone" ptabs .Data.Slug (docID .Data.Doc) "write"}}{{end}}
-{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role))}}{{if .Data.Doc}}<button type="button" class="menu-item" id="focus-more" hidden>{{template "icon" "focus"}}<span>{{.T "focus.menu"}}</span></button>{{end}}{{if .Data.Sprint}}<button type="button" class="menu-item" id="sprint-open" popovertarget="sprint-menu" aria-haspopup="true">{{template "icon" "goals"}}<span>{{.T "studio.ui.sprint.open"}}</span></button>{{end}}{{end}}
+{{define "projmore"}}{{if .Data.Doc}}<ul class="menu-list ps-more" aria-label="The book"><li><a class="menu-item" href="/">{{template "icon" "library"}}<span>Library</span></a></li><li><a class="menu-item" href="/p/{{.Data.Slug}}/outline">{{template "icon" "outline"}}<span>Arrange</span></a></li><li><a class="menu-item" href="/p/{{.Data.Slug}}/canon/open">{{template "icon" "canon"}}<span>Characters &amp; places</span></a></li><li><a class="menu-item" href="/p/{{.Data.Slug}}/research">{{template "icon" "research"}}<span>Research</span></a></li><li><button type="button" class="menu-item insp-open" data-panel="versions">{{template "icon" "history"}}<span>History</span></button></li><li><button type="button" class="menu-item" data-mode="toggle" data-to-edit="{{.T "edit.to_edit"}}" data-to-write="{{.T "edit.to_write"}}">{{template "icon" "write"}}<span>{{if .Data.Edit}}{{.T "edit.to_write"}}{{else}}{{.T "edit.to_edit"}}{{end}}</span></button></li>{{if .Data.CanEdit}}<li><a class="menu-item" href="/p/{{.Data.Slug}}/ai">{{template "icon" "ai"}}<span>Writing partner</span></a></li>{{end}}</ul>{{end}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role))}}{{if .Data.Doc}}<button type="button" class="menu-item" id="focus-more" hidden>{{template "icon" "focus"}}<span>{{.T "focus.menu"}}</span></button>{{end}}{{if .Data.Sprint}}<button type="button" class="menu-item" id="sprint-open" popovertarget="sprint-menu" aria-haspopup="true">{{template "icon" "goals"}}<span>{{.T "studio.ui.sprint.open"}}</span></button>{{end}}{{end}}
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role}}{{end}}
 
 {{define "rail"}}
@@ -45,64 +49,66 @@
 {{end}}
 
 {{define "inspector"}}{{if .Data.Doc}}{{with .Data}}
-{{$d := .Doc}}<aside class="inspector{{if .Inspector}} is-open pre{{end}}" id="inspector" aria-label="Details and versions" data-can-edit="{{.CanEdit}}">
+{{$d := .Doc}}<aside class="inspector" id="inspector" aria-label="Drawer" data-can-edit="{{.CanEdit}}">
   <div class="insp-head">
-    <div class="insp-tabwrap"><button type="button" class="insp-scroll insp-sl" id="insp-tl" tabindex="-1" aria-label="Show earlier tabs" hidden>{{template "icon" "chevron-left"}}</button>
-    <div class="insp-tabs" role="tablist" aria-label="Inspector">
-      <button type="button" role="tab" class="insp-tab" id="itab-details" aria-controls="ipanel-details" aria-selected="true">Details</button>
-      <button type="button" role="tab" class="insp-tab" id="itab-versions" aria-controls="ipanel-versions" aria-selected="false" tabindex="-1">Versions</button>
-      <button type="button" role="tab" class="insp-tab" id="itab-scene" aria-controls="ipanel-scene" aria-selected="false" tabindex="-1">In this scene</button>
-      <button type="button" role="tab" class="insp-tab" id="itab-compendium" aria-controls="ipanel-compendium" aria-selected="false" aria-keyshortcuts="{{keys "compendium_panel"}}" tabindex="-1">{{$.T "lk.tab"}}</button>
-      <button type="button" role="tab" class="insp-tab" id="itab-alts" aria-controls="ipanel-alts" aria-selected="false" tabindex="-1">Alternatives</button>
-      {{if .CanEdit}}<button type="button" role="tab" class="insp-tab" id="itab-stash" aria-controls="ipanel-stash" aria-selected="false" tabindex="-1">Stash</button>
-      <button type="button" role="tab" class="insp-tab" id="itab-comments" aria-controls="ipanel-comments" aria-selected="false" tabindex="-1" aria-keyshortcuts="{{keys "comments_panel"}}">{{$.T "review.comments"}}{{if .OpenComments}}<span id="itab-comments-n"> ({{.OpenComments}})</span>{{end}}</button>
-      <button type="button" role="tab" class="insp-tab" id="itab-lab" aria-controls="ipanel-lab" aria-selected="false" tabindex="-1">Lab</button>{{if .AI.On}}
-      <button type="button" role="tab" class="insp-tab" id="itab-ai" aria-controls="ipanel-ai" aria-selected="false" tabindex="-1">AI</button>{{end}}{{end}}
-    </div><button type="button" class="insp-scroll insp-sr" id="insp-tr" tabindex="-1" aria-label="Show later tabs" hidden>{{template "icon" "chevron-right"}}</button></div>
-    <button type="button" class="icon-btn" id="insp-close" aria-label="Close the inspector">{{template "icon" "close"}}</button>
+    <div class="insp-tabs" role="tablist" aria-label="Drawer">
+      <button type="button" role="tab" class="insp-tab" id="itab-canon" aria-controls="ipanel-canon" aria-selected="true" aria-keyshortcuts="{{keys "canon_panel"}}">{{$.T "insp.w_canon"}}</button>
+      <button type="button" role="tab" class="insp-tab" id="itab-notes" aria-controls="ipanel-notes" aria-selected="false" tabindex="-1">{{$.T "insp.w_notes"}}</button>
+      {{if .CanEdit}}<button type="button" role="tab" class="insp-tab" id="itab-comments" aria-controls="ipanel-comments" aria-selected="false" tabindex="-1" aria-keyshortcuts="{{keys "comments_panel"}}">{{$.T "review.comments"}}</button>{{end}}
+      <button type="button" role="tab" class="insp-tab" id="itab-versions" aria-controls="ipanel-versions" aria-selected="false" tabindex="-1">{{$.T "insp.w_history"}}</button>
+      <button type="button" role="tab" class="insp-tab" id="itab-details" aria-controls="ipanel-details" aria-selected="false" tabindex="-1">{{$.T "insp.w_details"}}</button>
+      {{if and .CanEdit .AI.On}}<button type="button" role="tab" class="insp-tab" id="itab-ai" aria-controls="ipanel-ai" aria-selected="false" tabindex="-1">{{$.T "insp.w_partner"}}</button>{{end}}
+    </div>
+    <button type="button" class="insp-more" id="insp-more" aria-hidden="true" tabindex="-1" hidden>&rsaquo;</button>
+    <button type="button" class="icon-btn" id="insp-close" aria-label="Close the drawer">{{template "icon" "close"}}</button>
   </div>
-  <div class="insp-body" id="ipanel-details" role="tabpanel" aria-labelledby="itab-details" tabindex="-1">
+  <div class="insp-body" id="ipanel-notes" role="tabpanel" aria-labelledby="itab-notes" tabindex="-1" hidden>
+    <form class="insp-form" id="insp-notes" novalidate>
+      <div class="field"><label for="in-syn-s">Synopsis</label><textarea id="in-syn-s" name="synopsis_short" rows="3" maxlength="500"{{if not .CanEdit}} readonly{{end}}>{{.Doc.SynopsisShort}}</textarea><span class="field-error" data-err="synopsis_short" role="alert" hidden></span></div>
+      <div class="field"><label for="in-syn-l">Notes on this {{lower (docKind .Doc.Kind)}}</label><textarea id="in-syn-l" name="synopsis_long" rows="5"{{if not .CanEdit}} readonly{{end}}>{{.Doc.SynopsisLong}}</textarea><span class="field-error" data-err="synopsis_long" role="alert" hidden></span></div>
+      <p class="insp-saved" role="status" aria-live="polite"></p>
+    </form>
+    <section class="insp-links" aria-labelledby="qn-h"><h2 id="qn-h">{{$.T "insp.quick_notes"}}</h2><div id="ipanel-qnotes"></div></section>
+    <p class="fine"><a href="/p/{{.Slug}}/scratch">{{$.T "insp.scratch"}}</a> {{$.T "insp.scratch_for"}}</p>
+  </div>
+  <div class="insp-body" id="ipanel-canon" role="tabpanel" aria-labelledby="itab-canon" tabindex="-1"></div><div id="lk-msg" hidden data-msg="{{json ($.Msgs "lk.js.")}}"></div>
+  <div class="insp-body" id="ipanel-details" role="tabpanel" aria-labelledby="itab-details" tabindex="-1" hidden>
     <form class="insp-form" id="insp-form" novalidate>
-      <div class="field"><label for="in-syn-s">Synopsis</label><textarea id="in-syn-s" name="synopsis_short" rows="2" maxlength="500"{{if not .CanEdit}} readonly{{end}}>{{.Doc.SynopsisShort}}</textarea><span class="field-error" data-err="synopsis_short" role="alert" hidden></span></div>
-      <div class="field"><label for="in-syn-l">Notes on this {{docKind .Doc.Kind}}</label><textarea id="in-syn-l" name="synopsis_long" rows="5"{{if not .CanEdit}} readonly{{end}}>{{.Doc.SynopsisLong}}</textarea><span class="field-error" data-err="synopsis_long" role="alert" hidden></span></div>
+      <p class="fine insp-kind">{{docKind .Doc.Kind}}{{if .Parent}} &middot; in {{if .Parent.Title}}{{.Parent.Title}}{{else}}Untitled{{end}}{{end}}</p>
       <div class="field-row">
         <div class="field"><label for="in-status">Status</label><select id="in-status" name="status"{{if not .CanEdit}} disabled{{end}}>{{range $s := statuses}}<option value="{{$s}}"{{if eq $s $d.Status}} selected{{end}}>{{statusLabel $s}}</option>{{end}}</select></div>
         <div class="field"><label for="in-target">Target words</label><input id="in-target" name="target_words" type="number" inputmode="numeric" min="0" step="100" value="{{if .Doc.TargetWords}}{{.Doc.TargetWords}}{{end}}" placeholder="None"{{if not .CanEdit}} readonly{{end}}><span class="field-error" data-err="target_words" role="alert" hidden></span></div>
       </div>
+      <div class="field"><label for="in-label">{{$.T "arr5.label"}}</label><input id="in-label" name="label" type="text" value="{{.Doc.Label}}" maxlength="40" placeholder="{{$.T "arr5.label_ph"}}" autocomplete="off"{{if not .CanEdit}} readonly{{end}}><span class="field-error" data-err="label" role="alert" hidden></span></div>
       <div class="field"><label for="in-pov">Point of view</label><input id="in-pov" name="pov" type="text" value="{{.Doc.Pov}}" maxlength="200" autocomplete="off"{{if not .CanEdit}} readonly{{end}}><span class="field-error" data-err="pov" role="alert" hidden></span></div>
-      <div class="field"><label for="in-loc">Location</label><input id="in-loc" name="location" type="text" value="{{.Doc.Location}}" maxlength="200" autocomplete="off"{{if not .CanEdit}} readonly{{end}}><span class="field-error" data-err="location" role="alert" hidden></span></div>
+      <div class="field"><label for="in-loc">Place</label><input id="in-loc" name="location" type="text" value="{{.Doc.Location}}" maxlength="200" autocomplete="off"{{if not .CanEdit}} readonly{{end}}><span class="field-error" data-err="location" role="alert" hidden></span></div>
       <div class="field-row">
         <div class="field"><label for="in-sd">Story date</label><input id="in-sd" name="story_date" type="text" value="{{.Doc.StoryDate}}" maxlength="64" placeholder="2026-03-14" autocomplete="off"{{if not .CanEdit}} readonly{{end}}><span class="field-error" data-err="story_date" role="alert" hidden></span></div>
         <div class="field"><label for="in-sde">Ends</label><input id="in-sde" name="story_date_end" type="text" value="{{.Doc.StoryDateEnd}}" maxlength="64" placeholder="Optional" autocomplete="off"{{if not .CanEdit}} readonly{{end}}><span class="field-error" data-err="story_date_end" role="alert" hidden></span></div>
       </div>
-      <label class="check"><input id="in-compile" name="include_in_compile" type="checkbox"{{if .Doc.IncludeInCompile}} checked{{end}}{{if not .CanEdit}} disabled{{end}}><span>Include when the book is compiled</span></label>
+      <label class="check"><input id="in-compile" name="include_in_compile" type="checkbox"{{if .Doc.IncludeInCompile}} checked{{end}}{{if not .CanEdit}} disabled{{end}}><span>Include in the manuscript</span></label>
       <p class="insp-saved" id="insp-saved" role="status" aria-live="polite"></p>
     </form>
     <section class="insp-links" aria-labelledby="il-out-h"><h2 id="il-out-h">Links from here</h2><ul id="il-out" class="insp-list"></ul><p class="fine" id="il-out-empty" hidden>No links. Type two square brackets to link to a note.</p></section>
     <section class="insp-links" aria-labelledby="il-in-h"><h2 id="il-in-h">Linked from</h2><ul id="il-in" class="insp-list"></ul><p class="fine" id="il-in-empty" hidden>Nothing links here yet.</p></section>
     {{if .Similar}}<section class="insp-links sem-like" aria-labelledby="il-sem-h"><details id="sem-like"><summary id="il-sem-h">{{$.T "search.semantic.similar"}}</summary><div id="sem-like-body" hx-get="/ui/docs/{{.Doc.ID}}/similar" hx-trigger="toggle from:closest details once" hx-swap="innerHTML" aria-live="polite"><p class="fine">{{$.T "sem.like_loading"}}</p></div></details></section>{{end}}
   </div>
-  <div class="insp-body" id="ipanel-versions" role="tabpanel" aria-labelledby="itab-versions" tabindex="-1" hidden></div>
-  <div class="insp-body" id="ipanel-scene" role="tabpanel" aria-labelledby="itab-scene" tabindex="-1" hidden></div>
-  <div class="insp-body" id="ipanel-compendium" role="tabpanel" aria-labelledby="itab-compendium" tabindex="-1" hidden></div><div id="lk-msg" hidden data-msg="{{json ($.Msgs "lk.js.")}}"></div>
-  <div class="insp-body" id="ipanel-alts" role="tabpanel" aria-labelledby="itab-alts" tabindex="-1" hidden></div>
-  {{if .CanEdit}}<div class="insp-body" id="ipanel-stash" role="tabpanel" aria-labelledby="itab-stash" tabindex="-1" hidden></div>
-  <div class="insp-body panel-rv" id="ipanel-comments" role="tabpanel" aria-labelledby="itab-comments" tabindex="-1" hidden data-css="{{asset "css/review.css"}}" data-arm="{{asset "js/arm.js"}}" data-cwrite="{{asset "js/cwrite.js"}}" data-cmarks="{{asset "js/cmarks.js"}}"><label class="check cm-off" id="cm-off" hidden><input id="cm-on" type="checkbox" checked><span>{{$.T "cw.marks"}}</span></label></div>
+  <div class="insp-body" id="ipanel-versions" role="tabpanel" aria-labelledby="itab-versions" tabindex="-1" hidden data-css="{{asset "css/compare.css"}}"></div>
+  {{if .CanEdit}}<div class="insp-body panel-rv" id="ipanel-comments" role="tabpanel" aria-labelledby="itab-comments" tabindex="-1" hidden data-css="{{asset "css/review.css"}}" data-arm="{{asset "js/arm.js"}}" data-cwrite="{{asset "js/cwrite.js"}}" data-cmarks="{{asset "js/cmarks.js"}}"><label class="check cm-off" id="cm-off" hidden><input id="cm-on" type="checkbox" checked><span>{{$.T "cw.marks"}}</span></label></div>
   <div id="rv-msg" hidden data-msg="{{json ($.Msgs "review.js.")}}"></div><div id="cw-msg" hidden data-msg="{{json ($.Msgs "cw.js.")}}"></div><div id="rv-live" class="sr-only" role="status" aria-live="polite"></div>
-  <div class="insp-body" id="ipanel-lab" role="tabpanel" aria-labelledby="itab-lab" tabindex="-1" hidden></div>{{if .AI.On}}
-  <div class="insp-body" id="ipanel-ai" role="tabpanel" aria-labelledby="itab-ai" tabindex="-1" hidden></div>{{end}}{{end}}
+  {{if .AI.On}}<div class="insp-body" id="ipanel-ai" role="tabpanel" aria-labelledby="itab-ai" tabindex="-1" hidden></div>{{end}}{{end}}
 </aside>
 {{end}}{{end}}{{end}}
 
 {{define "content"}}
 {{with .Data}}
-<div class="write" id="write" data-user="{{$.User.ID}}" data-project="{{.ProjectID}}" data-slug="{{.Slug}}" data-can-edit="{{.CanEdit}}" data-comments-src="{{asset "js/review.js"}}" data-compare-src="{{asset "js/compare.js"}}" data-lock-src="{{asset "js/lock.js"}}" data-lock-msgs="{{json ($.Msgs "lock.js.")}}" data-versions-msgs="{{json ($.Msgs "versions.js.")}}" data-link-src="{{asset "js/link.js"}}" data-rowmenu-src="{{asset "js/rowmenu.js"}}" data-autosave="{{.Prefs.AutosaveMS}}" data-counts="{{.Prefs.ShowCounts}}" data-typewriter="{{.Prefs.Typewriter}}" data-focusdim="{{.Prefs.FocusDim}}"{{if .Doc}} data-doc="{{.Doc.ID}}" data-rev="{{.Doc.Revision}}" data-updated="{{.Doc.UpdatedAt}}" data-guard="{{.Doc.Guard}}" data-words="{{.Doc.WordCount}}" data-readonly="{{.ReadOnly}}" data-versions-src="{{asset "js/versions.js"}}" data-scene-src="{{asset "js/scene.js"}}" data-compendium-src="{{asset "js/lookup.js"}}" data-compendium-css="{{asset "css/lookup.css"}}" data-entry-css="{{asset "css/entry.css"}}" data-alts-src="{{asset "js/altpanel.js"}}" data-stash-src="{{asset "js/stash.js"}}"{{if .CanEdit}} data-selbar-src="{{asset "js/selbar.js"}}" data-selbar-msgs="{{json ($.Msgs "selbar.js.")}}" data-lab-src="{{asset "js/lab.js"}}" data-lab-css="{{asset "css/lab.css"}}" data-ai-css="{{asset "css/aiwrite.css"}}" data-ai="{{.AI.State}}"{{if .AI.On}} data-ai-src="{{asset "js/aipanel.js"}}" data-aicore-src="{{asset "js/ai.js"}}" data-aichat-src="{{asset "js/aichat.js"}}" data-aireviews-src="{{asset "js/aireviews.js"}}"{{end}}{{end}} data-ext="{{asset "js/inspector.js"}} {{asset "js/wiki.js"}} {{asset "js/today.js"}} {{asset "js/livewrite.js"}} {{asset "js/mentions.js"}} {{asset "js/attach.js"}} {{asset "js/format.js"}} {{asset "js/alts.js"}} {{asset "js/resume.js"}} {{asset "js/phone.js"}} {{asset "js/focus.js"}}{{if .OpenComments}} {{asset "js/cmarks.js"}}{{end}}{{if .CanEdit}} {{asset "js/split.js"}} {{asset "js/revise.js"}}{{end}}{{if and .CanEdit .AI.On}} {{asset "js/aiboot.js"}}{{end}}{{if and .Sprint .Sprint.Running}} {{asset "js/sprint.js"}}{{end}}"{{if .Prev}} data-prev="/p/{{$.Data.Slug}}/d/{{.Prev.ID}}"{{end}}{{if .Next}} data-next="/p/{{$.Data.Slug}}/d/{{.Next.ID}}"{{end}}{{end}}>
+<div class="write" id="write" data-user="{{$.User.ID}}" data-project="{{.ProjectID}}" data-slug="{{.Slug}}" data-can-edit="{{.CanEdit}}" data-comments-src="{{asset "js/review.js"}}" data-compare-src="{{asset "js/compare.js"}}" data-lock-src="{{asset "js/lock.js"}}" data-lock-msgs="{{json ($.Msgs "lock.js.")}}" data-versions-msgs="{{json ($.Msgs "versions.js.")}}" data-link-src="{{asset "js/link.js"}}" data-rowmenu-src="{{asset "js/rowmenu.js"}}" data-autosave="{{.Prefs.AutosaveMS}}" data-counts="{{.Prefs.ShowCounts}}" data-typewriter="{{.Prefs.Typewriter}}" data-focusdim="{{.Prefs.FocusDim}}"{{if .Doc}} data-doc="{{.Doc.ID}}" data-rev="{{.Doc.Revision}}" data-updated="{{.Doc.UpdatedAt}}" data-guard="{{.Doc.Guard}}" data-words="{{.Doc.WordCount}}" data-readonly="{{.ReadOnly}}" data-versions-src="{{asset "js/versions.js"}}" data-kit-css="{{asset "css/kit.css"}}" data-canon-src="{{asset "js/lookup.js"}}" data-canon-css="{{asset "css/lookup.css"}}" data-entry-css="{{asset "css/entry.css"}}" data-alts-src="{{asset "js/altpanel.js"}}" data-stash-src="{{asset "js/stash.js"}}" data-selbar-src="{{asset "js/selbar.js"}}" data-margin-src="{{asset "js/margin.js"}}" data-edit-msg="{{json ($.Msgs "edit.js.")}}" data-edit="{{asset "css/edit.css"}} {{asset "js/edit.js"}} {{asset "css/edit-marks.css"}} {{asset "js/edit-marks.js"}}" data-selbar-msgs="{{json ($.Msgs "selbar.js.")}}"{{if .CanEdit}} data-lab-src="{{asset "js/lab.js"}}" data-lab-css="{{asset "css/lab.css"}}" data-ai-css="{{asset "css/aiwrite.css"}}" data-ai="{{.AI.State}}"{{if .AI.On}} data-ai-src="{{asset "js/aipanel.js"}}" data-aicore-src="{{asset "js/ai.js"}}" data-aichat-src="{{asset "js/aichat.js"}}" data-aireviews-src="{{asset "js/aireviews.js"}}"{{end}}{{end}} data-ext="{{asset "js/inspector.js"}} {{asset "js/wiki.js"}} {{asset "js/today.js"}} {{asset "js/livewrite.js"}} {{asset "js/mentions.js"}} {{asset "js/attach.js"}} {{asset "js/format.js"}} {{asset "js/alts.js"}} {{asset "js/revising.js"}} {{asset "js/resume.js"}} {{asset "js/phone.js"}} {{asset "js/focus.js"}}{{if .OpenComments}} {{asset "js/cmarks.js"}}{{end}}{{if .CanEdit}} {{asset "js/split.js"}} {{asset "js/revise.js"}}{{end}}{{if and .CanEdit .AI.On}} {{asset "js/aiboot.js"}}{{end}}{{if and .Sprint .Sprint.Running}} {{asset "js/sprint.js"}}{{end}}"{{if .Prev}} data-prev="/p/{{$.Data.Slug}}/d/{{.Prev.ID}}"{{end}}{{if .Next}} data-next="/p/{{$.Data.Slug}}/d/{{.Next.ID}}"{{end}}{{end}}>
 {{if .Doc}}
   <div class="notices" id="notices"></div>
   {{template "live-marker" (dict "Scope" "project" "ID" .ProjectID "Flush" true)}}
   {{if .CanEdit}}<div id="split-msg" hidden data-msg="{{json ($.Msgs "split.js.")}}"></div>{{end}}
-  <div class="fmtbar" id="fmtbar" role="toolbar" aria-label="Formatting" aria-orientation="horizontal" data-aa="closed" hidden>
-    <button type="button" class="tb tb-aa" id="fmt-aa" aria-label="{{$.T "fmt.toggle"}}" title="{{$.T "fmt.toggle"}}" aria-expanded="false" aria-controls="fmt-track">Aa</button>
+  <div id="editm-msg" hidden data-msg="{{json ($.Msgs "editm.")}}"></div>
+  <div class="fmtbar" id="fmtbar" role="toolbar" aria-label="Formatting" aria-orientation="horizontal" hidden>
     <div class="fmt-track" id="fmt-track">
     <div class="fmt-group" role="group" aria-label="{{$.T "undo.group"}}">
       <button type="button" class="tb" data-cmd="undo" aria-label="{{$.T "undo.label"}}" data-tip="{{$.T "undo.label"}}" data-keys="{{keys "undo"}}" data-off="{{$.T "undo.source"}}" disabled tabindex="-1">{{template "icon" "undo"}}</button>
@@ -149,6 +155,7 @@
     <button type="button" class="menu-item" role="menuitem" data-cmd="ghost" data-keys="{{keys "ghost"}}"><span>{{$.T "revise.ghost"}}</span><span class="menu-keys"></span></button>
     <button type="button" class="menu-item" role="menuitem" data-cmd="stash" data-keys="{{keys "stash"}}"><span>{{$.T "revise.stash"}}</span><span class="menu-keys"></span></button>
     <button type="button" class="menu-item" role="menuitem" data-cmd="split" data-keys="{{keys "split"}}" data-wait="{{$.T "split.js.loading"}}"><span>{{$.T "split.label"}}</span><span class="menu-keys"></span></button>
+    <button type="button" class="menu-item" role="menuitem" data-cmd="revising"><span>{{$.T "revise.sheet"}}</span><span class="menu-keys"></span></button>
   </div>
   <article class="paper" id="paper" lang="{{.Project.Language}}" dir="{{textdir .Project.Language}}" data-size="{{.Prefs.Size}}" data-measure="{{.Prefs.Measure}}" data-lh="{{.Prefs.LH}}" data-font="{{.Prefs.Font}}"{{.Prefs.TypoAttrs}} aria-labelledby="doc-title-h">
     <header class="doc-head">
@@ -160,18 +167,10 @@
 {{.Doc.Content}}</pre>
     <div id="editor" class="doc-editor" data-label="Document text" hidden></div>
     {{if or .Prev .Next}}<nav class="doc-nav" aria-label="Neighbouring documents">
-      {{if .Prev}}<a class="doc-nav-link" rel="prev" href="/p/{{.Slug}}/d/{{.Prev.ID}}" aria-keyshortcuts="{{keys "chapter_prev"}}"><span class="doc-nav-dir">Previous</span><span class="doc-nav-title">{{.Prev.Title}}</span></a>{{else}}<span></span>{{end}}
-      {{if .Next}}<a class="doc-nav-link doc-nav-next" rel="next" href="/p/{{.Slug}}/d/{{.Next.ID}}" aria-keyshortcuts="{{keys "chapter_next"}}"><span class="doc-nav-dir">Next</span><span class="doc-nav-title">{{.Next.Title}}</span></a>{{end}}
+      {{if .Prev}}<a class="doc-nav-link" rel="prev" href="/p/{{.Slug}}/d/{{.Prev.ID}}" aria-keyshortcuts="{{ariaKeys "chapter_prev"}}"><span class="doc-nav-dir">Previous</span><span class="doc-nav-title">{{.Prev.Title}}</span></a>{{else}}<span></span>{{end}}
+      {{if .Next}}<a class="doc-nav-link doc-nav-next" rel="next" href="/p/{{.Slug}}/d/{{.Next.ID}}" aria-keyshortcuts="{{ariaKeys "chapter_next"}}"><span class="doc-nav-dir">Next</span><span class="doc-nav-title">{{.Next.Title}}</span></a>{{end}}
     </nav>{{end}}
   </article>
-  <div class="statusbar" id="statusbar" role="group" aria-label="Document status">
-    <span class="st" id="st-pos">Document {{.Position}} of {{.Count}}</span>
-    <button type="button" class="st st-btn" id="st-counts" aria-pressed="true" title="Show or hide counts" hidden><span id="st-words">{{num .Doc.WordCount}} {{plural .Doc.WordCount "word" "words"}}</span><span class="st-extra" id="st-chars"></span><span class="st-extra" id="st-read"></span><span class="st-extra" id="st-sel"></span></button>
-    <span class="st-spacer"></span>
-    {{if .Sprint}}<button type="button" class="st st-btn st-sprint" id="st-sprint" popovertarget="sprint-menu" aria-haspopup="true" title="{{$.T "studio.ui.sprint.tip"}}"{{if not .Sprint.Running}} hidden{{end}}><span class="sp-now" data-sprint-now>{{.Sprint.Text}}</span>{{range .Sprint.Sizers}}<span class="sp-sz" aria-hidden="true">{{.}}</span>{{end}}</button>{{end}}
-    <span class="st st-today" id="st-today" hidden></span>
-    <button type="button" class="st st-btn st-source" id="st-source" aria-pressed="false" hidden>Source <kbd data-keys="{{keys "source"}}"></kbd></button>
-  </div>
   <div id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 {{else}}
   <section class="paper empty-doc" aria-labelledby="empty-title">
@@ -189,14 +188,23 @@
 
 {{define "dialogs"}}
 {{if .Data.Doc}}
-<dialog id="jump" class="sheet" aria-label="Go to a chapter">
-  <div class="sheet-field">{{template "icon" "search"}}<input id="jump-input" type="text" role="combobox" aria-expanded="true" aria-controls="jump-list" aria-autocomplete="list" aria-label="Find a chapter" placeholder="Find a chapter" autocomplete="off" spellcheck="false"></div>
-  <ul id="jump-list" class="sheet-list" role="listbox" aria-label="Chapters">
-    {{range .Data.Jump}}<li role="option" id="j-{{.ID}}" data-href="/p/{{$.Data.Slug}}/d/{{.ID}}" data-label="{{.Title}}"{{if .Current}} data-current{{end}}><span class="j-num">{{.Number}}</span><span class="j-title">{{.Title}}</span>{{if .Group}}<span class="j-group">{{.Group}}</span>{{end}}</li>
-    {{end}}
-  </ul>
-  <p class="sheet-empty" id="jump-empty" hidden>No chapter matches.</p>
-</dialog>
+<div id="pstrip" class="pstrip" popover aria-label="The book">
+  <p class="ps-line"><span><b id="ps-words"></b> words in this chapter</span><span id="ps-saved"></span></p>
+  <div class="ps-nav">
+    <button type="button" class="ps-btn tree-toggle" id="tree-toggle" aria-controls="rail" aria-expanded="false">{{template "icon" "outline"}}<span>Chapters</span></button>
+    <button type="button" class="ps-btn insp-open" data-panel="canon">{{template "icon" "people"}}<span>Cast</span></button>
+    <button type="button" class="ps-btn insp-open">{{template "icon" "scratch"}}<span>Notes</span></button>
+    <button type="button" class="ps-btn" data-palette-open>{{template "icon" "search"}}<span>Find</span></button>
+    <button type="button" class="ps-btn" popovertarget="account">{{template "icon" "more"}}<span>More</span></button>
+  </div>
+</div>
+<div id="count-menu" class="menu count-menu" popover role="group" aria-label="Words">
+  <p class="menu-label">Words</p>
+  <p class="count-row"><span>This chapter<span class="count-sub"><span id="st-chars"></span><span class="st-extra" id="st-read"></span><span class="st-extra" id="st-sel"></span></span></span><span class="count-n" id="count-doc">{{num .Data.Doc.WordCount}}</span></p>
+  <p class="count-row"><span>{{.Data.Project.Title}}</span><span class="count-n" id="count-book">{{num .Data.Tree.Total}}</span></p>
+  <p class="count-row" id="st-today" hidden></p>
+  <p class="count-note">Greyed-out words are not counted. This is the only count on the page; the rail and the library carry none.</p>
+</div>
 {{with .Data.Sprint}}
 <div id="sprint-menu" class="menu sprint-menu" popover role="group" aria-label="{{$.T "studio.ui.sprint.h"}}" data-msg="{{json ($.Msgs "studio.js.")}}"{{if .Running}} data-sprint="{{.JSON}}"{{end}}>
   <form method="post" action="/ui/studio/sprint/start" data-sprint="start" data-sprint-start data-lazy="{{asset "js/sprint.js"}}"{{if .Running}} hidden{{end}}>
@@ -217,6 +225,22 @@
   <a class="menu-item" href="/studio/sprints"><span>{{$.T "studio.ui.sprint.stats"}}</span></a>
 </div>
 {{end}}
+<dialog id="revising" class="rev" aria-labelledby="rev-h" data-css="{{asset "css/revising.css"}}">
+  <div class="rev-in">
+    <p class="rev-head"><span class="eyebrow" id="rev-h">Revising &middot; {{if .Data.Doc.Title}}{{.Data.Doc.Title}}{{else}}Untitled{{end}}</span><span class="rev-esc" aria-hidden="true">esc closes</span></p>
+    <div class="rev-tabs" role="tablist" aria-label="Revising">
+      <button type="button" role="tab" class="rev-tab" id="rtab-alts" data-w="alts" aria-controls="ipanel-alts" aria-selected="true">Other wordings</button>
+      {{if .Data.CanEdit}}<button type="button" role="tab" class="rev-tab" id="rtab-stash" data-w="stash" aria-controls="ipanel-stash" aria-selected="false" tabindex="-1">Put aside</button>
+      <button type="button" role="tab" class="rev-tab" id="rtab-lab" data-w="lab" aria-controls="ipanel-lab" aria-selected="false" tabindex="-1">Checks</button>{{end}}
+    </div>
+    <div class="rev-body">
+      <div class="rev-panel" id="ipanel-alts" role="tabpanel" aria-labelledby="rtab-alts" tabindex="-1"></div>
+      {{if .Data.CanEdit}}<div class="rev-panel" id="ipanel-stash" role="tabpanel" aria-labelledby="rtab-stash" tabindex="-1" hidden></div>
+      <div class="rev-panel" id="ipanel-lab" role="tabpanel" aria-labelledby="rtab-lab" tabindex="-1" hidden></div>{{end}}
+    </div>
+    <p class="rev-foot"><button type="button" class="btn" id="rev-close">Close</button></p>
+  </div>
+</dialog>
 {{if .Data.CanEdit}}
 <dialog id="row-menu" class="sheet" aria-label="Document actions"><div id="row-menu-body"></div></dialog>
 <div id="add-menu" class="menu add-menu" popover role="menu" aria-label="Add to the manuscript">

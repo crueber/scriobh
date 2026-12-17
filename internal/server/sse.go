@@ -23,7 +23,7 @@ import (
 // decisions").
 //
 // It is authorized exactly like the read op for what it follows (project.get or
-// compendium.get), through the registry, so a key's scope and pin, the 404 for
+// canon.get), through the registry, so a key's scope and pin, the 404 for
 // no access and an instance admin's reach all behave as they do for the op. It
 // is then re-authorized on every heartbeat, so a removed member, a revoked key
 // or a signed-out session loses the stream within about half a minute.
@@ -81,7 +81,7 @@ func (s *Server) OpenStreams() int {
 }
 
 // authorizeRead runs the registry's own checks for a read op that names one
-// project or Compendium.
+// project or Canon.
 func (s *Server) authorizeRead(ctx context.Context, p ops.Principal, op, id string) error {
 	e, ok := s.Reg.Lookup(op)
 	if !ok {
@@ -127,37 +127,37 @@ func (s *Server) streamPrincipal(ctx context.Context, r *http.Request, a reqAuth
 // streamEvent is what a client receives. It never carries a title, a name, an
 // address or text: see events.Clean.
 type streamEvent struct {
-	Seq          int64          `json:"seq"`
-	Type         string         `json:"type"`
-	ProjectID    string         `json:"project_id,omitempty"`
-	DocumentID   string         `json:"document_id,omitempty"`
-	CompendiumID string         `json:"compendium_id,omitempty"`
-	ByYou        bool           `json:"by_you"`
-	At           string         `json:"at"`
-	Payload      map[string]any `json:"payload"`
+	Seq        int64          `json:"seq"`
+	Type       string         `json:"type"`
+	ProjectID  string         `json:"project_id,omitempty"`
+	DocumentID string         `json:"document_id,omitempty"`
+	CanonID    string         `json:"canon_id,omitempty"`
+	ByYou      bool           `json:"by_you"`
+	At         string         `json:"at"`
+	Payload    map[string]any `json:"payload"`
 }
 
 // shape turns a stored event into what one scope's subscribers may see. A
-// project stream carries nothing about a Compendium (a project reader is not
-// thereby a Compendium member), and a Compendium stream nothing about a
+// project stream carries nothing about a Canon (a project reader is not
+// thereby a Canon member), and a Canon stream nothing about a
 // project.
 func shape(e events.Event, sc events.Scope, user string, anonymous bool) streamEvent {
 	out := streamEvent{Seq: e.Seq, Type: e.Type, DocumentID: e.DocumentID, ByYou: e.ActorID != "" && e.ActorID == user, At: e.At}
 	switch sc.Kind {
 	case events.ScopeProject:
 		out.ProjectID = e.ProjectID
-		out.Payload = events.Clean(e.Payload, "compendium_id", "target_compendium_id", "previous", "entity_id", "to_entity_id", "source_id", "target_id", "event_id")
+		out.Payload = events.Clean(e.Payload, "canon_id", "target_canon_id", "previous", "entity_id", "to_entity_id", "source_id", "target_id", "event_id")
 		if anonymous {
-			// Which bible operation happened is the bible's business: someone on
-			// the book who is not on the Compendium hears only that it changed.
-			out.Type, out.DocumentID, out.Payload = "compendium.changed", "", map[string]any{}
+			// Which Canon operation happened is the Canon's business: someone on
+			// the book who is not on the Canon hears only that it changed.
+			out.Type, out.DocumentID, out.Payload = "canon.changed", "", map[string]any{}
 		}
 	default:
-		out.CompendiumID = e.CompendiumID
+		out.CanonID = e.CanonID
 		out.DocumentID = ""
-		// The Compendium a reference points at is another Compendium's id: a
+		// The Canon a reference points at is another Canon's id: a
 		// reader of this one is not thereby a member of that one.
-		out.Payload = events.Clean(e.Payload, "project_id", "target_compendium_id", "previous", "compendium_id")
+		out.Payload = events.Clean(e.Payload, "project_id", "target_canon_id", "previous", "canon_id")
 	}
 	return out
 }
@@ -168,10 +168,10 @@ func reviewType(t string) bool {
 	return strings.HasPrefix(t, "comment.") || strings.HasPrefix(t, "suggestion.") || strings.HasPrefix(t, "review.")
 }
 
-// bibleType reports whether an event type is about a Compendium's material (the
-// bible, its references and its overrides) rather than the book.
-func bibleType(t string) bool {
-	return strings.HasPrefix(t, "entity.") || strings.HasPrefix(t, "compendium.") || strings.HasPrefix(t, "project.compendium.")
+// canonMaterial reports whether an event type is about a Canon's material (the
+// Canon, its references and its overrides) rather than the book.
+func canonMaterial(t string) bool {
+	return strings.HasPrefix(t, "entity.") || strings.HasPrefix(t, "canon.") || strings.HasPrefix(t, "project.canon.")
 }
 
 // accessSince is when the caller's access to the scope began: their membership
@@ -179,8 +179,8 @@ func bibleType(t string) bool {
 // administrator with no membership and no key, who could always read it.
 func (s *Server) accessSince(ctx context.Context, p ops.Principal, a reqAuth, sc events.Scope) string {
 	table, col := "project_members", "project_id"
-	if sc.Kind == events.ScopeCompendium {
-		table, col = "compendium_members", "compendium_id"
+	if sc.Kind == events.ScopeCanon {
+		table, col = "canon_members", "canon_id"
 	}
 	var since string
 	_ = s.DB.Read().QueryRowContext(ctx, `SELECT created_at FROM `+table+` WHERE `+col+` = ? AND user_id = ?`, sc.ID, p.UserID).Scan(&since)
@@ -201,17 +201,17 @@ func (s *Server) eventsStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	project, compendium := q.Get("project"), q.Get("compendium")
+	project, canon := q.Get("project"), q.Get("canon")
 	var sc events.Scope
 	var op string
 	switch {
-	case (project == "") == (compendium == ""):
-		writeJSONError(w, ops.Invalid("project", "Name exactly one of project and compendium."))
+	case (project == "") == (canon == ""):
+		writeJSONError(w, ops.Invalid("project", "Name exactly one of project and canon."))
 		return
 	case project != "":
 		sc, op = events.Scope{Kind: events.ScopeProject, ID: project}, "project.get"
 	default:
-		sc, op = events.Scope{Kind: events.ScopeCompendium, ID: compendium}, "compendium.get"
+		sc, op = events.Scope{Kind: events.ScopeCanon, ID: canon}, "canon.get"
 	}
 	// An open stream is not activity: asking again every half minute whether the caller may still read must not keep an
 	// unlock of a project with a passphrase alive past its idle limit (F-252). When it is locked the stream ends.
@@ -287,12 +287,12 @@ func (s *Server) eventsStream(w http.ResponseWriter, r *http.Request) {
 			return true
 		}
 		anon := false
-		if sc.Kind == events.ScopeProject && bibleType(e.Type) {
+		if sc.Kind == events.ScopeProject && canonMaterial(e.Type) {
 			primary := ""
 			if env := s.Reg.Env(); env != nil && env.ProjectPrimary != nil {
 				primary = env.ProjectPrimary(ctx, sc.ID)
 			}
-			anon = primary == "" || s.authorizeRead(ctx, p, "compendium.get", primary) != nil
+			anon = primary == "" || s.authorizeRead(ctx, p, "canon.get", primary) != nil
 		}
 		ev := shape(e, sc, p.UserID, anon)
 		b, _ := json.Marshal(ev)

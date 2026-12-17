@@ -22,7 +22,7 @@ const ready = async () => {
   await page.waitForSelector(".scriobh-prose");
   await waitFor(() => page.evaluate(() => !!(window.scriobh && window.scriobh.mentions)), "the highlighter", 10000);
 };
-const mk = async (id, kind, name, extra = {}) => (await api(main, "POST", `/api/v1/compendiums/${id}/entities`, { kind, name, ...extra })).json.item;
+const mk = async (id, kind, name, extra = {}) => (await api(main, "POST", `/api/v1/canons/${id}/entities`, { kind, name, ...extra })).json.item;
 const PROSE = "Marta rowed out past Marta's pier. Madam Quill, who said Martaville was dull, kept %%Marta is hiding something%% quiet.\n\nThe harbourmaster Brenna waved. Brenna waved again.\n\nAda said hello. Ada was kind; Adam was not.\n";
 
 await kit.test("setup: a chapter that names people before the bible has them", async () => {
@@ -30,7 +30,7 @@ await kit.test("setup: a chapter that names people before the bible has them", a
   doc = (await api(main, "GET", `/api/v1/projects/${book.id}/docs`)).json.order[0];
   const cur = (await api(main, "GET", `/api/v1/docs/${doc}`)).json.item;
   await api(main, "PATCH", `/api/v1/docs/${doc}`, { base_revision: cur.revision, title: "Harbour", content: PROSE });
-  cmp = (await api(main, "POST", "/api/v1/compendiums", { name: "Mention Bible", project_id: book.id })).json.item;
+  cmp = (await api(main, "POST", "/api/v1/canons", { name: "Mention Bible", project_id: book.id })).json.item;
   await page.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await ready();
   await sleep(2500);
@@ -95,10 +95,10 @@ await kit.test("after the save, the marks are asked for again and match the text
 });
 
 await kit.test("a name that could mean two entities is wavy and the card says so", async () => {
-  other = (await api(main, "POST", "/api/v1/compendiums", { name: "Other Bible" })).json.item;
+  other = (await api(main, "POST", "/api/v1/canons", { name: "Other Bible" })).json.item;
   await mk(other.id, "character", "Ada");
   await mk(cmp.id, "character", "Ada Quill", { aliases: ["Ada"] });
-  await api(main, "POST", `/api/v1/projects/${book.id}/compendium/refs`, { compendium_id: other.id });
+  await api(main, "POST", `/api/v1/projects/${book.id}/canon/refs`, { canon_id: other.id });
   await page.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await ready();
   await waitFor(async () => (await texts()).includes("Ada"), "Ada to be marked", 30000);
@@ -114,7 +114,7 @@ await kit.test("a name that could mean two entities is wavy and the card says so
 await kit.test("the palette turns the marks off and on, and the choice is remembered", async () => {
   await page.keyboard.press(`${MOD}+K`);
   await page.locator("#palette-input").fill("underline");
-  await page.getByRole("option", { name: /underlined names from the Compendium/ }).click();
+  await page.getByRole("option", { name: /underlined names from the Canon/ }).click();
   await waitFor(async () => (await marks().count()) === 0, "the marks to go");
   await page.reload();
   await ready();
@@ -122,11 +122,11 @@ await kit.test("the palette turns the marks off and on, and the choice is rememb
   eq(await marks().count(), 0, "still off after a reload");
   await page.keyboard.press(`${MOD}+K`);
   await page.locator("#palette-input").fill("underline");
-  await page.getByRole("option", { name: /underlined names from the Compendium/ }).click();
+  await page.getByRole("option", { name: /underlined names from the Canon/ }).click();
   await waitFor(async () => (await marks().count()) > 0, "the marks to return", 15000);
 });
 
-await kit.test("the caret at rest inside a name shows the card; Ctrl or Command with a click opens the entry in the Compendium tab", async () => {
+await kit.test("the caret at rest inside a name shows the card; Ctrl or Command with a click opens the entry in the Canon tab", async () => {
   await page.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await ready();
   await page.waitForSelector(".scriobh-prose .mention", { timeout: 20000 });
@@ -143,7 +143,7 @@ await kit.test("the caret at rest inside a name shows the card; Ctrl or Command 
   await page.locator("#men-card").waitFor({ state: "hidden" });
   const here = page.url();
   await marks().first().click({ modifiers: [process.platform === "darwin" ? "Meta" : "Control"] });
-  await page.locator("#lk-entry").waitFor({ timeout: 10000 }); // the entry opens in the inspector's Compendium tab
+  await page.locator("#lk-entry").waitFor({ timeout: 10000 }); // the entry opens in the inspector's Canon tab
   eq(await page.locator("#lk-h").innerText(), "Marta Quill", "the entry for the name that was clicked");
   eq(page.url(), here, "the page did not navigate");
   // the card's own link is still the way to the sheet
@@ -159,16 +159,16 @@ await kit.test("the whole path through the screens: add an entity, see where it 
   await page.keyboard.press("Enter");
   await page.getByText("The entity is added.").waitFor();
   const entity = page.url().split("/e/")[1].split(/[?#]/)[0];
-  // The Compendium's own sheet says which books name it.
+  // The Canon's own sheet says which books name it.
   await page.goto(`${base()}/c/${cmp.slug}/e/${entity}`);
   await page.locator("#where").waitFor();
-  await waitFor(async () => /Mention Book/.test(await page.locator("#where").innerText()), "the book to be listed on the Compendium's sheet, filled in without a reload", 20000);
+  await waitFor(async () => /Mention Book/.test(await page.locator("#where").innerText()), "the book to be listed on the Canon's sheet, filled in without a reload", 20000);
   ok(/3 mentions in 1 document/.test(await page.locator("#where").innerText().then((t) => t.replace(/\s+/g, " "))), "counts: " + (await page.locator("#where").innerText()));
   // The book's sheet lists the document with its snippet and marks the first appearance.
   await page.goto(`${base()}/p/${book.slug}/e/${entity}`);
   await waitFor(async () => (await page.locator("#where .where-row").count()) === 1, "the document to be listed", 20000);
   const w = (await page.locator("#where").innerText()).replace(/\s+/g, " ");
-  ok(/Selma arrives/.test(w) && /First appearance/.test(w) && /named 3 times/.test(w) && /Selma Reyes walked in/.test(w), "the row: " + w);
+  ok(/Selma arrives/.test(w) && /First appearance/i.test(w) && /named 3 times/.test(w) && /Selma Reyes walked in/.test(w), "the row: " + w);
   await page.locator("#where .where-row a").first().click();
   await page.waitForSelector(".scriobh-prose");
   await waitFor(async () => (await page.locator(".scriobh-prose .mention", { hasText: "Selma Reyes" }).count()) === 3, "all three mentions underlined", 20000);

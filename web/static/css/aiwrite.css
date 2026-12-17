@@ -42,7 +42,7 @@
 @media (max-width: 1023px) {
   .ai-dlg { width: 100vw; max-width: none; max-height: 94vh; margin: auto 0 0; border-radius: var(--r-2) var(--r-2) 0 0; }
   .ai-pop { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-height: 70vh; padding-bottom: calc(var(--s-4) + var(--safe-b, 0px)); border-radius: var(--r-2) var(--r-2) 0 0; }
-  .ai-wait { bottom: calc(var(--tabbar-h, 56px) + var(--fmt-h, 44px) + var(--s-3)); }
+  .ai-wait { bottom: calc(var(--safe-b) + var(--fmt-h, 44px) + var(--s-3)); }
 }
 /* The inspector panels of the writing partner and the Lab (shared): rows of buttons, lists of items, a quoted passage, results. */
 .ai-body, .lab, .ai-chat, .ai-reviews { display: grid; gap: var(--s-3); align-content: start; min-width: 0; }
@@ -96,7 +96,7 @@
 .ai-body select, .ai-dlg select, .lab select { appearance: auto; padding-right: var(--s-3); }
 .ai-body .field:has(select)::after, .ai-dlg .field:has(select)::after { content: none; }
 .ai-log[aria-busy="true"] { cursor: progress; }
-.ai-dlg .ai-pop-note, .ai-pop .fine { margin: 0; }
+.ai-pop .fine { margin: 0; }
 @media (max-width: 1023px) {
   .ai-body .btn, .lab .btn, .ai-dlg .btn, .ai-pop .btn, .ai-body select, .lab select, .ai-body textarea { min-height: 44px; }
 }

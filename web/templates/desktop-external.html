@@ -1,10 +1,12 @@
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/quiet.css"}}">{{end}}
+{{define "bodyclass"}} door{{end}}
 {{define "content"}}
 <section class="notice" aria-labelledby="dx-title">
-  <p class="eyebrow">{{$.T "desktop.ext_eyebrow"}}</p>
+  <p class="caps">{{$.T "desktop.ext_eyebrow"}}</p>
   <h1 id="dx-title">{{$.T "desktop.ext_h"}}</h1>
   <p class="lede">{{$.T "desktop.ext_lede"}}</p>
   {{template "desktop-signin" $}}
-  <p>{{$.T "desktop.ext_keep"}}</p>
+  <p class="plain">{{$.T "desktop.ext_keep"}}</p>
   <p class="fine">{{$.T "desktop.ext_back"}}</p>
 </section>
 {{end}}

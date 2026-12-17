@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/compile"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/mail"
@@ -181,9 +181,9 @@ func TestADigestHoldsNoManuscriptCommentDocumentTitleOrEntityName(t *testing.T) 
 		}
 		return out
 	}
-	cid := call("compendium.create", compendiums.CreateIn{Name: "BIBLE-CANARY"}).(compendiums.Item).Item.ID
+	cid := call("canon.create", canons.CreateIn{Name: "BIBLE-CANARY"}).(canons.Item).Item.ID
 	call("entity.create", entities.CreateIn{ID: cid, Kind: "character", Name: "ENTITY-CANARY"})
-	call("project.compendium.set", compendiums.SetIn{ID: w.pid, CompendiumID: cid})
+	call("project.canon.set", canons.SetIn{ID: w.pid, CanonID: cid})
 	doc := w.doc(t, "DOCTITLE-CANARY", "chapter", "", "MANUSCRIPT-CANARY ENTITY-CANARY walked the quay.\n", "draft", "")
 	w.must(t, w.editor, "POST", w.base()+"/comments", fmt.Sprintf(`{"document_id":%q,"body":"COMMENTTEXT-CANARY about ENTITY-CANARY"}`, doc))
 	body, err := w.s.Mail.BuildDigest(t.Context(), w.owner.userID, "", "9999-12-31T00:00:00.000Z")

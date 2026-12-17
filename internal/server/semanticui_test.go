@@ -289,10 +289,10 @@ func TestScenesLikeThisOneForAReaderAndTheWritingPage(t *testing.T) {
 		t.Errorf("a stranger: %d", rec.Code)
 	}
 	// a passage to scroll to loads the small script, and only then
-	if b := u.s.do(u.owner, "GET", doc+"?find=harbour+boats", "").Body.String(); !strings.Contains(b, "js/jump") {
+	if b := u.s.do(u.owner, "GET", doc+"?find=harbour+boats", "").Body.String(); !strings.Contains(b, "js/passage") {
 		t.Error("find does not load the script")
 	}
-	if b := u.s.do(u.owner, "GET", doc, "").Body.String(); strings.Contains(b, "js/jump") {
+	if b := u.s.do(u.owner, "GET", doc, "").Body.String(); strings.Contains(b, "js/passage") {
 		t.Error("the script is loaded with no passage")
 	}
 }

@@ -47,7 +47,13 @@ const pg = owner.page, main = owner.ctx;
 kit.main = pg;
 
 let book, docs = {};
-const gitPage = (remote, extra = "") => `${base()}/p/${book.slug}/git${remote ? `?remote=${remote}${extra}` : extra ? "?" + extra.slice(1) : ""}`;
+// Git has two views (I4, family 6): Status (the remote's state and Push now) and Remotes (setup, settings, what it carries, signing,
+// the trigger, adding another). A section anchor names a part of Remotes; anything else is Status.
+const gitPage = (remote, extra = "") => {
+  const remotes = extra.startsWith("#");
+  const q = [remotes && "view=remotes", remote && `remote=${remote}`, !remotes && extra && extra.slice(1)].filter(Boolean).join("&");
+  return `${base()}/p/${book.slug}/git${q ? "?" + q : ""}${remotes ? extra : ""}`;
+};
 const publishPage = (q = "") => `${base()}/p/${book.slug}/git/publish${q}`;
 const remotes = async () => (await api(main, "GET", `/api/v1/projects/${book.id}/git/remotes`)).json.items;
 const remoteByName = async (n) => (await remotes()).find((r) => r.name === n || r.name === `Forgejo: mairead/${n}`);
@@ -292,7 +298,7 @@ await kit.test("several remotes: each is listed with what it carries, where it g
   await pg.waitForURL(/remote=/);
   ok(/empty-one/.test(await pg.locator("#git-live").innerText()), "the chosen remote is the one shown");
   // an https remote made by hand fills the project's last place
-  await pg.goto(gitPage());
+  await pg.goto(gitPage(null, "#add"));
   await pg.locator("#gf-name").fill("Backup");
   await pg.locator("#gf-url").fill(`https://${host.host}/mairead/backup.git`);
   await pg.locator("#add details.more").first().evaluate((d) => { d.open = true; });
@@ -302,7 +308,7 @@ await kit.test("several remotes: each is listed with what it carries, where it g
   await pg.getByRole("button", { name: "Add the remote" }).click();
   await pg.waitForURL(/saved=created/);
   eq((await remotes()).length, 5, "five remotes");
-  await pg.goto(gitPage());
+  await pg.goto(gitPage(null, "#add"));
   eq(await pg.locator("#add form.git-form").count(), 0, "a sixth cannot be added");
   ok(/up to 5 remotes/.test(await pg.locator("#add").innerText()), "the limit is said");
   const o = await phone(gitPage());
@@ -332,6 +338,7 @@ await kit.test("widening what a remote carries: the box, the typed name, the his
   await pg.waitForURL(/saved=audience/);
   eq((await remoteByName("salt-road")).audience, "private", "the audience changed");
   ok(/history starts over/.test(await bodyText()), "and the page says the history starts over");
+  await pg.goto(gitPage(rem.id));
   await pg.getByRole("button", { name: "Push now" }).click();
   await waitFor(async () => (await remoteByName("salt-road")).status.state === "rejected", "the push to be refused", 30000);
   await pg.goto(gitPage(rem.id));
@@ -362,6 +369,7 @@ await kit.test("a repository that is public at the host gets no full copy: the p
   await pg.locator("#ga-confirm").fill(rem.name);
   await pg.locator("#carries-change").getByRole("button", { name: "Change what it carries" }).click();
   await pg.waitForURL(/saved=audience/);
+  await pg.goto(gitPage(rem.id));
   await pg.getByRole("button", { name: "Push now" }).click();
   await waitFor(async () => { const r = await remoteByName("open-book"); return r.status.state === "blocked"; }, "the push to be stopped", 30000);
   await pg.goto(gitPage(rem.id));

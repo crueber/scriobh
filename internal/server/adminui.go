@@ -13,7 +13,7 @@ import (
 
 // The instance administrators' console: /admin/users, /admin/quotas, /admin/diagnostics. Every page and form is an
 // instance administrator's and answers anyone else with the 404 of a page that is not there. All of it goes through
-// the admin.* ops (and backup.* by a link to Settings, where that screen already is).
+// the admin.* ops, and backup.* on the Backups word (/admin/backups, which was a part of Settings until I4).
 
 func (s *Server) registerAdminUI(m *http.ServeMux) {
 	m.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +72,7 @@ type adminData struct {
 	QuotaUsers       []adminQuotaUser
 	Note             string
 	Diag             *adminDiag
+	Backups          *backupsView // the Backups word only
 }
 
 func (s *Server) adminOnly(w http.ResponseWriter, r *http.Request) (ops.Principal, bool) {
@@ -210,7 +211,7 @@ func (s *Server) adminQuotasPage(w http.ResponseWriter, r *http.Request) {
 	if lang != "en" { // the op's own sentence is English; the page says it in the person's language
 		d.Note = i18n.Default.T(lang, "adm.q_note")
 	}
-	names := map[string]string{"Attachment storage, whole instance": "adm.ql_instance", "Attachment storage, the fullest project or Compendium": "adm.ql_fullest",
+	names := map[string]string{"Attachment storage, whole instance": "adm.ql_instance", "Attachment storage, the fullest project or Canon": "adm.ql_fullest",
 		"Largest single file allowed": "adm.ql_file", "Imports in progress (files held for review)": "adm.ql_imports", "People": "adm.ql_people", "Projects": "adm.ql_projects", "Live API keys": "adm.ql_keys"}
 	noLimit := i18n.Default.T(lang, "adm.no_limit")
 	for _, l := range q.Instance {

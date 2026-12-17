@@ -1301,10 +1301,10 @@ func (c *docxConv) trackedWarnings(comments int) []string {
 	case DocxAccept:
 		add(n.Revisions, "The file has %d tracked change(s). The final view was imported, as asked (insertions kept, deletions dropped); none became a suggestion.", n.Revisions)
 	case DocxReject:
-		add(n.Revisions, "The file has %d tracked change(s). The original text was imported, as asked (every change rejected); none became a suggestion.", n.Revisions)
+		add(n.Revisions, "The file has %d tracked change(s). The original text was imported, as asked (every change dismissed); none became a suggestion.", n.Revisions)
 	default:
 		if n.Revisions > 0 {
-			w = append(w, fmt.Sprintf("The file has %d tracked change(s). The text imported is the original, as its author left it with every change rejected; %d change(s) become pending suggestions by %d Word author(s) (names as labels, not accounts), dated as Word dated them. Changes of one author that are close together are one suggestion. Accepting them all in the review screens gives the reviewers' text.", n.Revisions, n.Suggestions, len(n.Authors)))
+			w = append(w, fmt.Sprintf("The file has %d tracked change(s). The text imported is the original, as its author left it with every change dismissed; %d change(s) become pending suggestions by %d Word author(s) (names as labels, not accounts), dated as Word dated them. Changes of one author that are close together are one suggestion. Accepting them all in the review screens gives the reviewers' text.", n.Revisions, n.Suggestions, len(n.Authors)))
 		}
 		add(n.Accepted, "%d tracked change(s) could not be a suggestion and were taken as the reviewer left them (the final view): %d in whole paragraphs inserted, %d in whole paragraphs deleted (their text is not kept), %d in paragraphs whose mark changed, %d in headings, %d in tables, %d in footnotes, %d in code, %d over the caps (%d a document, %d an import), %d not found exactly once in the text, %d that the review checks would refuse, %d close to a change of another author (see below), %d at the edge of bold or italic text where proposing them would not give the reviewer's text.",
 			n.Accepted, n.InsertedParas, n.DeletedParas, n.ParaMarks, n.Headings, n.Tables, n.Notes, n.Code, n.OverCap, maxSuggestionsPerDoc, maxSuggestionsPerImport, n.NotPlaced, n.Refused, n.AuthorConflicts, n.Boundary)

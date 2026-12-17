@@ -46,8 +46,8 @@ type pdata struct {
 	Scenes    map[string]*scene
 	Reading   []string // live document ids in reading order
 	nodes     map[string]docref.Node
-	Cids      []string // the Compendiums the caller may read
-	Hidden    bool     // the project draws on a Compendium the caller may not read
+	Cids      []string // the Canons the caller may read
+	Hidden    bool     // the project draws on a Canon the caller may not read
 	Events    []*ev    // live, in story order
 	ByID      map[string]*ev
 	Names     map[string]vocab.Brief // entities by id, as the book names them
@@ -101,11 +101,11 @@ func loadProject(ctx context.Context, q vocab.Querier, r vocab.Reader, projectID
 		s := d.Scenes[id]
 		s.Index, s.Leaf = i, !hasKids[id]
 	}
-	scope, primary, err := scopeCompendiums(ctx, q, projectID)
+	scope, primary, err := scopeCanons(ctx, q, projectID)
 	if err != nil {
 		return nil, err
 	}
-	d.Cids, d.Hidden = readableCompendiums(ctx, q, r, scope, primary)
+	d.Cids, d.Hidden = readableCanons(ctx, q, r, scope, primary)
 	if len(d.Cids) > 0 {
 		if d.Events, err = loadEvents(ctx, q, d.Cids, false); err != nil {
 			return nil, err
@@ -123,7 +123,7 @@ func loadProject(ctx context.Context, q vocab.Querier, r vocab.Reader, projectID
 			readable[c] = true
 		}
 		for _, en := range all {
-			if readable[en.CompendiumID] {
+			if readable[en.CanonID] {
 				d.Names[en.ID] = en.Brief()
 			}
 		}

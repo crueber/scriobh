@@ -42,7 +42,7 @@ type presenceFeed struct {
 }
 
 // feed starts presence for a project stream, or returns nil when this stream is not for it: a key, a stream of a
-// Compendium, or a person who has not switched sharing on (checked again each time a frame is built).
+// Canon, or a person who has not switched sharing on (checked again each time a frame is built).
 func (s *Server) presenceFeed(a reqAuth, project string) *presenceFeed {
 	svc := s.presenceService()
 	if svc == nil || a.KeyID != "" || a.SessionID == "" || project == "" {

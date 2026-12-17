@@ -97,11 +97,11 @@ await kit.test("the stream stops while the page is hidden and resumes from the l
 });
 
 await kit.test("the entity list, the corkboard and the research board follow another tab of the same person", async () => {
-  const cmp = (await api(main, "POST", "/api/v1/compendiums", { name: "Live Bible", project_id: book.id })).json.item;
+  const cmp = (await api(main, "POST", "/api/v1/canons", { name: "Live Bible", project_id: book.id })).json.item;
   await tabB.goto(`${base()}/c/${cmp.slug}/entities`);
   await waitFor(() => tabB.evaluate(() => !!document.querySelector("[data-live]")), "the entity page", 10000);
   await sleep(1500);
-  await api(main, "POST", `/api/v1/compendiums/${cmp.id}/entities`, { kind: "character", name: "Added from the other tab" });
+  await api(main, "POST", `/api/v1/canons/${cmp.id}/entities`, { kind: "character", name: "Added from the other tab" });
   await waitFor(async () => /Added from the other tab/.test(await tabB.locator("#ent-list").innerText()), "the entity list to follow", 12000);
   await tabB.goto(`${base()}/p/${book.slug}/cards`);
   await tabB.waitForSelector(".ccard");

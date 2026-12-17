@@ -259,11 +259,11 @@ func (e testErr) Error() string { return string(e) }
 
 const errTest = testErr("after create")
 
-func TestThePlanRefusesWhatThePushAlreadyRefusesAndNamesNoBiblePath(t *testing.T) {
-	// The push never carries the Compendium projection: a manifest that lists a file under compendium/ stops the
+func TestThePlanRefusesWhatThePushAlreadyRefusesAndNamesNoCanonPath(t *testing.T) {
+	// The push never carries the Canon projection: a manifest that lists a file under canon/ stops the
 	// plan as it stops a push, and what the owner is told does not name the path (it could be an entity).
 	h, f, acct := setupPublish(t, "forgejo")
-	h.src.Write("The Salt Road", true, append(append([]mdoc{}, chapters...), mdoc{"compendium/entities/the-hidden-name.md", "note", "Entity", 5, "x\n"}))
+	h.src.Write("The Salt Road", true, append(append([]mdoc{}, chapters...), mdoc{"canon/entities/the-hidden-name.md", "note", "Entity", 5, "x\n"}))
 	pl := h.plan(h.planIn(acct.ID))
 	if len(pl.Blockers) != 1 || pl.Blockers[0].Code != "mirror_not_ready" || strings.Contains(mustJSON(t, pl), "the-hidden-name") {
 		t.Fatalf("plan = %+v", pl.Blockers)

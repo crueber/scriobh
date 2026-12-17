@@ -20,7 +20,7 @@ import (
 	lib "github.com/crueber/scriobh/internal/ai"
 	"github.com/crueber/scriobh/internal/db"
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -278,19 +278,19 @@ func (e *env) run(p ops.Principal, in aicore.RunIn) (aicore.RunOut, *ops.Error) 
 	return out.(aicore.RunItem).Item, nil
 }
 
-func (e *env) entity(compendium, name string, aliases ...string) string {
+func (e *env) entity(canon, name string, aliases ...string) string {
 	e.t.Helper()
-	return e.call(e.owner, "entity.create", entities.CreateIn{ID: compendium, Kind: "character", Name: name, Aliases: aliases, Summary: name + " is a fisher."}).(entities.Item).Item.ID
+	return e.call(e.owner, "entity.create", entities.CreateIn{ID: canon, Kind: "character", Name: name, Aliases: aliases, Summary: name + " is a fisher."}).(entities.Item).Item.ID
 }
 
-func (e *env) compendium(name string) string {
+func (e *env) canon(name string) string {
 	e.t.Helper()
-	return e.call(e.owner, "compendium.create", compendiums.CreateIn{Name: name}).(compendiums.Item).Item.ID
+	return e.call(e.owner, "canon.create", canons.CreateIn{Name: name}).(canons.Item).Item.ID
 }
 
-func (e *env) setCompendium(cid string) {
+func (e *env) setCanon(cid string) {
 	e.t.Helper()
-	e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: e.project, CompendiumID: cid})
+	e.call(e.owner, "project.canon.set", canons.SetIn{ID: e.project, CanonID: cid})
 }
 
 func (e *env) updateDoc(id, content string) {

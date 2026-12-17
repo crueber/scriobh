@@ -45,7 +45,7 @@ func TestAuthzAISettingsPage(t *testing.T) {
 		if !strings.Contains(body, `data-admin="`+c.admin+`" data-writer="`+c.write+`"`) {
 			t.Errorf("%s: the shell does not say who they are", c.who.name)
 		}
-		for _, want := range []string{`id="ai-root"`, `js/aiadmin`, `css/ai`, "Keys are write-only"} {
+		for _, want := range []string{`id="ai-root"`, `js/aiadmin`, `css/settings`, "Keys are write-only"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: lacks %q", c.who.name, want)
 			}
@@ -102,7 +102,7 @@ func TestWritingViewAffordancesFollowThePolicy(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("write: %d", code)
 	}
-	for _, want := range []string{`data-ai="off"`, `id="itab-lab"`, `data-lab-src=`, `AI off`} {
+	for _, want := range []string{`data-ai="off"`, `id="rtab-lab"`, `data-lab-src=`, `AI off`} {
 		if !strings.Contains(off, want) {
 			t.Errorf("AI off: lacks %q", want)
 		}
@@ -114,7 +114,7 @@ func TestWritingViewAffordancesFollowThePolicy(t *testing.T) {
 	}
 	// A reader gets neither.
 	_, rd := e.writeBody(t, reader)
-	for _, not := range []string{`id="itab-lab"`, `id="itab-ai"`, "data-lab-src", "js/aiboot", `data-cmd="ai"`} {
+	for _, not := range []string{`id="rtab-lab"`, `id="ipanel-lab"`, `id="itab-ai"`, "data-lab-src", "js/aiboot", `data-cmd="ai"`} {
 		if strings.Contains(rd, not) {
 			t.Errorf("reader: the page carries %q", not)
 		}
@@ -233,7 +233,7 @@ func TestAIProjectPageWithAIOff(t *testing.T) {
 		t.Fatalf("page: %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{`id="ai-project"`, `id="ai-root"`, `data-state="unavailable"`, `data-edit="true"`, `id="ai-announce" role="status" aria-live="polite"`, "js/aiadmin", "css/ai"} {
+	for _, want := range []string{`id="ai-project"`, `id="ai-root"`, `data-state="unavailable"`, `data-edit="true"`, `id="ai-announce" role="status" aria-live="polite"`, "js/aiadmin", "css/settings"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("AI off: the page lacks %q", want)
 		}

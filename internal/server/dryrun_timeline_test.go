@@ -4,7 +4,7 @@ import "testing"
 
 // timelineFixtures drives the mention, scene and timeline ops through the
 // dry-run sweep. They need an event, a trashed event, a scene linked to an
-// event and a place to set as a location, in the Compendium the sweep's
+// event and a place to set as a location, in the Canon the sweep's
 // project uses.
 func (f *dryFixture) timelineFixtures(t *testing.T, cmp, ada string) map[string]drive {
 	t.Helper()
@@ -17,9 +17,9 @@ func (f *dryFixture) timelineFixtures(t *testing.T, cmp, ada string) map[string]
 		return decodeObj(t, rec)
 	}
 	idOf := func(m map[string]any) string { return m["item"].(map[string]any)["id"].(string) }
-	harbour := idOf(send("POST", "/api/v1/compendiums/"+cmp+"/entities", `{"kind":"place","name":"Dry Harbour"}`))
-	e1 := idOf(send("POST", "/api/v1/compendiums/"+cmp+"/timeline/events", `{"title":"Dry event","story_date":"1998-04-12","participants":[{"entity":"`+ada+`","role":"host"}]}`))
-	e2 := idOf(send("POST", "/api/v1/compendiums/"+cmp+"/timeline/events", `{"title":"Dry trashed event","story_date":"1999"}`))
+	harbour := idOf(send("POST", "/api/v1/canons/"+cmp+"/entities", `{"kind":"place","name":"Dry Harbour"}`))
+	e1 := idOf(send("POST", "/api/v1/canons/"+cmp+"/timeline/events", `{"title":"Dry event","story_date":"1998-04-12","participants":[{"entity":"`+ada+`","role":"host"}]}`))
+	e2 := idOf(send("POST", "/api/v1/canons/"+cmp+"/timeline/events", `{"title":"Dry trashed event","story_date":"1999"}`))
 	send("DELETE", "/api/v1/timeline/events/"+e2, "")
 	send("POST", "/api/v1/docs/"+f.doc2+"/timeline-events", `{"event_id":"`+e1+`"}`)
 	u := "/api/v1"
@@ -28,7 +28,7 @@ func (f *dryFixture) timelineFixtures(t *testing.T, cmp, ada string) map[string]
 		"scene.set_pov":          {u + "/docs/" + f.doc + "/pov", `{"entity":"` + ada + `"}`, true},
 		"scene.set_location":     {u + "/docs/" + f.doc + "/location", `{"entity":"` + harbour + `"}`, true},
 		"scene.link_entities":    {u + "/projects/" + f.project + "/scenes/link-entities", `{}`, false},
-		"timeline.event.create":  {u + "/compendiums/" + cmp + "/timeline/events", `{"title":"Previewed event","story_date":"2001"}`, true},
+		"timeline.event.create":  {u + "/canons/" + cmp + "/timeline/events", `{"title":"Previewed event","story_date":"2001"}`, true},
 		"timeline.event.update":  {u + "/timeline/events/" + e1, `{"title":"Renamed"}`, true},
 		"timeline.event.delete":  {u + "/timeline/events/" + e1, "", true},
 		"timeline.event.restore": {u + "/timeline/events/" + e2 + "/restore", "", true},

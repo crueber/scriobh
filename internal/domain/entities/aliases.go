@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/ops"
 	"github.com/crueber/scriobh/internal/text"
 )
@@ -14,22 +14,22 @@ import (
 func registerAliases(r *ops.Registry) {
 	ops.Register(r, ops.Op{
 		Name: "entity.alias.add", Method: "POST", Path: "/api/v1/entities/{id}/aliases", Status: 201,
-		Desc: "Add an alias (a nickname, a title, a former name) to an entity. An alias another live entity in the Compendium already uses as a name or alias, or that is this entity's own name, is refused with a 409 that names it: " +
+		Desc: "Add an alias (a nickname, a title, a former name) to an entity. An alias another live entity in the Canon already uses as a name or alias, or that is this entity's own name, is refused with a 409 that names it: " +
 			"a mention of that word would not say which entity it means. Editor.",
-		Auth: via(compaccess.Editor),
+		Auth: via(canonaccess.Editor),
 	}, aliasAdd)
 	ops.Register(r, ops.Op{
 		Name: "entity.alias.remove", Permanent: true, Method: "DELETE", Path: "/api/v1/entities/{id}/aliases",
 		Desc: "Remove one alias from an entity, by the alias id entity.get lists. Editor.",
-		Auth: via(compaccess.Editor),
+		Auth: via(canonaccess.Editor),
 	}, aliasRemove)
 }
 
-// insertAlias adds an alias after checking it against the Compendium's live
+// insertAlias adds an alias after checking it against the Canon's live
 // names and aliases. entityID's own name is not a valid alias.
-func insertAlias(ctx context.Context, tx *sql.Tx, compendiumID, entityID, alias, notes, now string) error {
+func insertAlias(ctx context.Context, tx *sql.Tx, canonID, entityID, alias, notes, now string) error {
 	key := text.FoldTitle(alias)
-	if oid, oname, v, found, err := clash(ctx, tx, compendiumID, key, entityID); err != nil {
+	if oid, oname, v, found, err := clash(ctx, tx, canonID, key, entityID); err != nil {
 		return err
 	} else if found {
 		return clashError("The alias", alias, oid, oname, v)
@@ -58,7 +58,7 @@ type AliasAddIn struct {
 	Notes string `json:"notes,omitempty" desc:"Where the alias comes from or who uses it, up to 1,000 characters."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in AliasAddIn) EntityID() string { return in.ID }
 
 // Validate trims and checks the input.
@@ -107,7 +107,7 @@ func aliasAdd(c *ops.Ctx, in AliasAddIn) (AliasItem, error) {
 		if err := syncText(tx, in.ID); err != nil {
 			return err
 		}
-		c.Emit(ops.Event{Type: "entity.alias.added", CompendiumID: cid, Payload: map[string]any{"entity_id": in.ID}})
+		c.Emit(ops.Event{Type: "entity.alias.added", CanonID: cid, Payload: map[string]any{"entity_id": in.ID}})
 		if err := c.FlushTo(tx); err != nil {
 			return err
 		}
@@ -132,7 +132,7 @@ type AliasRemoveIn struct {
 	AliasID string `query:"alias_id" desc:"The alias to remove, from entity.get."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in AliasRemoveIn) EntityID() string { return in.ID }
 
 // Validate checks the shape.
@@ -168,7 +168,7 @@ func aliasRemove(c *ops.Ctx, in AliasRemoveIn) (AliasRemoveOut, error) {
 			if err := syncText(tx, in.ID); err != nil {
 				return err
 			}
-			c.Emit(ops.Event{Type: "entity.alias.removed", CompendiumID: cid, Payload: map[string]any{"entity_id": in.ID}})
+			c.Emit(ops.Event{Type: "entity.alias.removed", CanonID: cid, Payload: map[string]any{"entity_id": in.ID}})
 			if err := c.FlushTo(tx); err != nil {
 				return err
 			}

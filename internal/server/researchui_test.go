@@ -13,20 +13,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/research"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
 // ---- fixtures for the template lint ---------------------------------------------------------------------
 
-func resFixtureCompendium() compendiums.Compendium {
-	return compendiums.Compendium{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible", Role: "owner"}
+func resFixtureCanon() canons.Canon {
+	return canons.Canon{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible", Role: "owner"}
 }
 
 func resFixtureOwner(kind string, edit bool) resOwner {
 	if kind == "c" {
-		o := resCompendiumOwner(resFixtureCompendium())
+		o := resCanonOwner(resFixtureCanon())
 		o.CanEdit = edit
 		return o
 	}
@@ -177,7 +177,7 @@ func researchFragmentFixtures() []fragmentFixture {
 
 type resUI struct {
 	*resFixture
-	creader caller // a reader on the Compendium
+	creader caller // a reader on the Canon
 	pslug   string
 	cslug   string
 }
@@ -186,10 +186,10 @@ func newResUI(t *testing.T) *resUI {
 	t.Helper()
 	u := &resUI{resFixture: newResFixture(t)}
 	u.creader = u.s.newCaller(t, "creader", ops.RoleReader)
-	u.s.addCompendiumMember(t, u.cid, u.creader.userID, "reader")
+	u.s.addCanonMember(t, u.cid, u.creader.userID, "reader")
 	_, pm := u.call(u.owner, "GET", "/api/v1/projects/"+u.pid, "")
 	u.pslug = pm["item"].(map[string]any)["slug"].(string)
-	_, cm := u.call(u.owner, "GET", "/api/v1/compendiums/"+u.cid, "")
+	_, cm := u.call(u.owner, "GET", "/api/v1/canons/"+u.cid, "")
 	u.cslug = cm["item"].(map[string]any)["slug"].(string)
 	return u
 }
@@ -206,7 +206,7 @@ func (u *resUI) sides() []resSide {
 	return []resSide{
 		{kind: "p", base: "/p/" + u.pslug, ui: "/ui/projects/" + u.pid, api: "/api/v1/projects/" + u.pid, slug: u.pslug,
 			reads: []caller{u.owner, u.editor, u.reader}, writes: []caller{u.owner, u.editor}, notIn: []caller{u.stranger}},
-		{kind: "c", base: "/c/" + u.cslug, ui: "/ui/compendiums/" + u.cid, api: "/api/v1/compendiums/" + u.cid, slug: u.cslug,
+		{kind: "c", base: "/c/" + u.cslug, ui: "/ui/canons/" + u.cid, api: "/api/v1/canons/" + u.cid, slug: u.cslug,
 			reads: []caller{u.owner, u.editor, u.creader}, writes: []caller{u.owner, u.editor}, notIn: []caller{u.stranger, u.reader}},
 	}
 }
@@ -736,7 +736,7 @@ func TestScratchpadIsPrivateOnBothOwners(t *testing.T) {
 	}
 }
 
-// Ending a Compendium membership, or a project's, closes the pad to that person.
+// Ending a Canon membership, or a project's, closes the pad to that person.
 func TestScratchpadClosesWithMembership(t *testing.T) {
 	u := newResUI(t)
 	for _, sd := range u.sides() {
@@ -746,7 +746,7 @@ func TestScratchpadClosesWithMembership(t *testing.T) {
 		}
 		table, col, owner := "project_members", "project_id", u.pid
 		if sd.kind == "c" {
-			table, col, owner = "compendium_members", "compendium_id", u.cid
+			table, col, owner = "canon_members", "canon_id", u.cid
 		}
 		err := u.s.DB.WithTx(context.Background(), func(tx *sql.Tx) error {
 			_, err := tx.Exec(`DELETE FROM `+table+` WHERE `+col+`=? AND user_id=?`, owner, rd.userID)
@@ -764,21 +764,21 @@ func TestScratchpadClosesWithMembership(t *testing.T) {
 	}
 }
 
-// A project reader who is not on the Compendium reaches none of its research, board, tags or pad by any id.
-func TestProjectReaderCannotReachCompendiumResearch(t *testing.T) {
+// A project reader who is not on the Canon reaches none of its research, board, tags or pad by any id.
+func TestProjectReaderCannotReachCanonResearch(t *testing.T) {
 	u := newResUI(t)
 	sd := u.sides()[1]
-	id, _ := u.makeNote(t, sd, `{"title":"Compendium secret","body":"hidden"}`)
+	id, _ := u.makeNote(t, sd, `{"title":"Canon secret","body":"hidden"}`)
 	for _, p := range []string{sd.base + "/research", sd.base + "/research/board", sd.base + "/research/tags", sd.base + "/research/" + id, sd.base + "/scratch",
 		sd.ui + "/research/tree", sd.ui + "/research/board"} {
-		if code, body := u.page(u.reader, p); code != http.StatusNotFound || strings.Contains(body, "Compendium secret") {
+		if code, body := u.page(u.reader, p); code != http.StatusNotFound || strings.Contains(body, "Canon secret") {
 			t.Errorf("%s as a project reader: %d", p, code)
 		}
 	}
-	// And the project's own id never opens a Compendium note (nor the reverse).
+	// And the project's own id never opens a Canon note (nor the reverse).
 	psd := u.sides()[0]
 	if code, _ := u.page(u.owner, psd.base+"/research/"+id); code != http.StatusNotFound {
-		t.Errorf("a Compendium note opened under a project: %d", code)
+		t.Errorf("a Canon note opened under a project: %d", code)
 	}
 }
 

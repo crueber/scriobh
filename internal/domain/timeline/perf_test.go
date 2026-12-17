@@ -49,7 +49,7 @@ func TestFourHundredEventsFiveHundredEntities(t *testing.T) {
 		for i := 0; i < 400; i++ {
 			id := db.NewID("tle")
 			date := fmt.Sprintf("%04d-%02d-%02d", 1900+i/4, 1+i%12, 1+i%28)
-			if _, err := tx.Exec(`INSERT INTO timeline_events(id, compendium_id, title, description, story_date, sort_start, sort_end, location_entity_id, revision, created_at, updated_at)
+			if _, err := tx.Exec(`INSERT INTO timeline_events(id, canon_id, title, description, story_date, sort_start, sort_end, location_entity_id, revision, created_at, updated_at)
 				VALUES (?,?,?,?,?,?,?,?,1,?,?)`, id, x.cid, fmt.Sprintf("Event %03d", i), "Something happens.", date, "", "", places[i%len(places)], now, now); err != nil {
 				return err
 			}

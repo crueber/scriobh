@@ -157,7 +157,7 @@ for (const [size, opts] of Object.entries(sizes)) {
     await sleep(300);
     await shot(page, `guard-${tag}`);
 
-    // Mobile drawer, chapter sheet, formatting bar over the keyboard.
+    // Mobile drawer, formatting bar over the keyboard.
     if (!desk) {
       await ready(page, doc(harbour.id));
       await page.locator("#tree-toggle").tap();
@@ -165,11 +165,6 @@ for (const [size, opts] of Object.entries(sizes)) {
       await shot(page, `drawer-${tag}`);
       await page.keyboard.press("Escape");
       await sleep(300);
-      await page.locator("#jump-open").tap();
-      await sleep(400);
-      await shot(page, `sheet-${tag}`);
-      await page.keyboard.press("Escape");
-      await sleep(200);
       // No real keyboard in an emulator: stand in for the visual viewport shrinking.
       await page.locator(".scriobh-prose").tap();
       await page.evaluate(() => { window.__kb = 300; window.visualViewport.dispatchEvent(new Event("resize")); });

@@ -44,7 +44,7 @@ import (
 //	                             timeline can read; they are left off it.
 //
 // `born` and `died` are custom fields of an entity (type date, both optional,
-// defined per Compendium with entity.field.set); a book's override of them
+// defined per Canon with entity.field.set); a book's override of them
 // applies in that book's check.
 
 // EventRef names an event in a finding.
@@ -84,7 +84,7 @@ type CheckOut struct {
 	Truncated map[string]int `json:"truncated" desc:"By kind, findings left out because a kind shows at most 200. A lower bound when the scan stopped early."`
 	Events    int            `json:"events_checked"`
 	Scenes    int            `json:"scenes_checked"`
-	Hidden    bool           `json:"hidden" desc:"The project draws on a Compendium the caller may not read: its events and what they imply are left out."`
+	Hidden    bool           `json:"hidden" desc:"The project draws on a Canon the caller may not read: its events and what they imply are left out."`
 	Indexing  bool           `json:"indexing" desc:"The mention index owes a scan; scene findings that depend on mentions may be behind."`
 }
 
@@ -105,13 +105,13 @@ type CheckIn struct {
 // ProjectRef lets the registry authorize by membership.
 func (in CheckIn) ProjectRef() string { return in.ID }
 
-// CompendiumCheckIn names a Compendium.
-type CompendiumCheckIn struct {
-	ID string `path:"id" json:"-" desc:"Compendium id."`
+// CanonCheckIn names a Canon.
+type CanonCheckIn struct {
+	ID string `path:"id" json:"-" desc:"Canon id."`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in CompendiumCheckIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in CanonCheckIn) CanonRef() string { return in.ID }
 
 type facts struct {
 	born, died         map[string]storydate.Interval
@@ -160,7 +160,7 @@ func findingID(kind string, ids ...string) string {
 }
 
 // check runs every rule over a project's data (or, with no project, over one
-// Compendium's events alone).
+// Canon's events alone).
 func check(ctx context.Context, q vocab.Querier, d *pdata) (CheckOut, error) {
 	out := CheckOut{Findings: []Finding{}, Truncated: map[string]int{}, Hidden: d.Hidden, Events: len(d.Events)}
 	name := func(id string) vocab.Brief { return d.Names[id] }
@@ -516,7 +516,7 @@ func check1(c *ops.Ctx, in CheckIn) (CheckOut, error) {
 	return check(c, tx, d)
 }
 
-func checkCompendium(c *ops.Ctx, in CompendiumCheckIn) (CheckOut, error) {
+func checkCanon(c *ops.Ctx, in CanonCheckIn) (CheckOut, error) {
 	tx, err := c.DB().Read().BeginTx(c, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return CheckOut{}, err
@@ -530,7 +530,7 @@ func checkCompendium(c *ops.Ctx, in CompendiumCheckIn) (CheckOut, error) {
 	for _, e := range d.Events {
 		d.ByID[e.ID] = e
 	}
-	if d.Names, err = compBriefs(c, tx, []string{in.ID}); err != nil {
+	if d.Names, err = canonBriefs(c, tx, []string{in.ID}); err != nil {
 		return CheckOut{}, err
 	}
 	return check(c, tx, d)

@@ -52,7 +52,7 @@ type rnote struct {
 	sourceURL      string
 	tags           []string
 	words          int
-	candidate      string // "character" or "place": would be an entity in a Compendium
+	candidate      string // "character" or "place": would be an entity in a Canon
 }
 
 // cproject is what the source states about the project.
@@ -273,7 +273,7 @@ func synopsisOf(s string) (short, long string) {
 	return short, long
 }
 
-// ---- research and the things a Compendium would hold -------------------------------------------
+// ---- research and the things a Canon would hold -------------------------------------------
 
 // extras is what a converted import writes besides documents. It is part of
 // the token, so apply cannot differ from the preview.
@@ -309,7 +309,7 @@ type ResearchNode struct {
 	Title     string   `json:"title"`
 	Words     int      `json:"words"`
 	Tags      []string `json:"tags,omitempty" desc:"From the source's keywords."`
-	Candidate string   `json:"entity_candidate,omitempty" enum:"character,place" desc:"The note looks like a character or place sheet. With scrivener_sheets: entities the apply makes it an entity of the project's primary Compendium where its name is free; otherwise it is a research note, and an entity can be made from it later (entity.create)."`
+	Candidate string   `json:"entity_candidate,omitempty" enum:"character,place" desc:"The note looks like a character or place sheet. With scrivener_sheets: entities the apply makes it an entity of the project's primary Canon where its name is free; otherwise it is a research note, and an entity can be made from it later (entity.create)."`
 }
 
 // sortedKeys lists a map's keys in order.

@@ -501,7 +501,7 @@ func compareOp(c *ops.Ctx, in CompareIn) (Result, error) {
 	}
 	role2 := role1
 	if second != in.ProjectID {
-		if c.P.ProjectID != "" || c.P.CompendiumID != "" {
+		if c.P.ProjectID != "" || c.P.CanonID != "" {
 			return Result{}, ops.NotFound("edition")
 		}
 		if role2, err = member(c, second); err != nil {

@@ -1,4 +1,4 @@
-// Package mentions finds where the entities of the bible are named in the
+// Package mentions finds where the entities of the Canon are named in the
 // manuscript, keeps that as an index, and answers the questions the editor
 // asks of it: what is mentioned in this scene, where does this character
 // appear, where did they first appear in this book.
@@ -6,8 +6,8 @@
 // How it works, in one place:
 //
 //   - The vocabulary of a project is the names and aliases of the effective
-//     entities in its scope (vocab.Load): its primary Compendium, the
-//     Compendiums it references, linked entities, with the book's overrides
+//     entities in its scope (vocab.Load): its primary Canon, the
+//     Canons it references, linked entities, with the book's overrides
 //     applied. A text.Matcher is built from it (whole words, Unicode folded,
 //     possessives, longest match, see internal/text/match.go).
 //   - The index is entity_mentions: one row per (document, entity), derived

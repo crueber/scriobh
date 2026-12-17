@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/ops"
@@ -39,20 +39,20 @@ func newEntEnv(t *testing.T) entEnv {
 	e.stranger = s.newCaller(t, "stranger", ops.RoleWriter)
 	ctx := context.Background()
 	op := ops.Principal{UserID: e.owner.userID, Role: ops.RoleWriter}
-	out, err := s.Reg.Call(ctx, op, "compendium.create", compendiums.CreateIn{Name: "Salt Bible"})
+	out, err := s.Reg.Call(ctx, op, "canon.create", canons.CreateIn{Name: "Salt Bible"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := out.(compendiums.Item).Item
+	c := out.(canons.Item).Item
 	e.cid, e.slug = c.ID, c.Slug
-	s.addCompendiumMember(t, e.cid, e.editor.userID, ops.ProjectEditor)
-	s.addCompendiumMember(t, e.cid, e.reader.userID, ops.ProjectReader)
+	s.addCanonMember(t, e.cid, e.editor.userID, ops.ProjectEditor)
+	s.addCanonMember(t, e.cid, e.reader.userID, ops.ProjectReader)
 	pout, err := s.Reg.Call(ctx, op, "project.create", projects.CreateIn{Title: "The Salt Road"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.pid, e.pslug = pout.(projects.Item).Item.ID, pout.(projects.Item).Item.Slug
-	if _, err := s.Reg.Call(ctx, op, "project.compendium.set", compendiums.SetIn{ID: e.pid, CompendiumID: e.cid}); err != nil {
+	if _, err := s.Reg.Call(ctx, op, "project.canon.set", canons.SetIn{ID: e.pid, CanonID: e.cid}); err != nil {
 		t.Fatal(err)
 	}
 	s.addMember(t, e.pid, e.projectOnly.userID, ops.ProjectEditor)
@@ -89,7 +89,7 @@ func TestEntityPagesAreForMembers(t *testing.T) {
 		}
 		for _, c := range []caller{e.stranger, e.projectOnly} {
 			if code, body := e.get(c, p); code != http.StatusNotFound || strings.Contains(body, "Máire") || strings.Contains(body, "Salt Bible") {
-				t.Errorf("%s at %s: %d (a Compendium is a 404 to a person not on it)", c.name, p, code)
+				t.Errorf("%s at %s: %d (a Canon is a 404 to a person not on it)", c.name, p, code)
 			}
 		}
 	}
@@ -101,8 +101,18 @@ func TestEntityPagesAreForMembers(t *testing.T) {
 				continue
 			}
 			editable := c.name != "reader"
-			if has := strings.Contains(body, `action="/ui/entities/`+e.maire+`/save"`); p == pages[1] && has != editable {
-				t.Errorf("%s: save form present = %v, want %v", c.name, has, editable)
+			// An entry opens as a page to read; the form is behind Edit, and only for someone who can change it.
+			if strings.Contains(body, `action="/ui/entities/`+e.maire+`/save"`) && p == pages[1] {
+				t.Errorf("%s: the entry opened as a form, want a page to read first", c.name)
+			}
+			if has := strings.Contains(body, `?edit=1">Edit</a>`); p == pages[1] && has != editable {
+				t.Errorf("%s: Edit link present = %v, want %v", c.name, has, editable)
+			}
+			if p == pages[1] {
+				_, form := e.get(c, p+"?edit=1")
+				if has := strings.Contains(form, `action="/ui/entities/`+e.maire+`/save"`); has != editable {
+					t.Errorf("%s: save form present = %v, want %v", c.name, has, editable)
+				}
 			}
 			if has := strings.Contains(body, `id="add"`); p == pages[0] && has != editable {
 				t.Errorf("%s: add form present = %v, want %v", c.name, has, editable)
@@ -119,7 +129,7 @@ func TestEntityPagesAreForMembers(t *testing.T) {
 	if code, body := e.get(e.reader, pages[3]); code != http.StatusOK || strings.Contains(body, "/fields/set") {
 		t.Errorf("reader at fields: %d", code)
 	}
-	// An entity of another Compendium, or an id that is not one, is as missing here.
+	// An entity of another Canon, or an id that is not one, is as missing here.
 	if code, _ := e.get(e.owner, "/c/"+e.slug+"/e/ent_nothere00000"); code != http.StatusNotFound {
 		t.Errorf("a missing entity: %d", code)
 	}
@@ -135,11 +145,11 @@ func TestEntityWriteRoutesCheckWhoAndWhy(t *testing.T) {
 		name, path string
 		form       url.Values
 	}{
-		{"create", "/ui/compendiums/" + e.cid + "/entities", url.Values{"name": {"New One"}, "kind": {"item"}}},
+		{"create", "/ui/canons/" + e.cid + "/entities", url.Values{"name": {"New One"}, "kind": {"item"}}},
 		{"save", "/ui/entities/" + e.maire + "/save", save},
 		{"alias", "/ui/entities/" + e.maire + "/alias", url.Values{"alias": {"Mam"}}},
 		{"trash", "/ui/entities/" + e.quay + "/trash", nil},
-		{"field", "/ui/compendiums/" + e.cid + "/fields/set", url.Values{"kind": {"character"}, "key": {"age"}, "label": {"Age"}, "type": {"number"}}},
+		{"field", "/ui/canons/" + e.cid + "/fields/set", url.Values{"kind": {"character"}, "key": {"age"}, "label": {"Age"}, "type": {"number"}}},
 		{"merge", "/ui/entities/" + e.quay + "/merge", url.Values{"into": {e.maire}}},
 	}
 	for _, c := range cases {
@@ -173,15 +183,15 @@ func TestEntityWriteRoutesCheckWhoAndWhy(t *testing.T) {
 	if rec := e.s.post(t, e.admin, "/ui/entities/"+e.maire+"/alias", url.Values{"alias": {"Mam"}}, "", false); rec.Code != http.StatusNotFound {
 		t.Errorf("an admin who is not a member adding an alias: %d, want 404", rec.Code)
 	}
-	// Posting an entity of another Compendium into this one's route leaks nothing and writes nothing.
-	other := e.call(t, "compendium.create", compendiums.CreateIn{Name: "Other"}).(compendiums.Item).Item
+	// Posting an entity of another Canon into this one's route leaks nothing and writes nothing.
+	other := e.call(t, "canon.create", canons.CreateIn{Name: "Other"}).(canons.Item).Item
 	oe := e.call(t, "entity.create", entities.CreateIn{ID: other.ID, Kind: "character", Name: "Elsewhere"}).(entities.Item).Item.ID
-	e.s.addCompendiumMember(t, other.ID, e.editor.userID, ops.ProjectReader)
+	e.s.addCanonMember(t, other.ID, e.editor.userID, ops.ProjectReader)
 	if rec := e.s.post(t, e.editor, "/ui/entities/"+oe+"/save", save, "", false); rec.Code != http.StatusForbidden {
-		t.Errorf("an editor of one Compendium saving in another where they only read: %d", rec.Code)
+		t.Errorf("an editor of one Canon saving in another where they only read: %d", rec.Code)
 	}
 	if code, _ := e.get(e.editor, "/c/"+e.slug+"/e/"+oe); code != http.StatusNotFound {
-		t.Errorf("another Compendium's entity under this one's address: %d", code)
+		t.Errorf("another Canon's entity under this one's address: %d", code)
 	}
 }
 
@@ -197,7 +207,7 @@ func TestEntityRefusalsAreExplained(t *testing.T) {
 		t.Errorf("alias collision: %d\n%s", rec.Code, between(body, `id="ent-error"`, "</div>"))
 	}
 	// A name in use, when adding an entity, stays in the box.
-	rec = e.s.post(t, e.owner, "/ui/compendiums/"+e.cid+"/entities", url.Values{"name": {"  salt  quay "}, "kind": {"place"}}, "", false)
+	rec = e.s.post(t, e.owner, "/ui/canons/"+e.cid+"/entities", url.Values{"name": {"  salt  quay "}, "kind": {"place"}}, "", false)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Salt Quay") && !strings.Contains(rec.Body.String(), "already") {
 		t.Errorf("name collision: %d", rec.Code)
 	}
@@ -235,7 +245,7 @@ func TestEntityRefusalsAreExplained(t *testing.T) {
 	}
 	// A relationship to a name that is not here says so.
 	rec = e.s.post(t, e.owner, base+"/relation", url.Values{"other": {"Nobody"}, "kind": {"ally"}}, "", false)
-	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "No entity in this Compendium has that name") {
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "No entity in this Canon has that name") {
 		t.Errorf("relation to nobody: %d", rec.Code)
 	}
 	// Trashing frees the name, and the sheet says so; restore is refused if the name was reused.
@@ -262,7 +272,7 @@ func TestEntityRelationsAndAliasesRoundTrip(t *testing.T) {
 		t.Fatalf("relation: %d", rec.Code)
 	}
 	_, body := e.get(e.owner, "/c/"+e.slug+"/e/"+e.maire)
-	for _, want := range []string{"Mam", "keeps the ferry at", "Salt Quay", "from this entity"} {
+	for _, want := range []string{"Mam", "keeps the ferry at", "Salt Quay", "from this entry"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("sheet lacks %q", want)
 		}
@@ -296,17 +306,17 @@ func TestEntityListIsPaged(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatal(code)
 	}
-	if n := strings.Count(body, `class="ent-row"`); n != entityPageSize {
+	if n := strings.Count(body, `class="ctile ent-link"`); n != entityPageSize {
 		t.Errorf("%d rows on the first page, want %d", n, entityPageSize)
 	}
 	i := strings.Index(body, `rel="next" href="`)
-	if i < 0 || !strings.Contains(body, "62 entities") {
+	if i < 0 || !strings.Contains(body, "62 entries") {
 		t.Fatal("no next page, or the total is not the whole count")
 	}
 	next := strings.SplitN(body[i+len(`rel="next" href="`):], `"`, 2)[0]
 	next = strings.ReplaceAll(next, "&amp;", "&")
 	_, body2 := e.get(e.owner, next)
-	if n := strings.Count(body2, `class="ent-row"`); n != 12 || strings.Contains(body2, `rel="next"`) {
+	if n := strings.Count(body2, `class="ctile ent-link"`); n != 12 || strings.Contains(body2, `rel="next"`) {
 		t.Errorf("second page has %d rows", n)
 	}
 	// The list answers on its own for a live refresh, without the page around it.
@@ -441,7 +451,7 @@ func TestEntityProjectViewAndOverrides(t *testing.T) {
 	e.call(t, "entity.field.set", entities.FieldSetIn{ID: e.cid, Kind: "character", Key: "fare", Label: "Fare", Type: "number"})
 	e.call(t, "entity.update", entities.UpdateIn{ID: e.maire, Fields: map[string]any{"fare": "34"}})
 	list := "/p/" + e.pslug + "/entities"
-	// A member of the project who is not on the Compendium sees the bible is not shared, and no name from it.
+	// A member of the project who is not on the Canon sees the bible is not shared, and no name from it.
 	code, body := e.get(e.projectOnly, list)
 	if code != 200 || strings.Contains(body, "Máire") || strings.Contains(body, "Salt Quay") || strings.Contains(body, "Salt Bible") || !strings.Contains(body, "not a member of") {
 		t.Errorf("project-only member's list: %d\n%s", code, between(body, `id="ent-list"`, "</div>"))
@@ -454,7 +464,7 @@ func TestEntityProjectViewAndOverrides(t *testing.T) {
 	}
 	// The owner sees both, and can override.
 	_, body = e.get(e.owner, list)
-	if !strings.Contains(body, "Máire Nolan") || !strings.Contains(body, "Primary Compendium") {
+	if !strings.Contains(body, "Máire Nolan") || !strings.Contains(body, "Primary Canon") {
 		t.Errorf("the owner's project list:\n%s", between(body, `id="ent-list"`, "</div>"))
 	}
 	post := func(c caller, action string, form url.Values) *httptest.ResponseRecorder {
@@ -464,20 +474,20 @@ func TestEntityProjectViewAndOverrides(t *testing.T) {
 		t.Fatalf("override: %d", r.Code)
 	}
 	_, sheet := e.get(e.owner, "/p/"+e.pslug+"/e/"+e.maire+"?saved=override")
-	for _, want := range []string{"Mairín", "36", "Older in this book.", "The Compendium calls it Máire Nolan", "The Compendium says: 34", "override is saved"} {
+	for _, want := range []string{"Mairín", "36", "Older in this book.", "The Canon calls it Máire Nolan", "The Canon says: 34", "override is saved"} {
 		if !strings.Contains(strings.ReplaceAll(sheet, "’", "&rsquo;"), strings.ReplaceAll(want, "’", "&rsquo;")) {
 			t.Errorf("the override sheet lacks %q", want)
 		}
 	}
-	// The Compendium's own record is untouched.
+	// The Canon's own record is untouched.
 	got := e.call(t, "entity.get", entities.GetIn{ID: e.maire}).(entities.DetailItem).Item
 	if got.Name != "Máire Nolan" || got.Fields["fare"] != "34" {
-		t.Errorf("an override changed the Compendium: %+v", got)
+		t.Errorf("an override changed the Canon: %+v", got)
 	}
-	// An editor of the project who is a reader of the Compendium may override; a project reader may not.
+	// An editor of the project who is a reader of the Canon may override; a project reader may not.
 	pr := e.s.newCaller(t, "project-reader", ops.RoleWriter)
 	e.s.addMember(t, e.pid, pr.userID, ops.ProjectReader)
-	e.s.addCompendiumMember(t, e.cid, pr.userID, ops.ProjectReader)
+	e.s.addCanonMember(t, e.cid, pr.userID, ops.ProjectReader)
 	if r := post(pr, "set", url.Values{"entity_id": {e.maire}, "name": {"X"}}); r.Code != http.StatusForbidden {
 		t.Errorf("a project reader overriding: %d", r.Code)
 	}
@@ -485,14 +495,14 @@ func TestEntityProjectViewAndOverrides(t *testing.T) {
 		t.Error("a project reader is offered the override form")
 	}
 	if r := post(e.projectOnly, "set", url.Values{"entity_id": {e.maire}, "name": {"X"}}); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
-		t.Errorf("a person who cannot read the Compendium overriding: %d", r.Code)
+		t.Errorf("a person who cannot read the Canon overriding: %d", r.Code)
 	}
 	// A bad value is explained and stays in its box.
 	r := post(e.owner, "set", url.Values{"entity_id": {e.maire}, "f.fare": {"old"}})
 	if r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), `value="old"`) {
 		t.Errorf("a bad override value: %d", r.Code)
 	}
-	// Clearing goes back to the Compendium's own.
+	// Clearing goes back to the Canon's own.
 	if r := post(e.owner, "clear", url.Values{"entity_id": {e.maire}}); r.Code != http.StatusSeeOther {
 		t.Fatalf("clear: %d", r.Code)
 	}
@@ -509,7 +519,7 @@ func TestEntityProjectViewAndOverrides(t *testing.T) {
 
 func TestEntityFieldsPage(t *testing.T) {
 	e := newEntEnv(t)
-	base := "/ui/compendiums/" + e.cid + "/fields/"
+	base := "/ui/canons/" + e.cid + "/fields/"
 	if rec := e.s.post(t, e.owner, base+"set", url.Values{"kind": {"character"}, "key": {"side"}, "label": {"Allegiance"}, "type": {"choice"}, "choices": {"Crown\r\nQuay\r\n"}}, "", false); rec.Code != http.StatusSeeOther {
 		t.Fatalf("add: %d", rec.Code)
 	}
@@ -517,7 +527,7 @@ func TestEntityFieldsPage(t *testing.T) {
 	if !strings.Contains(body, "Allegiance") || !strings.Contains(body, "Crown") {
 		t.Error("the new field is not listed")
 	}
-	if _, sheet := e.get(e.owner, "/c/"+e.slug+"/e/"+e.maire); !strings.Contains(sheet, `name="f.side"`) || !strings.Contains(sheet, "<option value=\"Quay\"") {
+	if _, sheet := e.get(e.owner, "/c/"+e.slug+"/e/"+e.maire+"?edit=1"); !strings.Contains(sheet, `name="f.side"`) || !strings.Contains(sheet, "<option value=\"Quay\"") {
 		t.Error("the field is not on the sheet")
 	}
 	// A bad key is explained next to the form.

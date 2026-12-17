@@ -9,24 +9,24 @@ import (
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// A Compendium that references another carries the other's id in the event
+// A Canon that references another carries the other's id in the event
 // payload; its stream must not pass that to a reader who is not on the other.
-func TestCompendiumStreamDoesNotNameAnotherCompendium(t *testing.T) {
+func TestCanonStreamDoesNotNameAnotherCanon(t *testing.T) {
 	f := newSSEFixture(t, nil)
-	other := idOf(t, f.s.do(f.owner, "POST", "/api/v1/compendiums", `{"name":"Someone else's world"}`).Body.Bytes())
-	cc, _ := openStream(t, f.ts.URL, f.owner, "", "compendium="+f.cid, "")
+	other := idOf(t, f.s.do(f.owner, "POST", "/api/v1/canons", `{"name":"Someone else's world"}`).Body.Bytes())
+	cc, _ := openStream(t, f.ts.URL, f.owner, "", "canon="+f.cid, "")
 	cc.nextEvent()
-	if rec := f.s.do(f.owner, "POST", "/api/v1/compendiums/"+f.cid+"/refs", `{"target_id":"`+other+`"}`); rec.Code >= 300 {
+	if rec := f.s.do(f.owner, "POST", "/api/v1/canons/"+f.cid+"/refs", `{"target_id":"`+other+`"}`); rec.Code >= 300 {
 		t.Fatalf("ref: %d %s", rec.Code, rec.Body)
 	}
 	e := cc.nextEvent()
 	if !strings.Contains(e.Event, "ref") {
 		t.Fatalf("event %q", e.Event)
 	}
-	if strings.Contains(e.Data, other) || strings.Contains(e.Data, "target_compendium_id") {
-		t.Errorf("the Compendium stream names another Compendium: %s", e.Data)
+	if strings.Contains(e.Data, other) || strings.Contains(e.Data, "target_canon_id") {
+		t.Errorf("the Canon stream names another Canon: %s", e.Data)
 	}
-	if rec := f.s.do(f.owner, "DELETE", "/api/v1/compendiums/"+f.cid+"/refs?target_id="+other, ""); rec.Code >= 300 {
+	if rec := f.s.do(f.owner, "DELETE", "/api/v1/canons/"+f.cid+"/refs?target_id="+other, ""); rec.Code >= 300 {
 		t.Fatalf("unref: %d", rec.Code)
 	}
 	if e := cc.nextEvent(); strings.Contains(e.Data, other) {

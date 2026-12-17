@@ -6,23 +6,23 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// Merging a Compendium into another, splitting one into a new Compendium, and the record each leaves (F-478).
+// Merging a Canon into another, splitting one into a new Canon, and the record each leaves (F-478).
 // Every step is a form that works without script: the first posts the choices to a preview op and draws what would
 // change; the second sends the same choices with the preview's fingerprint, and the op refuses (409 plan_changed) unless
 // nothing it depends on moved in between, when the page draws a fresh preview and says so. A merge or a split cannot
-// be undone by any op, so the confirmation is the Compendium's name, typed, as for deleting a project; the page is for
-// the Compendium's owner, as the ops are, and nothing here is reachable by an API key.
+// be undone by any op, so the confirmation is the Canon's name, typed, as for deleting a project; the page is for
+// the Canon's owner, as the ops are, and nothing here is reachable by an API key.
 
-func (s *Server) registerCompendiumManage(m *http.ServeMux) {
+func (s *Server) registerCanonManage(m *http.ServeMux) {
 	m.HandleFunc("GET /c/{slug}/manage", s.cManagePage)
 	m.HandleFunc("GET /c/{slug}/changes", s.cChangesPage)
 	m.HandleFunc("GET /c/{slug}/changes/{cid}", s.cChangePage)
-	s.uiRoute("POST /ui/compendiums/{id}/manage/{action}", s.uiCManage)
+	s.uiRoute("POST /ui/canons/{id}/manage/{action}", s.uiCManage)
 }
 
 type cmRes struct{ Action, New, Into string }
@@ -40,10 +40,10 @@ type cmItem struct {
 }
 
 type cmData struct {
-	C        compendiums.Compendium
+	C        canons.Canon
 	Slug     string
 	CSRF     string
-	Targets  []compendiums.Compendium
+	Targets  []canons.Canon
 	Entities []entities.Entry
 	Total    int
 	Q, Kind  string
@@ -66,7 +66,7 @@ type cmData struct {
 	Saved                     string
 }
 
-func (s *Server) cManageOwner(w http.ResponseWriter, r *http.Request, c compendiums.Compendium) bool {
+func (s *Server) cManageOwner(w http.ResponseWriter, r *http.Request, c canons.Canon) bool {
 	if c.Role != "owner" || c.Trashed {
 		msg := s.tr(r, "cmg.only_owner")
 		if c.Trashed {
@@ -78,10 +78,10 @@ func (s *Server) cManageOwner(w http.ResponseWriter, r *http.Request, c compendi
 	return true
 }
 
-func (s *Server) cManageBase(r *http.Request, c compendiums.Compendium) cmData {
+func (s *Server) cManageBase(r *http.Request, c canons.Canon) cmData {
 	d := cmData{C: c, Slug: c.Slug, CSRF: authFrom(r.Context()).CSRF, Picked: map[string]bool{}, Crossing: "refuse", KeyPins: "refuse"}
-	if lo, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.list", compendiums.ListIn{}); err == nil {
-		for _, o := range s.addressedAll(r, lo.(compendiums.ListOut).Items) {
+	if lo, err := s.Reg.Call(r.Context(), s.principal(r), "canon.list", canons.ListIn{}); err == nil {
+		for _, o := range s.addressedAll(r, lo.(canons.ListOut).Items) {
 			if o.ID != c.ID && o.Role == "owner" && !o.Trashed {
 				d.Targets = append(d.Targets, o)
 			}
@@ -103,19 +103,19 @@ func (s *Server) cManageEntities(r *http.Request, d *cmData) {
 }
 
 func (s *Server) cManagePage(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumBySlug(w, r)
+	c, ok := s.canonBySlug(w, r)
 	if !ok || !s.cManageOwner(w, r, c) {
 		return
 	}
 	d := s.cManageBase(r, c)
 	s.cManageEntities(r, &d)
 	d.Open = r.URL.Query().Get("open")
-	s.render(w, r, http.StatusOK, "compendium-manage", s.page(r, s.tr(r, "cmg.title"), d))
+	s.render(w, r, http.StatusOK, "canon-manage", s.page(r, s.tr(r, "cmg.title"), d))
 }
 
 // moveOptsFrom reads the choices a preview form carries.
-func moveOptsFrom(r *http.Request) (compendiums.MoveOpts, map[string]cmRes, map[string]map[string]string) {
-	o := compendiums.MoveOpts{Crossing: r.PostFormValue("crossing"), KeyPins: r.PostFormValue("key_pins"), FollowProjects: r.PostFormValue("follow") == "1"}
+func moveOptsFrom(r *http.Request) (canons.MoveOpts, map[string]cmRes, map[string]map[string]string) {
+	o := canons.MoveOpts{Crossing: r.PostFormValue("crossing"), KeyPins: r.PostFormValue("key_pins"), FollowProjects: r.PostFormValue("follow") == "1"}
 	o.EntityIDs = r.PostForm["entity_id"]
 	res := map[string]cmRes{}
 	fcs := map[string]map[string]string{}
@@ -161,7 +161,7 @@ func moveOptsFrom(r *http.Request) (compendiums.MoveOpts, map[string]cmRes, map[
 
 // cManagePreview asks the preview op the form's question and draws the answer. stale says the confirmation was refused
 // because the plan moved; errMsg is a message about one choice.
-func (s *Server) cManagePreview(w http.ResponseWriter, r *http.Request, c compendiums.Compendium, op, errMsg, stale string) {
+func (s *Server) cManagePreview(w http.ResponseWriter, r *http.Request, c canons.Canon, op, errMsg, stale string) {
 	d := s.cManageBase(r, c)
 	d.Op, d.Open = op, op
 	opts, res, fcs := moveOptsFrom(r)
@@ -174,9 +174,9 @@ func (s *Server) cManagePreview(w http.ResponseWriter, r *http.Request, c compen
 	var out any
 	var err error
 	if op == "merge" {
-		out, err = s.Reg.Call(r.Context(), s.principal(r), "compendium.merge.preview", compendiums.MergeIn{ID: c.ID, IntoID: d.IntoID, MoveOpts: opts})
+		out, err = s.Reg.Call(r.Context(), s.principal(r), "canon.merge.preview", canons.MergeIn{ID: c.ID, IntoID: d.IntoID, MoveOpts: opts})
 	} else {
-		out, err = s.Reg.Call(r.Context(), s.principal(r), "compendium.split.preview", compendiums.SplitIn{ID: c.ID, Name: d.NewName, Description: d.Desc, MoveOpts: opts})
+		out, err = s.Reg.Call(r.Context(), s.principal(r), "canon.split.preview", canons.SplitIn{ID: c.ID, Name: d.NewName, Description: d.Desc, MoveOpts: opts})
 	}
 	status := http.StatusOK
 	if err != nil {
@@ -189,10 +189,10 @@ func (s *Server) cManagePreview(w http.ResponseWriter, r *http.Request, c compen
 		d.Op = ""
 		d.Open = op
 		s.cManageEntities(r, &d)
-		s.render(w, r, status, "compendium-manage", s.page(r, s.tr(r, "cmg.title"), d))
+		s.render(w, r, status, "canon-manage", s.page(r, s.tr(r, "cmg.title"), d))
 		return
 	}
-	pl := out.(compendiums.PlanOut).Plan
+	pl := out.(canons.PlanOut).Plan
 	d.Plan = &pl
 	d.Slug = c.Slug
 	for _, t := range d.Targets {
@@ -232,11 +232,11 @@ func (s *Server) cManagePreview(w http.ResponseWriter, r *http.Request, c compen
 	}
 	sort.SliceStable(d.Attention, func(i, j int) bool { return unres[d.Attention[i].EntityID] && !unres[d.Attention[j].EntityID] })
 	d.CanConfirm = len(pl.Unresolved) == 0 && len(pl.Blocking) == 0 && pl.Moving > 0
-	s.render(w, r, status, "compendium-manage", s.page(r, s.tr(r, "cmg.title"), d))
+	s.render(w, r, status, "canon-manage", s.page(r, s.tr(r, "cmg.title"), d))
 }
 
 func (s *Server) uiCManage(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumByID(w, r, r.PathValue("id"))
+	c, ok := s.canonByID(w, r, r.PathValue("id"))
 	if !ok || !s.cManageOwner(w, r, c) {
 		return
 	}
@@ -262,15 +262,15 @@ func (s *Server) uiCManage(w http.ResponseWriter, r *http.Request) {
 		var out any
 		var err error
 		if op == "merge" {
-			out, err = s.Reg.Call(ctx, p, "compendium.merge", compendiums.MergeIn{ID: c.ID, IntoID: r.PostFormValue("into_id"), Fingerprint: fp, MoveOpts: opts})
+			out, err = s.Reg.Call(ctx, p, "canon.merge", canons.MergeIn{ID: c.ID, IntoID: r.PostFormValue("into_id"), Fingerprint: fp, MoveOpts: opts})
 		} else {
-			out, err = s.Reg.Call(ctx, p, "compendium.split", compendiums.SplitIn{ID: c.ID, Name: want, Description: r.PostFormValue("description"), Fingerprint: fp, MoveOpts: opts})
+			out, err = s.Reg.Call(ctx, p, "canon.split", canons.SplitIn{ID: c.ID, Name: want, Description: r.PostFormValue("description"), Fingerprint: fp, MoveOpts: opts})
 		}
 		if err != nil {
 			e := ops.AsError(err)
 			switch {
 			case e.Code == ops.CodeConflict && e.Data["reason"] == "plan_changed":
-				s.cManagePreview(w, r, c, op, "", s.tr(r, "compendium.manage.stale"))
+				s.cManagePreview(w, r, c, op, "", s.tr(r, "canon.manage.stale"))
 			case e.Code == ops.CodeInvalid || e.Code == ops.CodeConflict || e.Code == ops.CodeForbidden:
 				s.cManagePreview(w, r, c, op, e.Message, "")
 			default:
@@ -278,7 +278,7 @@ func (s *Server) uiCManage(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		ch := out.(compendiums.ChangeOut)
+		ch := out.(canons.ChangeOut)
 		http.Redirect(w, r, "/c/"+c.Slug+"/changes/"+ch.ChangeID+"?saved="+op, http.StatusSeeOther)
 	default:
 		s.fail(w, r, ops.Invalid("", "That form was not recognised."))
@@ -288,25 +288,25 @@ func (s *Server) uiCManage(w http.ResponseWriter, r *http.Request) {
 // ---- the record ----------------------------------------------------------------------------------------
 
 type cChangeRow struct {
-	compendiums.Change
+	canons.Change
 	When, Source, Target            string
 	Moved, Staying, Merged, Dropped int
 }
 
 type cChangesData struct {
-	C     compendiums.Compendium
+	C     canons.Canon
 	Slug  string
 	Items []cChangeRow
 }
 
-// compName is the name of a Compendium the caller is on, or a general phrase for one they are not.
-func (s *Server) compNames(r *http.Request) map[string]string {
-	out, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.list", compendiums.ListIn{State: compendiums.StateAll})
+// canonName is the name of a Canon the caller is on, or a general phrase for one they are not.
+func (s *Server) canonNames(r *http.Request) map[string]string {
+	out, err := s.Reg.Call(r.Context(), s.principal(r), "canon.list", canons.ListIn{State: canons.StateAll})
 	m := map[string]string{}
 	if err != nil {
 		return m
 	}
-	for _, c := range out.(compendiums.ListOut).Items {
+	for _, c := range out.(canons.ListOut).Items {
 		m[c.ID] = c.Name
 	}
 	return m
@@ -323,16 +323,16 @@ func num(v any) int {
 }
 
 func (s *Server) cChangesPage(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumBySlug(w, r)
+	c, ok := s.canonBySlug(w, r)
 	if !ok || !s.cManageOwner(w, r, c) {
 		return
 	}
-	out, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.change.list", compendiums.ChangeIn{ID: c.ID})
+	out, err := s.Reg.Call(r.Context(), s.principal(r), "canon.change.list", canons.ChangeIn{ID: c.ID})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	names, other := s.compNames(r), s.tr(r, "cmg.another")
+	names, other := s.canonNames(r), s.tr(r, "cmg.another")
 	nm := func(id string) string {
 		if n := names[id]; n != "" {
 			return n
@@ -340,17 +340,17 @@ func (s *Server) cChangesPage(w http.ResponseWriter, r *http.Request) {
 		return other
 	}
 	d := cChangesData{C: c, Slug: c.Slug}
-	for _, ch := range out.(compendiums.ChangeListOut).Items {
+	for _, ch := range out.(canons.ChangeListOut).Items {
 		d.Items = append(d.Items, cChangeRow{Change: ch, When: utcWhen(ch.CreatedAt), Source: nm(ch.SourceID), Target: nm(ch.TargetID),
 			Moved: num(ch.Summary["moved"]), Staying: num(ch.Summary["staying"]), Merged: num(ch.Summary["merged"])})
 	}
-	s.render(w, r, http.StatusOK, "compendium-changes", s.page(r, s.tr(r, "cmg.changes_title"), d))
+	s.render(w, r, http.StatusOK, "canon-changes", s.page(r, s.tr(r, "cmg.changes_title"), d))
 }
 
 type cChangeData struct {
-	C                     compendiums.Compendium
+	C                     canons.Canon
 	Slug                  string
-	Ch                    compendiums.Change
+	Ch                    canons.Change
 	When, Who, Src, Dst   string
 	B                     entities.Bundle
 	Saved                 string
@@ -360,19 +360,19 @@ type cChangeData struct {
 }
 
 func (s *Server) cChangePage(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumBySlug(w, r)
+	c, ok := s.canonBySlug(w, r)
 	if !ok || !s.cManageOwner(w, r, c) {
 		return
 	}
-	out, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.change.get", compendiums.ChangeGetIn{ID: c.ID, ChangeID: r.PathValue("cid")})
+	out, err := s.Reg.Call(r.Context(), s.principal(r), "canon.change.get", canons.ChangeGetIn{ID: c.ID, ChangeID: r.PathValue("cid")})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	ch := out.(compendiums.ChangeItem).Item
+	ch := out.(canons.ChangeItem).Item
 	d := cChangeData{C: c, Slug: c.Slug, Ch: ch, When: utcWhen(ch.CreatedAt), Saved: r.URL.Query().Get("saved")}
 	_ = json.Unmarshal(ch.Before, &d.B)
-	names, other := s.compNames(r), s.tr(r, "cmg.another")
+	names, other := s.canonNames(r), s.tr(r, "cmg.another")
 	d.Src, d.Dst = firstNonEmptyStr(names[ch.SourceID], other), firstNonEmptyStr(names[ch.TargetID], other)
 	d.Who = s.tr(r, "cmg.someone")
 	if ch.ActorID != "" {
@@ -381,5 +381,5 @@ func (s *Server) cChangePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Moved, d.Staying = num(ch.Summary["moved"]), num(ch.Summary["staying"])
-	s.render(w, r, http.StatusOK, "compendium-change", s.page(r, s.tr(r, "cmg.record_title"), d))
+	s.render(w, r, http.StatusOK, "canon-change", s.page(r, s.tr(r, "cmg.record_title"), d))
 }

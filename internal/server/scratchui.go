@@ -7,7 +7,7 @@ import (
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// The scratchpad page: one private pad per person per project and per Compendium. The ops read and write only
+// The scratchpad page: one private pad per person per project and per Canon. The ops read and write only
 // the caller's own row, an administrator's included, and the pad is never exported, searched, mirrored, pushed
 // or sent in an event. Membership of any role is all it needs: a reader may keep notes on a book they read.
 // The page says all of that in plain words; the save itself is done by pad.js through the REST op (with a local

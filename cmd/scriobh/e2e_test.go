@@ -195,7 +195,7 @@ func TestEndToEnd(t *testing.T) {
 	signIn(t, c, p.base, "dev-writer")
 	resp, _ = c.Get(p.base + "/")
 	lib := body(t, resp)
-	if resp.StatusCode != 200 || !strings.Contains(lib, "No projects yet") {
+	if resp.StatusCode != 200 || !strings.Contains(lib, "No books yet") {
 		t.Fatalf("empty library expected, got %d:\n%s", resp.StatusCode, lib)
 	}
 	csrf := reCSRF.FindStringSubmatch(lib)

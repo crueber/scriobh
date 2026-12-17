@@ -11,7 +11,7 @@ import (
 )
 
 // The scratchpad is a person's private freewriting pad, one per project and one
-// per Compendium. The rules, all of which are tested:
+// per Canon. The rules, all of which are tested:
 //
 //   - Every op reads and writes only the caller's own row; there is no way to
 //     name another person's. An administrator's get returns the administrator's
@@ -22,7 +22,7 @@ import (
 //   - It needs only membership (a reader may keep notes on a book they read), and
 //     it is hidden again the moment membership ends; the text is kept and comes
 //     back if they are added again.
-//   - It goes with the person, the project or the Compendium (foreign keys that
+//   - It goes with the person, the project or the Canon (foreign keys that
 //     cascade), so a purge leaves nothing behind.
 //   - A save carries the revision it started from, so two tabs cannot silently
 //     overwrite each other.
@@ -39,21 +39,21 @@ type Scratch struct {
 
 // ScratchGetIn names the owner whose pad to read.
 type ScratchGetIn struct {
-	ID string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 }
 
-func (in ScratchGetIn) ProjectRef() string    { return in.ID }
-func (in ScratchGetIn) CompendiumRef() string { return in.ID }
+func (in ScratchGetIn) ProjectRef() string { return in.ID }
+func (in ScratchGetIn) CanonRef() string   { return in.ID }
 
 // ScratchSetIn saves the caller's pad.
 type ScratchSetIn struct {
-	ID           string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID           string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	Content      string `json:"content"`
 	BaseRevision int    `json:"base_revision" desc:"The revision you last saw (0 for a pad never saved); a stale one is a 409 with the current revision."`
 }
 
-func (in ScratchSetIn) ProjectRef() string    { return in.ID }
-func (in ScratchSetIn) CompendiumRef() string { return in.ID }
+func (in ScratchSetIn) ProjectRef() string { return in.ID }
+func (in ScratchSetIn) CanonRef() string   { return in.ID }
 
 // ScratchItem wraps the pad.
 type ScratchItem struct {
@@ -62,7 +62,7 @@ type ScratchItem struct {
 
 func registerScratch(r *ops.Registry, kind, prefix, base string, reader ops.Auth) {
 	s := prefix + "scratch."
-	what := map[string]string{OwnerProject: "this project", OwnerCompendium: "this Compendium"}[kind]
+	what := map[string]string{OwnerProject: "this project", OwnerCanon: "this Canon"}[kind]
 	ops.Register(r, ops.Op{Name: s + "get", Method: "GET", Path: base + "/scratchpad", Auth: reader.ForSessions(),
 		Desc: "Read your private scratchpad for " + what + ". It is yours alone: nobody else, an administrator included, can read it through Scríobh, and an API key of yours cannot either (only a person signed in with a browser); it is never exported, searched, mirrored or pushed. A backup archive an administrator downloads does contain it, as it contains everything in the database."},
 		func(c *ops.Ctx, in ScratchGetIn) (ScratchItem, error) { return scratchGet(c, owner{kind, in.ID}) })
@@ -104,13 +104,13 @@ func scratchSet(c *ops.Ctx, o owner, in ScratchSetIn) (ScratchItem, error) {
 		if exists {
 			_, err = tx.Exec(`UPDATE scratchpads SET content = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND `+o.col()+` = ?`, in.Content, now, c.P.UserID, o.id)
 		} else {
-			var project, compendium any
+			var project, canon any
 			if o.kind == OwnerProject {
 				project = o.id
 			} else {
-				compendium = o.id
+				canon = o.id
 			}
-			_, err = tx.Exec(`INSERT INTO scratchpads(user_id, project_id, compendium_id, content, revision, updated_at) VALUES (?,?,?,?,1,?)`, c.P.UserID, project, compendium, in.Content, now)
+			_, err = tx.Exec(`INSERT INTO scratchpads(user_id, project_id, canon_id, content, revision, updated_at) VALUES (?,?,?,?,1,?)`, c.P.UserID, project, canon, in.Content, now)
 		}
 		if err != nil {
 			return err

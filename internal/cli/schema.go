@@ -251,6 +251,13 @@ func (ix *Index) ByName(name string) (Op, bool) { o, ok := ix.byName[name]; retu
 
 // Match finds the op whose command is the longest prefix of args and returns
 // the words left over. Words are matched case-insensitively.
+// legacyCanon is a command word or flag name with the Compendium's old name replaced by the Canon's: the server
+// renamed it in v3.0 and still answers to the old names in that release only (docs/OPEN-QUESTIONS.md, "The Canon
+// rename"), so the CLI does the same.
+func legacyCanon(s string) string {
+	return strings.NewReplacer("compendiums", "canons", "compendium", "canon").Replace(strings.ToLower(s))
+}
+
 func (ix *Index) Match(args []string) (op Op, rest []string, ok bool) {
 	best := -1
 	for _, o := range ix.Schema.Ops {
@@ -260,7 +267,7 @@ func (ix *Index) Match(args []string) (op Op, rest []string, ok bool) {
 		}
 		match := true
 		for i, w := range ws {
-			if !strings.EqualFold(args[i], w) {
+			if !strings.EqualFold(legacyCanon(args[i]), w) {
 				match = false
 				break
 			}

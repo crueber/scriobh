@@ -65,7 +65,7 @@ for (const [tag, opts, scheme] of sizes) {
   await shot("alts-cycler");
   // 2. The Alternatives panel.
   await page.keyboard.press("Escape");
-  await page.evaluate(() => window.scriobh.inspector.open("alts", false));
+  await kit.revising(page, "alts");
   await page.locator("#ipanel-alts .ap-card").first().waitFor();
   await shot("alts-panel");
   await page.evaluate(() => window.scriobh.inspector.close());
@@ -78,7 +78,8 @@ for (const [tag, opts, scheme] of sizes) {
   await shot("alts-add");
   await page.keyboard.press("Escape");
   // 4. The ghosted sentence beside the Stash panel.
-  await page.evaluate(() => { document.querySelector(".scriobh-ghost") && document.querySelector(".scriobh-ghost").scrollIntoView({ block: "center" }); window.scriobh.inspector.open("stash", false); });
+  await page.evaluate(() => { document.querySelector(".scriobh-ghost") && document.querySelector(".scriobh-ghost").scrollIntoView({ block: "center" }); });
+  await kit.revising(page, "stash");
   await page.locator("#ipanel-stash .ap-card").first().waitFor();
   await shot("stash-ghost");
   await ctx.close();

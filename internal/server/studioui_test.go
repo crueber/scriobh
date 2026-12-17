@@ -229,14 +229,14 @@ func TestTheStudioFormsAnswerWithARedirectAndSayItOnce(t *testing.T) {
 		t.Errorf("the card's page: %d, with a script or a cookie", rec.Code)
 	}
 	// the settings switches
-	if loc := stLocation(t, s, w.owner, "/ui/settings/nudges", url.Values{}); loc != "/settings" {
+	if loc := stLocation(t, s, w.owner, "/ui/settings/nudges", url.Values{}); loc != "/settings/studio" {
 		t.Errorf("the nudge switch goes to %q", loc)
 	}
-	if b := get(w.owner, "/settings"); !strings.Contains(b, "Notes are off.") || strings.Contains(b, `id="st-nudges" type="checkbox" name="nudges" value="true" checked`) {
+	if b := get(w.owner, "/settings/studio"); !strings.Contains(b, "Notes are off.") || strings.Contains(b, `id="st-nudges" type="checkbox" name="nudges" value="true" checked`) {
 		t.Error("the nudge switch did not turn off")
 	}
 	stLocation(t, s, w.owner, "/ui/settings/progress", url.Values{"do": {"on"}, "frequency": {"weekly"}})
-	if b := get(w.owner, "/settings"); !strings.Contains(b, "Mail is not switched on for this server") {
+	if b := get(w.owner, "/settings/studio"); !strings.Contains(b, "Mail is not switched on for this server") {
 		t.Error("turning the progress email on with mail off is not refused in words")
 	}
 	// signed out: every page asks for a sign-in, every form is refused
@@ -321,7 +321,7 @@ func TestThePseudoLocaleLeavesNoEnglishOnTheStudioPages(t *testing.T) {
 		}
 	}
 	// the sections added to older pages: only they are looked at (the rest of those pages is older English)
-	for p, ids := range map[string][]string{"/settings": {`id="progress"`, `id="studio"`}, "/p/shared-book/goals": {`id="studio"`}} {
+	for p, ids := range map[string][]string{"/settings/studio": {`id="progress"`, `id="studio"`}, "/p/shared-book/goals": {`id="studio"`}} {
 		body := s.do(w.owner, "GET", p, "").Body.String()
 		for _, sec := range ids {
 			i := strings.Index(body, "<section "+sec)

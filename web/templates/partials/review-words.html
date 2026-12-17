@@ -1,0 +1,17 @@
+{{/* The words inside Review (docs/plans/INSTRUMENT.md, family 6): plain links, each shown only to the roles that can open its page.
+   Slug, Role (the caller's role in the book) and Cur (review, read, share, people or git) come from the page. */}}
+{{define "review-words"}}<nav class="words" aria-label="{{.P.T "rq.title"}}">
+  {{if or (eq .Role "owner") (eq .Role "editor")}}<a href="/p/{{.Slug}}/review"{{if eq .Cur "review"}} aria-current="page"{{end}}>{{.P.T "rvw.comments"}}</a>{{end}}
+  <a href="/p/{{.Slug}}/read"{{if eq .Cur "read"}} aria-current="page"{{end}}>{{.P.T "rvw.read"}}</a>
+  {{if eq .Role "owner"}}<a href="/p/{{.Slug}}/share"{{if eq .Cur "share"}} aria-current="page"{{end}}>{{.P.T "rvw.share"}}</a>{{end}}
+  <a href="/p/{{.Slug}}/people"{{if eq .Cur "people"}} aria-current="page"{{end}}>{{.P.T "rvw.people"}}</a>
+  <a href="/p/{{.Slug}}/git"{{if eq .Cur "git"}} aria-current="page"{{end}}>{{.P.T "rvw.git"}}</a>
+</nav>{{end}}
+{{/* The words inside Git: Status, Remotes, Release and Publish, as plain links. Release and Publish are the owner's. Remote, when
+   there is one, keeps the remote the person was looking at. */}}
+{{define "git-words"}}<nav class="seg" aria-label="{{.P.T "rvw.git"}}">
+  <a href="/p/{{.Slug}}/git{{if .Remote}}?remote={{.Remote}}{{end}}"{{if eq .Cur "status"}} aria-current="page"{{end}}>{{.P.T "rvw.status"}}</a>
+  <a href="/p/{{.Slug}}/git?view=remotes{{if .Remote}}&amp;remote={{.Remote}}{{end}}"{{if eq .Cur "remotes"}} aria-current="page"{{end}}>{{.P.T "rvw.remotes"}}</a>
+  {{if .Owner}}<a href="/p/{{.Slug}}/git/release{{if .Remote}}?remote={{.Remote}}{{end}}"{{if eq .Cur "release"}} aria-current="page"{{end}}>{{.P.T "rvw.release"}}</a>
+  <a href="/p/{{.Slug}}/git/publish"{{if eq .Cur "publish"}} aria-current="page"{{end}}>{{.P.T "rvw.publish"}}</a>{{end}}
+</nav>{{end}}

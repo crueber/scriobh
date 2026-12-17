@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/mail.css"}}">{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/finish.css"}}">{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/compile">{{$.T "cmp.title"}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "mail.kindle.title"}}</span></nav>
 {{end}}
@@ -7,23 +7,23 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "compile" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings ml" id="kindle">
-  <h1>{{$.T "mail.kindle.title"}}</h1>
-  <p class="sub">{{.Project.Title}}. {{$.T "mail.kindle.page_intro"}}</p>
+<div class="settings fin ml" id="kindle">
+  <div class="fin-head"><div><span class="caps">{{$.T "fin.caps"}}</span><h1>{{$.T "mail.kindle.title"}}</h1><p class="sub">{{.Project.Title}}. {{$.T "mail.kindle.page_intro"}}</p></div></div>
+  {{template "finish-words" (dict "P" $ "Slug" .Slug "At" "kindle" "Role" .Project.Role)}}
   {{if .Flash}}<p class="ml-note" role="status" data-tone="ok" id="ml-queued"><span class="ml-mark" aria-hidden="true"></span>{{.Flash}}</p>{{end}}
   {{if .Error}}<p class="field-error" role="alert" id="ml-error" tabindex="-1">{{.Error}}</p>{{end}}
 
   {{if .Preview}}
   <section id="preview" aria-labelledby="ml-pv-h">
     <h2 id="ml-pv-h">{{$.T "mail.kindle.preview_h"}}</h2>
-    <dl class="ml-facts">
-      <div><dt>{{$.T "mail.kindle.to_label"}}</dt><dd><bdi dir="ltr">{{.Preview.Recipient}}</bdi></dd></div>
-      <div><dt>{{$.T "mail.kindle.file_label"}}</dt><dd><bdi dir="ltr">{{.Preview.FileName}}</bdi>, {{.PreviewSize}}</dd></div>
-      <div><dt>{{$.T "mail.kindle.docs_label"}}</dt><dd>{{num .Preview.Documents}}</dd></div>
-      {{if .Sender}}<div><dt>{{$.T "mail.kindle.sender_label"}}</dt><dd><bdi dir="ltr">{{.Sender}}</bdi></dd></div>{{end}}
+    <dl class="facts">
+      <dt>{{$.T "mail.kindle.to_label"}}</dt><dd><bdi dir="ltr">{{.Preview.Recipient}}</bdi></dd>
+      <dt>{{$.T "mail.kindle.file_label"}}</dt><dd><bdi dir="ltr">{{.Preview.FileName}}</bdi>, {{.PreviewSize}}</dd>
+      <dt>{{$.T "mail.kindle.docs_label"}}</dt><dd>{{num .Preview.Documents}}</dd>
+      {{if .Sender}}<dt>{{$.T "mail.kindle.sender_label"}}</dt><dd><bdi dir="ltr">{{.Sender}}</bdi></dd>{{end}}
     </dl>
     <p>{{$.T "mail.kindle.held_back"}}</p>
-    <div class="ml-banner" data-tone="warn" id="ml-leaves"><p class="ml-head"><span class="ml-mark" aria-hidden="true"></span><strong>{{$.T "mail.kindle.leaves"}}</strong></p></div>
+    <div class="ml-banner" data-tone="warn" id="ml-leaves" role="note"><p class="ml-head"><span class="ml-mark" aria-hidden="true"></span><strong>{{$.T "mail.kindle.leaves"}}</strong></p></div>
     {{if .Sender}}<p class="fine">{{$.T "mail.kindle.approve" "sender" .Sender}}</p>{{end}}
     <p class="fine">{{$.T "mail.kindle.expires"}}</p>
     <form class="form" method="post" action="/ui/projects/{{.ProjectID}}/kindle/send">
@@ -36,7 +36,7 @@
     <h2 id="ml-st-h">{{$.T "mail.kindle.compile_h"}}</h2>
     <p class="sub">{{$.T "mail.kindle.fixed"}}</p>
     {{if eq .K.State "off"}}<p class="ml-note" data-tone="info"><span class="ml-mark" aria-hidden="true"></span>{{$.T "mail.kindle.mail_off"}}</p>
-    {{else if eq .K.State "noaddr"}}<p class="ml-note" data-tone="info"><span class="ml-mark" aria-hidden="true"></span>{{$.T "mail.kindle.no_address"}}</p><p><a class="btn" href="/settings#kindle">{{$.T "mail.kindle.go_settings"}}</a></p>
+    {{else if eq .K.State "noaddr"}}<p class="ml-note" data-tone="info"><span class="ml-mark" aria-hidden="true"></span>{{$.T "mail.kindle.no_address"}}</p><p><a class="btn" href="/settings/mail#kindle">{{$.T "mail.kindle.go_settings"}}</a></p>
     {{else}}
     <p>{{$.T "mail.kindle.to_ready"}} <bdi dir="ltr">{{.K.Address}}</bdi></p>
     {{if .Sender}}<p class="fine">{{$.T "mail.kindle.approve" "sender" .Sender}}</p>{{end}}

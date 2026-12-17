@@ -10,7 +10,7 @@ import (
 
 func TestAnAliasIsAtMostTwelveWords(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "Words")
+	cid := x.canon(x.owner, "Words")
 	e := x.ent(x.owner, cid, "character", "Ada")
 	long := strings.TrimSpace(strings.Repeat("word ", 13))
 	x.expect(x.owner, "entity.alias.add", entities.AliasAddIn{ID: e.ID, Alias: long}, ops.CodeInvalid)

@@ -18,7 +18,7 @@ import (
 
 	"github.com/crueber/scriobh/internal/db"
 	"github.com/crueber/scriobh/internal/domain/attachments"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/coverlayout"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
@@ -206,7 +206,7 @@ func newEnv(t *testing.T, tweak ...func(*mirror.Options)) *env {
 	e.m = mirror.New(o)
 	e.reg.Env().SetService(mirror.ServiceName, e.m)
 	e.reg.Env().AddPurgeHook(e.m.ProjectPurged)
-	e.reg.Env().AddCompendiumPurgeHook(e.m.CompendiumPurged)
+	e.reg.Env().AddCanonPurgeHook(e.m.CanonPurged)
 	return e
 }
 
@@ -1048,9 +1048,9 @@ func TestEveryMutatingOpReachesTheMirror(t *testing.T) {
 	e.start()
 	pid := e.project("Coverage")
 	ch := e.doc(pid, "Chapter", "chapter", "text\n")
-	// Compendium material for the ops that change what a project's compendium/
+	// Canon material for the ops that change what a project's canon/
 	// folder shows.
-	bibleA, bibleB, bibleC := e.compendium("Coverage A"), e.compendium("Coverage B"), e.compendium("Coverage C")
+	bibleA, bibleB, bibleC := e.canon("Coverage A"), e.canon("Coverage B"), e.canon("Coverage C")
 	ada, linked := e.entity(bibleA, "character", "Ada"), e.entity(bibleC, "place", "Harbour")
 	e.settle(pid)
 
@@ -1113,18 +1113,18 @@ func TestEveryMutatingOpReachesTheMirror(t *testing.T) {
 		"doc.resolve_link": func() {
 			e.call(e.owner, "doc.resolve_link", docs.ResolveLinkIn{ProjectID: pid, Title: "A linked note", Create: true})
 		},
-		"project.compendium.set": func() {
-			e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: bibleA})
+		"project.canon.set": func() {
+			e.call(e.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: bibleA})
 		},
-		"project.compendium.ref.add": func() {
-			e.call(e.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: pid, CompendiumID: bibleB})
+		"project.canon.ref.add": func() {
+			e.call(e.owner, "project.canon.ref.add", canons.RefAddIn{ID: pid, CanonID: bibleB})
 		},
-		"project.compendium.create": func() {
-			e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: ""})
-			e.call(e.owner, "project.compendium.create", compendiums.ProjectCreateIn{ID: pid, Name: "Created for the project"})
+		"project.canon.create": func() {
+			e.call(e.owner, "project.canon.set", canons.SetIn{ID: pid, CanonID: ""})
+			e.call(e.owner, "project.canon.create", canons.ProjectCreateIn{ID: pid, Name: "Created for the project"})
 		},
-		"project.compendium.ref.remove": func() {
-			e.call(e.owner, "project.compendium.ref.remove", compendiums.RefRemoveIn{ID: pid, CompendiumID: bibleB})
+		"project.canon.ref.remove": func() {
+			e.call(e.owner, "project.canon.ref.remove", canons.RefRemoveIn{ID: pid, CanonID: bibleB})
 		},
 		"project.entity.override.set": func() {
 			n := "Ada Quill"
@@ -1326,8 +1326,8 @@ func TestEveryMutatingOpReachesTheMirror(t *testing.T) {
 	order := []string{"project.update", "project.research.create", "project.research.update", "project.research.move", "project.research.trash", "project.research.restore",
 		"project.tag.update", "project.tag.merge", "project.tag.delete", "project.attachment.update", "project.attachment.delete",
 		"project.cover_layout.set", "project.cover_layout.clear",
-		"project.compendium.set", "project.compendium.ref.add", "project.entity.override.set", "project.entity.override.clear",
-		"project.entity.link.add", "project.entity.link.remove", "project.compendium.ref.remove", "project.compendium.create", "doc.create", "doc.resolve_link", "doc.update", "doc.split", "doc.move", "doc.trash", "doc.restore",
+		"project.canon.set", "project.canon.ref.add", "project.entity.override.set", "project.entity.override.clear",
+		"project.entity.link.add", "project.entity.link.remove", "project.canon.ref.remove", "project.canon.create", "doc.create", "doc.resolve_link", "doc.update", "doc.split", "doc.move", "doc.trash", "doc.restore",
 		"alternative.create", "alternative.add_variant", "alternative.edit_variant", "alternative.remove_variant", "alternative.reorder_variant",
 		"alternative.choose", "alternative.delete", "alternative.reanchor", "ghost.create", "ghost.revive",
 		"stash.create", "stash.update", "stash.trash", "stash.restore", "stash.delete", "stash.reorder", "stash.drag_back",

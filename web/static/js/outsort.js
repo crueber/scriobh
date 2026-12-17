@@ -58,7 +58,7 @@
   });
   apply();
   // A saved order is applied on arrival unless the address names one.
-  if (saved.sort && saved.sort !== "order" && !/[?&]sort=/.test(win.location.search)) {
+  if (saved.sort && saved.sort !== "order" && !/[?&](sort|label)=/.test(win.location.search)) {
     var a = $('[data-sort-link="' + saved.sort + '"]');
     if (a && !a.getAttribute("aria-current")) load(a, true);
   }

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/export"
@@ -304,11 +304,11 @@ func TestUndoIsForTheProjectsEditors(t *testing.T) {
 func TestUndoOfAnUntouchedImportTakesAllWhateverItCarried(t *testing.T) {
 	t.Run("entity references on scenes", func(t *testing.T) {
 		e := newEnv(t)
-		cmp := e.must(e.w, "compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
+		cmp := e.must(e.w, "canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
 		elara := e.must(e.w, "entity.create", entities.CreateIn{ID: cmp, Kind: "character", Name: "Elara"}).(entities.Item).Item.ID
 		port := e.must(e.w, "entity.create", entities.CreateIn{ID: cmp, Kind: "place", Name: "Port Salt"}).(entities.Item).Item.ID
 		pid := e.must(e.w, "project.create", projects.CreateIn{Title: "Existing"}).(projects.Item).Item.ID
-		e.must(e.w, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cmp})
+		e.must(e.w, "project.canon.set", canons.SetIn{ID: pid, CanonID: cmp})
 		manifest := `{"schema_version":3,"project":{"title":"P"},"documents":[
 			{"path":"manuscript/01-a.md","kind":"scene","title":"In scope","status":"draft","pov":"Elara","pov_entity":{"id":"` + elara + `","name":"Elara"},"location":"Port Salt","location_entity":{"id":"` + port + `"}},
 			{"path":"manuscript/02-b.md","kind":"scene","title":"Plain","status":"draft"}]}`

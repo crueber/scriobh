@@ -23,7 +23,7 @@
 @media (max-width: 600px) { .cx-facts div { grid-template-columns: 1fr; gap: 0; } }
 .cx-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-2) 0; }
 .cx-actions form { margin: 0; }
-@media (max-width: 600px) { .cx-actions > .btn, .cx-actions > form, .cx-actions > form .btn, .cx-wide { inline-size: 100%; } }
+@media (max-width: 600px) { .cx-actions > .btn, .cx-actions > form, .cx-actions > form .btn { inline-size: 100%; } }
 .cx-warn { margin: 0 0 var(--s-1); padding: var(--s-1) var(--s-3); border-inline-start: 3px solid var(--warn); background: var(--surface-2); font-size: var(--text-sm); }
 .cx-warn b { font-weight: 500; }
 .cx-fold { margin: var(--s-3) 0; }

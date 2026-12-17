@@ -8,13 +8,13 @@ import (
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// pinWorld is a project with a primary Compendium, a referenced one and a
+// pinWorld is a project with a primary Canon, a referenced one and a
 // linked entity of a third, owned by one person, plus a second project that
-// shares the primary Compendium.
+// shares the primary Canon.
 type pinWorld struct {
 	s                     *Server
 	w                     caller
-	oneID, twoID, threeID string // Compendiums One (primary), Two (referenced), Three (one entity linked)
+	oneID, twoID, threeID string // Canons One (primary), Two (referenced), Three (one entity linked)
 	ada, bea, cal         string // an entity in each
 	proj, other           string // the pinned project, and another that shares One
 	readP, writeP         string // keys pinned to proj
@@ -40,19 +40,19 @@ func newPinWorld(t *testing.T) *pinWorld {
 			t.Fatalf("PUT %s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
-	pw.oneID = create("/api/v1/compendiums", `{"name":"One"}`)
-	pw.twoID = create("/api/v1/compendiums", `{"name":"Two"}`)
-	pw.threeID = create("/api/v1/compendiums", `{"name":"Three"}`)
-	pw.ada = create("/api/v1/compendiums/"+pw.oneID+"/entities", `{"kind":"character","name":"Ada"}`)
-	pw.bea = create("/api/v1/compendiums/"+pw.twoID+"/entities", `{"kind":"character","name":"Bea"}`)
-	pw.cal = create("/api/v1/compendiums/"+pw.threeID+"/entities", `{"kind":"character","name":"Cal"}`)
+	pw.oneID = create("/api/v1/canons", `{"name":"One"}`)
+	pw.twoID = create("/api/v1/canons", `{"name":"Two"}`)
+	pw.threeID = create("/api/v1/canons", `{"name":"Three"}`)
+	pw.ada = create("/api/v1/canons/"+pw.oneID+"/entities", `{"kind":"character","name":"Ada"}`)
+	pw.bea = create("/api/v1/canons/"+pw.twoID+"/entities", `{"kind":"character","name":"Bea"}`)
+	pw.cal = create("/api/v1/canons/"+pw.threeID+"/entities", `{"kind":"character","name":"Cal"}`)
 	pw.proj = create("/api/v1/projects", `{"title":"Pinned Book"}`)
 	pw.other = create("/api/v1/projects", `{"title":"Sibling Book"}`)
-	put("/api/v1/projects/"+pw.proj+"/compendium", `{"compendium_id":"`+pw.oneID+`"}`)
-	put("/api/v1/projects/"+pw.other+"/compendium", `{"compendium_id":"`+pw.oneID+`"}`)
+	put("/api/v1/projects/"+pw.proj+"/canon", `{"canon_id":"`+pw.oneID+`"}`)
+	put("/api/v1/projects/"+pw.other+"/canon", `{"canon_id":"`+pw.oneID+`"}`)
 	for path, body := range map[string]string{
-		"/api/v1/projects/" + pw.proj + "/compendium/refs": `{"compendium_id":"` + pw.twoID + `"}`,
-		"/api/v1/projects/" + pw.proj + "/entity-links":    `{"entity_id":"` + pw.cal + `"}`,
+		"/api/v1/projects/" + pw.proj + "/canon/refs":   `{"canon_id":"` + pw.twoID + `"}`,
+		"/api/v1/projects/" + pw.proj + "/entity-links": `{"entity_id":"` + pw.cal + `"}`,
 	} {
 		if rec := s.do(w, "POST", path, body); rec.Code >= 300 {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
@@ -60,13 +60,13 @@ func newPinWorld(t *testing.T) *pinWorld {
 	}
 	pw.readP, _ = s.mintKey(t, w, `{"name":"read project key","scope":"read","project_id":"`+pw.proj+`"}`)
 	pw.writeP, _ = s.mintKey(t, w, `{"name":"write project key","scope":"write","project_id":"`+pw.proj+`"}`)
-	pw.readC, _ = s.mintKey(t, w, `{"name":"read compendium key","scope":"read","compendium_id":"`+pw.oneID+`"}`)
-	pw.writeC, _ = s.mintKey(t, w, `{"name":"write compendium key","scope":"write","compendium_id":"`+pw.oneID+`"}`)
+	pw.readC, _ = s.mintKey(t, w, `{"name":"read canon key","scope":"read","canon_id":"`+pw.oneID+`"}`)
+	pw.writeC, _ = s.mintKey(t, w, `{"name":"write canon key","scope":"write","canon_id":"`+pw.oneID+`"}`)
 	return pw
 }
 
-// A key pinned to a project reaches that project and its primary Compendium
-// only: not the Compendiums the project references, and not the entities it
+// A key pinned to a project reaches that project and its primary Canon
+// only: not the Canons the project references, and not the entities it
 // links from others, through any of the project's entity or wiring ops.
 func TestProjectKeyDoesNotSeeReferencesOrLinks(t *testing.T) {
 	pw := newPinWorld(t)
@@ -79,13 +79,13 @@ func TestProjectKeyDoesNotSeeReferencesOrLinks(t *testing.T) {
 		}
 		base := "/api/v1/projects/" + pw.proj
 		for name, path := range map[string]string{
-			"entity list":       base + "/entities",
-			"entity list q":     base + "/entities?q=bea",
-			"entity by name":    base + "/entity?entity=Bea",
-			"entity by id":      base + "/entity?entity=" + pw.bea,
-			"linked by name":    base + "/entity?entity=Cal",
-			"link list":         base + "/entity-links",
-			"compendium wiring": base + "/compendium",
+			"entity list":    base + "/entities",
+			"entity list q":  base + "/entities?q=bea",
+			"entity by name": base + "/entity?entity=Bea",
+			"entity by id":   base + "/entity?entity=" + pw.bea,
+			"linked by name": base + "/entity?entity=Cal",
+			"link list":      base + "/entity-links",
+			"canon wiring":   base + "/canon",
 		} {
 			code, body := get(path)
 			if strings.Contains(name, "by") && code != 404 {
@@ -107,7 +107,7 @@ func TestProjectKeyDoesNotSeeReferencesOrLinks(t *testing.T) {
 		var wiring struct {
 			Item struct{ Primary *struct{ Name string } }
 		}
-		_, wb := get(base + "/compendium")
+		_, wb := get(base + "/canon")
 		_ = json.Unmarshal([]byte(wb), &wiring)
 		if wiring.Item.Primary == nil || wiring.Item.Primary.Name != "One" {
 			t.Errorf("%s key's wiring: %s", scope, wb)

@@ -329,11 +329,12 @@ await kit.test("a proposal that arrives while the writer is typing never takes t
   page.off("request", onreq);
 });
 
-await kit.test("the AI tab restored from the cookie works when the boot file is late, and says so plainly when a part cannot be loaded, with a way to try again", async () => {
-  await page.context().addCookies([{ name: "scriobh_insp", value: "ai", url: base() }]);
+// Until Instrument I2 the tab came back open from the cookie; the drawer now starts closed, so each load opens it.
+await kit.test("the AI tab opened while the boot file is late works, and says so plainly when a part cannot be loaded, with a way to try again", async () => {
   // The boot file arrives 1.5 s late.
   await page.route(/aiboot/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
   await page.goto(`${base()}/p/${book.slug}/d/${doc}`);
+  await kit.tab(page, "ai");
   await page.locator("#ipanel-ai .ai-subtabs").waitFor();
   await page.locator("#aic-msg").waitFor({ timeout: 15000 });
   await page.unroute(/aiboot/);
@@ -341,6 +342,7 @@ await kit.test("the AI tab restored from the cookie works when the boot file is 
   kit.allowed = [/Failed to load resource/, /ERR_FAILED|ERR_BLOCKED|net::/];
   await page.route(/\/js\/ai(\.[0-9a-f]+)?\.js/, (route) => route.abort());
   await page.goto(`${base()}/p/${book.slug}/d/${doc}`);
+  await kit.tab(page, "ai");
   await page.locator("#ipanel-ai").getByText(/could not be loaded/).waitFor({ timeout: 15000 });
   await page.unroute(/\/js\/ai(\.[0-9a-f]+)?\.js/);
   await page.locator("#ipanel-ai").getByRole("button", { name: "Try again" }).click();
@@ -348,6 +350,7 @@ await kit.test("the AI tab restored from the cookie works when the boot file is 
   // A part that loads but never starts counts as not loaded, with its retry.
   await page.route(/aichat/, (route) => route.fulfill({ contentType: "text/javascript", body: "/* empty */" }));
   await page.goto(`${base()}/p/${book.slug}/d/${doc}`);
+  await kit.tab(page, "ai");
   await page.locator("#ipanel-ai").getByText(/could not be loaded/).waitFor({ timeout: 15000 });
   await page.locator("#ipanel-ai").getByRole("button", { name: "Try again" }).waitFor();
   await page.unroute(/aichat/);
@@ -355,6 +358,8 @@ await kit.test("the AI tab restored from the cookie works when the boot file is 
   await page.route(/aiboot/, (route) => route.abort());
   await page.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await page.waitForSelector(".scriobh-prose");
+  await page.waitForFunction(() => !!(window.scriobh && window.scriobh.inspector));
+  await page.evaluate(() => window.scriobh.inspector.open("ai", false)); // opened without taking the focus: the writer goes on typing
   await page.evaluate(() => { const v = window.scriobh.write.editor.view; v.focus(); v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.atEnd(v.state.doc))); });
   const t0 = Date.now(); let typed = 0;
   while (Date.now() - t0 < 9500) { await page.keyboard.type("x"); typed++; await page.waitForTimeout(250); }
@@ -362,7 +367,6 @@ await kit.test("the AI tab restored from the cookie works when the boot file is 
   ok(await page.evaluate(() => !!document.activeElement.closest(".scriobh-prose")), "focus never left the text");
   ok((await text()).endsWith("x".repeat(typed)), "every key reached the text");
   await page.unroute(/aiboot/);
-  await page.context().addCookies([{ name: "scriobh_insp", value: "", url: base() }]);
   // The keys are saved before the next step leaves this page: a save still on its way would land after the next page has read the chapter.
   await waitFor(async () => ((await api(wren.ctx, "GET", `/api/v1/docs/${doc}`)).json.item.content || "").includes("x".repeat(typed)), "the typed keys are saved", 15000);
 });

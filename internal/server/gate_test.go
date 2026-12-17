@@ -958,23 +958,23 @@ func TestGateKeysArePerKeyApprovals(t *testing.T) {
 func TestRestructuringOpsAreSessionOnlyAndNoKeyCanCallThem(t *testing.T) {
 	s := newAuthzServer(t)
 	w := newGateWorld(t, s)
-	s.changeFixture(t, w.owner, w.compID)
+	s.changeFixture(t, w.owner, w.canonID)
 	ch := sweepChildren["change_id"]
 	keys := map[string]string{}
 	keys["unpinned"], _ = s.mintKey(t, w.owner, `{"name":"free","scope":"write"}`)
-	keys["compendium"], _ = s.mintKey(t, w.owner, `{"name":"comp","scope":"write","compendium_id":"`+w.compID+`"}`)
+	keys["canon"], _ = s.mintKey(t, w.owner, `{"name":"comp","scope":"write","canon_id":"`+w.canonID+`"}`)
 	keys["project"], _ = s.mintKey(t, w.owner, `{"name":"proj","scope":"write","project_id":"`+w.pid+`"}`)
 	n := 0
 	for _, e := range s.Reg.Entries() {
 		name := e.Op.Name
-		if !(strings.HasPrefix(name, "compendium.merge") || strings.HasPrefix(name, "compendium.split") || strings.HasPrefix(name, "compendium.primary") || strings.HasPrefix(name, "compendium.change")) {
+		if !(strings.HasPrefix(name, "canon.merge") || strings.HasPrefix(name, "canon.split") || strings.HasPrefix(name, "canon.primary") || strings.HasPrefix(name, "canon.change")) {
 			continue
 		}
 		n++
 		if !e.Op.Auth.SessionOnly {
 			t.Errorf("%s is not session-only", name)
 		}
-		id := w.compID
+		id := w.canonID
 		if e.Op.Auth.Kind == ops.AuthProject {
 			id = w.pid
 		}
@@ -1113,7 +1113,7 @@ func TestGateMergeRefusedWhileALockedProjectOverrodeBoth(t *testing.T) {
 	s := newAuthzServer(t)
 	w := newGateWorld(t, s)
 	// a second entity in the bible, and the book overrides both
-	b := s.do(w.owner, "POST", "/api/v1/compendiums/"+w.compID+"/entities", `{"kind":"character","name":"Heroine Two"}`)
+	b := s.do(w.owner, "POST", "/api/v1/canons/"+w.canonID+"/entities", `{"kind":"character","name":"Heroine Two"}`)
 	w.must(t, b, "second entity")
 	bID := gateID(t, b)
 	for _, id := range []string{w.entID, bID} {
@@ -1143,20 +1143,20 @@ func TestGateMergeRefusedWhileALockedProjectOverrodeBoth(t *testing.T) {
 	if n != 2 {
 		t.Errorf("%d overrides of the book remain, want both", n)
 	}
-	// the same refusal as a blocking reason of a move between Compendiums
-	other := s.do(w.owner, "POST", "/api/v1/compendiums", `{"name":"Elsewhere"}`)
-	w.must(t, other, "compendium")
+	// the same refusal as a blocking reason of a move between Canons
+	other := s.do(w.owner, "POST", "/api/v1/canons", `{"name":"Elsewhere"}`)
+	w.must(t, other, "canon")
 	otherID := gateID(t, other)
-	oe := s.do(w.owner, "POST", "/api/v1/compendiums/"+otherID+"/entities", `{"kind":"character","name":"Heroine"}`)
+	oe := s.do(w.owner, "POST", "/api/v1/canons/"+otherID+"/entities", `{"kind":"character","name":"Heroine"}`)
 	w.must(t, oe, "clashing entity")
-	if rec := s.do(w.owner, "POST", w.base()+"/compendium/refs", `{"compendium_id":"`+otherID+`"}`); rec.Code != 200 {
+	if rec := s.do(w.owner, "POST", w.base()+"/canon/refs", `{"canon_id":"`+otherID+`"}`); rec.Code != 200 {
 		t.Fatalf("reference: %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.do(w.owner, "PUT", w.base()+"/entity-overrides", `{"entity_id":"`+gateID(t, oe)+`","summary":"book on the other Heroine"}`); rec.Code != 200 {
 		t.Fatalf("override: %d %s", rec.Code, rec.Body)
 	}
 	mv := `{"into_id":"` + otherID + `","entity_ids":["` + w.entID + `"],"resolutions":{"` + w.entID + `":{"action":"merge","into_id":"` + gateID(t, oe) + `"}}}`
-	prev := s.do(w.owner2, "POST", "/api/v1/compendiums/"+w.compID+"/merge/preview", mv)
+	prev := s.do(w.owner2, "POST", "/api/v1/canons/"+w.canonID+"/merge/preview", mv)
 	if prev.Code != 200 || !strings.Contains(prev.Body.String(), "have not unlocked") || len(w.leaks(prev.Body.String())) > 0 {
 		t.Errorf("the move's preview does not say a locked project blocks it: %d %.400s", prev.Code, prev.Body)
 	}

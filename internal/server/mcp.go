@@ -232,7 +232,7 @@ func (s *Server) mcpPost(w http.ResponseWriter, r *http.Request) {
 		Body:    body,
 		Header:  r.Header.Get,
 		Client:  auth.ClientIP(r, s.Cfg.TrustProxy),
-		ID:      mcp.Identity{KeyID: a.KeyID, UserID: a.P.UserID, Scope: a.P.Scope, ProjectID: a.P.ProjectID, CompendiumID: a.P.CompendiumID},
+		ID:      mcp.Identity{KeyID: a.KeyID, UserID: a.P.UserID, Scope: a.P.Scope, ProjectID: a.P.ProjectID, CanonID: a.P.CanonID},
 		Filters: filters,
 	})
 	h := w.Header()
@@ -247,10 +247,11 @@ func (s *Server) mcpPost(w http.ResponseWriter, r *http.Request) {
 }
 
 // mcpPresets name sets of groups, so a client can ask for "the manuscript" or
-// "the bible" without knowing every group.
+// "the Canons" without knowing every group. The second is "canons", not
+// "canon", which is the name of one of its groups.
 var mcpPresets = map[string][]string{
-	"core":  {"project", "doc", "outline", "search", "comment", "suggestion", "revision", "review", "goal", "stats"},
-	"bible": {"compendium", "entity", "timeline", "mention", "scene"},
+	"core":   {"project", "doc", "outline", "search", "comment", "suggestion", "revision", "review", "goal", "stats"},
+	"canons": {"canon", "entity", "timeline", "mention", "scene"},
 }
 
 // mcpFilters reads ?groups=a,b and ?readonly=1 from the connection address.
@@ -281,6 +282,12 @@ func (s *Server) mcpFilters(r *http.Request) (mcp.Filters, string) {
 			if name == "" {
 				continue
 			}
+			// The names before the Canon rename, for v3.0 only (ops/legacy.go): the preset "bible" and the groups
+			// that named the Compendium.
+			if name == "bible" {
+				name = "canons"
+			}
+			name = ops.LegacyCanon(name)
 			names := []string{name}
 			if p, ok := mcpPresets[name]; ok {
 				names = p

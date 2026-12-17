@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/crueber/scriobh/internal/ops"
 )
 
 // Visible reports whether a caller sees (and may call) a tool. It is the
@@ -29,12 +31,12 @@ func (s *Server) Visible(t *Tool, id Identity, f Filters) bool {
 		}
 	}
 	switch {
-	case id.CompendiumID != "":
-		if t.authKind != "compendium" {
+	case id.CanonID != "":
+		if t.authKind != "canon" {
 			return false
 		}
 	case id.ProjectID != "":
-		if t.authKind != "project" && t.authKind != "compendium" {
+		if t.authKind != "project" && t.authKind != "canon" {
 			return false
 		}
 	}
@@ -115,6 +117,14 @@ func (s *Server) toolsCall(ctx context.Context, in Input, params map[string]json
 		}
 		if err := json.Unmarshal(raw, &args); err != nil {
 			return nil, &rpcError{Code: CodeInvalidParams, Message: "arguments is an object."}, t.Name, t.Op
+		}
+	}
+	for k, v := range args { // the Compendium's argument names, for v3.0 only (ops/legacy.go); nested ones are the REST binder's
+		if nk, ok := ops.LegacyName(k, t.HasField); ok {
+			delete(args, k)
+			if _, both := args[nk]; !both {
+				args[nk] = v
+			}
 		}
 	}
 	req, err := buildRequest(t, args)

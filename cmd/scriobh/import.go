@@ -75,7 +75,7 @@ parts, NN-title.md files become chapters. Nothing is written without --apply.
                    cleaned, as attachments; skip marks them [image]
   --scrivener-sheets notes|entities a Scrivener project's Characters and Places:
                    research notes (default), or entities of the project's
-                   primary Compendium (a new project gets one)
+                   primary Canon (a new project gets one)
   --epub-sections auto|toc|files|headings   an EPUB: how its text is cut into
                    chapters: by its table of contents, by file, or by heading
                    (default auto: the contents, else the files, else headings)

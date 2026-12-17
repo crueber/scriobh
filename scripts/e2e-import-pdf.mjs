@@ -175,7 +175,7 @@ await kit.test("Word: the three choices for tracked changes are each explained, 
   await pg.locator("#imp-f-md").focus();
   await pg.keyboard.press("ArrowDown");
   const t = await pg.locator('[data-fmt="docx"]').innerText();
-  for (const w of [/Suggest them\./, /Accept them\./, /Reject them\./, /each change a reviewer made waits as a suggestion/, /the later change is already in the text/, /whole paragraph a reviewer deleted is gone/]) ok(w.test(t), `the Word panel does not say ${w}`);
+  for (const w of [/Suggest them\./, /Accept them\./, /Dismiss them\./, /each change a reviewer made waits as a suggestion/, /the later change is already in the text/, /whole paragraph a reviewer deleted is gone/]) ok(w.test(t), `the Word panel does not say ${w}`);
   eq(await pg.locator('input[name="opt.docx_changes"]:checked').getAttribute("value"), "suggest", "suggest is the default");
   ok(!/not brought in; the preview/.test(t) || /Pictures are not brought in/.test(t), "the hint still says comments and tracked changes are dropped");
   await pg.locator("#imp-dc-suggest").focus();
@@ -195,7 +195,7 @@ await kit.test("Word: the preview counts suggestions, comments and what was take
   ok(/final text, with every change accepted/.test(b2) && !/Suggestions to be written/.test(b2), "accept: " + b2);
   await pg.check("#imp-dc-reject");
   await settle();
-  ok(/original text, with every change rejected/.test(await pg.locator(".imp-book").innerText()), "reject");
+  ok(/original text, with every change dismissed/.test(await pg.locator(".imp-book").innerText()), "reject");
 });
 
 await kit.test("Word: the apply writes the suggestions, the chapter holds the original, Review names the author as a Word author, and the result is first", async () => {
@@ -215,9 +215,12 @@ await kit.test("Word: the apply writes the suggestions, the chapter holds the or
   const body = (await api(main, "GET", `/api/v1/docs/${one.id}`)).json.item.content;
   ok(/came in at dawn and the harbour was quiet\. Nobody ever spoke/.test(body) && !/first light/.test(body), "the chapter does not hold the original (with the later author's change): " + body.slice(0, 200));
   await pg.getByRole("link", { name: "Review" }).click();
-  await pg.waitForURL(/\/review$/);
+  await pg.waitForURL(/\/review(\?view=suggestions)?$/);
+  // Review opens on its comments, and the suggestions are its second view (I4, family 6): a Word author is named on both
+  ok(/\(from a Word file\)/.test(await pg.locator("main").innerText()), "Review's comments do not show the Word label");
+  await pg.goto(`${kit.base()}/p/${made.slug}/review?view=suggestions`);
   const rv = await pg.locator("main").innerText();
-  ok(/Ann Editor \(from a Word file\)/.test(rv), "Review does not show the Word label: " + rv.slice(0, 600));
+  ok(/Ann Editor \(from a Word file\)/.test(rv), "Review's suggestions do not show the Word label: " + rv.slice(0, 600));
   kit.word = made;
   eq(focusedId, "imp-h", "the result does not take the focus");
 });

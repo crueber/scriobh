@@ -684,18 +684,18 @@ func TestTheAppimageMustBeAFileThisPersonCanReplace(t *testing.T) {
 }
 
 func TestTheQuestionWaitsForAPageWithNoPlaceToType(t *testing.T) {
-	for _, calm := range []string{"/", "/compendiums"} {
+	for _, calm := range []string{"/", "/canons"} {
 		if !CalmPage(calm) {
 			t.Fatal(calm)
 		}
 	}
-	for _, busy := range []string{"/settings", "/settings/ai", "/import", "/import/git", "/search", "/desktop/identity", "/desktop/local-model", "/compendiums/new", "/compendiums/cmp_1", "/p/the-salt-road/d/doc_1", "/p/the-salt-road", "/desktop/profile", "/desktop/start", "/auth/login", "/settingsx", "/importer", "/desktop-idp/authorize", "//", ""} {
+	for _, busy := range []string{"/settings", "/settings/ai", "/import", "/import/git", "/search", "/desktop/identity", "/desktop/local-model", "/canons/new", "/canons/cmp_1", "/p/the-salt-road/d/doc_1", "/p/the-salt-road", "/desktop/profile", "/desktop/start", "/auth/login", "/settingsx", "/importer", "/desktop-idp/authorize", "//", ""} {
 		if CalmPage(busy) {
 			t.Fatal(busy)
 		}
 	}
 	// Every window counts: one on a chapter makes the app not calm, and a writing page in any window is a writing window.
-	if !AllCalm([]string{"/"}) || !AllCalm([]string{"/", "/compendiums"}) {
+	if !AllCalm([]string{"/"}) || !AllCalm([]string{"/", "/canons"}) {
 		t.Fatal("calm")
 	}
 	if AllCalm(nil) {

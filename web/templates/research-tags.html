@@ -1,13 +1,14 @@
 {{define "head"}}<link rel="stylesheet" href="{{asset "css/research.css"}}">{{end}}
-{{define "crumb"}}{{template "res-crumb" (dict "O" .Data "Mid" "Research" "Here" "Tags")}}{{end}}
-{{define "tab-write"}}{{template "res-tab" (dict "O" .Data "Active" "research")}}{{end}}
-{{define "ptabs"}}{{template "res-ptabs" (dict "O" .Data "Active" "research")}}{{end}}
-{{define "projmore"}}{{template "res-more" (dict "O" .Data "Active" "research" "Lang" $.Lang)}}{{end}}
+{{define "crumb"}}{{template "res-crumb" (dict "Pg" . "O" .Data "Mid" "Research" "Here" "Tags")}}{{end}}
+{{define "tab-write"}}{{template "res-tab" (dict "Pg" . "O" .Data "Active" "research")}}{{end}}
+{{define "ptabs"}}{{template "res-ptabs" (dict "Pg" . "O" .Data "Active" "research")}}{{end}}
+{{define "projmore"}}{{template "res-more" (dict "Pg" . "O" .Data "Active" "research" "Lang" $.Lang)}}{{end}}
 {{define "content"}}
 {{with .Data}}
 <div class="research tags-page" id="research" data-owner="{{.Kind}}">
+  <span class="caps-line">{{.Name}}</span>
   <h1 id="r-title" tabindex="-1">Tags</h1>
-  <p class="sub">Tags are labels for research notes in {{if eq .Kind "c"}}this Compendium{{else}}this project{{end}}. A tag has a name and one of eight colours; the name always shows beside the colour. Renaming, merging and deleting work on every note at once, and deleting a tag never deletes a note.</p>
+  <p class="sub">Tags are labels for research notes in {{if eq .Kind "c"}}this Canon{{else}}this project{{end}}. A tag has a name and one of eight colours; the name always shows beside the colour. Renaming, merging and deleting work on every note at once, and deleting a tag never deletes a note.</p>
   {{template "res-subnav" (dict "O" . "Active" "tags")}}
   {{if .Error}}<p class="field-error" role="alert" id="r-error">{{.Error}}</p>{{end}}
   {{if .SavedText}}<p class="saved" role="status">{{.SavedText}}</p>{{end}}

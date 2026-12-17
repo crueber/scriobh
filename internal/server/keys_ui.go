@@ -65,8 +65,8 @@ func (s *Server) keysView(r *http.Request, d *settingsData) {
 		switch {
 		case k.ProjectID != "":
 			row.Restricted = "Only " + firstNonEmptyStr(titles[k.ProjectID], "one project")
-		case k.CompendiumID != "":
-			row.Restricted = "Only one compendium"
+		case k.CanonID != "":
+			row.Restricted = "Only one canon"
 		}
 		row.LastUsed = "Never used"
 		if k.LastUsedAt != "" {
@@ -102,25 +102,25 @@ func (s *Server) uiKeyCreate(w http.ResponseWriter, r *http.Request) {
 	if v := strings.TrimSpace(r.PostFormValue("expires_in_days")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			s.settingsFail(w, r, ops.Invalid("expires_in_days", "Days must be a whole number."))
+			s.settingsFailOn(w, r, ops.Invalid("expires_in_days", "Days must be a whole number."), "agents")
 			return
 		}
 		in.ExpiresInDays = &n
 	}
 	res, err := s.Reg.Call(r.Context(), s.principal(r), "key.create", in)
 	if err != nil {
-		s.settingsFail(w, r, err)
+		s.settingsFailOn(w, r, err, "agents")
 		return
 	}
 	out := res.(keys.CreateOut)
-	d, err := s.settingsView(r)
+	d, err := s.settingsView(r, "agents")
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	d.NewSecret, d.NewKeyName = out.Secret, out.Item.Name
 	w.Header().Set("Cache-Control", "no-store")
-	s.render(w, r, http.StatusOK, "settings", s.page(r, "Settings", d))
+	s.render(w, r, http.StatusOK, "settings", s.page(r, settingsTitle("agents"), d))
 }
 
 func (s *Server) uiKeyRevoke(w http.ResponseWriter, r *http.Request) {
@@ -128,5 +128,5 @@ func (s *Server) uiKeyRevoke(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings?saved=keys#keys", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/agents?saved=keys", http.StatusSeeOther)
 }

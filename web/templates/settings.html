@@ -1,126 +1,153 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/mail.css"}}"><script src="{{asset "js/themes.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/settings.css"}}">{{if eq .Data.Part "account"}}<script src="{{asset "js/settings.js"}}" defer></script>{{else if eq .Data.Part "appearance"}}<script src="{{asset "js/themes.js"}}" defer></script>{{else if eq .Data.Part "agents"}}<script src="{{asset "js/connect.js"}}" defer></script>{{end}}{{end}}
 {{define "crumb"}}
-<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">Settings</span></nav>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span>{{if eq .Data.Part "account"}}<span class="crumb-here" aria-current="page">Settings</span>{{else}}<a href="/settings">Settings</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{.Title}}</span>{{end}}</nav>
 {{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="settings">
-  <h1>Settings</h1>
-  {{if .Error}}<p class="field-error" role="alert" id="settings-error">{{.Error}}</p>{{end}}
+<div class="settings"{{if eq .Part "agents"}} id="cx" data-selected="{{$.T "cx.selected"}}"{{end}}>
+  <span class="caps-line">{{$.T "side.caps"}}</span>
+  <h1>{{if eq .Part "account"}}Account{{else if eq .Part "appearance"}}Appearance{{else if eq .Part "writing"}}Writing{{else if eq .Part "studio"}}Studio{{else if eq .Part "mail"}}Mail{{else if eq .Part "agents"}}Agents &amp; MCP{{else}}Desktop{{end}}</h1>
+  <p class="sub">{{if eq .Part "account"}}Your name, your time zone and where you are signed in.{{else if eq .Part "appearance"}}Colour, density and the type on the page.{{else if eq .Part "writing"}}How the page behaves while you write.{{else if eq .Part "studio"}}The progress email and the nudges of your Writing Studio.{{else if eq .Part "mail"}}Your Kindle address and the email digest.{{else if eq .Part "agents"}}Keys for a script or a coding agent, and how to connect one.{{else}}Only in the desktop app.{{end}}</p>
+  {{template "settings-side" (dict "P" $ "Part" .Part)}}
+  {{if .Error}}<p class="band bad field-error" role="alert" id="settings-error">{{.Error}}</p>{{end}}
 
+  {{if eq .Part "account"}}
   <section id="profile" aria-labelledby="h-profile">
-    <h2 id="h-profile">Profile</h2>
-    <p class="sub">{{.Profile.Email}} &middot; signed in through your identity provider.</p>
-    <form class="form" method="post" action="/ui/settings/profile">
-      <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <div class="field">
-        <label for="pf-name">Display name</label>
-        <input id="pf-name" type="text" name="display_name" value="{{.Profile.DisplayName}}" maxlength="80" required autocomplete="name"{{if eq .Field "display_name"}} aria-invalid="true" aria-describedby="settings-error"{{end}}>
+    <h2 class="h" id="h-profile">Your name</h2>
+    <p class="lede">{{.Profile.Email}} &middot; signed in through your identity provider.</p>
+    <form method="post" action="/ui/settings/profile">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="part" value="account">
+      <div class="f{{if eq .Field "display_name"}} bad{{end}}"><label class="caps" for="pf-name">Display name</label>
+        <input class="in mid" id="pf-name" type="text" name="display_name" value="{{.Profile.DisplayName}}" maxlength="80" required autocomplete="name"{{if eq .Field "display_name"}} aria-invalid="true" aria-describedby="settings-error"{{end}}></div>
+      <div class="row2">
+        <div class="f{{if eq .Field "timezone"}} bad{{end}}"><label class="caps" for="pf-tz">Time zone</label>
+          <input class="in" id="pf-tz" type="text" name="timezone" list="tz-list" value="{{.Profile.Timezone}}" placeholder="Europe/Dublin" autocomplete="off" spellcheck="false" aria-describedby="pf-tz-hint{{if eq .Field "timezone"}} settings-error{{end}}"{{if eq .Field "timezone"}} aria-invalid="true"{{end}}></div>
+        <div class="f"><label class="caps" for="pf-locale">Language</label>
+          <select class="in" id="pf-locale" name="locale">{{$cur := .Profile.Locale}}{{range .Locales}}<option value="{{.Value}}"{{if eq .Value $cur}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
       </div>
-      <div class="field-row">
-        <div class="field">
-          <label for="pf-tz">Time zone</label>
-          <input id="pf-tz" type="text" name="timezone" list="tz-list" value="{{.Profile.Timezone}}" placeholder="Europe/Dublin" autocomplete="off" spellcheck="false" {{if eq .Field "timezone"}} aria-invalid="true" aria-describedby="pf-tz-hint settings-error"{{else}} aria-describedby="pf-tz-hint"{{end}}>
-          </div>
-        <div class="field">
-          <label for="pf-locale">Language</label>
-          <select id="pf-locale" name="locale">{{$cur := .Profile.Locale}}{{range .Locales}}<option value="{{.Value}}"{{if eq .Value $cur}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-        </div>
-      </div>
-      <span class="hint" id="pf-tz-hint">The time zone sets where a writing day begins and ends. Pick one from the list or type its name.</span>
+      <p class="help" id="pf-tz-hint">The time zone sets where a writing day begins and ends. Pick one from the list or type its name.</p>
       <datalist id="tz-list">{{range .Zones}}<option value="{{.}}">{{end}}</datalist>
-      <div class="form-actions"><button class="btn solid" type="submit">Save profile</button></div>
-      {{if eq .Saved "profile"}}<p class="saved" role="status">Profile saved.</p>{{end}}
+      <div class="acts-row"><button class="btn solid" type="submit">Save</button>{{if eq .Saved "profile"}}<span class="state saved" role="status">Saved</span>{{end}}</div>
     </form>
   </section>
 
+  <section id="sessions" aria-labelledby="h-sessions">
+    <h2 class="h" id="h-sessions">Signed-in devices</h2>
+    <p class="lede">Every browser signed in to your account. Sign one out if you no longer use it.</p>
+    <ul class="rows sessions">
+      {{range .Sessions}}<li class="r{{if .Current}} cur{{end}}">
+        <span class="t">{{.Agent}}{{if .Current}} <span class="tag this-device">This device</span>{{end}}<small>{{.When}}</small></span>
+        <form class="acts" method="post" action="/ui/sessions/{{.ID}}/revoke"{{if .Current}} data-signs-out data-m-unsaved="{{$.T "confirm.signout_unsaved"}}" data-m-locked="{{$.T "confirm.signout_locked"}}" data-m-ok="{{$.T "confirm.signout_ok"}}" data-m-cancel="{{$.T "confirm.cancel"}}"{{end}}><input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><button class="btn quiet sm" type="submit">{{if .Current}}Sign out here{{else}}Sign out{{end}}</button></form>
+      </li>{{end}}
+    </ul>
+    {{if .Others}}<form class="acts-row" method="post" action="/ui/sessions/revoke-others"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn" type="submit">Sign out the other {{.Others}} {{plural .Others "device" "devices"}}</button></form>{{end}}
+    {{if eq .Saved "sessions"}}<p class="state saved" role="status">Done</p>{{end}}
+  </section>
+
+  {{else if eq .Part "appearance"}}
   <form method="post" action="/ui/settings/prefs" class="prefs-form">
-    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="part" value="appearance">
     <section id="appearance" aria-labelledby="h-look">
-      <h2 id="h-look">Appearance</h2>
-      <p class="sub">Applied before the page paints, on every device you sign in on.</p>
-      <div class="form">
-        {{range .Look}}{{template "select-field" .}}{{if eq .Name "theme"}}
-        {{template "theme-group" dict "Name" "theme_light" "Legend" "Light theme" "Hint" "Used whenever the page is light: always, or when your system is." "Opts" $.Data.LightThemes}}
-        {{template "theme-group" dict "Name" "theme_dark" "Legend" "Dark theme" "Hint" "Used whenever the page is dark: always, or when your system is." "Opts" $.Data.DarkThemes}}{{end}}{{end}}
-      </div>
+      <h2 class="h" id="h-look">Colour</h2>
+      <p class="lede">Applied before the page paints, on every device you sign in on.</p>
+      {{range .Look}}{{if eq .Name "theme"}}{{template "select-field" .}}
+      {{template "theme-group" dict "Name" "theme_light" "Legend" "Light theme" "Hint" "Used whenever the page is light: always, or when your system is." "Opts" $.Data.LightThemes}}
+      {{template "theme-group" dict "Name" "theme_dark" "Legend" "Dark theme" "Hint" "Used whenever the page is dark: always, or when your system is." "Opts" $.Data.DarkThemes}}{{end}}{{end}}
     </section>
-    <section id="editor" aria-labelledby="h-editor">
-      <h2 id="h-editor">Writing</h2>
-      <p class="sub">How the page looks and behaves while you write.</p>
-      <div class="form">
-        {{range .Editor}}{{template "select-field" .}}{{end}}
-        {{range .Checks}}<div class="field"><input type="hidden" name="{{.Name}}" value="false"><label class="check" for="ck-{{.Name}}"><input id="ck-{{.Name}}" type="checkbox" name="{{.Name}}" value="true"{{if .On}} checked{{end}}><span>{{.Label}}</span></label><span class="hint">{{.Hint}}</span></div>{{end}}
-        <div class="preview paper" data-size="{{.Prefs.Size}}" data-lh="{{.Prefs.LH}}" data-font="{{.Prefs.Font}}" data-measure="{{.Prefs.Measure}}" role="note" aria-label="A sample of the page"><p>The tide had gone out and taken the light with it. By four o&rsquo;clock the harbour was a bowl of black mud, and the boats lay over on their sides like animals that had surrendered.</p></div>
-        <div class="form-actions"><button class="btn solid" type="submit">Save settings</button></div>
-        {{if eq .Saved "prefs"}}<p class="saved" role="status">Settings saved.</p>{{end}}
-      </div>
+    <section id="type" aria-labelledby="h-type">
+      <h2 class="h" id="h-type">Type on the page</h2>
+      <p class="lede">How the page looks while you write. The sample is live.</p>
+      <div class="row2">{{range $i, $f := .Type}}{{if lt $i 2}}{{template "select-field" $f}}{{end}}{{end}}</div>
+      <div class="row2">{{range $i, $f := .Type}}{{if ge $i 2}}{{template "select-field" $f}}{{end}}{{end}}</div>
+      <div class="preview paper" data-size="{{.Prefs.Size}}" data-lh="{{.Prefs.LH}}" data-font="{{.Prefs.Font}}" data-measure="{{.Prefs.Measure}}" role="note" aria-label="A sample of the page"><p>The tide had gone out and taken the light with it. By four o&rsquo;clock the harbour was a bowl of black mud, and the boats lay over on their sides like animals that had surrendered.</p></div>
+    </section>
+    <section id="room" aria-labelledby="h-room">
+      <h2 class="h" id="h-room">Room and motion</h2>
+      {{range .Look}}{{if ne .Name "theme"}}{{template "select-field" .}}{{end}}{{end}}
+      <div class="form-foot"><button class="btn solid" type="submit">Save</button>{{if eq .Saved "prefs"}}<span class="state saved" role="status">Saved</span>{{end}}</div>
     </section>
   </form>
 
-  {{if .CanKeys}}
+  {{else if eq .Part "writing"}}
+  <form method="post" action="/ui/settings/prefs" class="prefs-form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="part" value="writing">
+    <section id="editor" aria-labelledby="h-editor">
+      <h2 class="h" id="h-editor">While you write</h2>
+      {{range .Editor}}{{template "select-field" .}}{{end}}
+      {{range .Checks}}<div class="f"><input type="hidden" name="{{.Name}}" value="false"><label class="check" for="ck-{{.Name}}"><input id="ck-{{.Name}}" type="checkbox" name="{{.Name}}" value="true"{{if .On}} checked{{end}}><span>{{.Label}}<small>{{.Hint}}</small></span></label></div>{{end}}
+      <p class="line">Alt+Shift+F hides everything but the page, the rail and the saved dot; Esc brings the edges back.</p>
+      <div class="form-foot"><button class="btn solid" type="submit">Save</button>{{if eq .Saved "prefs"}}<span class="state saved" role="status">Saved</span>{{end}}</div>
+    </section>
+  </form>
+
+  {{else if eq .Part "studio"}}
+  {{with .Studio}}{{template "settings-studio" (dict "P" $ "S" . "CSRF" $.Data.CSRF)}}{{end}}
+
+  {{else if eq .Part "mail"}}
+  {{with .Mail}}{{template "settings-mail" (dict "P" $ "M" . "CSRF" $.Data.CSRF)}}{{end}}
+
+  {{else if eq .Part "agents"}}
+  <p class="cx-live" id="cx-live" role="status" aria-live="polite"></p>
   <section id="keys" aria-labelledby="h-keys">
-    <h2 id="h-keys">API keys</h2>
-    <p class="sub">A key lets a script or a coding agent work in Scríobh as you, limited to what you choose here. Treat it like a password.</p>
-    <p class="sub"><a href="/settings/mcp">Connect an agent over MCP</a>: the address, the configuration to paste, and what each key lets it see.</p>
+    <h2 class="h" id="h-keys">Keys</h2>
+    {{if not .CanKeys}}<p class="lede">Your account cannot make keys. Ask an administrator if you need one for a script or an agent.</p>
+    {{else}}
+    <p class="lede">A key lets a script or a coding agent work in Scríobh as you, limited to what you choose here. Treat it like a password. <a class="qlink" href="/settings/mcp">Connect an agent over MCP</a></p>
     {{if .NewSecret}}
-    <div class="key-secret" role="status">
-      <p><strong>Key &ldquo;{{.NewKeyName}}&rdquo; created.</strong> Copy it now; it is shown once and cannot be recovered.</p>
-      <p><code class="secret" id="new-key" tabindex="0">{{.NewSecret}}</code></p>
-      <p class="hint">Save it where the tool will find it, for example: <code>scriobh-cli login --url &lt;this server&gt; --key -</code></p>
+    <div class="once" role="status">
+      <span class="caps">Key &ldquo;{{.NewKeyName}}&rdquo; made</span>
+      <p>Copy it now. It is shown once and cannot be found again.</p>
+      <code class="in mono secret" id="new-key" tabindex="0">{{.NewSecret}}</code>
+      <div class="acts"><button type="button" class="btn sm" data-copy="#new-key" data-done="{{$.T "mcp.copied"}}" hidden>Copy</button><span>Save it where the tool will find it, for example <code>scriobh-cli login --url &lt;this server&gt; --key -</code></span></div>
     </div>
     {{end}}
-    {{if .Keys}}<ul class="sessions">
-      {{range .Keys}}<li>
-        <div class="session-main"><span class="session-agent">{{.Name}} <span class="this-device">{{.Scope}}</span></span><span class="session-when">{{.Prefix}}&hellip; &middot; {{.Restricted}} &middot; {{.LastUsed}} &middot; {{.Expires}}</span>{{range .Protected}}<span class="session-when">{{.}}</span>{{end}}</div>
-        <form method="post" action="/ui/keys/{{.ID}}/revoke"><input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><button class="btn quiet" type="submit">Revoke</button></form>
+    {{if .Keys}}<ul class="rows keys" aria-label="Your keys">
+      {{range .Keys}}<li class="r">
+        <span class="t">{{.Name}} <span class="tag">{{.Scope}}</span><small>{{.Restricted}} &middot; {{.LastUsed}} &middot; {{.Expires}}</small>{{range .Protected}}<small>{{.}}</small>{{end}}</span>
+        <form class="acts" method="post" action="/ui/keys/{{.ID}}/revoke"><input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><button class="btn quiet sm" type="submit">Revoke</button></form>
       </li>{{end}}
-    </ul>{{else}}<p class="sub">You have no keys.</p>{{end}}
-    {{if eq .Saved "keys"}}<p class="saved" role="status">Done.</p>{{end}}
-    <form class="form" method="post" action="/ui/keys">
-      <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <div class="field">
-        <label for="key-name">Name</label>
-        <input id="key-name" type="text" name="name" maxlength="80" required placeholder="Claude, salt road" autocomplete="off"{{if eq .Field "name"}} aria-invalid="true" aria-describedby="settings-error"{{end}}>
+    </ul>{{else}}<p class="line">You have no keys.</p>{{end}}
+    {{if eq .Saved "keys"}}<p class="state saved" role="status">Done</p>{{end}}
+    <h3 class="h3">Make a key</h3>
+    <form method="post" action="/ui/keys">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="part" value="agents">
+      <div class="f{{if eq .Field "name"}} bad{{end}}"><label class="caps" for="key-name">Name</label>
+        <input class="in mid" id="key-name" type="text" name="name" maxlength="80" required placeholder="For the research agent" autocomplete="off"{{if eq .Field "name"}} aria-invalid="true" aria-describedby="settings-error"{{end}}></div>
+      <div class="row2">
+        <div class="f"><label class="caps" for="key-scope">What it may do</label>
+          <select class="in" id="key-scope" name="scope"><option value="read">Read only</option><option value="write" selected>Read and write</option></select></div>
+        <div class="f"><label class="caps" for="key-days">Expires after (days)</label>
+          <input class="in short" id="key-days" type="number" name="expires_in_days" min="0" max="3650" value="90" inputmode="numeric" aria-describedby="key-days-hint"></div>
       </div>
-      <div class="field-row">
-        <div class="field">
-          <label for="key-scope">What it may do</label>
-          <select id="key-scope" name="scope"><option value="read">Read only</option><option value="write" selected>Read and write</option></select>
-        </div>
-        <div class="field">
-          <label for="key-days">Expires after (days)</label>
-          <input id="key-days" type="number" name="expires_in_days" min="0" max="3650" value="90" inputmode="numeric" aria-describedby="key-days-hint">
-        </div>
-      </div>
-      <span class="hint" id="key-days-hint">0 means the key never expires. A key that outlives its task is a liability.</span>
-      <div class="field">
-        <label for="key-project">Restrict to one project</label>
-        <select id="key-project" name="project_id"><option value="">Everything I can open</option>{{range .KeyProjects}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
-      </div>
-      <div class="form-actions"><button class="btn solid" type="submit">Create key</button></div>
+      <p class="help" id="key-days-hint">0 means the key never expires. A key that outlives its task is a liability.</p>
+      <div class="f"><label class="caps" for="key-project">Restrict to one book</label>
+        <select class="in mid" id="key-project" name="project_id"><option value="">Everything I can open</option>{{range .KeyProjects}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+      <div class="acts-row"><button class="btn solid" type="submit">Create key</button></div>
     </form>
+    {{end}}
+  </section>
+
+  {{else}}
+  <section aria-labelledby="h-signin">
+    <h2 class="h" id="h-signin">How you sign in</h2>
+    <p class="lede">On this computer Scríobh has its own sign-in. You can use an outside provider instead.</p>
+    <dl class="facts"><dt>Name</dt><dd>{{.Profile.DisplayName}}</dd></dl>
+    {{if $.User.IsAdmin}}<div class="acts-row"><a class="btn" href="/desktop/identity">Change how you sign in</a></div>
+    <p class="line">Opens the page for the outside provider&rsquo;s address and your groups, where you can prove a new sign-in works before you switch to it.</p>
+    {{else}}<p class="line">An administrator of this computer can change how you sign in.</p>{{end}}
+  </section>
+  {{if $.User.IsAdmin}}<section aria-labelledby="h-model">
+    <h2 class="h" id="h-model">A model on this computer</h2>
+    <p class="lede">Look for a model already running here, and add it as a provider for the Writing partner. Nothing leaves this computer.</p>
+    <div class="acts-row"><a class="btn" href="/desktop/local-model">Look for a model</a></div>
+  </section>{{end}}
+  <section>
+    <p class="band off"><b>Updates and the data folder belong to the app&rsquo;s own window.</b><small>The update question, Restart to Update, opening a link in your browser, and a data folder already in use are asked by the app itself, in its own dialogs, not on this page.</small></p>
   </section>
   {{end}}
-
-  <section id="sessions" aria-labelledby="h-sessions">
-    <h2 id="h-sessions">Signed-in devices</h2>
-    <p class="sub">Every browser that is signed in to your account. Sign one out if you no longer use it.</p>
-    <ul class="sessions">
-      {{range .Sessions}}<li>
-        <div class="session-main"><span class="session-agent">{{.Agent}}{{if .Current}}<span class="this-device">This device</span>{{end}}</span><span class="session-when">{{.When}}</span></div>
-        <form method="post" action="/ui/sessions/{{.ID}}/revoke"{{if .Current}} data-signs-out data-m-unsaved="{{$.T "confirm.signout_unsaved"}}" data-m-locked="{{$.T "confirm.signout_locked"}}" data-m-ok="{{$.T "confirm.signout_ok"}}" data-m-cancel="{{$.T "confirm.cancel"}}"{{end}}><input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><button class="btn quiet" type="submit">{{if .Current}}Sign out here{{else}}Sign out{{end}}</button></form>
-      </li>{{end}}
-    </ul>
-    {{if .Others}}<form method="post" action="/ui/sessions/revoke-others" class="form-actions"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn" type="submit">Sign out the other {{.Others}} {{plural .Others "device" "devices"}}</button></form>{{end}}
-    {{if eq .Saved "sessions"}}<p class="saved" role="status">Done.</p>{{end}}
-  </section>
-  {{with .Mail}}{{template "settings-mail" (dict "P" $ "M" . "CSRF" $.Data.CSRF)}}{{end}}
-  {{with .Studio}}{{template "settings-studio" (dict "P" $ "S" . "CSRF" $.Data.CSRF)}}{{end}}
-  {{with .Backups}}{{template "settings-backups" (dict "B" . "CSRF" $.Data.CSRF "Saved" $.Data.Saved)}}{{end}}
 </div>
 {{end}}
 {{end}}
-{{define "theme-group"}}<fieldset class="field theme-pick" aria-describedby="tp-{{.Name}}-hint"><legend>{{.Legend}}</legend><span class="hint" id="tp-{{.Name}}-hint">{{.Hint}}</span>
-  <div class="theme-opts">{{$n := .Name}}{{range .Opts}}<label class="theme-opt"><input type="radio" name="{{$n}}" value="{{.ID}}" data-theme-pick="{{$n}}"{{if .Checked}} checked{{end}}><span class="tsw" data-sw="{{.ID}}" aria-hidden="true"><span class="tsw-aa">Aa</span><span class="tsw-lines"><i></i><i></i><i class="tsw-short"></i></span><span class="tsw-chip"></span></span><span class="theme-name">{{.Label}}</span><span class="theme-tick" aria-hidden="true">{{template "icon" "check"}}</span></label>{{end}}</div></fieldset>{{end}}
-{{define "select-field"}}<div class="field"><label for="sf-{{.Name}}">{{.Label}}</label>{{if .Hint}}<span class="hint" id="sf-{{.Name}}-hint">{{.Hint}}</span>{{end}}<select id="sf-{{.Name}}" name="{{.Name}}"{{if .Hint}} aria-describedby="sf-{{.Name}}-hint"{{end}}{{if .Live}} data-live="{{.Live}}"{{end}}>{{$cur := .Current}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $cur}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>{{end}}
+{{define "theme-group"}}<fieldset class="f theme-pick" aria-describedby="tp-{{.Name}}-hint"><legend class="caps">{{.Legend}}</legend><span class="help" id="tp-{{.Name}}-hint">{{.Hint}}</span>
+  <div class="theme-opts">{{$n := .Name}}{{range .Opts}}<label class="theme-opt"><input type="radio" name="{{$n}}" value="{{.ID}}" data-theme-pick="{{$n}}"{{if .Checked}} checked{{end}}><span class="tsw" data-sw="{{.Sw}}" aria-hidden="true"><span class="tsw-aa">Aa</span><span class="tsw-lines"><i></i><i></i><i class="tsw-short"></i></span><span class="tsw-chip"></span></span><span class="theme-name">{{.Label}}</span><span class="theme-tick" aria-hidden="true">{{template "icon" "check"}}</span></label>{{end}}</div></fieldset>{{end}}
+{{define "select-field"}}<div class="f"><label class="caps" for="sf-{{.Name}}">{{.Label}}</label><select class="in" id="sf-{{.Name}}" name="{{.Name}}"{{if .Hint}} aria-describedby="sf-{{.Name}}-hint"{{end}}{{if .Live}} data-live="{{.Live}}"{{end}}>{{$cur := .Current}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $cur}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{if .Hint}}<span class="help" id="sf-{{.Name}}-hint">{{.Hint}}</span>{{end}}</div>{{end}}

@@ -314,6 +314,25 @@ func TestPrefsValidationTable(t *testing.T) {
 	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"nonsense": "1"}}); code(err) != ops.CodeInvalid || field(err) != "nonsense" {
 		t.Errorf("unknown key: %v", err)
 	}
+	// A book's view mode (F-1369) is the one key made, not listed: view.mode.<projectID>, "write" or "edit", kept per person and per book.
+	for _, k := range []string{"view.mode.", "view.mode.x", "view.mode.prj_1/../x", "view.mode.prj 1", "view.mode.prj_" + strings.Repeat("a", 70), "view.modes.prj_01J8Z", "view.mode"} {
+		if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{k: "edit"}}); code(err) != ops.CodeInvalid || field(err) != k {
+			t.Errorf("key %q: %v, want invalid", k, err)
+		}
+	}
+	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_01J8Z": "read"}}); code(err) != ops.CodeInvalid {
+		t.Errorf("a mode that is neither write nor edit: %v", err)
+	}
+	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_01J8Z": "edit", "view.mode.prj_02": "write"}})
+	if got := account.Prefs(f.ctx, f.d, f.a.UserID); got["view.mode.prj_01J8Z"] != "edit" || got["view.mode.prj_02"] != "write" {
+		t.Errorf("view modes after set: %v", got)
+	}
+	if got := account.Prefs(f.ctx, f.d, f.b.UserID); got["view.mode.prj_01J8Z"] != "" {
+		t.Errorf("another person sees %q of this person's view mode", got["view.mode.prj_01J8Z"])
+	}
+	if _, listed := account.Defaults()["view.mode.prj_01J8Z"]; listed || len(account.PrefKeys()) != 16 {
+		t.Errorf("a made key is not in the defaults or the list of keys (%d keys)", len(account.PrefKeys()))
+	}
 	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{}); code(err) != ops.CodeInvalid {
 		t.Errorf("empty set: %v", err)
 	}

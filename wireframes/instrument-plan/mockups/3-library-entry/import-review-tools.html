@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review the import: cutting · Scríobh</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="word back" href="library.html">Scr<i>í</i>obh</a>
+  <nav><a href="#" aria-current="page">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a><a href="#">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid">
+<div class="head"><div><span class="caps">Library · Import</span><h1>Review the import</h1><p class="sub">This is what would be created. Nothing is created until you press the button at the end.</p></div></div>
+ <p class="sumline" style="margin-bottom:22px"><span><b>1</b> document</span><span><b>71,240</b> words</span><span>The Long Slack, draft 1.txt</span><span>A plain text file</span></p>
+ <p class="line warn" id="already">This file was already imported into this book on 2 November, and 8 of its documents are still here. Importing it again adds the same text a second time. <a class="link" href="#">Look at the earlier import, which can be undone</a></p>
+ <div class="pane" style="margin-top:6px"><p style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><a class="btn" href="#">Use the fixes from your earlier review (3 changes)</a></p>
+ <p class="note-line" style="margin:10px 0 0">This file was reviewed before. Changes to chapters that are in this cut come back; any whose chapter is not in it are set aside and listed.</p></div>
+
+ <h2 class="h">How it was cut</h2>
+ <p class="line warn">No chapter breaks were found by heading, style or “Chapter” label. It would be imported as one document of 71,240 words.</p>
+ <ul class="facts"><li>6 lines begin with a chapter word and a number.</li><li>3 lines are in capitals and look like chapter titles.</li></ul>
+ <p style="display:flex;gap:12px;flex-wrap:wrap;margin:16px 0 8px"><a class="btn" href="#">Start a chapter at all 6 “Chapter” lines</a><a class="btn" href="#">Cut into pieces of about 5,000 words</a></p>
+
+ <h3 class="h" style="font-size:20px;margin-top:34px">Possible chapter starts</h3>
+ <p class="note-line">Each is a place where a chapter might start. Nothing is cut until you press a button.</p>
+ <ul class="sugs" style="border-top:1px solid var(--rule)">
+  <li><span class="tx">“Chapter 2”<small>Begins with a chapter word · after 11,862 words</small></span><a class="btn sm" href="#">Start a chapter here</a></li>
+  <li><span class="tx">“Chapter 3”<small>Begins with a chapter word · after 24,292 words</small></span><a class="btn sm" href="#">Start a chapter here</a></li>
+  <li><span class="tx">“THE CAUSEWAY”<small>A line in capitals · after 35,203 words</small></span><a class="btn sm" href="#">Start a chapter here</a></li>
+  <li><span class="tx">“Chapter 5”<small>Begins with a chapter word · after 48,407 words</small></span><a class="btn sm" href="#">Start a chapter here</a></li>
+  <li><span class="tx">“Chapter 6”<small>Begins with a chapter word · after 58,919 words</small></span><a class="btn sm" href="#">Start a chapter here</a></li>
+ </ul>
+ <p style="margin-top:14px"><a class="btn sm" href="#">Show 35 more…</a></p>
+
+ <div class="fold open" style="margin-top:34px"><span class="fs">Cut at lines that match a pattern</span>
+  <label class="f" style="margin:18px 0 14px"><span class="caps">The line begins with, or matches</span><span class="in mono mid focus">CHAPTER [IVX]+<span class="caret"></span></span><span class="help">At most 200 characters. It is tried only on paragraphs of 200 characters or fewer, so a long paragraph is never a chapter start. Test it first: nothing is cut until you press Cut at this pattern.</span></label>
+  <fieldset class="optset" style="margin-bottom:12px"><span class="caps">How to read it</span>
+   <div class="check"><span class="box radio"></span><span>The paragraph begins with this text (capitals do not matter)</span></div>
+   <div class="check"><span class="box radio on"></span><span>It is a regular expression (RE2, capitals as typed; begin it with (?i) to ignore them)</span></div></fieldset>
+  <p style="display:flex;gap:10px"><a class="btn sm" href="#">Test it</a><a class="btn sm primary" href="#">Cut at this pattern</a></p>
+  <p class="line" style="margin-top:16px">It matches 6 paragraphs. The first five:</p>
+  <ul class="facts"><li>“CHAPTER I”</li><li>“CHAPTER II”</li><li>“CHAPTER III”</li><li>“CHAPTER IV”</li><li>“CHAPTER V”</li></ul>
+ </div>
+ <div class="pane" style="margin-top:26px;display:flex;gap:12px;flex-wrap:wrap"><a class="btn sm" href="#">Use title case for all 6 titles in capitals</a><a class="btn sm" href="#">Use the chapter line as the title for all 6 chapters</a></div>
+
+ <h2 class="h">Split a chapter</h2>
+ <p class="note-line">The new chapter starts at the paragraph you choose. Use the arrow keys to move down the list, and Enter to split.</p>
+ <div class="pane"><span class="caps">Split “The Causeway” at which paragraph?</span>
+  <div class="check"><span class="box radio on"></span><span>“Two hours either side of low water, the causeway was a road.” <small>paragraph 1 · after 0 words · it becomes the new chapter’s title</small></span></div>
+  <div class="check"><span class="box radio"></span><span>“Isak walked ahead, as he always had.” <small>paragraph 14 · after 3,100 words</small></span></div>
+  <div class="check"><span class="box radio"></span><span>“By the post the water had begun to turn.” <small>paragraph 31 · after 7,640 words</small></span></div>
+  <p style="margin-top:8px"><a class="btn sm" href="#">Split here</a></p></div>
+
+ <h2 class="h">Long chapters</h2>
+ <p class="line warn">1 document of 10,000 words or more opens read-only. Cut the book into shorter chapters (above), or import it as it is.</p>
+ <div class="check"><span class="box on"></span><span>Import it anyway, as a read-only document</span></div>
+<p class="mock-cap">The review’s cutting tools, drawn on a plain text file with no chapters so every one shows: the repeated-file warning with the earlier review’s fixes, how it was cut, possible chapter starts (five shown, 35 more), a pattern with its test, the title-case and chapter-line offers, Split this chapter, and the read-only acknowledgement for a very long chapter.</p>
+</main>
+</body>
+</html>

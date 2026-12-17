@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/research"
 	"github.com/crueber/scriobh/internal/domain/timeline"
@@ -17,10 +17,10 @@ import (
 	"github.com/crueber/scriobh/internal/text"
 )
 
-// The other two views of the Compendium tab (F-1262, F-1263): the events the open scene tells, and a quick note. Both are fragments of
+// The other two views of the Canon tab (F-1262, F-1263): the events the open scene tells, and a quick note. Both are fragments of
 // the same panel, under /ui/projects/{id}/lookup, and every change goes through an existing op (timeline.scene.link and unlink,
 // timeline.event.create, project.research.create and update). Nothing here names an event or a note the ops would not show the caller:
-// the events come from the Compendiums the caller is on, the notes from the book, and the scene is a live document of this book or
+// the events come from the Canons the caller is on, the notes from the book, and the scene is a live document of this book or
 // nothing (a document id of another book answers as an unknown one, so the book's gate is never walked around through this one).
 
 const (
@@ -46,7 +46,7 @@ type lkScene struct {
 	Why             string // why the caller may only read
 	NewTitle        string
 	NewDate         string
-	CompName        string // where a new event goes
+	CanonName       string // where a new event goes
 }
 
 // lkNoteRow is a note in the list, and lkNote the one that is open.
@@ -77,7 +77,7 @@ type lkNotes struct {
 	ConflictRev int // the revision a refused save found: what Keep mine sends
 }
 
-// lkGate says what the book's Compendiums allow: "closed" when it has one the caller is not on and none it is, "none" when it has none at
+// lkGate says what the book's Canons allow: "closed" when it has one the caller is not on and none it is, "none" when it has none at
 // all. Both are the states of the entries view, and the events are not asked for.
 func lkGate(c lkCtx) string {
 	w := c.wiring
@@ -90,14 +90,14 @@ func lkGate(c lkCtx) string {
 	return "none"
 }
 
-// comps are the Compendiums of the book the caller is on, the primary first.
+// comps are the Canons of the book the caller is on, the primary first.
 func (c lkCtx) comps() []string {
 	var out []string
 	if c.wiring.Primary != nil {
-		out = append(out, c.wiring.Primary.CompendiumID)
+		out = append(out, c.wiring.Primary.CanonID)
 	}
 	for _, r := range c.wiring.References {
-		out = append(out, r.CompendiumID)
+		out = append(out, r.CanonID)
 	}
 	return out
 }
@@ -130,10 +130,10 @@ func lkWhen(pg Page, e timeline.Event) string {
 }
 
 func (s *Server) lkEventRow(pg Page, addr map[string]string, e timeline.Event) lkEvent {
-	return lkEvent{ID: e.ID, Title: e.Title, When: lkWhen(pg, e), Href: "/c/" + addr[e.CompendiumID] + "/timeline/events/" + e.ID}
+	return lkEvent{ID: e.ID, Title: e.Title, When: lkWhen(pg, e), Href: "/c/" + addr[e.CanonID] + "/timeline/events/" + e.ID}
 }
 
-// lkEventPages reads the events of a Compendium that filter selects (a scene's, or a search's), a page at a time, for as long as keep
+// lkEventPages reads the events of a Canon that filter selects (a scene's, or a search's), a page at a time, for as long as keep
 // says to go on. The database does the selecting; a page is read in full only when it is asked for.
 func (s *Server) lkEventPages(r *http.Request, cid string, filter timeline.ListIn, pages int, keep func(timeline.Event) bool) error {
 	off := 0
@@ -167,7 +167,7 @@ func tellsScene(e timeline.Event, doc string) bool {
 	return false
 }
 
-// lkFillScene reads the events view: the events this document tells (the book's scenes tell events of the Compendiums it uses), the
+// lkFillScene reads the events view: the events this document tells (the book's scenes tell events of the Canons it uses), the
 // search for one to link, and what the caller may do.
 func (s *Server) lkFillScene(w http.ResponseWriter, r *http.Request, c lkCtx, v *lookupView, doc docs.Doc, q url.Values) bool {
 	v.View, v.Mode = "events", "events"
@@ -180,7 +180,7 @@ func (s *Server) lkFillScene(w http.ResponseWriter, r *http.Request, c lkCtx, v 
 		sc.DocTitle = v.T("nav.untitled")
 	}
 	v.Scene = sc
-	addr := s.compAddresses(r)
+	addr := s.canonAddresses(r)
 	for _, cid := range c.comps() {
 		err := s.lkEventPages(r, cid, timeline.ListIn{Project: c.proj.ID, Scene: doc.ID}, lkEvPages, func(e timeline.Event) bool {
 			if tellsScene(e, doc.ID) {
@@ -195,9 +195,9 @@ func (s *Server) lkFillScene(w http.ResponseWriter, r *http.Request, c lkCtx, v 
 	}
 	sc.CanLink = c.projEditor()
 	if pr := c.wiring.Primary; pr != nil {
-		sc.CompName = pr.Name
-		if co, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.get", compendiums.GetIn{ID: pr.CompendiumID}); err == nil {
-			sc.CanNew = sc.CanLink && compEditable(co.(compendiums.DetailItem).Item.Compendium)
+		sc.CanonName = pr.Name
+		if co, err := s.Reg.Call(r.Context(), s.principal(r), "canon.get", canons.GetIn{ID: pr.CanonID}); err == nil {
+			sc.CanNew = sc.CanLink && canonEditable(co.(canons.DetailItem).Item.Canon)
 		}
 	}
 	switch {
@@ -214,7 +214,7 @@ func (s *Server) lkFillScene(w http.ResponseWriter, r *http.Request, c lkCtx, v 
 	return true
 }
 
-// lkEventHits searches the events of the book's Compendiums, by the words of a title, a place, a label or a person, for one this scene
+// lkEventHits searches the events of the book's Canons, by the words of a title, a place, a label or a person, for one this scene
 // does not tell yet.
 func (s *Server) lkEventHits(w http.ResponseWriter, r *http.Request, c lkCtx, pg Page, sc *lkScene, addr map[string]string) bool {
 	for _, cid := range c.comps() {
@@ -283,7 +283,7 @@ func (s *Server) lkScenePost(w http.ResponseWriter, r *http.Request, c lkCtx, v 
 			return
 		}
 		if _, err := s.Reg.Call(r.Context(), p, "timeline.scene.link", timeline.LinkIn{ID: doc.ID, EventID: out.(timeline.EventItem).Item.ID}); err != nil {
-			// The event exists and is the Compendium's; only the tie to this scene was refused.
+			// The event exists and is the Canon's; only the tie to this scene was refused.
 			v.Status, v.StatusBad = v.T("lk.ev_added_unlinked", "name", c.wiring.Primary.Name), true
 			s.lkWrite(w, r, http.StatusUnprocessableEntity, v, "lk-status")
 			return

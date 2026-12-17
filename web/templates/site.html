@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/share.css"}}"><link rel="stylesheet" href="{{asset "css/connect.css"}}"><script src="{{asset "js/connect.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/finish.css"}}"><script src="{{asset "js/connect.js"}}" defer></script><script src="{{asset "js/arm.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "site.title"}}</span></nav>
 {{end}}
@@ -7,9 +7,9 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "site" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings shl cx" id="cx" data-selected="{{$.T "cx.selected"}}">
-  <h1>{{$.T "site.title"}}</h1>
-  <p class="sub">{{.Project.Title}}. {{$.T "site.intro"}}</p>
+<div class="settings fin shl cx" id="cx" data-selected="{{$.T "cx.selected"}}">
+  <div class="fin-head"><div><span class="caps">{{$.T "fin.caps"}}</span><h1>{{$.T "site.title"}}</h1><p class="sub">{{.Project.Title}}. {{$.T "site.intro"}}</p></div></div>
+  {{template "finish-words" (dict "P" $ "Slug" .Slug "At" "site" "Role" .Project.Role)}}
   <p class="cx-live" id="cx-live" role="status" aria-live="polite"></p>
   {{if not .Status.Enabled}}
   <p class="notice-line cx-off" id="site-off">{{$.T "site.off"}}</p>
@@ -20,12 +20,12 @@
   <section id="site-status" aria-labelledby="site-status-h">
     <h2 id="site-status-h">{{$.T "site.status_h"}}</h2>
     {{with .Published}}<p class="notice-line" role="status" id="site-done">{{$.T "site.done" "posts" (index . "posts") "pages" (index . "pages") "files" (index . "files")}} {{if index . "replaced"}}{{$.T "site.done_replaced"}}{{end}}</p>{{end}}
-    <dl class="cx-facts">
-      <div><dt>{{$.T "site.f_publish"}}</dt><dd id="site-pubstate">{{if .PublishedAt}}{{$.T "site.published" "when" .PublishedAt "n" (num .Status.Publish.Posts)}}{{if .ChangedPublish}} <span class="cx-nudge">{{$.T "site.changed"}}</span>{{else if .Preview}} <span class="cx-ok">{{$.T "site.same"}}</span>{{end}}{{else}}{{$.T "site.never"}}{{end}}</dd></div>
-      <div><dt>{{$.T "site.f_build"}}</dt><dd>{{if .BuiltAt}}{{$.T "site.built" "when" .BuiltAt}}{{if .ChangedBuild}} <span class="cx-nudge">{{$.T "site.changed"}}</span>{{end}}{{else}}{{$.T "site.never_built"}}{{end}}</dd></div>
-      {{if .Status.PublishEnabled}}<div><dt>{{$.T "site.f_where"}}</dt><dd>{{if .Status.Location}}<code id="site-loc">{{.Status.Location}}</code> <button type="button" class="btn small quiet" data-copy="#site-loc" data-done="{{$.T "site.copied"}}" hidden>{{$.T "site.copy"}}</button><br><span class="fine">{{$.T "site.where_note"}}</span>{{else}}{{$.T "site.where_none"}}{{end}}</dd></div>{{end}}
-      <div><dt>{{$.T "site.f_base"}}</dt><dd>{{if .Status.BaseURL}}<a href="{{.Status.BaseURL}}" rel="noopener noreferrer" target="_blank">{{.Status.BaseURL}}</a>{{else}}<span class="cx-nudge">{{$.T "site.no_base"}}</span>{{end}}</dd></div>
-      {{with .Preview}}<div><dt>{{$.T "site.f_would"}}</dt><dd>{{$.T "site.would" "posts" (num (len .Posts)) "pages" (num (len .Pages)) "files" (num .Files) "words" (num .Words)}}</dd></div>{{end}}
+    <dl class="facts cx-facts">
+      <dt>{{$.T "site.f_publish"}}</dt><dd id="site-pubstate">{{if .PublishedAt}}{{$.T "site.published" "when" .PublishedAt "n" (num .Status.Publish.Posts)}}{{if .ChangedPublish}} <span class="cx-nudge">{{$.T "site.changed"}}</span>{{else if .Preview}} <span class="cx-ok">{{$.T "site.same"}}</span>{{end}}{{else}}{{$.T "site.never"}}{{end}}</dd>
+      <dt>{{$.T "site.f_build"}}</dt><dd>{{if .BuiltAt}}{{$.T "site.built" "when" .BuiltAt}}{{if .ChangedBuild}} <span class="cx-nudge">{{$.T "site.changed"}}</span>{{end}}{{else}}{{$.T "site.never_built"}}{{end}}</dd>
+      {{if .Status.PublishEnabled}}<dt>{{$.T "site.f_where"}}</dt><dd>{{if .Status.Location}}<code id="site-loc">{{.Status.Location}}</code> <button type="button" class="btn small quiet" data-copy="#site-loc" data-done="{{$.T "site.copied"}}" hidden>{{$.T "site.copy"}}</button><br><span class="fine">{{$.T "site.where_note"}}</span>{{else}}{{$.T "site.where_none"}}{{end}}</dd>{{end}}
+      <dt>{{$.T "site.f_base"}}</dt><dd>{{if .Status.BaseURL}}<a href="{{.Status.BaseURL}}" rel="noopener noreferrer" target="_blank">{{.Status.BaseURL}}</a>{{else}}<span class="cx-nudge">{{$.T "site.no_base"}}</span>{{end}}</dd>
+      {{with .Preview}}<dt>{{$.T "site.f_would"}}</dt><dd>{{$.T "site.would" "posts" (num (len .Posts)) "pages" (num (len .Pages)) "files" (num .Files) "words" (num .Words)}}</dd>{{end}}
     </dl>
     {{if not .Status.PublishEnabled}}<p class="notice-line is-warn" id="site-nopub">{{$.T "site.no_publish"}}</p>{{end}}
     {{if .PreviewErr}}<p class="notice-line is-warn" role="status" id="site-perr"><span class="cx-op">{{.PreviewErr}}</span></p>{{end}}

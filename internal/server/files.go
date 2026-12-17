@@ -11,7 +11,7 @@ import (
 )
 
 // GET /files/{id} serves an attachment's bytes to a signed-in person who can
-// read the project or Compendium it belongs to. It is the address a document's
+// read the project or Canon it belongs to. It is the address a document's
 // Markdown uses (![alt](/files/att_...)).
 //
 // Everything about the response is chosen here, from the stored row; nothing
@@ -45,8 +45,8 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := "project.get"
-	if kind == attachments.OwnerCompendium {
-		op = "compendium.get"
+	if kind == attachments.OwnerCanon {
+		op = "canon.get"
 	}
 	if err := s.authorizeRead(r.Context(), p, op, owner); err != nil {
 		notFound()

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/mentions"
@@ -27,9 +27,9 @@ type h struct {
 	reg      *ops.Registry
 	dir      string
 	ctx      context.Context
-	owner    ops.Principal // owns the Compendiums and projects the tests create
+	owner    ops.Principal // owns the Canons and projects the tests create
 	editor   ops.Principal
-	reader   ops.Principal // a project reader who is not on any Compendium
+	reader   ops.Principal // a project reader who is not on any Canon
 	stranger ops.Principal
 	admin    ops.Principal
 }
@@ -68,17 +68,17 @@ func (x *h) expect(p ops.Principal, op string, in any, code ops.Code) *ops.Error
 	return e
 }
 
-func (x *h) compendium(p ops.Principal, name string) string {
+func (x *h) canon(p ops.Principal, name string) string {
 	x.t.Helper()
-	return x.call(p, "compendium.create", compendiums.CreateIn{Name: name}).(compendiums.Item).Item.ID
+	return x.call(p, "canon.create", canons.CreateIn{Name: name}).(canons.Item).Item.ID
 }
 
-// project makes a project whose primary Compendium is cid ("" for none).
+// project makes a project whose primary Canon is cid ("" for none).
 func (x *h) project(p ops.Principal, title, cid string) string {
 	x.t.Helper()
 	pid := x.call(p, "project.create", projects.CreateIn{Title: title}).(projects.Item).Item.ID
 	if cid != "" {
-		x.call(p, "project.compendium.set", compendiums.SetIn{ID: pid, CompendiumID: cid})
+		x.call(p, "project.canon.set", canons.SetIn{ID: pid, CanonID: cid})
 	}
 	return pid
 }
@@ -110,7 +110,7 @@ func (x *h) settle() mentions.Stats {
 
 func (x *h) member(cid string, p ops.Principal, role string) {
 	x.t.Helper()
-	x.exec(`INSERT INTO compendium_members(compendium_id, user_id, role, created_at) VALUES (?,?,?,?)`, cid, p.UserID, role, db.Now())
+	x.exec(`INSERT INTO canon_members(canon_id, user_id, role, created_at) VALUES (?,?,?,?)`, cid, p.UserID, role, db.Now())
 }
 
 func (x *h) projectMember(pid string, p ops.Principal, role string) {

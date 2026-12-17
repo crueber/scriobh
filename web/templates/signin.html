@@ -1,8 +1,11 @@
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/quiet.css"}}">{{end}}
+{{define "bodyclass"}} door{{end}}
 {{define "content"}}
 <section class="landing" aria-labelledby="landing-title">
   <h1 id="landing-title">A quiet room for the long thing you are writing.</h1>
   <p class="lede">Your manuscript, your notes, and your revisions, kept on a server you control. Nothing is sent anywhere you did not set up.</p>
-  <p class="landing-actions"><a class="btn solid" href="/auth/login">Sign in</a></p>
+  <p class="landing-actions acts"><a class="btn solid big" href="/auth/login">Sign in</a></p>
   <p class="fine">Sign-in goes through your own identity provider. Scríobh keeps no passwords.</p>
+  <div class="spines" aria-hidden="true"><i class="bk bk-1"></i><i class="bk bk-2"></i><i class="bk bk-4"></i><i class="bk bk-5"></i><i class="bk bk-3"></i><i class="bk bk-6"></i></div>
 </section>
 {{end}}

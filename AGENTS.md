@@ -4,7 +4,7 @@ Read this first, then [README.md](README.md), [docs/VISION.md](docs/VISION.md), 
 
 ## What this is
 
-A self-hosted, privacy-first long-form writing application. Go, SQLite, server-rendered HTML with HTMX, OIDC-only auth, one binary, one data directory. Markdown is the storage and editing format. A project has a manuscript tree, revisions, comments, an entity bible, AI assistance, export, and a push-only Git remote.
+A self-hosted, privacy-first long-form writing application. Go, SQLite, server-rendered HTML with HTMX, OIDC-only auth, one binary, one data directory. Markdown is the storage and editing format. A project has a manuscript tree, revisions, comments, a Canon, AI assistance, export, and a push-only Git remote.
 
 ## Invariants (do not re-litigate)
 

@@ -78,7 +78,7 @@ func TestServiceWorkerIsServedAtTheRoot(t *testing.T) {
 		t.Errorf("config %+v", cfg)
 	}
 	// What it keeps: the shell. What it does not: any page.
-	for _, want := range []string{"css/app.", "js/htmx.min.", "js/shell.", "js/pwa.", "icons/favicon.", "icons/sprite.", "/static/fonts/newsreader.woff2", "/static/fonts/newsreader.woff2"} {
+	for _, want := range []string{"css/app.", "js/htmx.min.", "js/shell.", "js/pwa.", "icons/favicon.", "icons/sprite.", "/static/fonts/newsreader.woff2", "/static/fonts/newsreader-italic.woff2"} {
 		found := false
 		for _, u := range cfg.Static {
 			if strings.Contains(u, want) {
@@ -253,7 +253,7 @@ func TestManifest(t *testing.T) {
 		t.Errorf("manifest %+v", m)
 	}
 	// The colours are the Paper tokens.
-	if m.BackgroundColor != "#FBFAF7" || m.ThemeColor != "#FBFAF7" {
+	if m.BackgroundColor != "#F4EDDD" || m.ThemeColor != "#F4EDDD" {
 		t.Errorf("colours %s %s", m.BackgroundColor, m.ThemeColor)
 	}
 	if strings.Contains(string(raw), "http://") || strings.Contains(string(raw), "https://") {

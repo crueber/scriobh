@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/git.css"}}">{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/review.css"}}">{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="{{$.T "git.crumb"}}"><a href="/">{{template "icon" "chevron-left"}}<span>{{$.T "git.library"}}</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/git">{{$.T "git.title"}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "git.pushpage.crumb"}}</span></nav>
 {{end}}
@@ -7,14 +7,15 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "git" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="settings git">
+<div class="settings rs git">
+  <span class="caps-line">{{$.T "rq.title"}}</span>
   <h1>{{.Push.Word}}</h1>
   <p class="sub">{{.Push.When}}{{if .Push.Trigger}}, {{$.T "git.pushpage.started_by"}} {{$.T (printf "git.trig.%s" .Push.Trigger)}}{{end}}{{if .Branch}}, {{$.T "git.pushpage.branch"}} {{.Branch}}{{end}}.</p>
-  <dl class="facts git-facts">
-    {{if .Push.Short}}<div><dt>{{$.T "git.pushpage.commit"}}</dt><dd><code>{{.Push.CommitSHA}}</code></dd></div>{{end}}
-    {{if .Subject}}<div><dt>{{$.T "git.pushpage.message"}}</dt><dd class="wrap">{{.Subject}}</dd></div>{{end}}
-    <div><dt>{{$.T "git.pushpage.files"}}</dt><dd>{{.Push.FilesChanged}}</dd></div>
-    {{if .Finished}}<div><dt>{{$.T "git.pushpage.finished"}}</dt><dd>{{.Finished}}</dd></div>{{end}}
+  <dl class="facts">
+    {{if .Push.Short}}<dt>{{$.T "git.pushpage.commit"}}</dt><dd><code>{{.Push.CommitSHA}}</code></dd>{{end}}
+    {{if .Subject}}<dt>{{$.T "git.pushpage.message"}}</dt><dd class="wrap">{{.Subject}}</dd>{{end}}
+    <dt>{{$.T "git.pushpage.files"}}</dt><dd>{{.Push.FilesChanged}}</dd>
+    {{if .Finished}}<dt>{{$.T "git.pushpage.finished"}}</dt><dd>{{.Finished}}</dd>{{end}}
   </dl>
   {{if .Push.ErrorMessage}}<p class="banner-detail">{{.Push.ErrorMessage}}</p>{{end}}
   {{if .Bundle}}<p class="fine">{{$.T "git.pushpage.bundle1"}} <code>{{.Bundle}}</code> {{$.T "git.pushpage.bundle2"}} <code>data/backups/git</code>.</p>{{end}}

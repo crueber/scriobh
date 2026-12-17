@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch to the provider · Scríobh</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="word back" href="library.html">Scr<i>í</i>obh</a>
+  <nav><a href="#">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#" aria-current="page">Settings</a><a href="#">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="acct">I</span></div>
+</header>
+<div class="notice ok"><span class="mk"></span>You signed in at the provider. You can make the switch now.</div>
+<main class="stage wide"><div class="split"><nav class="side" aria-label="Settings"><a href="#">Appearance</a><a href="#">Writing</a><a href="#">Studio</a><a href="#">Mail</a><a href="#">Writing partner (AI)</a><a href="#">Agents &amp; MCP</a><span class="caps">Desktop</span><a href="#" aria-current="page">Identity on this computer</a><a href="#">A model on this computer</a></nav><div style="max-width:760px">
+ <div class="head"><div><span class="caps">Settings · Desktop</span><h1>Identity on this computer</h1></div></div>
+ <h2 class="h">Now</h2>
+ <dl class="kv"><div><dt>Signs in through</dt><dd>The local profile</dd></div></dl>
+ <h2 class="h">Switch to the provider</h2>
+ <p class="lede">Your account, with everything in it, moves to your identity at the provider. Nothing is matched by email address: the only account that moves is yours, and only to the identity you prove below. The local profile stops working until you switch back.</p>
+ <ol class="stepsol">
+  <li class="done"><p>Sign in at the provider once, to prove the settings work and to show who you are there.</p>
+   <p style="color:var(--ink2);font-size:16px">You signed in there as Ione Calderwick (ione@example.org).</p>
+   <p class="note-line">The provider’s sign-in page is another site, which this application’s window does not open. Your web browser opens it instead, and this page shows the result when you have signed in there.</p>
+   <a class="btn sm" href="#">Start again</a></li>
+  <li><p>Confirm the switch. It is made when Scríobh next starts.</p>
+   <label class="f"><span class="caps">Type the issuer URL to confirm</span><span class="in mono focus">https://id.example.org/real<span class="caret"></span></span><span class="help"><span class="codeline">https://id.example.org/realms/studio</span></span></label>
+   <a class="btn danger" href="#">Switch at the next start</a></li>
+ </ol>
+ <hr class="hr">
+ <div class="pane"><span class="caps">After the switch is chosen, until Scríobh restarts</span>
+  <p class="line">The switch to the external provider is made when Scríobh next starts. Quit and open it again.</p><a class="btn" href="#">Cancel the switch</a></div>
+ <div class="pane"><span class="caps">Instead, while the provider is the identity</span><h2>Back to the local profile</h2>
+  <p class="line">The account that was moved to the provider becomes the local profile again, with everything in it. Other people who signed in through the provider keep their accounts but cannot sign in until you switch again.</p>
+  <label class="f"><span class="caps">Type the local profile’s name to confirm</span><span class="in mid"><span class="ph">Ione Calderwick</span></span></label><a class="btn danger" href="#">Go back at the next start</a></div></div></div>
+<p class="mock-cap">The switch, step by step. The proof is done, the typed issuer confirms the switch (the button is the one danger button on the page), and the two states that come after it are drawn under a rule: the pending switch with Cancel, and the way back to the local profile. A wrong or missing confirmation reads as any field error.</p></main>
+</body>
+</html>

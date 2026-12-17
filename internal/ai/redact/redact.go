@@ -11,11 +11,11 @@
 // Within one group the first term is the primary name and gets {{CHAR_1}}; its
 // other surface forms (aliases) get {{CHAR_1b}}, {{CHAR_1c}} and so on, so a
 // restored answer says exactly the form the text used. Matching is whole-word
-// and case-insensitive; a restored name is the spelling the bible holds, so a
+// and case-insensitive; a restored name is the spelling the Canon holds, so a
 // name the text wrote in lower case comes back capitalised.
 //
-// What it is not: a guarantee. It finds the names the bible knows and, in
-// capitalised mode, capitalised words in mid-sentence; a name the bible lacks
+// What it is not: a guarantee. It finds the names the Canon knows and, in
+// capitalised mode, capitalised words in mid-sentence; a name the Canon lacks
 // and that is only ever written at the start of a sentence, or a nickname, is
 // not found. The preview lists every placeholder so the person can see what was
 // and was not replaced. A manuscript that itself contains text shaped like a

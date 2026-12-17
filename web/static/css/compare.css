@@ -1,0 +1,21 @@
+/* History's Compare, drawn on the writing page: the chapter's text read only, with what changed marked, and the drawer's controls for it.
+   Fetched with js/compare.js the first time Compare is pressed. Tokens only, flat fills; the marks are an underline and a strike, so they
+   do not depend on colour. Nothing here moves while the page is up. */
+.paper.cmp > #editor { display: none; }
+.fmtbar[inert] { opacity: .45; }
+.cmp-page { box-sizing: border-box; width: calc(100% + 10px); min-height: 12rem; margin: 0 0 0 -10px; padding-left: 10px; outline: none; color: var(--fg); font-family: var(--font-prose); font-size: var(--prose); line-height: var(--lh-prose); overflow-wrap: break-word; }
+.cmp-page p { position: relative; margin: 0 0 .95em; white-space: pre-wrap; }
+html .paper[data-ts] .cmp-page { font-size: calc(var(--prose) * var(--ts)); line-height: calc(var(--lh-prose) * var(--ts)); }
+html .paper[data-tp="indent"] .cmp-page p { margin: 0; text-indent: 1.5em; }
+.cmp-page .cmp-h { font-weight: 600; }
+.cmp-page .chg::before { content: ""; position: absolute; left: -12px; top: .3em; bottom: .3em; width: 2px; background: var(--accent); }
+.cmp-page .cmp-none { color: var(--muted); }
+.cmp-page ins, .cmp-key ins { background: var(--accent-soft); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .15em; }
+.cmp-page del, .cmp-key del { background: var(--surface-2); color: var(--fg-2); text-decoration: line-through; text-decoration-thickness: 2px; }
+/* the drawer */
+.cmp-hd span { display: block; }
+.cmp-hd .cmp-when { margin-top: var(--s-1); font: 400 var(--text-xl)/var(--lh-xl) var(--font-prose); letter-spacing: 0; text-transform: none; color: var(--fg); }
+.cmp-seg { display: flex; gap: var(--s-1); }
+.cmp-seg .btn { flex: 1 1 auto; justify-content: center; padding-inline: var(--s-1); font-size: var(--text-xs); white-space: nowrap; }
+.cmp-seg .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
+.cmp-key { margin: 0; }

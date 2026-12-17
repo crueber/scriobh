@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/crueber/scriobh/internal/domain/attachments"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// The attachment manager: /p/{slug}/files and /c/{slug}/files list what a project or a Compendium holds, and
+// The attachment manager: /p/{slug}/files and /c/{slug}/files list what a project or a Canon holds, and
 // /p/{slug}/files/{id} is one file: its preview, its name and alt text, where it is used, the Markdown to copy and
 // the delete. Everything is read through the attachment ops and every change goes through them; uploading is done by
 // js/attach.js straight to the upload op, because the file is the request body. The pages work without script for
@@ -28,29 +28,29 @@ var cspFrames = strings.Replace(csp, "frame-ancestors 'none'", "frame-src 'self'
 
 const attPageSize = 48
 
-// attOwner is the project or Compendium whose files a page shows.
+// attOwner is the project or Canon whose files a page shows.
 type attOwner struct {
-	Kind     string // "project" or "compendium"
-	Word     string // the same, as a person says it: project or Compendium
+	Kind     string // "project" or "canon"
+	Word     string // the same, as a person says it: project or Canon
 	ID       string
 	Slug     string
 	Name     string
 	Base     string // /p/{slug} or /c/{slug}
-	Prefix   string // the op names: project.attachment. or compendium.attachment.
-	UI       string // /ui/projects/{id} or /ui/compendiums/{id}
+	Prefix   string // the op names: project.attachment. or canon.attachment.
+	UI       string // /ui/projects/{id} or /ui/canons/{id}
 	API      string // the upload route
 	CanEdit  bool
 	IsOwner  bool
-	Compend  bool
+	Canon    bool
 	ListPath string // the fragment route
 }
 
 func newAttOwner(kind, id, slug, name string, canEdit, isOwner bool) attOwner {
 	o := attOwner{Kind: kind, Word: "project", ID: id, Slug: slug, Name: name, CanEdit: canEdit, IsOwner: isOwner}
-	if kind == attachments.OwnerCompendium {
-		o.Compend, o.Word = true, "Compendium"
-		o.Base, o.Prefix, o.UI = "/c/"+slug, "compendium.attachment.", "/ui/compendiums/"+id
-		o.API = "/api/v1/compendiums/" + id + "/attachments"
+	if kind == attachments.OwnerCanon {
+		o.Canon, o.Word = true, "Canon"
+		o.Base, o.Prefix, o.UI = "/c/"+slug, "canon.attachment.", "/ui/canons/"+id
+		o.API = "/api/v1/canons/" + id + "/attachments"
 	} else {
 		o.Base, o.Prefix, o.UI = "/p/"+slug, "project.attachment.", "/ui/projects/"+id
 		o.API = "/api/v1/projects/" + id + "/attachments"
@@ -85,8 +85,8 @@ type attUsage struct {
 
 type attPageData struct {
 	Owner     attOwner
-	Project   any // the project, for the page's own crumb and tabs (nil for a Compendium)
-	Compend   any // the Compendium, for the crumb (nil for a project)
+	Project   any // the project, for the page's own crumb and tabs (nil for a Canon)
+	Canon     any // the Canon, for the crumb (nil for a project)
 	Slug      string
 	CSRF      string
 	Rows      []attRow
@@ -195,25 +195,25 @@ func (s *Server) attProjectByID(w http.ResponseWriter, r *http.Request) (attOwne
 	return newAttOwner(attachments.OwnerProject, proj.ID, proj.Slug, proj.Title, owner || proj.Role == ops.ProjectEditor, owner), true
 }
 
-func (s *Server) attCompendium(w http.ResponseWriter, r *http.Request) (attOwner, any, bool) {
-	c, ok := s.compendiumBySlug(w, r)
+func (s *Server) attCanon(w http.ResponseWriter, r *http.Request) (attOwner, any, bool) {
+	c, ok := s.canonBySlug(w, r)
 	if !ok {
 		return attOwner{}, nil, false
 	}
-	return newAttOwner(attachments.OwnerCompendium, c.ID, c.Slug, c.Name, compEditable(c), c.Role == "owner" && !c.Trashed), c, true
+	return newAttOwner(attachments.OwnerCanon, c.ID, c.Slug, c.Name, canonEditable(c), c.Role == "owner" && !c.Trashed), c, true
 }
 
-func (s *Server) attCompendiumByID(w http.ResponseWriter, r *http.Request) (attOwner, bool) {
-	c, ok := s.attCompendiumGet(w, r, r.PathValue("id"))
+func (s *Server) attCanonByID(w http.ResponseWriter, r *http.Request) (attOwner, bool) {
+	c, ok := s.attCanonGet(w, r, r.PathValue("id"))
 	if !ok {
 		return attOwner{}, false
 	}
-	return newAttOwner(attachments.OwnerCompendium, c.ID, c.Slug, c.Name, compEditable(c), c.Role == "owner" && !c.Trashed), true
+	return newAttOwner(attachments.OwnerCanon, c.ID, c.Slug, c.Name, canonEditable(c), c.Role == "owner" && !c.Trashed), true
 }
 
-// attCompendiumGet reads one Compendium through compendium.get, which answers 404 for a stranger.
-func (s *Server) attCompendiumGet(w http.ResponseWriter, r *http.Request, id string) (compendiums.Compendium, bool) {
-	return s.compendiumByID(w, r, id)
+// attCanonGet reads one Canon through canon.get, which answers 404 for a stranger.
+func (s *Server) attCanonGet(w http.ResponseWriter, r *http.Request, id string) (canons.Canon, bool) {
+	return s.canonByID(w, r, id)
 }
 
 // ---- reading --------------------------------------------------------------------------------
@@ -244,8 +244,8 @@ func (s *Server) attPageFor(kind string) http.HandlerFunc {
 		var o attOwner
 		var proj, comp any
 		var ok bool
-		if kind == attachments.OwnerCompendium {
-			o, comp, ok = s.attCompendium(w, r)
+		if kind == attachments.OwnerCanon {
+			o, comp, ok = s.attCanon(w, r)
 		} else {
 			o, proj, ok = s.attProject(w, r)
 		}
@@ -261,7 +261,7 @@ func (s *Server) attPageFor(kind string) http.HandlerFunc {
 			s.fail(w, r, err)
 			return
 		}
-		d.Project, d.Compend = proj, comp
+		d.Project, d.Canon = proj, comp
 		d.Saved = attSaved[r.URL.Query().Get("saved")]
 		w.Header().Set("Content-Security-Policy", cspFrames)
 		s.render(w, r, http.StatusOK, "files", s.page(r, "Attachments · "+o.Name, d))
@@ -273,8 +273,8 @@ func (s *Server) attFragmentFor(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var o attOwner
 		var ok bool
-		if kind == attachments.OwnerCompendium {
-			o, ok = s.attCompendiumByID(w, r)
+		if kind == attachments.OwnerCanon {
+			o, ok = s.attCanonByID(w, r)
 		} else {
 			o, ok = s.attProjectByID(w, r)
 		}
@@ -304,7 +304,7 @@ type attRefRow struct {
 type attDetailData struct {
 	Owner      attOwner
 	Project    any
-	Compend    any
+	Canon      any
 	Slug       string
 	CSRF       string
 	Att        attRow
@@ -351,8 +351,8 @@ func (s *Server) attDetailPageFor(kind string) http.HandlerFunc {
 		var o attOwner
 		var proj, comp any
 		var ok bool
-		if kind == attachments.OwnerCompendium {
-			o, comp, ok = s.attCompendium(w, r)
+		if kind == attachments.OwnerCanon {
+			o, comp, ok = s.attCanon(w, r)
 		} else {
 			o, proj, ok = s.attProject(w, r)
 		}
@@ -364,7 +364,7 @@ func (s *Server) attDetailPageFor(kind string) http.HandlerFunc {
 			s.fail(w, r, err)
 			return
 		}
-		d.Project, d.Compend = proj, comp
+		d.Project, d.Canon = proj, comp
 		d.Saved = attSaved[r.URL.Query().Get("saved")]
 		w.Header().Set("Content-Security-Policy", cspFrames)
 		s.render(w, r, http.StatusOK, "file", s.page(r, d.Att.Filename, d))
@@ -391,9 +391,9 @@ func (s *Server) attFail(w http.ResponseWriter, r *http.Request, o attOwner, id 
 		s.fail(w, r, derr)
 		return
 	}
-	if o.Compend {
-		if c, ok := s.attCompendiumGet(w, r, o.ID); ok {
-			d.Compend = c
+	if o.Canon {
+		if c, ok := s.attCanonGet(w, r, o.ID); ok {
+			d.Canon = c
 		} else {
 			return
 		}
@@ -416,8 +416,8 @@ func (s *Server) uiAttachFor(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var o attOwner
 		var ok bool
-		if kind == attachments.OwnerCompendium {
-			o, ok = s.attCompendiumByID(w, r)
+		if kind == attachments.OwnerCanon {
+			o, ok = s.attCanonByID(w, r)
 		} else {
 			o, ok = s.attProjectByID(w, r)
 		}
@@ -469,10 +469,10 @@ func (s *Server) uiAttachFor(kind string) http.HandlerFunc {
 func (s *Server) registerAttachments(m *http.ServeMux) {
 	m.HandleFunc("GET /p/{slug}/files", s.attPageFor(attachments.OwnerProject))
 	m.HandleFunc("GET /p/{slug}/files/{att}", s.attDetailPageFor(attachments.OwnerProject))
-	m.HandleFunc("GET /c/{slug}/files", s.attPageFor(attachments.OwnerCompendium))
-	m.HandleFunc("GET /c/{slug}/files/{att}", s.attDetailPageFor(attachments.OwnerCompendium))
+	m.HandleFunc("GET /c/{slug}/files", s.attPageFor(attachments.OwnerCanon))
+	m.HandleFunc("GET /c/{slug}/files/{att}", s.attDetailPageFor(attachments.OwnerCanon))
 	m.HandleFunc("GET /ui/projects/{id}/files/list", s.attFragmentFor(attachments.OwnerProject))
-	m.HandleFunc("GET /ui/compendiums/{id}/files/list", s.attFragmentFor(attachments.OwnerCompendium))
+	m.HandleFunc("GET /ui/canons/{id}/files/list", s.attFragmentFor(attachments.OwnerCanon))
 	s.uiRoute("POST /ui/projects/{id}/files/{att}/{action}", s.uiAttachFor(attachments.OwnerProject))
-	s.uiRoute("POST /ui/compendiums/{id}/files/{att}/{action}", s.uiAttachFor(attachments.OwnerCompendium))
+	s.uiRoute("POST /ui/canons/{id}/files/{att}/{action}", s.uiAttachFor(attachments.OwnerCanon))
 }

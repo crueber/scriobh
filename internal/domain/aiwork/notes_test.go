@@ -7,7 +7,7 @@ import (
 
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
 	"github.com/crueber/scriobh/internal/domain/aiwork"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/timeline"
 	"github.com/crueber/scriobh/internal/ops"
@@ -157,9 +157,9 @@ func TestSelectionCritiqueOnlyPlacesNotesInsideTheSelection(t *testing.T) {
 
 func (e *env) bible() (comp, nolan string, eventID string) {
 	e.t.Helper()
-	comp = e.compendium("The Bible")
-	e.setCompendium(comp)
-	e.call(e.owner, "compendium.member.add", compendiums.MemberAddIn{ID: comp, Email: "editor@test.local", Role: "editor"})
+	comp = e.canon("The Bible")
+	e.setCanon(comp)
+	e.call(e.owner, "canon.member.add", canons.MemberAddIn{ID: comp, Email: "editor@test.local", Role: "editor"})
 	e.call(e.owner, "entity.field.set", entities.FieldSetIn{ID: comp, Kind: "character", Key: "eyes", Type: "text"})
 	nolan = e.call(e.owner, "entity.create", entities.CreateIn{ID: comp, Kind: "character", Name: "Maire Nolan", Summary: "A fisher.", Fields: map[string]any{"eyes": "green"}}).(entities.Item).Item.ID
 	ev := e.call(e.owner, "timeline.event.create", timeline.CreateIn{ID: comp, Title: "The harbour fire", StoryDate: "1998-04-12"})
@@ -208,8 +208,8 @@ func TestContinuityFindingsCiteWhatWasSent(t *testing.T) {
 
 func TestContinuityOnlyUsesWhatTheCallerMayRead(t *testing.T) {
 	e := newEnv(t)
-	comp := e.compendium("Closed bible")
-	e.setCompendium(comp) // the editor is NOT on it
+	comp := e.canon("Closed bible")
+	e.setCanon(comp) // the editor is NOT on it
 	nolan := e.call(e.owner, "entity.create", entities.CreateIn{ID: comp, Kind: "character", Name: "Maire Nolan", Summary: "SECRET-SHEET-TEXT"}).(entities.Item).Item.ID
 	e.call(e.owner, "timeline.event.create", timeline.CreateIn{ID: comp, Title: "SECRET-EVENT", StoryDate: "1998-04-12"})
 	e.setDoc("Maire Nolan walked. The harbour was quiet.")
@@ -281,8 +281,8 @@ func TestExtractionProposesSheetsAndAcceptCreatesOnlyOnRequest(t *testing.T) {
 			}
 		}
 	}
-	// accept: created in the chosen Compendium, fields the Compendium does not define are left out
-	acc, err := e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: tom, CompendiumID: comp})
+	// accept: created in the chosen Canon, fields the Canon does not define are left out
+	acc, err := e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: tom, CanonID: comp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,25 +297,25 @@ func TestExtractionProposesSheetsAndAcceptCreatesOnlyOnRequest(t *testing.T) {
 		t.Fatalf("aliases %d", n)
 	}
 	// idempotent
-	again, err := e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: tom, CompendiumID: comp})
+	again, err := e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: tom, CanonID: comp})
 	if err != nil || !again.(aiwork.ExtractAcceptOut).Already {
 		t.Fatalf("%+v %v", again, err)
 	}
 	// a name an entity already has is refused, and nothing is created
-	_, err = e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: dup, CompendiumID: comp})
+	_, err = e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: dup, CanonID: comp})
 	wantCode(t, err, ops.CodeConflict)
 	if err.Data["entity_id"] == nil {
 		t.Fatalf("the refusal does not name the entity: %v", err.Data)
 	}
-	// a reader of the Compendium, or a Compendium the project does not use, cannot be the target
-	other := e.compendium("Elsewhere")
-	_, err = e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: got.Notes[1].ID, CompendiumID: other})
+	// a reader of the Canon, or a Canon the project does not use, cannot be the target
+	other := e.canon("Elsewhere")
+	_, err = e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: got.Notes[1].ID, CanonID: other})
 	wantCode(t, err, ops.CodeNotFound)
 	// dismiss
 	d := e.call(e.editor, "ai.extract.dismiss", aiwork.NoteActIn{ProjectID: e.project, NoteID: got.Notes[1].ID}).(aiwork.NoteActOut)
 	if d.Status != "dismissed" {
 		t.Fatal(d)
 	}
-	_, err = e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: got.Notes[1].ID, CompendiumID: comp})
+	_, err = e.try(e.editor, "ai.extract.accept", aiwork.ExtractAcceptIn{ProjectID: e.project, NoteID: got.Notes[1].ID, CanonID: comp})
 	wantCode(t, err, ops.CodeConflict)
 }

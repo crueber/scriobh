@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"html"
 	"image"
@@ -15,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/domain/attachments"
+	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
@@ -138,8 +140,13 @@ func TestCoverLayoutOverREST(t *testing.T) {
 	if cfg, err := jpeg.DecodeConfig(bytes.NewReader(thumb.Body.Bytes())); thumb.Code != 200 || err != nil || cfg.Width != 480 || cfg.Height != 720 {
 		t.Errorf("the thumb: %d %v %+v", thumb.Code, err, cfg)
 	}
+	// the book you were in faces out, and a face book carries the picture (a spine stays a flat colour)
+	did := idOf(t, s.do(owner, "POST", base+"/docs", `{"title":"One"}`).Body.Bytes())
+	if _, err := s.Reg.Call(context.Background(), ops.Principal{UserID: owner.userID, Role: ops.RoleWriter}, "project.open", projects.OpenIn{ID: pid, DocumentID: did}); err != nil {
+		t.Fatal(err)
+	}
 	page := s.do(owner, "GET", "/", "").Body.String()
-	if !strings.Contains(page, `class="cover cover-image`) || !strings.Contains(page, `<img src="`+html.EscapeString(list.Items[0].CoverThumb)+`" alt="Cover: A red door in the snow"`) {
+	if !strings.Contains(page, `class="cover-image`) || !strings.Contains(page, `<img src="`+html.EscapeString(list.Items[0].CoverThumb)+`" alt="Cover: A red door in the snow"`) {
 		t.Errorf("the library page does not show the cover:\n%.1500s", page)
 	}
 
@@ -147,7 +154,7 @@ func TestCoverLayoutOverREST(t *testing.T) {
 	if rec := s.do(owner, "DELETE", base+"/cover-layout", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"cleared":true`) {
 		t.Fatalf("clear: %d %s", rec.Code, rec.Body)
 	}
-	if page := s.do(owner, "GET", "/", "").Body.String(); strings.Contains(page, "cover-image") || !strings.Contains(page, "cover-title") {
+	if page := s.do(owner, "GET", "/", "").Body.String(); strings.Contains(page, "cover-image") || !strings.Contains(page, `class="book bk`) {
 		t.Error("the library still shows the cleared cover")
 	}
 	if r := s.rawGET(reader, base+"/cover", nil); r.Header().Get("Content-Type") != "image/svg+xml" {

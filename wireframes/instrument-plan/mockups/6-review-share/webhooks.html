@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webhooks</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid"><div class="head"><div><span class="caps">Book menu</span><h1>Webhooks</h1><p class="sub">A webhook sends a short, signed notice to an address you choose when something happens in this book: a document saved (ids and word counts), a comment or a suggestion made, an export finished. It never carries a chapter, a title or a note.</p></div></div>
+<div style="height:26px"></div>
+<p class="sum">Waiting to be sent: 2. Failed for good: 5.</p>
+<div class="notice" style="margin:0 0 6px;padding-left:0;background:none"><span class="mk" style="background:var(--accent);box-shadow:none"></span>The test was delivered: the receiver answered 200.<span class="acts"><a href="#">Dismiss</a></span></div>
+<h2 class="h" style="margin-top:14px">This book’s webhooks</h2>
+<ul class="rows"><li class="r"><span class="t">Build server<span class="tag on st">on</span><small><span class="mono">https://hooks.example.org</span> (the rest of the address is kept sealed and never shown)</small><small>document.updated, export.completed · ids only · secret begins <span class="mono">whsec_8c1</span></small><span class="usage"><span>Last sent 14 Dec, 19:42: <b>200</b></span><span><b>0</b> waiting</span><span><b>0</b> failed for good</span></span></span><span class="acts"><a href="#">Send a test</a><a href="#">Delivery log</a><a href="#">Change</a></span></li><li class="r open"><span class="t">Ruth’s comment feed<span class="tag st">off soon</span><small><span class="mono">https://feed.example.org</span> (the rest of the address is kept sealed and never shown)</small><small>comment.created, suggestion.created · <span style="color:var(--warn)">comments carry their words</span> · secret begins <span class="mono">whsec_f20</span> (the previous secret still signs too)</small><span class="usage"><span>Last sent 14 Dec, 18:10: <b>no answer</b></span><span><b>2</b> waiting</span><span><b>5</b> failed for good</span><span style="color:var(--danger)">3 failed in a row; at 10 it is switched off</span></span></span><span class="acts"><a href="#">Switch off</a><a href="#">Close</a></span><div class="panel">
+<label class="f"><span class="caps">Name</span><span class="in">Ruth’s comment feed</span></label>
+<label class="f"><span class="caps">New address</span><span class="in mono"><span class="ph">https://</span></span><span class="help">Leave empty to keep the current one. A new address replaces the whole of the old one.</span></label>
+<div class="f"><span class="caps">Events</span><ul><li><div class="check"><span class="box"></span><span><span class="hook-ev">document.updated</span></span></div></li><li><div class="check"><span class="box on"></span><span><span class="hook-ev">comment.created</span></span></div></li><li><div class="check"><span class="box on"></span><span><span class="hook-ev">suggestion.created</span></span></div></li><li><div class="check"><span class="box"></span><span><span class="hook-ev">export.completed</span></span></div></li></ul></div>
+<div class="check"><span class="box on"></span><span>Comments carry their words</span></div>
+<p class="warnline" style="margin:-4px 0 18px">With this on, every new comment’s words (up to 2,000 characters) leave this server with the notice. Leave it off unless the receiver needs them.</p>
+<a class="btn" href="#">Save the changes</a>
+<div class="hr2"></div>
+<div class="row2" style="max-width:640px"><label class="f"><span class="caps">Keep the old secret for (hours)</span><span class="in">24</span><span class="help">0 to 168. During this time every notice is signed with both secrets, so the receiver can change over without a gap.</span></label><div style="align-self:end;margin-bottom:24px"><a class="btn" href="#">Rotate the secret</a></div></div>
+<div class="hr2"></div>
+<div class="armed" role="alert"><span>Delete Ruth’s comment feed and its delivery log? Notices still waiting are dropped. This cannot be undone.</span><a class="btn sm" href="#">Cancel</a><a class="btn sm danger primary" href="#">Delete</a></div>
+</div></li></ul>
+<h2 class="h">Delivery log of Ruth’s comment feed</h2>
+<p class="lede">Newest first. A notice that fails is tried again after 10 seconds, a minute, 5 minutes, 30 minutes, 2, 6, 12 and 24 hours, then it has failed for good. A refusal (a 4xx) is not tried again.</p>
+<div class="seg" style="margin-bottom:16px"><span>All</span><span>Waiting<i class="n" style="font-style:normal">2</i></span><span>Delivered</span><span class="on">Failed for good<i class="n" style="font-style:normal">5</i></span></div>
+<ul class="rows">
+<li class="r"><span class="t"><span class="mono" style="font-size:13px">comment.created</span><span class="tag bad st">failed for good</span><small>attempts: 9 · no answer · made 13 Dec, 22:03</small><small>“Is ‘tired’ the water or Wenna? I think it is Wenna…”</small></span><span class="acts"><a href="#">Send again</a></span></li>
+<li class="r"><span class="t"><span class="mono" style="font-size:13px">suggestion.created</span><span class="tag bad st">failed for good</span><small>attempts: 1 · status <b>410</b> · The receiver refused it · made 12 Dec, 09:20</small></span><span class="acts"><a href="#">Send again</a></span></li>
+<li class="r"><span class="t"><span class="mono" style="font-size:13px">comment.created</span><span class="tag st">waiting</span><small>attempts: 3 · no answer · next try 14 Dec, 19:50</small></span><span class="acts"><a href="#">Send again</a></span></li></ul>
+<p style="margin-top:16px"><a class="btn sm" href="#">Older</a></p>
+<p style="margin-top:28px"><a class="btn primary" href="#">Make a webhook</a></p></main>
+<p class="mock-cap" style="max-width:1080px;margin:0 auto 40px;padding:12px clamp(22px,4vw,56px) 0;border-top:0">Webhooks (F-784), reached from the book menu, not from a section: the list with state in words, the signed-notice facts (secret hint, last answer, waiting, failed for good), one webhook open to change, rotate its secret or delete it (armed question), and the delivery log with filters and replay. A webhook that keeps failing says how close it is to being switched off.</p>
+</body>
+</html>

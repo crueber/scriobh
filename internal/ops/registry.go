@@ -79,10 +79,10 @@ type Event struct {
 	Type       string
 	ProjectID  string
 	DocumentID string
-	// CompendiumID names the Compendium the event is about. The mirror follows
+	// CanonID names the Canon the event is about. The mirror follows
 	// it to every project whose projection changes.
-	CompendiumID string
-	Payload      map[string]any
+	CanonID string
+	Payload map[string]any
 }
 
 // AuditEntry is one audit-log line.
@@ -118,16 +118,16 @@ type Env struct {
 	// ProjectGate is the passphrase gate (F-252). The registry asks it in authorizeInput for every op that names
 	// a project, except the ones in projectGateOK. Nil means no project has a gate (a schema-only build).
 	ProjectGate ProjectGateFunc
-	// CompendiumRole resolves Compendium membership for AuthCompendium ops.
-	CompendiumRole CompendiumRoleFunc
-	// CompendiumTrashed reports whether a Compendium is in the trash. Writes to one are refused (see Auth.RefuseTrashed);
+	// CanonRole resolves Canon membership for AuthCanon ops.
+	CanonRole CanonRoleFunc
+	// CanonTrashed reports whether a Canon is in the trash. Writes to one are refused (see Auth.RefuseTrashed);
 	// reads, restore and purge are not.
-	CompendiumTrashed func(ctx context.Context, compendiumID string) bool
+	CanonTrashed func(ctx context.Context, canonID string) bool
 	// ProjectTrashed reports whether a project is in the trash. A project there is read-only until it is restored
 	// (see Auth.RefuseTrashed): its owner and an instance admin still reach it, to read it and to get it out.
 	ProjectTrashed func(ctx context.Context, projectID string) bool
-	// ProjectPrimary names a project's primary Compendium ("" when it has
-	// none). A key pinned to a project may reach that Compendium, and only it.
+	// ProjectPrimary names a project's primary Canon ("" when it has
+	// none). A key pinned to a project may reach that Canon, and only it.
 	ProjectPrimary func(ctx context.Context, projectID string) string
 	Log            *slog.Logger
 	// DataDir is the data directory, for the few ops that write files
@@ -139,9 +139,9 @@ type Env struct {
 	// copies, the Markdown mirror). They are best effort: a failure is logged
 	// by the hook and never reaches the caller. Attach them with AddPurgeHook.
 	purgeHooks []func(ctx context.Context, projectID string)
-	// compendiumPurgeHooks are the same for a Compendium (the mirror folder of
-	// a standalone Compendium).
-	compendiumPurgeHooks []func(ctx context.Context, compendiumID string)
+	// canonPurgeHooks are the same for a Canon (the mirror folder of
+	// a standalone Canon).
+	canonPurgeHooks []func(ctx context.Context, canonID string)
 
 	svcMu    sync.RWMutex
 	services map[string]any
@@ -207,20 +207,20 @@ func (e *Env) ProjectPurged(ctx context.Context, projectID string) {
 	}
 }
 
-// AddCompendiumPurgeHook appends a hook run after a Compendium is purged.
-func (e *Env) AddCompendiumPurgeHook(h func(ctx context.Context, compendiumID string)) {
+// AddCanonPurgeHook appends a hook run after a Canon is purged.
+func (e *Env) AddCanonPurgeHook(h func(ctx context.Context, canonID string)) {
 	e.svcMu.Lock()
 	defer e.svcMu.Unlock()
-	e.compendiumPurgeHooks = append(e.compendiumPurgeHooks, h)
+	e.canonPurgeHooks = append(e.canonPurgeHooks, h)
 }
 
-// CompendiumPurged runs the Compendium purge hooks.
-func (e *Env) CompendiumPurged(ctx context.Context, compendiumID string) {
+// CanonPurged runs the Canon purge hooks.
+func (e *Env) CanonPurged(ctx context.Context, canonID string) {
 	e.svcMu.RLock()
-	hooks := append([]func(context.Context, string){}, e.compendiumPurgeHooks...)
+	hooks := append([]func(context.Context, string){}, e.canonPurgeHooks...)
 	e.svcMu.RUnlock()
 	for _, h := range hooks {
-		h(ctx, compendiumID)
+		h(ctx, canonID)
 	}
 }
 
@@ -358,7 +358,7 @@ func Register[In, Out any](r *Registry, op Op, fn func(*Ctx, In) (Out, error)) {
 	if op.SecretInput {
 		op.NoDryRun = true // a rolled-back wrong guess would be a free guess
 	}
-	if op.Auth.Kind == AuthCompendium && op.Method != "GET" && op.Method != "HEAD" && !trashedOK[op.Name] {
+	if op.Auth.Kind == AuthCanon && op.Method != "GET" && op.Method != "HEAD" && !trashedOK[op.Name] {
 		op.Auth.RefuseTrashed = true
 	}
 	// A project in the trash is read-only too. A write is anything that is not a GET or HEAD and not declared a read
@@ -367,9 +367,9 @@ func Register[In, Out any](r *Registry, op Op, fn func(*Ctx, In) (Out, error)) {
 		op.Auth.RefuseTrashed = true
 	}
 	inT := reflect.TypeOf((*In)(nil)).Elem()
-	if op.Auth.Kind == AuthCompendium && op.Auth.Resolve == nil {
-		if !reflect.PointerTo(inT).Implements(reflect.TypeOf((*CompendiumRef)(nil)).Elem()) && !inT.Implements(reflect.TypeOf((*CompendiumRef)(nil)).Elem()) {
-			panic(fmt.Sprintf("ops: %s requires a compendium but its input does not implement CompendiumRef", op.Name))
+	if op.Auth.Kind == AuthCanon && op.Auth.Resolve == nil {
+		if !reflect.PointerTo(inT).Implements(reflect.TypeOf((*CanonRef)(nil)).Elem()) && !inT.Implements(reflect.TypeOf((*CanonRef)(nil)).Elem()) {
+			panic(fmt.Sprintf("ops: %s requires a canon but its input does not implement CanonRef", op.Name))
 		}
 	}
 	if op.Auth.Kind == AuthProject && op.Auth.Resolve == nil {
@@ -434,6 +434,9 @@ func (r *Registry) Lookup(name string) (*Entry, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	e, ok := r.byKey[name]
+	if !ok && HasLegacyCanon(name) { // the Compendium's op names, for v3.0 only (legacy.go)
+		e, ok = r.byKey[LegacyCanon(name)]
+	}
 	return e, ok
 }
 
@@ -470,12 +473,12 @@ func (r *Registry) AuthorizeInput(ctx context.Context, p Principal, e *Entry, in
 }
 
 // derefIn gives authorizeInput the value or pointer, whichever implements
-// ProjectRef or CompendiumRef.
+// ProjectRef or CanonRef.
 func derefIn(in any) any {
 	if _, ok := in.(ProjectRef); ok {
 		return in
 	}
-	if _, ok := in.(CompendiumRef); ok {
+	if _, ok := in.(CanonRef); ok {
 		return in
 	}
 	v := reflect.ValueOf(in)
@@ -529,6 +532,7 @@ func (r *Registry) CallJSON(ctx context.Context, p Principal, name string, raw [
 		return nil, NotFound("op " + name)
 	}
 	in := e.NewIn()
+	raw = RewriteLegacyFields(raw, e.In)
 	if len(raw) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
@@ -539,7 +543,7 @@ func (r *Registry) CallJSON(ctx context.Context, p Principal, name string, raw [
 	return r.Call(ctx, p, name, in)
 }
 
-// projectTrashedOK names the project ops that keep working on a project in the trash, the rule for a Compendium
+// projectTrashedOK names the project ops that keep working on a project in the trash, the rule for a Canon
 // applied to a project: the ways out (restore, purge, trash, archive, unarchive), who has access, the exports of what
 // is in it, the mirror's rebuild (a trashed project stays mirrored and says so), and the bookkeeping that is the
 // person's own and not the project's (opening it, pinning it). Every other write that names a project, or a
@@ -557,11 +561,11 @@ var projectTrashedOK = map[string]bool{
 	"site.build": true, // a build is an export of the site as an archive; publishing it to the folder is refused
 }
 
-// trashedOK names the Compendium ops that must keep working on a Compendium in the trash: the ones that get it out
+// trashedOK names the Canon ops that must keep working on a Canon in the trash: the ones that get it out
 // again or remove it for good, the export of what is in it, the mirror, and membership (an owner may still tidy who
-// has access). Every other write that names a Compendium is refused with a 409 while it is in the trash.
+// has access). Every other write that names a Canon is refused with a 409 while it is in the trash.
 var trashedOK = map[string]bool{
-	"compendium.trash": true, "compendium.restore": true, "compendium.archive": true, "compendium.unarchive": true,
-	"compendium.purge": true, "compendium.export": true, "mirror.compendium.rebuild": true,
-	"compendium.member.add": true, "compendium.member.update": true, "compendium.member.remove": true,
+	"canon.trash": true, "canon.restore": true, "canon.archive": true, "canon.unarchive": true,
+	"canon.purge": true, "canon.export": true, "mirror.canon.rebuild": true,
+	"canon.member.add": true, "canon.member.update": true, "canon.member.remove": true,
 }

@@ -1,5 +1,5 @@
 {{define "git-force"}}
-<form id="git-force-form" class="form" method="post" action="/ui/projects/{{.Project.ID}}/git/force" hx-post="/ui/projects/{{.Project.ID}}/git/force" hx-target="#git-force-form" hx-swap="outerHTML">
+<form id="git-force-form" class="form rs" method="post" action="/ui/projects/{{.Project.ID}}/git/force" hx-post="/ui/projects/{{.Project.ID}}/git/force" hx-target="#git-force-form" hx-swap="outerHTML">
   <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="remote_id" value="{{.Remote.ID}}">
   <div class="dialog-head">
     <h2 id="dialog-title">{{$.Pg.T "git.force.title" "name" .Remote.Name}}</h2>

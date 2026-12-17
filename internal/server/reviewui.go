@@ -84,6 +84,7 @@ type reviewData struct {
 	DocTitles            map[string]string
 	CommentsOff          bool
 	ReadURL, ReviewerURL string
+	View                 string // "suggestions" shows the suggestions; anything else, the comments
 }
 
 type reviewFilter struct{ Doc, Author, Kind, State string }
@@ -254,6 +255,9 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if r.URL.Query().Get("view") == "suggestions" {
+		d.View = "suggestions"
+	}
 	if fl := s.flashTake(r); fl != nil {
 		d.Flash, d.Error = fl["msg"], fl["err"]
 	}
@@ -264,7 +268,11 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) reviewBack(w http.ResponseWriter, r *http.Request, slug, msg, errMsg string) {
 	s.flashSet(r, map[string]string{"msg": msg, "err": errMsg})
-	http.Redirect(w, r, "/p/"+slug+"/review", http.StatusSeeOther)
+	to := "/p/" + slug + "/review"
+	if r.PostFormValue("view") == "suggestions" {
+		to += "?view=suggestions"
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func (s *Server) uiReview(w http.ResponseWriter, r *http.Request) {
@@ -367,7 +375,13 @@ func (s *Server) uiReview(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func withPlan(d reviewData, p *reviewPlan) reviewData { d.Plan = p; return d }
+func withPlan(d reviewData, p *reviewPlan) reviewData {
+	d.Plan = p
+	if p.Kind == "accept" {
+		d.View = "suggestions"
+	}
+	return d
+}
 
 // reviewFail shows an op's refusal on the review page when it is one a person can act on, else as an error page.
 func (s *Server) reviewFail(w http.ResponseWriter, r *http.Request, proj projects.Project, err error) {
@@ -384,11 +398,14 @@ func (s *Server) reviewFail(w http.ResponseWriter, r *http.Request, proj project
 }
 
 // authorShown is the name a review list shows for an author. A Word author (a
-// name from an imported file, kind label) is never shown as a bare name: it
-// could be a member's name, or "Owner", or "Guest: Bob".
+// name from an imported file, kind label) and a reader of a share link (kind link)
+// are never shown as a bare name: it could be a member's name, or "Owner", or "Guest: Bob".
 func authorShown(lang string, a review.AuthorOut) string {
-	if a.Kind == "label" {
+	switch a.Kind {
+	case "label":
 		return i18n.Default.T(lang, "rq.word_name", "name", a.Name)
+	case "link":
+		return i18n.Default.T(lang, "i5.rq.link_name", "name", a.Name)
 	}
 	return a.Name
 }

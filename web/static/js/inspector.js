@@ -13,10 +13,11 @@
     doc.cookie = "scriobh_insp=" + v + "; path=/; max-age=31536000; samesite=lax";
   }
 
-  // ---- open, close, tabs ----
+  // ---- open, close, words ----
   var openers = $$(".insp-open"), tabs = $$(".insp-tab", box);
-  var panels = { details: $("#ipanel-details"), versions: $("#ipanel-versions"), scene: $("#ipanel-scene"), compendium: $("#ipanel-compendium"), alts: $("#ipanel-alts"), stash: $("#ipanel-stash"), lab: $("#ipanel-lab"), ai: $("#ipanel-ai"), comments: $("#ipanel-comments") };
-  var LAZY = { versions: "versions", scene: "scene", compendium: "lookup", alts: "altpanel", stash: "stash", lab: "lab", ai: "aipanel", comments: "review" };
+  var panels = { canon: $("#ipanel-canon"), notes: $("#ipanel-notes"), comments: $("#ipanel-comments"), versions: $("#ipanel-versions"), details: $("#ipanel-details"), ai: $("#ipanel-ai") };
+  var LAZY = { canon: "lookup", notes: "lookup", versions: "versions", ai: "aipanel", comments: "review" };
+  var SRC = { notes: "canon" }, ALIAS = { scene: "canon", compendium: "canon" };
   var wide = win.matchMedia("(min-width: 1150px)"), current = "";
   function show(name) {
     tabs.forEach(function (t) {
@@ -32,48 +33,56 @@
     if (name === "details") links();
   }
   function lazyPanel(name) {
-    var m = LAZY[name];
-    if (S[m]) { S[m].show(panels[name]); return; }
-    S.loadScript($("#write").dataset[name + "Src"]).then(function () { if (S[m]) S[m].show(panels[name]); }, function () {
+    var m = LAZY[name], host = name === "notes" ? $("#ipanel-qnotes") : panels[name], view = name === "notes" ? "notes" : "";
+    if (S[m]) { S[m].show(host, view); return; }
+    S.loadScript($("#write").dataset[(SRC[name] || name) + "Src"]).then(function () { if (S[m]) S[m].show(host, view); }, function () {
       var b = el("button", "btn small", "Try again"); b.type = "button";
       b.addEventListener("click", function () { lazyPanel(name); });
       var p = el("p", "", "That could not be loaded. Your text is unchanged."); p.setAttribute("role", "alert");
-      panels[name].replaceChildren(p, b);
+      host.replaceChildren(p, b);
     });
   }
-  var strip = $(".insp-tabs", box), tl = $("#insp-tl"), tr = $("#insp-tr");
-  function cue() { var m = strip.scrollWidth - strip.clientWidth; tl.hidden = strip.scrollLeft < 2; tr.hidden = strip.scrollLeft > m - 2; }
-  function reveal(t) {
-    if (t && t.offsetLeft < strip.scrollLeft + 44) strip.scrollLeft = t.offsetLeft - 44;
-    else if (t && t.offsetLeft + t.offsetWidth > strip.scrollLeft + strip.clientWidth - 44) strip.scrollLeft = t.offsetLeft + t.offsetWidth - strip.clientWidth + 44;
-    cue();
-  }
+  // One row of words that scrolls sideways where it does not fit (a phone's sheet; no word is hidden, and the arrow keys go through them).
+  var strip = $(".insp-tabs", box);
+  var more = $("#insp-more", box); // a flat arrow where words run on to the right; the arrow keys and a swipe do the same
+  function cue() { more.hidden = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1; }
   strip.addEventListener("scroll", cue);
   win.addEventListener("resize", cue);
-  tl.addEventListener("click", function () { strip.scrollBy({ left: -strip.clientWidth * 0.7 }); });
-  tr.addEventListener("click", function () { strip.scrollBy({ left: strip.clientWidth * 0.7 }); });
+  more.addEventListener("click", function () { strip.scrollLeft += strip.clientWidth / 2; });
+  function reveal(t) {
+    if (t && t.offsetLeft < strip.scrollLeft + 12) strip.scrollLeft = t.offsetLeft - 12;
+    else if (t && t.offsetLeft + t.offsetWidth > strip.scrollLeft + strip.clientWidth - 12) strip.scrollLeft = t.offsetLeft + t.offsetWidth - strip.clientWidth + 12;
+    cue();
+  }
   function open(name, focus) {
+    if (ALIAS[name]) { if (name === "scene" && !S.lookupWant) S.lookupWant = { scene: 1 }; name = ALIAS[name]; }
+    if (name === "alts" || name === "stash" || name === "lab") { if (S.revising) S.revising.open(name, focus); return; } // the Revising sheet's three words (js/revising.js), not drawer panels
+    if (!panels[name]) return;
     box.classList.add("is-open");
     doc.body.classList.add("insp-on");
     openers.forEach(function (b) { b.setAttribute("aria-expanded", String(b.dataset.panel ? b.dataset.panel === name : true)); });
     show(name);
     keep(name);
-    if (focus) { var t = $("#itab-" + name); if (t) t.focus({ preventScroll: true }); }
+    if (focus) { var t = $("#itab-" + name) || $("#ipanel-" + name); if (t) t.focus({ preventScroll: true }); }
   }
+  var from = null; // the button that opened the drawer last
   function close(refocus) {
     var had = box.contains(doc.activeElement), name = current;
     box.classList.remove("is-open");
     doc.body.classList.remove("insp-on");
     openers.forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
     current = "";
-    if (had || refocus) { var back = $('.insp-open[data-panel="' + name + '"]') || $(".insp-open:not([data-panel])") || $(".insp-open"); if (back) back.focus({ preventScroll: true }); }
+    // back to a drawn opener: the one that opened it, else this word's, else Notes, else any; the phone's strip has closed, so its dot
+    if (had || refocus) { var vis = openers.filter(function (b) { return b.offsetParent; }), back = vis.filter(function (b) { return b === from; })[0] || vis.filter(function (b) { return b.dataset.panel === name; })[0] || vis.filter(function (b) { return !b.dataset.panel; })[0] || vis[0] || $("#save-state"); if (back) back.focus({ preventScroll: true }); }
   }
-  function last() { var n; try { n = win.localStorage.getItem(TAB_KEY); } catch (e) {} return panels[n] ? n : "details"; }
+  // The word last used; the first time, Characters & places, or Notes where the phone's strip says Notes.
+  function last(b) { var n; try { n = win.localStorage.getItem(TAB_KEY); } catch (e) {} n = ALIAS[n] || n; return panels[n] ? n : b && b.closest("#pstrip") ? "notes" : "canon"; }
   openers.forEach(function (b) {
     b.hidden = false;
     b.addEventListener("click", function () {
-      var name = b.dataset.panel || last();
+      var name = b.dataset.panel || last(b);
       if (b.dataset.panel ? current === name : current) { close(true); return; }
+      from = b;
       open(name, true);
     });
   });
@@ -90,10 +99,8 @@
     open(tabs[n].id.slice(5), true);
   });
   tabs.forEach(function (t) { t.addEventListener("click", function () { open(t.id.slice(5), false); }); });
-  var was = keep(), phone = win.matchMedia("(max-width: 767px)");
   box.classList.remove("pre");
-  if (phone.matches) box.classList.remove("is-open"); // a phone's sheet covers half the screen, and a 640 to 767 px window would leave the text about 290 px: both start closed
-  else open(panels[was] ? was : "details", false);
+  box.classList.remove("is-open"); // it starts closed (Instrument I2d): the page carries nothing at rest; it opens on the word last used
   function srcView() { return $(".scriobh-source:not([hidden])"); }
   function selected() {
     var src = srcView(), v = W.editor && W.editor.view, s = v && v.state.selection;
@@ -103,10 +110,10 @@
     var src = srcView();
     if (src) src.focus({ preventScroll: true }); else W.editor.view.focus();
   }
-  function compendium(how) {
+  function canon(how) {
     var t = how ? selected() : "";
     S.lookupWant = { sel: /\n/.test(t) || t.length > 200 ? "" : t, isNew: how === "new" };
-    open("compendium", false);
+    open("canon", false);
   }
   function want(panel, how) {
     if (!panels[panel] || !W.editor) return;
@@ -117,8 +124,8 @@
       : { from: s.from, to: s.to, empty: how === "chapter" || s.empty, doc: v.state.doc };
     open(panel, false);
   }
-  S.inspector = { open: open, close: close, get current() { return current; }, flush: function () { return canEdit ? flush() : Promise.resolve(true); }, selected: selected, compendium: compendium, toEditor: toEditor, want: want };
-  var chords = (S.chords = S.chords || { clash: [] }), who = "compendium: the panel", whoM = "comments: the panel";
+  S.inspector = { open: open, close: close, get current() { return current; }, flush: function () { return canEdit ? flush() : Promise.resolve(true); }, selected: selected, canon: canon, toEditor: toEditor, want: want };
+  var chords = (S.chords = S.chords || { clash: [] }), who = "canon: the panel", whoM = "comments: the panel";
   if (chords.KeyC && chords.KeyC !== who) chords.clash.push("KeyC: " + chords.KeyC + " and " + who);
   if (chords.KeyM && chords.KeyM !== whoM) chords.clash.push("KeyM: " + chords.KeyM + " and " + whoM);
   chords.KeyC = who;
@@ -128,25 +135,26 @@
     if ((e.code !== "KeyC" && !m) || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.isComposing || e.keyCode === 229) return;
     e.preventDefault(); e.stopPropagation();
     if (e.repeat) return;
-    if (current === (m ? "comments" : "compendium") && box.contains(doc.activeElement)) { toEditor(); if (!wide.matches) close(false); }
-    else if (m) want("comments"); else compendium(1);
+    if (current === (m ? "comments" : "canon") && box.contains(doc.activeElement)) { toEditor(); if (!wide.matches) close(false); }
+    else if (m) want("comments"); else canon(1);
   }, true);
 
-  // ---- details ----
-  var form = $("#insp-form"), note = $("#insp-saved"), fields = {};
-  form.addEventListener("submit", function (e) { e.preventDefault(); });
-  $$("[name]", form).forEach(function (f) { fields[f.name] = f; });
+  // ---- details and notes: one save for the fields of both panels ----
+  var forms = [$("#insp-form"), $("#insp-notes")].filter(Boolean), notes = $$(".insp-saved", box), fields = {};
+  forms.forEach(function (f) {
+    f.addEventListener("submit", function (e) { e.preventDefault(); });
+    $$("[name]", f).forEach(function (x) { fields[x.name] = x; });
+  });
   function value(f) { return f.type === "checkbox" ? f.checked : f.name === "target_words" ? (parseInt(f.value, 10) || 0) : f.value; }
   var known = {}, queued = {}, rejected = {}, timer = 0, busy = false, noteTimer = 0, metaRev = 0, waiters = [];
   Object.keys(fields).forEach(function (k) { known[k] = value(fields[k]); });
   function say(msg, bad) {
     clearTimeout(noteTimer);
-    note.textContent = msg;
-    note.dataset.bad = bad ? "1" : "";
-    if (msg && !bad) noteTimer = setTimeout(function () { note.textContent = ""; }, 3000);
+    notes.forEach(function (n) { n.textContent = msg; n.dataset.bad = bad ? "1" : ""; });
+    if (msg && !bad) noteTimer = setTimeout(function () { notes.forEach(function (n) { n.textContent = ""; }); }, 3000);
   }
   function fieldError(name, msg) {
-    var e = $('[data-err="' + name + '"]', form), f = fields[name];
+    var e = $('[data-err="' + name + '"]', box), f = fields[name];
     if (e) { e.id = "ierr-" + name; e.textContent = msg || ""; e.hidden = !msg; }
     if (f) {
       if (msg) { f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "ierr-" + name); }
@@ -184,6 +192,7 @@
         metaRev = r.json.item.revision;
         if (synced) W.rev = metaRev;
         Object.keys(sent).forEach(function (k) { known[k] = sent[k]; if (queued[k] === sent[k]) delete queued[k]; });
+        if (sent.status && S.tree) S.tree.setStatus(id, sent.status); // the quick switcher (Mod+O) shows the status
         say("Saved");
         next();
         return;
@@ -223,14 +232,16 @@
     }, function () { busy = false; retry("Offline. It will be saved when the connection returns."); });
   }
   if (canEdit) {
-    form.addEventListener("input", function (e) {
-      if (e.target.type === "checkbox" || e.target.tagName === "SELECT") return;
-      fieldError(e.target.name, "");
-      clearTimeout(timer);
-      timer = setTimeout(function () { send(0); }, 900);
+    forms.forEach(function (form) {
+      form.addEventListener("input", function (e) {
+        if (e.target.type === "checkbox" || e.target.tagName === "SELECT") return;
+        fieldError(e.target.name, "");
+        clearTimeout(timer);
+        timer = setTimeout(function () { send(0); }, 900);
+      });
+      form.addEventListener("change", function () { send(0); });
+      form.addEventListener("focusout", function () { send(0); });
     });
-    form.addEventListener("change", function () { send(0); });
-    form.addEventListener("focusout", function () { send(0); });
     win.addEventListener("pagehide", function () {
       if (!collect()) return;
       var body = { base_revision: Math.max(W.rev, metaRev), tab_id: W.tab };

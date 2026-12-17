@@ -179,14 +179,14 @@ try {
       if (vp === "desktop") {
         await page.goto(base + "/");
         await page.keyboard.press("Tab");
-        await page.getByRole("link", { name: "New project" }).focus();
+        await page.getByRole("link", { name: "New book" }).focus();
         await shot(page, `focus-button-${tag}`);
-        await page.locator(".tile-link").first().focus();
+        await page.locator(".book-link").first().focus();
         await shot(page, `focus-cover-${tag}`);
       }
 
       // New-project dialog: opens, traps focus, restores it.
-      const trigger = page.getByRole("link", { name: "New project" });
+      const trigger = page.getByRole("link", { name: "New book" });
       await trigger.focus();
       await trigger.press("Enter");
       await page.locator("dialog#dialog[open]").waitFor();
@@ -216,8 +216,8 @@ try {
       }
       await page.keyboard.press("Escape");
       await page.locator("dialog#dialog[open]").waitFor({ state: "detached" }).catch(() => {});
-      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "New project", null, { timeout: 2000 })
-        .catch(async () => note(`dialog ${tag}: focus returned to ${JSON.stringify(await page.evaluate(() => document.activeElement?.textContent?.trim()))}, expected the New project link`));
+      await page.waitForFunction(() => /^New book/.test(document.activeElement?.textContent?.trim() || ""), null, { timeout: 2000 })
+        .catch(async () => note(`dialog ${tag}: focus returned to ${JSON.stringify(await page.evaluate(() => document.activeElement?.textContent?.trim()))}, expected the New book link`));
 
       // Palette
       if (vp === "desktop") {
@@ -242,14 +242,14 @@ try {
 
       if (fresh) {
         // Keyboard only: the palette opens a dialog and gives focus back; the account menu takes and returns focus.
-        await page.getByRole("link", { name: "New project" }).focus();
+        await page.getByRole("link", { name: "New book" }).focus();
         await page.keyboard.press("Control+k");
         await page.keyboard.type("new");
         await page.keyboard.press("Enter");
         await page.locator("dialog#dialog[open]").waitFor();
         await page.keyboard.press("Escape");
         await page.locator("dialog#dialog[open]").waitFor({ state: "detached" }).catch(() => {});
-        await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "New project", null, { timeout: 2000 })
+        await page.waitForFunction(() => /^New book/.test(document.activeElement?.textContent?.trim() || ""), null, { timeout: 2000 })
           .catch(async () => note(`palette > New project > Escape: focus is on ${JSON.stringify(await page.evaluate(() => document.activeElement?.textContent?.trim()))}`));
         const btn = page.getByRole("button", { name: /^Account/ });
         await btn.focus();
@@ -301,7 +301,7 @@ try {
     const ctx = await browser.newContext({ ...viewports.desktop, storageState: state });
     const page = await newPage(ctx);
     await page.goto(base + "/");
-    await page.getByRole("link", { name: "New project" }).click();
+    await page.getByRole("link", { name: "New book" }).click();
     await page.locator("dialog#dialog[open]").waitFor();
     // A rejected word goal puts focus on the word goal, not the title.
     await page.fill("#np-title", "Goal Test");
@@ -331,7 +331,7 @@ try {
     const page = await newPage(ctx);
     await page.goto(base + "/");
     await ctx.clearCookies();
-    await page.getByRole("link", { name: "New project" }).click();
+    await page.getByRole("link", { name: "New book" }).click();
     await page.waitForURL(/dev-idp|auth\/login/, { timeout: 5000 }).catch(() => note(`expired session: still on ${page.url()}`));
     if (await page.locator("dialog[open]").count()) note("expired session: a dialog is open with the sign-in page in it");
     await ctx.close();
@@ -367,7 +367,7 @@ try {
     await page.goto(base + "/ui/projects/new");
     await shot(page, "new-project-page-desktop-light");
     await page.fill("#np-title", "A Page Without Scripts");
-    await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Create book" }).click();
     await page.waitForURL(/\/p\/a-page-without-scripts/);
     await ctx.close();
   }

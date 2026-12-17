@@ -191,6 +191,65 @@ await kit.test("a guest comments by name on a selection and by keyboard; the wri
   await page.close();
 });
 
+await kit.test("a guest suggests a change from the pill and by keyboard; the writer sees it as from a link and accepts it; a read link is refused (F-243)", async () => {
+  const v = await visitor(); const page = v.page; kit.main = page;
+  kit.allowed.push(/401/, /403/);
+  await page.goto(kit.base() + link, { waitUntil: "load" });
+  await page.fill("#sh-pass", PASS); await page.press("#sh-pass", "Enter");
+  await page.waitForSelector("#sh-name", { state: "visible" });
+  await kit.waitFor(async () => (await page.locator("section.chapter").count()) >= 1, "chapter");
+  await page.fill("#sh-name", "Ruth R");
+  const select = (word) => page.evaluate((w) => {
+    const p = [...document.querySelectorAll(".r-prose p")].find((q) => q.textContent.includes(w)), walker = document.createTreeWalker(p, 4);
+    let n; while ((n = walker.nextNode())) { const i = n.nodeValue.indexOf(w); if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + w.length); getSelection().removeAllRanges(); getSelection().addRange(r); return; } }
+  }, word);
+  await select("came in over the stones");
+  await page.waitForSelector("#sh-pop-s", { state: "visible" });
+  await page.click("#sh-pop-s");
+  await page.waitForSelector("#sh-sw");
+  eq((await page.locator("#sh-sw option").allInnerTexts()).join("|"), "Replace these words|Delete these words|Insert before them|Insert after them", "the four choices");
+  eq(await page.locator('#sh-compose .rv-tabs [aria-pressed="true"]').innerText(), "Suggest a change", "the switch says which one is open");
+  await page.fill("#sh-st", "came in over the shingle");
+  await page.fill("#sh-sn", "The quay is shingle.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await kit.waitFor(async () => (await page.locator("#sh-threads .sh-sent").count()) === 1, "the sent suggestion shows");
+  const shown = await page.locator("#sh-threads").innerText();
+  ok(shown.includes("Your suggestion") && shown.includes("came in over the shingle") && shown.includes("The quay is shingle."), "what was sent: " + shown);
+  eq(await page.locator("#sh-threads button:has-text('Withdraw')").count(), 0, "no Withdraw: a link's comments cannot be withdrawn either");
+  // by keyboard: a cursor in a paragraph, a selection, S, Delete these words
+  await page.evaluate(() => { document.activeElement && document.activeElement.blur(); });
+  await page.keyboard.press("]");
+  await page.keyboard.press("Alt+Shift+ArrowRight");
+  await page.keyboard.press("Alt+Shift+ArrowRight");
+  await page.keyboard.press("s");
+  await page.waitForSelector("#sh-sw");
+  await page.selectOption("#sh-sw", "delete");
+  eq(await page.locator("#sh-st").isVisible(), false, "Delete asks for no new words");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await kit.waitFor(async () => (await page.locator("#sh-threads .sh-sent").count()) === 2, "the second suggestion shows");
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#sh-main", { state: "visible" });
+  await kit.waitFor(async () => (await page.locator("#sh-threads .sh-sent").count()) === 2, "what this tab sent is still shown after a reload");
+  // the writer's side
+  const list = (await api(owner.ctx, "GET", `/api/v1/projects/${pid}/suggestions?status=open&limit=50`)).json;
+  const mine = list.items.filter((x) => x.author.kind === "link");
+  eq(mine.length, 2, "two suggestions from a link: " + JSON.stringify(list.items.map((x) => x.author)));
+  ok(mine.every((x) => x.author.name === "Ruth R"), "under the name the reader gave");
+  const rv = await owner.ctx.newPage(); kit.main = rv;
+  await rv.goto(`${kit.base()}/p/${slug}/review?view=suggestions`, { waitUntil: "load" });
+  ok((await rv.locator("body").innerText()).includes("Ruth R (from a link)"), "Review marks it (from a link)");
+  await rv.close(); kit.main = page;
+  const okAcc = await api(owner.ctx, "POST", `/api/v1/projects/${pid}/suggestions/${mine.find((x) => x.changes[0].text).id}/accept`, {});
+  ok(okAcc.status === 200, "accepted " + okAcc.status);
+  const doc1 = (await api(owner.ctx, "GET", `/api/v1/docs/${mine[0].document_id}`)).json.item;
+  ok(doc1.content.includes("came in over the shingle"), "the text now holds the accepted words");
+  // a read link refuses it
+  const ro = await api(owner.ctx, "POST", `/api/v1/projects/${pid}/shares`, { label: "read only", scope: "read" });
+  const res = await page.evaluate(async (path) => (await fetch(path + "/api/suggestions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ document_id: "x", selection: "a", where: "delete", name: "Eve" }) })).status, ro.json.path);
+  eq(res, 403, "a read link may not suggest");
+  await page.close();
+});
+
 await kit.test("guests: another guest's comment is not 'You', a draft survives a reload, an offline open is an alert not a dead link", async () => {
   const mk = await api(owner.ctx, "POST", `/api/v1/projects/${pid}/shares`, { label: "two guests", scope: "comment" });
   ok(mk.status === 201, "link " + mk.status);

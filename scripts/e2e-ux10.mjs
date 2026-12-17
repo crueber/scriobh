@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // End-to-end checks for the U10 small fixes in the writing view and the library:
-// the phone formatting bar's "›" covers no button; each Kind radio in the Compendium's New entry form sits on its own label's line;
+// the phone formatting bar's "›" covers no button; each Kind radio in the Canon's New entry form sits on its own label's line;
 // "Continue where you left off" puts the caret back where the writer left it (js/resume.js); and the screenshots the batch was
 // reviewed from, when U10_SHOTS names a folder.
 //
@@ -30,10 +30,10 @@ const session = async (opts, who) => {
 
 const only = kit.only;
 kit.only = ""; // the setup always runs, whichever step is named
-await kit.test("setup: a chapter with an H2 and an H3 in its text, and a Compendium", async () => {
+await kit.test("setup: a chapter with an H2 and an H3 in its text, and a Canon", async () => {
   book = (await api(main, "POST", "/api/v1/projects", { title: "UX Ten", kind: "novel" })).json.item;
   chapter = (await api(main, "POST", `/api/v1/projects/${book.id}/docs`, { title: "The Road", kind: "chapter", content: "Opening words here, and more of them.\n\n## In the chapter\n\nMore words.\n\n### Smaller\n\nEnd.\n" })).json.item;
-  await api(main, "POST", "/api/v1/compendiums", { name: "Bible", project_id: book.id });
+  await api(main, "POST", "/api/v1/canons", { name: "Bible", project_id: book.id });
 });
 kit.only = only;
 
@@ -43,10 +43,9 @@ for (const w of [360, 390]) {
     const { ctx, pg } = await session({ viewport: { width: w, height: 844 }, isMobile: true, hasTouch: true }, "phone");
     await pg.goto(`${kit.base()}/p/${book.slug}/d/${chapter.id}`);
     await pg.waitForSelector(".scriobh-prose");
-    // The strip is behind Aa on a phone (U11.3): closed, only Undo and Redo show and there is no "›"; Aa opens the whole strip, which is what this checks.
-    eq(await pg.evaluate(() => { const m = document.querySelector(".fmt-more"); return !!m && !m.hidden; }), false, "the closed strip has no more button");
+    // The whole row shows on a phone with no tap (the dock): there is no Aa button, and the row scrolls sideways under a "›".
+    eq(await pg.locator("#fmt-aa").count(), 0, "there is no Aa button");
     await waitFor(() => pg.evaluate(() => performance.getEntriesByType("resource").some((r) => /\/js\/phone\./.test(r.name))), "the phone script", 8000);
-    await pg.locator("#fmt-aa").tap();
     await waitFor(() => pg.evaluate(() => { const m = document.querySelector(".fmt-more"); return !!m && !m.hidden; }), "the more button to show", 8000);
     // The part of each button the bar shows (the track clips the rest) must not reach under the "›".
     const hits = await pg.evaluate(() => {
@@ -70,9 +69,9 @@ for (const w of [1280, 390]) {
     const { ctx, pg } = await session({ viewport: { width: w, height: 800 } }, "entry");
     await pg.goto(`${kit.base()}/p/${book.slug}/d/${chapter.id}`);
     await pg.waitForSelector(".scriobh-prose");
-    await pg.evaluate(() => window.scriobh.inspector.open("compendium", true));
-    await pg.locator("#ipanel-compendium [hx-get*='new='], #lk-main [hx-get*='new=']").first().waitFor({ timeout: 10000 });
-    await pg.locator("#ipanel-compendium [hx-get*='new='], #lk-main [hx-get*='new=']").first().click();
+    await pg.evaluate(() => window.scriobh.inspector.open("canon", true));
+    await pg.locator("#ipanel-canon [hx-get*='new='], #lk-main [hx-get*='new=']").first().waitFor({ timeout: 10000 });
+    await pg.locator("#ipanel-canon [hx-get*='new='], #lk-main [hx-get*='new=']").first().click();
     await pg.locator(".lk-newform .radio").first().waitFor({ timeout: 8000 });
     await sleep(300);
     const rows = await pg.locator(".lk-newform .radio").evaluateAll((els) => els.map((e) => {
@@ -102,8 +101,8 @@ await kit.test("Continue where you left off puts the caret back where it was lef
   }, at);
   await sleep(300);
   await pg.goto(`${kit.base()}/`);
-  await pg.locator("a.continue").waitFor({ timeout: 10000 });
-  await pg.locator("a.continue").click();
+  await pg.locator(".under .cont a").waitFor({ timeout: 10000 });
+  await pg.locator(".under .cont a").click();
   await pg.waitForURL(/\/d\//);
   await waitFor(() => pg.evaluate(() => !!(window.scriobh && window.scriobh.write && window.scriobh.write.editor && window.scriobh.write.editor.view)), "the editor again", 10000);
   const head = await waitFor(async () => {

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/mentions"
@@ -18,7 +18,7 @@ import (
 	"github.com/crueber/scriobh/internal/testutil"
 )
 
-// h is a small world: one Compendium (people and places), one book that uses it.
+// h is a small world: one Canon (people and places), one book that uses it.
 type h struct {
 	t                               *testing.T
 	d                               *db.DB
@@ -39,7 +39,7 @@ func newH(t *testing.T) *h {
 	x := &h{t: t, d: d, reg: reg, ctx: context.Background(),
 		owner: person(ops.RoleWriter, "owner@t.local"), editor: person(ops.RoleWriter, "editor@t.local"),
 		reader: person(ops.RoleReader, "reader@t.local"), stranger: person(ops.RoleWriter, "stranger@t.local")}
-	x.cid = x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Bible"}).(compendiums.Item).Item.ID
+	x.cid = x.call(x.owner, "canon.create", canons.CreateIn{Name: "Bible"}).(canons.Item).Item.ID
 	for _, k := range []string{"born", "died"} {
 		x.call(x.owner, "entity.field.set", entities.FieldSetIn{ID: x.cid, Kind: "character", Key: k, Type: "date"})
 	}
@@ -52,7 +52,7 @@ func newH(t *testing.T) *h {
 	x.dublin = ent("place", "Dublin", nil)
 	x.cork = ent("place", "Cork", nil)
 	x.pid = x.call(x.owner, "project.create", projects.CreateIn{Title: "Book"}).(projects.Item).Item.ID
-	x.call(x.owner, "project.compendium.set", compendiums.SetIn{ID: x.pid, CompendiumID: x.cid})
+	x.call(x.owner, "project.canon.set", canons.SetIn{ID: x.pid, CanonID: x.cid})
 	return x
 }
 
@@ -94,7 +94,7 @@ func (x *h) count(q string, args ...any) int {
 	return n
 }
 
-// ev creates an event in the Compendium.
+// ev creates an event in the Canon.
 func (x *h) ev(title, date, end string, loc string, people ...string) timeline.Event {
 	x.t.Helper()
 	in := timeline.CreateIn{ID: x.cid, Title: title, StoryDate: date, StoryDateEnd: end, Location: loc}
@@ -134,8 +134,8 @@ func (x *h) projectMember(p ops.Principal, role string) {
 	x.exec(`INSERT INTO project_members(project_id, user_id, role, created_at) VALUES (?,?,?,?)`, x.pid, p.UserID, role, db.Now())
 }
 
-func (x *h) compendiumMember(p ops.Principal, role string) {
-	x.exec(`INSERT INTO compendium_members(compendium_id, user_id, role, created_at) VALUES (?,?,?,?)`, x.cid, p.UserID, role, db.Now())
+func (x *h) canonMember(p ops.Principal, role string) {
+	x.exec(`INSERT INTO canon_members(canon_id, user_id, role, created_at) VALUES (?,?,?,?)`, x.cid, p.UserID, role, db.Now())
 }
 
 func str(s string) *string { return &s }

@@ -201,7 +201,8 @@ var (
 )
 
 // modChordsByFile is every Control or Command chord a script tests for, found on one line (the way every handler writes it), by
-// file. share.js is the page a share link opens, which has no header, palette or window, and its Mod+P is that page's print; the
+// file. share.js is the page a share link opens, which has no header, palette or window, and its Mod+P is that page's print (and share-suggest.js,
+// its suggest composer, sends with Mod+Enter); the
 // editor's own synthetic Mod+K (format.js) is marked // chord-ok.
 func modChordsByFile(t *testing.T) map[string]map[string]bool {
 	t.Helper()
@@ -214,7 +215,7 @@ func modChordsByFile(t *testing.T) map[string]map[string]bool {
 	}
 	n := 0
 	for name, src := range scripts(t) {
-		if name == "share.js" {
+		if name == "share.js" || name == "share-suggest.js" {
 			continue
 		}
 		for _, line := range strings.Split(src, "\n") {
@@ -240,9 +241,14 @@ func modChordsByFile(t *testing.T) map[string]map[string]bool {
 				if len([]rune(key)) == 1 {
 					key = strings.ToUpper(key)
 				}
+				// an arrow is the registry's Up, Down, Left or Right
+				key = strings.TrimPrefix(key, "Arrow")
 				c := "Mod+" + key
+				if strings.Contains(chain, " && e.altKey") {
+					c = "Mod+Alt+" + key
+				}
 				if strings.Contains(chain, " && e.shiftKey") {
-					c = "Mod+Shift+" + key
+					c = strings.TrimSuffix(c, key) + "Shift+" + key
 				}
 				if !notBound[name+" "+c] {
 					add(name, c)
@@ -266,8 +272,8 @@ func modChordsByFile(t *testing.T) map[string]map[string]bool {
 // The groups of the registry that document each file's Control and Command chords. A chord a file listens for must be a row of one
 // of its groups, not just of any group: Mod+Enter in boards.js is saving a card, not a scene break.
 var modGroups = map[string][]string{
-	"rules.js": {"write", "undo"}, "doc.js": {"write"}, "aichat.js": {"ai"}, "tree.js": {"chapters"}, "palette.js": {"app", "chapters"},
-	"outline.js": {"outline"}, "boards.js": {"cards"}, "review.js": {"read"}, "suggest.js": {"read"},
+	"rules.js": {"write", "undo"}, "doc.js": {"write", "chapters"}, "aichat.js": {"ai"}, "tree.js": {"chapters"}, "edges.js": {"edges"}, "palette.js": {"app", "chapters"},
+	"outline.js": {"outline"}, "boards.js": {"cards"}, "choose.js": {"cards"}, "review.js": {"read"}, "suggest.js": {"read"},
 }
 
 func groupChords(groups ...string) map[string]bool {
@@ -318,7 +324,7 @@ func TestEveryModChordIsDocumentedAndEveryDocumentedOneExists(t *testing.T) {
 // The keys the per-page handlers test, by the file, and the groups of the registry that document them. Arrow keys, Home, End,
 // Enter, Escape and Tab are not checked one by one (they are how every list works); every other named key and every letter is.
 var pageFiles = map[string][]string{
-	"tree.js": {"tree"}, "outline.js": {"outline"}, "boards.js": {"cards", "status"}, "timeline.js": {"timeline"}, "research.js": {"research"},
+	"tree.js": {"tree"}, "outline.js": {"outline"}, "boards.js": {"cards", "status"}, "hand.js": {"cards", "status"}, "choose.js": {"cards"}, "timeline.js": {"timeline"}, "braid.js": {"timeline"}, "research.js": {"research"},
 	"read.js": {"read"}, "review.js": {"read"}, "ai.js": {"ai"},
 }
 
@@ -332,6 +338,7 @@ var elsewhere = map[string]string{
 	"share.js [":            "the share-link page: no header, palette or window (its keys are the reading view's)",
 	"share.js ]":            "the share-link page",
 	"share.js C":            "the share-link page",
+	"share.js S":            "the share-link page: Suggest a change, beside C (its keys are the reading view's)",
 	"share.js P":            "the share-link page",
 }
 
@@ -431,9 +438,9 @@ func TestThePerPageHandlersKeysAreDocumented(t *testing.T) {
 	}
 	// the other way: a key with no modifier that a row documents, other than the arrows, Home, End, Enter, Esc, Tab and A to Z, is
 	// tested by a file of the group (an Alt+Shift chord is claimed, which TestEveryChordIsDocumented checks)
-	generic := map[string]bool{"Up": true, "Down": true, "Left": true, "Right": true, "Home": true, "End": true, "Enter": true, "Esc": true, "Tab": true, "Letter": true}
+	generic := map[string]bool{"Up": true, "Down": true, "Left": true, "Right": true, "Home": true, "End": true, "Enter": true, "Esc": true, "Tab": true, "Letter": true, "Space": true}
 	for _, e := range Entries {
-		if e.Group == "write" || e.Group == "undo" || e.Group == "alts" || e.Group == "chapters" || e.Group == "app" || e.Group == "timeline" {
+		if e.Group == "write" || e.Group == "undo" || e.Group == "alts" || e.Group == "chapters" || e.Group == "edges" || e.Group == "app" || e.Group == "timeline" {
 			continue
 		}
 		for _, c := range append(append([]string{}, e.Keys...), e.MacKeys...) {
@@ -547,7 +554,7 @@ func TestAriaKeyshortcutsNeverSayMod(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(repo, "web/templates/*.html"))
 	more, _ := filepath.Glob(filepath.Join(repo, "web/templates/partials/*.html"))
 	re := regexp.MustCompile(`aria-keyshortcuts="((?:\{\{[^}]*\}\}|[^"])*)"`) // a template action has quotes of its own
-	idRe := regexp.MustCompile(`\{\{keys "([a-z0-9_]+)"\}\}`)
+	idRe := regexp.MustCompile(`\{\{(keys|ariaKeys) "([a-z0-9_]+)"\}\}`)
 	n := 0
 	for _, f := range append(files, more...) {
 		b, err := os.ReadFile(f)
@@ -560,10 +567,13 @@ func TestAriaKeyshortcutsNeverSayMod(t *testing.T) {
 				t.Errorf("%s: aria-keyshortcuts=%q says Mod", filepath.Base(f), m[1])
 			}
 			for _, id := range idRe.FindAllStringSubmatch(m[1], -1) {
-				e, ok := ByID(id[1])
+				e, ok := ByID(id[2])
 				if !ok {
-					t.Errorf("%s: aria-keyshortcuts names the unknown entry %s", filepath.Base(f), id[1])
+					t.Errorf("%s: aria-keyshortcuts names the unknown entry %s", filepath.Base(f), id[2])
 					continue
+				}
+				if id[1] == "ariaKeys" {
+					continue // AriaKeys writes Mod as Control and Meta
 				}
 				for _, c := range e.Keys {
 					if strings.Contains(c, "Mod") {

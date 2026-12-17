@@ -26,7 +26,8 @@ const origFinish = kit.finish;
 kit.finish = async (n) => { await server.stop().catch(() => {}); return origFinish(n); };
 
 let book, doc, remoteId;
-const page = () => `${base()}/p/${book.slug}/git`;
+const page = () => `${base()}/p/${book.slug}/git`; // Status
+const remotesPage = () => `${page()}?view=remotes`; // the setup, the settings and the rest
 const live = () => pg.locator("#git-live");
 const headline = async () => (await pg.locator("#git-headline").innerText()).trim();
 const mirrorReady = async () => {
@@ -106,20 +107,21 @@ await kit.test("add a remote: the deploy key is shown with a copy button and the
   await pg.getByRole("button", { name: "Add the remote" }).click();
   await pg.waitForURL(/saved=created/);
   ok(await pg.getByText("The remote is added. Finish the steps under Setup.").isVisible(), "the confirmation");
-  ok(/Not ready yet/.test(await headline()), "the banner says not ready: " + (await headline()));
   const key = (await pg.locator("#git-pubkey").innerText()).trim();
   ok(/^ssh-ed25519 /.test(key), "the public key is shown: " + key.slice(0, 30));
   ok(await pg.getByRole("button", { name: "Copy the key" }).isVisible(), "the copy button appears with script");
   ok(!(await pg.content()).includes("PRIVATE KEY"), "no private key anywhere");
   const items = await pg.locator(".steps li").evaluateAll((l) => l.map((x) => x.dataset.done));
   eq(items.join(), "true,false", "the key is made, the host key is not accepted");
+  await pg.goto(page());
+  ok(/Not ready yet/.test(await headline()), "Status says not ready: " + (await headline()));
   remoteId = (await remote()).id;
   await server.control("POST", "/authorize", { public_key: key });
 });
 
 await kit.test("scan the host key, compare it, accept it; the box must be ticked", async () => {
   kit.allowed = [/status of 422/];
-  await pg.goto(page());
+  await pg.goto(remotesPage());
   await pg.getByRole("button", { name: "Scan the host key" }).click();
   const fp = (await server.info()).host_keys[0].fingerprint;
   await waitFor(async () => (await pg.locator(".fingerprints").innerText()).includes(fp), "the scan to show the host's fingerprint");
@@ -141,7 +143,7 @@ await kit.test("scan the host key, compare it, accept it; the box must be ticked
 });
 
 await kit.test("test the connection: it works, and the repository is empty", async () => {
-  await pg.goto(page());
+  await pg.goto(remotesPage());
   await pg.getByRole("button", { name: "Test the connection" }).click();
   await pg.getByText("The connection works.").waitFor();
   ok(/empty/i.test(await pg.locator("#test").innerText()), "it says the repository is empty");
@@ -242,7 +244,7 @@ await kit.test("import the repository through the remote as a new project (a rea
 });
 
 await kit.test("the remote's settings can be saved as they are, and changed", async () => {
-  await pg.goto(page());
+  await pg.goto(remotesPage());
   await pg.locator("#settings").getByRole("button", { name: "Save", exact: true }).click();
   await pg.waitForURL(/saved=settings/);
   await waitIdle();
@@ -270,7 +272,7 @@ await kit.test("the remote's settings can be saved as they are, and changed", as
 });
 
 await kit.test("a failed connection test is a result with advice, and the key can be authorised again", async () => {
-  const key = (await pg.goto(page()), (await pg.locator("#git-pubkey").innerText()).trim());
+  const key = (await pg.goto(remotesPage()), (await pg.locator("#git-pubkey").innerText()).trim());
   const fp = (await remote()).key_fingerprint;
   await server.control("POST", "/deauthorize", { fingerprint: fp });
   await pg.getByRole("button", { name: "Test the connection" }).click();
@@ -289,6 +291,7 @@ await kit.test("a changed host key stops the push and is shown as a hard warning
   await waitFor(async () => { const s = (await remote()).status; return s.state === "blocked" && s.last_error_code === "host_key_changed"; }, "the push to be blocked", 30000);
   await pg.goto(page());
   ok(/host key of .* has changed/.test(await headline()), "the banner: " + (await headline()));
+  await pg.goto(remotesPage());
   await pg.getByRole("button", { name: "Scan again" }).click();
   await pg.getByText("The host key has changed.").waitFor();
   ok((await pg.locator(".banner-danger").getAttribute("role")) === "alert", "the warning is an alert");
@@ -352,7 +355,7 @@ await kit.test("while a push runs the page asks every few seconds, redraws in pl
 await kit.test("changing the address says what it removes, then walks the owner through setting up again", async () => {
   kit.allowed = [/status of 422/];
   await server.control("POST", "/repos", { name: "book2" });
-  await pg.goto(page());
+  await pg.goto(remotesPage());
   await pg.locator("#address summary").click();
   // Without the tick the browser refuses, and the server does too.
   const none = await pg.evaluate(async ([id, rid, url, csrf]) => { const r = await fetch(`/ui/projects/${id}/git/address`, { method: "POST", headers: { "X-CSRF-Token": csrf, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ remote_id: rid, url }) }); return r.redirected && /role="alert"/.test(await r.text()) ? 422 : r.status; }, [book.id, (await remote()).id, server.sshUrl("book2"), await pg.locator('meta[name="csrf-token"]').getAttribute("content")]);
@@ -387,6 +390,7 @@ await kit.test("switch pushing off and on, change the address (with the warning)
   await pg.getByRole("button", { name: "Switch pushing on" }).click();
   await pg.waitForURL(/saved=enabled/);
   // The address form says what it will remove before it is saved, and refuses without the tick.
+  await pg.goto(remotesPage());
   await pg.locator("#address summary").click();
   ok(/removed/.test(await pg.locator("#address").innerText()), "the warning is on the form");
   // Remove the remote.

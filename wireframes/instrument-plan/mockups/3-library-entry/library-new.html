@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library · Scríobh</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section library">
+<header class="bar">
+  <a class="word back" href="library.html">Scr<i>í</i>obh</a>
+  <nav><a href="#" aria-current="page">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a><a href="#">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="acct">I</span></div>
+</header>
+<main class="stage">
+  <div class="shelfwrap lib">
+    <h1 style="position:absolute;left:-9999px">Library</h1>
+    <div class="viewrow"><nav class="words" aria-label="Library views"><a href="#" aria-current="page">Your work</a><a href="#">Archived</a><a href="#">Trash</a></nav><div class="acts"><a class="qlink" href="#">Import a manuscript</a><a class="qlink" href="#">New book <kbd>N</kbd></a></div></div><div class="shelf tight" role="list">
+      <a class="book face c1" role="listitem" href="#" aria-label="The Long Slack, a novel by Ione Calderwick">
+        <span><span class="t">The Long Slack</span><span class="by" style="display:block">Ione Calderwick</span></span>
+        <span class="k" style="display:block">A novel</span>
+      </a>
+      <a class="book s c2" role="listitem" href="#" style="width:92px;height:404px" aria-label="Hedgerow, a short story, pinned">
+        <i class="pin" title="Pinned"></i>
+        <span class="spine"><span class="t">Hedgerow</span><span class="k">Short story</span></span>
+      </a>
+      <a class="book s c4 locked" role="listitem" href="#" style="width:84px;height:366px" aria-label="The Winter Ledger, a novella. Needs a passphrase.">
+        <span class="spine"><svg class="lockmark" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span class="t">The Winter Ledger</span><span class="k">Novella</span></span>
+      </a>
+      <span class="lying">
+        <a class="lyb c5" href="#" style="width:322px"><b>Notes from the Tidal Flats</b><i>Essay</i></a>
+      </span>
+      <a class="book new" role="listitem" href="#" style="height:300px" aria-label="A new book"><svg viewBox="0 0 18 18"><path d="M9 3v12M3 9h12"/></svg><span class="t">A new book</span></a>
+    </div><div class="under">
+      <p class="cont"><span class="caps" style="display:block;margin-bottom:6px">Continue where you left off</span><a href="#">The Long Slack, at The Gauge</a><span class="sub2">You were last here on Tuesday evening.</span></p>
+      <p class="pinned" style="text-align:right"><i></i>Pinned: Hedgerow<br><span style="display:inline-block;margin-top:8px">The Winter Ledger needs a passphrase. <a class="link" href="#">Unlock</a></span></p>
+    </div><div class="flat">
+      <a class="lb now c1" href="#"><span class="t">The Long Slack</span><span class="k">Novel</span><span class="mo" aria-hidden="true">···</span></a>
+      <a class="lb i1 c2" href="#"><i class="pn"></i><span class="t">Hedgerow</span><span class="k">Short story</span><span class="mo" aria-hidden="true">···</span></a>
+      <a class="lb i2 c4 locked" href="#"><svg class="lockmark" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span class="t" style="margin-right:auto">The Winter Ledger</span><span class="k">Novella</span></a>
+      <a class="lb i4 c5" href="#"><span class="t">Notes from the Tidal Flats</span><span class="k">Essay</span><span class="mo" aria-hidden="true">···</span></a>
+      <a class="lb newb" href="#"><span class="t">A new book</span></a>
+      <p class="cont">Continue where you left off: <a href="#">The Long Slack, at The Gauge</a>.<small>You were last here on Tuesday evening.</small></p>
+      <p class="pinned"><i></i>Pinned: Hedgerow</p>
+      <p class="pinned" style="margin-top:10px">The Winter Ledger needs a passphrase. <a class="link" href="#">Unlock</a></p>
+    </div>
+    <p class="mock-cap">The new book sheet over the shelf. Same six fields as today (title, kind, language, author, word goal, cover colour). The cover colour is the spine you will see; the kit has six book colours, the app offers eight (see kit requests). Phone: the sheet rises from the bottom.</p>
+  </div>
+</main>
+<div class="scrim"></div>
+<div class="sheet" role="dialog" aria-labelledby="nb">
+  <a class="x" href="#">Esc</a>
+  <span class="caps">New book</span>
+  <h2 id="nb">What are you starting?</h2>
+  <label class="f" style="margin-top:14px"><span class="caps">Title</span><span class="in focus"><span class="ph">The working title</span><span class="caret"></span></span></label>
+  <div class="row2">
+    <label class="f"><span class="caps">Kind</span><span class="select"><span class="in">Novel</span></span></label>
+    <label class="f"><span class="caps">Language</span><span class="in">en</span></label>
+  </div>
+  <label class="f"><span class="caps">Author</span><span class="in">Ione Calderwick</span></label>
+  <label class="f"><span class="caps">Word goal <span style="text-transform:none;letter-spacing:0;font-size:12px">optional</span></span><span class="in short"><span class="ph">80,000</span></span></label>
+  <div class="f" style="margin-bottom:6px"><span class="caps">Cover colour</span>
+    <div class="chips" role="radiogroup" aria-label="Cover colour">
+      <span class="chip c1 on" title="Moss"></span><span class="chip c2" title="Olive"></span><span class="chip c3" title="Ochre"></span><span class="chip c4" title="Plum"></span><span class="chip c5" title="Harbour"></span><span class="chip c6" title="Rust"></span>
+    </div></div>
+  <div class="foot"><span class="left"><kbd>↵</kbd> to create</span><a class="btn" href="#">Cancel</a><a class="btn primary" href="#">Create book</a></div>
+</div>
+</body>
+</html>

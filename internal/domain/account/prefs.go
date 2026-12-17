@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/crueber/scriobh/internal/db"
 	"github.com/crueber/scriobh/internal/i18n"
@@ -61,10 +62,11 @@ var lineHeights = func() []string {
 }()
 
 // The named themes. The first of each list is the default and is drawn by app.css; the others are in
-// themes.css. internal/server holds the labels and browser colours and a test keeps both lists in step.
+// themes.css. High contrast is one choice that both lists hold: its light and its dark are drawn by the same name.
+// internal/server holds the labels and browser colours and a test keeps both lists in step.
 var (
-	LightThemes = []string{"paper", "sepia"}
-	DarkThemes  = []string{"ink", "slate", "moss"}
+	LightThemes = []string{"paper", "sepia", "contrast"}
+	DarkThemes  = []string{"ink", "slate", "moss", "contrast"}
 )
 
 // prefSpecs is the allowlist (F-005, F-287). The pages read these values as
@@ -90,6 +92,29 @@ var prefSpecs = map[string]pref{
 	// F-508: the gentle in-app nudges of the writing studio ("450 words to go today"). On by default and quiet: at most
 	// a few a day, none twice (internal/domain/studio). Off means the dashboard offers none.
 	"studio.nudges": {"true", oneOf("true", "false")},
+}
+
+// ModePrefix starts the key of a book's view mode (F-1369): "view.mode.<projectID>" is "write" or "edit", one per person per book. It is the one
+// preference whose key is made, not listed, so it has its own rule: the suffix must look like a project's id, which keeps the key space a
+// person can fill to their own books' worth of short rows.
+const ModePrefix = "view.mode."
+
+var modePref = pref{"write", oneOf("write", "edit")}
+
+// specOf is the rule for a key: a listed preference, or a book's view mode.
+func specOf(k string) (pref, bool) {
+	if spec, ok := prefSpecs[k]; ok {
+		return spec, true
+	}
+	if id, ok := strings.CutPrefix(k, ModePrefix); ok && len(id) >= 5 && len(id) <= 64 {
+		for _, r := range id {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
+				return pref{}, false
+			}
+		}
+		return modePref, true
+	}
+	return pref{}, false
 }
 
 // language accepts a tag the message catalogue can show and stores the catalogue's own spelling of it.
@@ -137,7 +162,7 @@ func Prefs(ctx context.Context, d *db.DB, userID string) map[string]string {
 		if rows.Scan(&k, &v) != nil {
 			continue
 		}
-		if spec, ok := prefSpecs[k]; ok {
+		if spec, ok := specOf(k); ok {
 			if canon, ok := spec.check(v); ok {
 				out[k] = canon
 			}
@@ -153,7 +178,7 @@ type PrefsOut struct {
 
 // SetPrefsIn sets one or more preferences.
 type SetPrefsIn struct {
-	Items map[string]string `json:"items" desc:"Preference key to value. Every value is a string, numbers included (\"19\"). Keys: theme, theme_light, theme_dark, editor_font, editor_size, editor_measure, editor_line_height, reduced_motion, autosave_ms, show_word_count, density, typewriter, focus_dim, language (the interface's language tag, such as en), presence.share (\"true\" to show others which projects you have open and see who else does; \"false\" by default). One bad key or value fails the whole call."`
+	Items map[string]string `json:"items" desc:"Preference key to value. Every value is a string, numbers included (\"19\"). Keys: theme, theme_light, theme_dark, editor_font, editor_size, editor_measure, editor_line_height, reduced_motion, autosave_ms, show_word_count, density, typewriter, focus_dim, language (the interface's language tag, such as en), presence.share (\"true\" to show others which projects you have open and see who else does; \"false\" by default), view.mode.<projectID> (which view of that book's chapter page you use: \"write\" by default, or \"edit\" for the editing view; one key for each book). One bad key or value fails the whole call."`
 }
 
 // Validate checks every key and value and normalises them. It names the first
@@ -169,7 +194,7 @@ func (in *SetPrefsIn) Validate() error {
 	sort.Strings(keys)
 	clean := make(map[string]string, len(in.Items))
 	for _, k := range keys {
-		spec, ok := prefSpecs[k]
+		spec, ok := specOf(k)
 		if !ok {
 			return ops.Invalid(k, "Unknown preference.")
 		}

@@ -19,6 +19,7 @@
     if (v === on) return;
     var was = where();
     on = v;
+    if (v && S.edges) S.edges.hide(); // the bar that arrived with the chapter goes: this mode has its own way to bring it in
     body.classList.toggle("focus-mode", v);
     doc.cookie = v ? "scriobh_focus=1; path=/; samesite=lax" : "scriobh_focus=; path=/; max-age=0; samesite=lax";
     win.scrollBy(0, where() - was); // the header is gone or back: the text stays where it was on the screen

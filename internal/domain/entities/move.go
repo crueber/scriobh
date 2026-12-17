@@ -12,22 +12,22 @@ import (
 	"sync"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/ops"
 	"github.com/crueber/scriobh/internal/text"
 )
 
-// Moving entities from one Compendium to another (F-478): the engine behind compendium.merge and compendium.split.
+// Moving entities from one Canon to another (F-478): the engine behind canon.merge and canon.split.
 //
 // An entity keeps its id when it moves, so everything that names it by id follows with no rewrite: its aliases, its
 // mentions, a project's override of it and a project's link to it, a scene's point of view or place, the older ids
-// that were merged into it. What does not follow by itself is what carries its own Compendium id or a same-Compendium
+// that were merged into it. What does not follow by itself is what carries its own Canon id or a same-Canon
 // rule, and each of those has one decision, below, reported in the plan:
 //
 //	entity name and aliases    a clash with a name or alias of the target needs the caller's choice, per entity: rename it,
 //	                           merge it into the entity it clashes with (entity.merge's rules, across the two), drop its
 //	                           clashing aliases, or leave it where it is
-//	entity_relations           both ends move: it moves with them. One end only: it would join two Compendiums, so it is
+//	entity_relations           both ends move: it moves with them. One end only: it would join two Canons, so it is
 //	                           refused, or (crossing=drop) dropped and kept in the before-state
 //	timeline events            an event whose people all move moves with them; one that only some of its people move
 //	                           stays, and the moved people are taken off it (crossing=drop) or the move is refused; an
@@ -94,7 +94,7 @@ type MoveItem struct {
 	Dropped   []string   `json:"aliases_dropped,omitempty"`
 	Clashes   []Clash    `json:"clashes,omitempty" desc:"What it runs into in the target. Needs a resolution unless it is empty."`
 	Choice    string     `json:"choice,omitempty" desc:"The resolution given, if any."`
-	Merge     *MergePlan `json:"merge_plan,omitempty" desc:"For a merge: entity.merge's plan, across the two Compendiums."`
+	Merge     *MergePlan `json:"merge_plan,omitempty" desc:"For a merge: entity.merge's plan, across the two Canons."`
 }
 
 // CrossRelation is a relationship between a moving entity and one that stays.
@@ -124,7 +124,7 @@ type ProjectEffect struct {
 	Follow        string `json:"follow,omitempty" desc:"With follow_projects: reference added (the caller owns it), or why not."`
 }
 
-// KeyPin is a live API key pinned to the source Compendium.
+// KeyPin is a live API key pinned to the source Canon.
 type KeyPin struct {
 	KeyID string `json:"key_id"`
 	Name  string `json:"name"`
@@ -142,7 +142,7 @@ type MovePlan struct {
 	FollowProjects bool   `json:"follow_projects"`
 
 	Items      []MoveItem `json:"items"`
-	Moving     int        `json:"moving" desc:"Entities that change Compendium (moved, renamed or merged)."`
+	Moving     int        `json:"moving" desc:"Entities that change Canon (moved, renamed or merged)."`
 	Staying    int        `json:"staying" desc:"Entities left in the source, by choice."`
 	Collisions int        `json:"collisions" desc:"Entities whose name or alias is used in the target."`
 	Unresolved []string   `json:"unresolved" desc:"Entity ids that need a resolution. A real move is refused while this is not empty."`
@@ -163,12 +163,12 @@ type MovePlan struct {
 	LinksFollowing int `json:"links_following" desc:"Project links to moved entities: they follow."`
 	OverridesKept  int `json:"overrides_following" desc:"Overrides of moved entities: they follow."`
 	SceneRefs      int `json:"scene_refs" desc:"Scenes whose point of view or place is a moved entity: unchanged."`
-	MentionRows    int `json:"mention_rows" desc:"Mention index rows for moved entities; the index of every project that uses either Compendium is rescanned."`
+	MentionRows    int `json:"mention_rows" desc:"Mention index rows for moved entities; the index of every project that uses either Canon is rescanned."`
 	Redirects      int `json:"redirects_following" desc:"Older merged ids that lead to a moved entity: they follow."`
 	TrashedStaying int `json:"trashed_staying" desc:"Trashed entities of the source: not moved."`
 
 	Projects       []ProjectEffect `json:"projects"`
-	HiddenProjects int             `json:"hidden_projects" desc:"Projects that use either Compendium which the caller cannot open: counted, not named."`
+	HiddenProjects int             `json:"hidden_projects" desc:"Projects that use either Canon which the caller cannot open: counted, not named."`
 	Keys           []KeyPin        `json:"keys" desc:"Live API keys pinned to the source: the caller's are named."`
 	HiddenKeys     int             `json:"hidden_keys"`
 
@@ -189,7 +189,7 @@ func (p *MovePlan) fingerprint() string {
 // ---- planning -----------------------------------------------------------------------------------------------
 
 type moveState struct {
-	moving   []*moveEntity // entities that change Compendium, in id order
+	moving   []*moveEntity // entities that change Canon, in id order
 	byID     map[string]*moveEntity
 	movingID map[string]bool // ids that leave the source (moved, renamed or merged)
 	crossRel []string        // relation ids to drop
@@ -252,15 +252,15 @@ func countIn(ctx context.Context, q Querier, query string, ids []string) (int, e
 	return total, nil
 }
 
-type compInfo struct {
+type canonInfo struct {
 	name    string
 	trashed bool
 }
 
-func loadComp(ctx context.Context, q Querier, id string) (compInfo, bool) {
-	var ci compInfo
+func loadComp(ctx context.Context, q Querier, id string) (canonInfo, bool) {
+	var ci canonInfo
 	var trashed sql.NullString
-	if err := q.QueryRowContext(ctx, `SELECT name, trashed_at FROM compendiums WHERE id = ? AND deleted_at IS NULL`, id).Scan(&ci.name, &trashed); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT name, trashed_at FROM canons WHERE id = ? AND deleted_at IS NULL`, id).Scan(&ci.name, &trashed); err != nil {
 		return ci, false
 	}
 	ci.trashed = trashed.Valid
@@ -268,10 +268,10 @@ func loadComp(ctx context.Context, q Querier, id string) (compInfo, bool) {
 }
 
 // PlanMove works out the move without writing. q is a read transaction for a preview and the writer's transaction
-// for a real move. The caller must already hold owner access to both Compendiums (checked again here).
+// for a real move. The caller must already hold owner access to both Canons (checked again here).
 func PlanMove(c *ops.Ctx, q Querier, in MoveIn) (*MovePlan, *moveState, error) {
 	if in.SourceID == in.TargetID {
-		return nil, nil, ops.Invalid("into_id", "A Compendium cannot be merged into itself.")
+		return nil, nil, ops.Invalid("into_id", "A Canon cannot be merged into itself.")
 	}
 	virtual := in.TargetID == ""
 	need := []string{in.SourceID, in.TargetID}
@@ -279,28 +279,28 @@ func PlanMove(c *ops.Ctx, q Querier, in MoveIn) (*MovePlan, *moveState, error) {
 		need = need[:1]
 	}
 	for _, id := range need {
-		role, ok := compaccess.Role(c, q, c.P.UserID, id)
+		role, ok := canonaccess.Role(c, q, c.P.UserID, id)
 		if !ok {
-			return nil, nil, ops.NotFound("compendium")
+			return nil, nil, ops.NotFound("canon")
 		}
-		if role != compaccess.Owner {
-			return nil, nil, ops.Forbidden("you must be the owner of both Compendiums to move entities between them")
+		if role != canonaccess.Owner {
+			return nil, nil, ops.Forbidden("you must be the owner of both Canons to move entities between them")
 		}
 	}
 	src, ok := loadComp(c, q, in.SourceID)
 	if !ok {
-		return nil, nil, ops.NotFound("compendium")
+		return nil, nil, ops.NotFound("canon")
 	}
-	dst := compInfo{name: in.NewName}
+	dst := canonInfo{name: in.NewName}
 	if !virtual {
 		if dst, ok = loadComp(c, q, in.TargetID); !ok {
-			return nil, nil, ops.NotFound("compendium")
+			return nil, nil, ops.NotFound("canon")
 		}
 	}
-	// The registry sees only the Compendium in the path; the other one and everything it holds are checked here, in the
+	// The registry sees only the Canon in the path; the other one and everything it holds are checked here, in the
 	// transaction that does the work.
 	if src.trashed || dst.trashed {
-		return nil, nil, ops.CompendiumInTrash()
+		return nil, nil, ops.CanonInTrash()
 	}
 	crossing, pins := in.Crossing, in.KeyPins
 	if crossing == "" {
@@ -319,7 +319,7 @@ func PlanMove(c *ops.Ctx, q Querier, in MoveIn) (*MovePlan, *moveState, error) {
 	// Which entities.
 	ids := in.EntityIDs
 	if len(ids) == 0 {
-		rows, err := q.QueryContext(c, `SELECT id FROM entities WHERE compendium_id = ? AND trashed_at IS NULL ORDER BY id LIMIT ?`, in.SourceID, MaxMoveEntities+1)
+		rows, err := q.QueryContext(c, `SELECT id FROM entities WHERE canon_id = ? AND trashed_at IS NULL ORDER BY id LIMIT ?`, in.SourceID, MaxMoveEntities+1)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -353,7 +353,7 @@ func PlanMove(c *ops.Ctx, q Querier, in MoveIn) (*MovePlan, *moveState, error) {
 	if len(ids) > MaxMoveEntities {
 		return nil, nil, ops.Invalid("entity_ids", fmt.Sprintf("One move takes at most %d entities. Move them in parts.", MaxMoveEntities))
 	}
-	if err := q.QueryRowContext(c, `SELECT count(*) FROM entities WHERE compendium_id = ? AND trashed_at IS NOT NULL`, in.SourceID).Scan(&p.TrashedStaying); err != nil {
+	if err := q.QueryRowContext(c, `SELECT count(*) FROM entities WHERE canon_id = ? AND trashed_at IS NOT NULL`, in.SourceID).Scan(&p.TrashedStaying); err != nil {
 		return nil, nil, err
 	}
 
@@ -363,7 +363,7 @@ func PlanMove(c *ops.Ctx, q Querier, in MoveIn) (*MovePlan, *moveState, error) {
 		e, err := load(c, q, in.SourceID, id)
 		if err != nil {
 			if ops.AsError(err).Code == ops.CodeNotFound {
-				return nil, nil, ops.Invalid("entity_ids", "One of the entities is not in the source Compendium.")
+				return nil, nil, ops.Invalid("entity_ids", "One of the entities is not in the source Canon.")
 			}
 			return nil, nil, err
 		}
@@ -525,11 +525,11 @@ func PlanMove(c *ops.Ctx, q Querier, in MoveIn) (*MovePlan, *moveState, error) {
 		return nil, nil, err
 	}
 	for _, t := range []struct{ key, query string }{
-		{"research_notes", `SELECT count(*) FROM research_notes WHERE compendium_id = ?`},
-		{"tags", `SELECT count(*) FROM tags WHERE compendium_id = ?`},
-		{"attachments", `SELECT count(*) FROM attachments WHERE compendium_id = ?`},
-		{"members", `SELECT count(*) FROM compendium_members WHERE compendium_id = ?`},
-		{"references", `SELECT count(*) FROM compendium_refs WHERE owner_kind = 'compendium' AND owner_id = ?`},
+		{"research_notes", `SELECT count(*) FROM research_notes WHERE canon_id = ?`},
+		{"tags", `SELECT count(*) FROM tags WHERE canon_id = ?`},
+		{"attachments", `SELECT count(*) FROM attachments WHERE canon_id = ?`},
+		{"members", `SELECT count(*) FROM canon_members WHERE canon_id = ?`},
+		{"references", `SELECT count(*) FROM canon_refs WHERE owner_kind = 'canon' AND owner_id = ?`},
 	} {
 		var n int
 		if err := q.QueryRowContext(c, t.query, in.SourceID).Scan(&n); err != nil {
@@ -583,7 +583,7 @@ func clashesWith(cl []Clash, word string) bool {
 func planRelations(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) error {
 	rows, err := q.QueryContext(c, `SELECT r.id, r.from_entity_id, r.to_entity_id, r.kind, f.name, t.name FROM entity_relations r
 		JOIN entities f ON f.id = r.from_entity_id JOIN entities t ON t.id = r.to_entity_id
-		WHERE r.compendium_id = ? ORDER BY r.id`, in.SourceID)
+		WHERE r.canon_id = ? ORDER BY r.id`, in.SourceID)
 	if err != nil {
 		return err
 	}
@@ -606,7 +606,7 @@ func planRelations(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState)
 		return err
 	}
 	if len(p.RelationsCrossing) > 0 && p.Crossing != "drop" {
-		p.Blocking = append(p.Blocking, fmt.Sprintf("%d relationships would join the two Compendiums: choose crossing=drop to drop them (kept in the before-state), or move both ends", len(p.RelationsCrossing)))
+		p.Blocking = append(p.Blocking, fmt.Sprintf("%d relationships would join the two Canons: choose crossing=drop to drop them (kept in the before-state), or move both ends", len(p.RelationsCrossing)))
 	}
 	return nil
 }
@@ -617,7 +617,7 @@ func planEvents(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) er
 		people    []string
 		loc       sql.NullString
 	}
-	rows, err := q.QueryContext(c, `SELECT id, title, location_entity_id FROM timeline_events WHERE compendium_id = ? ORDER BY id`, in.SourceID)
+	rows, err := q.QueryContext(c, `SELECT id, title, location_entity_id FROM timeline_events WHERE canon_id = ? ORDER BY id`, in.SourceID)
 	if err != nil {
 		return err
 	}
@@ -641,7 +641,7 @@ func planEvents(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) er
 	for _, e := range evs {
 		byEv[e.id] = e
 	}
-	prows, err := q.QueryContext(c, `SELECT p.event_id, p.entity_id FROM timeline_event_people p JOIN timeline_events e ON e.id = p.event_id WHERE e.compendium_id = ? ORDER BY p.event_id, p.entity_id`, in.SourceID)
+	prows, err := q.QueryContext(c, `SELECT p.event_id, p.entity_id FROM timeline_event_people p JOIN timeline_events e ON e.id = p.event_id WHERE e.canon_id = ? ORDER BY p.event_id, p.entity_id`, in.SourceID)
 	if err != nil {
 		return err
 	}
@@ -721,7 +721,7 @@ func planEvents(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) er
 		p.EventScenes = n
 	}
 	if len(p.EventsCrossing) > 0 && p.Crossing != "drop" {
-		p.Blocking = append(p.Blocking, fmt.Sprintf("%d timeline events would be split between the two Compendiums: choose crossing=drop to take the moved people off them (kept in the before-state), or move all of their people", len(p.EventsCrossing)))
+		p.Blocking = append(p.Blocking, fmt.Sprintf("%d timeline events would be split between the two Canons: choose crossing=drop to take the moved people off them (kept in the before-state), or move all of their people", len(p.EventsCrossing)))
 	}
 	return nil
 }
@@ -774,7 +774,7 @@ func planFieldDefs(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState)
 }
 
 func planProjects(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) error {
-	// Which projects use which Compendium, and how.
+	// Which projects use which Canon, and how.
 	type use struct{ source, target string } // how each is used: primary, reference or ""
 	uses := map[string]*use{}
 	add := func(query string, isSource bool, how string, args ...any) error {
@@ -807,10 +807,10 @@ func planProjects(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) 
 		id     string
 		source bool
 	}{{in.SourceID, true}, {in.TargetID, false}} {
-		if err := add(`SELECT id FROM projects WHERE compendium_id = ? AND deleted_at IS NULL`, t.source, "primary", t.id); err != nil {
+		if err := add(`SELECT id FROM projects WHERE canon_id = ? AND deleted_at IS NULL`, t.source, "primary", t.id); err != nil {
 			return err
 		}
-		if err := add(`SELECT owner_id FROM compendium_refs WHERE owner_kind = 'project' AND target_compendium_id = ?`, t.source, "reference", t.id); err != nil {
+		if err := add(`SELECT owner_id FROM canon_refs WHERE owner_kind = 'project' AND target_canon_id = ?`, t.source, "reference", t.id); err != nil {
 			return err
 		}
 	}
@@ -818,7 +818,7 @@ func planProjects(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) 
 	for _, m := range st.moving {
 		moveIDs = append(moveIDs, m.e.ID)
 	}
-	// Projects that link a moved entity (a cameo) see it whatever happens to the Compendiums.
+	// Projects that link a moved entity (a cameo) see it whatever happens to the Canons.
 	linked := map[string]map[string]bool{}
 	for _, ch := range chunks(moveIDs, moveChunk) {
 		rows, err := q.QueryContext(c, `SELECT project_id, entity_id FROM project_entity_links WHERE entity_id IN (`+inClause(len(ch))+`)`, anyArgs(ch)...)
@@ -907,7 +907,7 @@ func countInProject(ctx context.Context, q Querier, query, project string, ids [
 }
 
 func planKeys(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) error {
-	rows, err := q.QueryContext(c, `SELECT k.id, k.name, k.user_id FROM api_keys k WHERE k.compendium_id = ? AND k.revoked_at IS NULL
+	rows, err := q.QueryContext(c, `SELECT k.id, k.name, k.user_id FROM api_keys k WHERE k.canon_id = ? AND k.revoked_at IS NULL
 		AND (k.expires_at IS NULL OR k.expires_at > ?) ORDER BY k.id`, in.SourceID, db.Now())
 	if err != nil {
 		return err
@@ -928,7 +928,7 @@ func planKeys(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) erro
 		return err
 	}
 	if len(p.Keys)+p.HiddenKeys > 0 && p.KeyPins == "refuse" {
-		p.Blocking = append(p.Blocking, fmt.Sprintf("%d API keys are pinned to the source Compendium: choose key_pins=repoint (they then reach the target's other material too), or leave (they keep their pin to the source)", len(p.Keys)+p.HiddenKeys))
+		p.Blocking = append(p.Blocking, fmt.Sprintf("%d API keys are pinned to the source Canon: choose key_pins=repoint (they then reach the target's other material too), or leave (they keep their pin to the source)", len(p.Keys)+p.HiddenKeys))
 	}
 	return nil
 }
@@ -936,7 +936,7 @@ func planKeys(c *ops.Ctx, q Querier, in MoveIn, p *MovePlan, st *moveState) erro
 // ---- applying ----------------------------------------------------------------------------------------------------
 
 // Bundle is the before-state of a move: what it would take to put things back, in ids and the text that was
-// changed or dropped. It is kept in compendium_changes in the move's own transaction and returned to the caller.
+// changed or dropped. It is kept in canon_changes in the move's own transaction and returned to the caller.
 type Bundle struct {
 	Kind             string              `json:"kind"`
 	SourceID         string              `json:"source_id"`
@@ -1037,7 +1037,7 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 		_, err := tx.Exec(q, args...)
 		return err
 	}
-	// Stamps first: the projects of both Compendiums are rescanned whatever happens next; a worker sees the move and the
+	// Stamps first: the projects of both Canons are rescanned whatever happens next; a worker sees the move and the
 	// stamp or neither, because both are in this transaction.
 	before := map[string]bool{}
 	for _, cid := range []string{in.SourceID, in.TargetID} {
@@ -1057,7 +1057,7 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 		if err := tx.QueryRow(`SELECT from_entity_id, to_entity_id, kind, label, inverse_label, symmetric, notes, created_at FROM entity_relations WHERE id = ?`, id).Scan(&from, &to, &kind, &label, &inv, &sym, &notes, &created); err != nil {
 			return nil, nil, err
 		}
-		b.RelationsDropped = append(b.RelationsDropped, map[string]any{"id": id, "from": from, "to": to, "kind": kind, "label": label, "inverse_label": inv, "symmetric": sym == 1, "notes": notes, "created_at": created, "compendium_id": in.SourceID})
+		b.RelationsDropped = append(b.RelationsDropped, map[string]any{"id": id, "from": from, "to": to, "kind": kind, "label": label, "inverse_label": inv, "symmetric": sym == 1, "notes": notes, "created_at": created, "canon_id": in.SourceID})
 		if err := exec(`DELETE FROM entity_relations WHERE id = ?`, id); err != nil {
 			return nil, nil, err
 		}
@@ -1091,13 +1091,13 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 	}
 	// Relationships whose two ends both move belong to the target from here on.
 	for _, m := range st.moving {
-		if err := exec(`UPDATE entity_relations SET compendium_id = ? WHERE from_entity_id = ? AND compendium_id = ?`, in.TargetID, m.e.ID, in.SourceID); err != nil {
+		if err := exec(`UPDATE entity_relations SET canon_id = ? WHERE from_entity_id = ? AND canon_id = ?`, in.TargetID, m.e.ID, in.SourceID); err != nil {
 			return nil, nil, err
 		}
 	}
 	// Events whose people all move.
 	for _, ev := range st.events.moving {
-		if err := exec(`UPDATE timeline_events SET compendium_id = ?, revision = revision + 1, updated_at = ? WHERE id = ?`, in.TargetID, now, ev); err != nil {
+		if err := exec(`UPDATE timeline_events SET canon_id = ?, revision = revision + 1, updated_at = ? WHERE id = ?`, in.TargetID, now, ev); err != nil {
 			return nil, nil, err
 		}
 		b.EventsMoved = append(b.EventsMoved, ev)
@@ -1105,9 +1105,9 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 	// Field definitions the target lacks.
 	for _, d := range st.copyDefs {
 		var pos float64
-		_ = tx.QueryRow(`SELECT COALESCE(max(position), 0) + 65536 FROM entity_field_defs WHERE compendium_id = ? AND kind = ?`, in.TargetID, d.Kind).Scan(&pos)
+		_ = tx.QueryRow(`SELECT COALESCE(max(position), 0) + 65536 FROM entity_field_defs WHERE canon_id = ? AND kind = ?`, in.TargetID, d.Kind).Scan(&pos)
 		ch, _ := json.Marshal(d.Choices)
-		if err := exec(`INSERT INTO entity_field_defs(id, compendium_id, kind, key, label, type, choices_json, position, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+		if err := exec(`INSERT INTO entity_field_defs(id, canon_id, kind, key, label, type, choices_json, position, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
 			db.NewID("fld"), in.TargetID, d.Kind, d.Key, d.Label, d.Type, string(ch), pos, now); err != nil {
 			return nil, nil, err
 		}
@@ -1127,7 +1127,7 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 		switch m.item.Action {
 		case "merge":
 			// Into the target first under a key nothing can clash with, then merged by entity.merge's own steps.
-			if err := exec(`UPDATE entities SET compendium_id = ?, name_key = name_key || '~moving~' || id WHERE id = ?`, in.TargetID, e.ID); err != nil {
+			if err := exec(`UPDATE entities SET canon_id = ?, name_key = name_key || '~moving~' || id WHERE id = ?`, in.TargetID, e.ID); err != nil {
 				return nil, nil, err
 			}
 			b.Merged = append(b.Merged, BundleMerge{ID: e.ID, IntoID: m.mergeDst.ID, Snapshot: e, Plan: m.merge})
@@ -1140,18 +1140,18 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 			if e.SortName != "" {
 				sortKey = text.FoldTitle(e.SortName)
 			}
-			if err := exec(`UPDATE entities SET compendium_id = ?, name = ?, name_key = ?, sort_key = ?, revision = revision + 1, updated_at = ? WHERE id = ?`,
+			if err := exec(`UPDATE entities SET canon_id = ?, name = ?, name_key = ?, sort_key = ?, revision = revision + 1, updated_at = ? WHERE id = ?`,
 				in.TargetID, m.item.NewName, text.FoldTitle(m.item.NewName), sortKey, now, e.ID); err != nil {
 				return nil, nil, err
 			}
 			b.Moved = append(b.Moved, BundleEntity{ID: e.ID, Name: e.Name, NewName: m.item.NewName, Revision: e.Revision})
 		default:
-			if err := exec(`UPDATE entities SET compendium_id = ?, revision = revision + 1, updated_at = ? WHERE id = ?`, in.TargetID, now, e.ID); err != nil {
+			if err := exec(`UPDATE entities SET canon_id = ?, revision = revision + 1, updated_at = ? WHERE id = ?`, in.TargetID, now, e.ID); err != nil {
 				return nil, nil, err
 			}
 			b.Moved = append(b.Moved, BundleEntity{ID: e.ID, Name: e.Name, Revision: e.Revision})
 		}
-		if err := exec(`UPDATE entity_redirects SET compendium_id = ? WHERE to_id = ?`, in.TargetID, e.ID); err != nil {
+		if err := exec(`UPDATE entity_redirects SET canon_id = ? WHERE to_id = ?`, in.TargetID, e.ID); err != nil {
 			return nil, nil, err
 		}
 		if err := syncText(tx, e.ID); err != nil {
@@ -1160,7 +1160,7 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 	}
 	// Keys pinned to the source.
 	if p.KeyPins == "repoint" {
-		rows, err := tx.Query(`SELECT k.id, k.user_id FROM api_keys k WHERE k.compendium_id = ? AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?) ORDER BY k.id`, in.SourceID, db.Now())
+		rows, err := tx.Query(`SELECT k.id, k.user_id FROM api_keys k WHERE k.canon_id = ? AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?) ORDER BY k.id`, in.SourceID, db.Now())
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1182,10 +1182,10 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 			return nil, nil, err
 		}
 		for _, k := range ks {
-			if _, ok := compaccess.Role(c, tx, k.user, in.TargetID); !ok {
+			if _, ok := canonaccess.Role(c, tx, k.user, in.TargetID); !ok {
 				continue // its owner is not on the target: the key keeps its pin rather than widening past what its owner may read
 			}
-			if err := exec(`UPDATE api_keys SET compendium_id = ? WHERE id = ?`, in.TargetID, k.id); err != nil {
+			if err := exec(`UPDATE api_keys SET canon_id = ? WHERE id = ?`, in.TargetID, k.id); err != nil {
 				return nil, nil, err
 			}
 			b.KeysRepointed = append(b.KeysRepointed, k.id)
@@ -1194,19 +1194,19 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 	// Projects the caller owns that used the source keep reading what moved: a reference to the target.
 	for _, pid := range st.follow {
 		var n int
-		if err := tx.QueryRow(`SELECT count(*) FROM compendium_refs WHERE owner_kind = 'project' AND owner_id = ? AND target_compendium_id = ?`, pid, in.TargetID).Scan(&n); err != nil {
+		if err := tx.QueryRow(`SELECT count(*) FROM canon_refs WHERE owner_kind = 'project' AND owner_id = ? AND target_canon_id = ?`, pid, in.TargetID).Scan(&n); err != nil {
 			return nil, nil, err
 		}
 		if n > 0 {
 			continue
 		}
-		if err := exec(`INSERT INTO compendium_refs(id, owner_kind, owner_id, target_compendium_id, mode, created_by, created_at) VALUES (?,?,?,?,?,?,?)`,
+		if err := exec(`INSERT INTO canon_refs(id, owner_kind, owner_id, target_canon_id, mode, created_by, created_at) VALUES (?,?,?,?,?,?,?)`,
 			db.NewID("cref"), "project", pid, in.TargetID, "reference", c.P.UserID, now); err != nil {
 			return nil, nil, err
 		}
 		b.RefsAdded = append(b.RefsAdded, pid)
 	}
-	// The stamps, for every project either Compendium reaches, before and after.
+	// The stamps, for every project either Canon reaches, before and after.
 	for _, cid := range []string{in.SourceID, in.TargetID} {
 		ids, err := AffectedProjects(c, tx, cid)
 		if err != nil {
@@ -1223,7 +1223,7 @@ func applyPlanned(c *ops.Ctx, tx *sql.Tx, in MoveIn, p *MovePlan, st *moveState)
 		}
 	}
 	for _, cid := range []string{in.SourceID, in.TargetID} {
-		if err := exec(`UPDATE compendiums SET updated_at = ? WHERE id = ?`, now, cid); err != nil {
+		if err := exec(`UPDATE canons SET updated_at = ? WHERE id = ?`, now, cid); err != nil {
 			return nil, nil, err
 		}
 	}

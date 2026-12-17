@@ -82,13 +82,13 @@ func TestAnEntryMadeFromTheSidebarFocusesItsFirstEmptyField(t *testing.T) {
 func TestSaveAndAddAnotherKeepsTheEntityFormReady(t *testing.T) {
 	e := newEntEnv(t)
 	form := url.Values{"name": {"Tamsin Vale"}, "kind": {"character"}, "again": {"1"}}
-	rec := e.s.post(t, e.owner, "/ui/compendiums/"+e.cid+"/entities", form, "", false)
+	rec := e.s.post(t, e.owner, "/ui/canons/"+e.cid+"/entities", form, "", false)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/c/"+e.slug+"/entities?saved=again" {
 		t.Fatalf("save and add another: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	delete(form, "again")
 	form.Set("name", "Tamsin Rowe")
-	rec = e.s.post(t, e.owner, "/ui/compendiums/"+e.cid+"/entities", form, "", false)
+	rec = e.s.post(t, e.owner, "/ui/canons/"+e.cid+"/entities", form, "", false)
 	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/c/"+e.slug+"/e/") {
 		t.Errorf("the plain add still opens the new entity: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
@@ -109,7 +109,7 @@ func TestSaveAndAddAnotherKeepsTheEntityFormReady(t *testing.T) {
 // A date the writer typed in the timeline is explained beside its field, and years under a thousand may be written without padding (U9.5).
 func TestTimelineDateErrorsSitBesideTheirField(t *testing.T) {
 	e := newTLEnv(t)
-	rec := e.s.post(t, e.editor, "/ui/compendiums/"+e.cid+"/timeline/events", url.Values{"title": {"Storm"}, "story_date": {"1998-02-30"}}, "", false)
+	rec := e.s.post(t, e.editor, "/ui/canons/"+e.cid+"/timeline/events", url.Values{"title": {"Storm"}, "story_date": {"1998-02-30"}}, "", false)
 	body := rec.Body.String()
 	at := func(id string) int { return strings.Index(body, `id="`+id+`"`) }
 	if rec.Code != http.StatusUnprocessableEntity || at("ev-start-h") < at("ev-start") || at("ev-start") < 0 || at("ev-title") > at("ev-start") {
@@ -130,36 +130,37 @@ func TestTimelineDateErrorsSitBesideTheirField(t *testing.T) {
 		t.Errorf("the filter's date error is not beside its field: %d", code)
 	}
 	// 687 is a year: written without padding, it is kept as 0687.
-	rec = e.s.post(t, e.editor, "/ui/compendiums/"+e.cid+"/timeline/events", url.Values{"title": {"Old storm"}, "story_date": {"687-09-14"}}, "", false)
+	rec = e.s.post(t, e.editor, "/ui/canons/"+e.cid+"/timeline/events", url.Values{"title": {"Old storm"}, "story_date": {"687-09-14"}}, "", false)
 	if rec.Code != http.StatusSeeOther {
 		t.Errorf("a year under a thousand without padding: %d %s", rec.Code, visibleText(rec.Body.String()))
 	}
 }
 
-// The sidebar's view of the Timeline is called Timeline, never "This scene" (U9.3).
-func TestSidebarTimelineViewIsCalledTimeline(t *testing.T) {
+// The events view of the drawer's Characters & places word says what it is and how to get back, and is never called "This scene"
+// (U9.3; since Instrument I3 the three view buttons are gone, and the scene's head opens it).
+func TestSidebarEventsViewIsNamedByWhatItIs(t *testing.T) {
 	e := newLkEnv(t)
 	_, body := e.scene(e.owner, e.doc(t, "Arrival"), "")
-	if !strings.Contains(body, ">Timeline<") || strings.Contains(body, "This scene") {
-		t.Errorf("the sidebar's Timeline view is not named Timeline: %.300s", body)
+	if !strings.Contains(body, "Events this scene tells") || !strings.Contains(body, ">Back to the scene<") || strings.Contains(body, ">This scene<") || strings.Contains(body, "lk-views") {
+		t.Errorf("the events view is not named for what it holds: %.300s", body)
 	}
 }
 
-// The project's tab for the Compendium is called Compendium, not Bible (U9.3).
-func TestProjectTabIsCalledCompendium(t *testing.T) {
+// The project's tab for the Canon is called Characters & places, not Bible (U9.3; Instrument I4's six words).
+func TestProjectTabIsCalledCanon(t *testing.T) {
 	e := newLkEnv(t)
 	code, body := e.get(e.owner, "/p/"+e.pslug+"/outline")
-	if code != 200 || !strings.Contains(body, `href="/p/`+e.pslug+`/compendium/open"`) || strings.Contains(body, ">Bible<") || !strings.Contains(body, ">Compendium<") {
-		t.Errorf("the project's Compendium tab: %d", code)
+	if code != 200 || !strings.Contains(body, `href="/p/`+e.pslug+`/canon/open"`) || strings.Contains(body, ">Bible<") || !strings.Contains(body, ">Characters &amp; places<") {
+		t.Errorf("the project's Canon tab: %d", code)
 	}
 }
 
-// The Compendium tab opens the entries: the first thing a writer sees of a Compendium is what is in it (U9.8).
-func TestCompendiumTabOpensItsEntries(t *testing.T) {
+// The Canon tab opens the entries: the first thing a writer sees of a Canon is what is in it (U9.8).
+func TestCanonTabOpensItsEntries(t *testing.T) {
 	e := newEntEnv(t)
-	rec := e.s.do(e.owner, "GET", "/p/"+e.pslug+"/compendium/open", "")
+	rec := e.s.do(e.owner, "GET", "/p/"+e.pslug+"/canon/open", "")
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/c/"+e.slug+"/entities" {
-		t.Errorf("the Compendium tab: %d %q", rec.Code, rec.Header().Get("Location"))
+		t.Errorf("the Canon tab: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
 

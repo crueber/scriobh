@@ -111,7 +111,7 @@ func TestMCPTransport(t *testing.T) {
 		t.Errorf("a broken body: %d", rr.Code)
 	}
 	// Filters: groups and readonly in the address.
-	for q, want := range map[string]int{"groups=doc": 200, "groups=core,bible": 200, "groups=nope": 400, "readonly=1": 200, "readonly=maybe": 400, "groups=all": 200, "groups=" + strings.Repeat("a", 400): 400} {
+	for q, want := range map[string]int{"groups=doc": 200, "groups=core,bible": 200, "groups=core,canons": 200, "groups=doc,compendium": 200, "groups=nope": 400, "readonly=1": 200, "readonly=maybe": 400, "groups=all": 200, "groups=" + strings.Repeat("a", 400): 400} {
 		rec := s.mcpReq(secret, "POST", "/mcp?"+q, listBody, json, "application/json")
 		if rec.Code != want {
 			t.Errorf("?%.40s: %d, want %d (%.100s)", q, rec.Code, want, rec.Body)

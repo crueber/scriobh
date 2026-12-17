@@ -33,7 +33,7 @@ type FactFinding struct {
 type Facts struct {
 	Events   []FactEvent
 	Findings []FactFinding
-	// Hidden: a Compendium the project draws on is not readable by the caller,
+	// Hidden: a Canon the project draws on is not readable by the caller,
 	// so its events are left out.
 	Hidden    bool
 	Truncated bool // more events than maxEvents

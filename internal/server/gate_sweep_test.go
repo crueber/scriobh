@@ -32,18 +32,18 @@ import (
 
 func lockedBody(body string) bool { return strings.Contains(body, "protected with a passphrase") }
 
-// opPath fills an op's path for a caller: the project (or a document of it, for the ops that take one), a Compendium
+// opPath fills an op's path for a caller: the project (or a document of it, for the ops that take one), a Canon
 // or an entity, an event.
 func (w *gateWorld) opPath(e *ops.Entry, evID string) string {
 	id := w.pid
 	switch {
-	case e.Op.Auth.Kind == ops.AuthCompendium && e.Op.Auth.Resolve != nil:
+	case e.Op.Auth.Kind == ops.AuthCanon && e.Op.Auth.Resolve != nil:
 		id = w.entID
 		if strings.Contains(e.Op.Path, "/timeline/events/") {
 			id = evID
 		}
-	case e.Op.Auth.Kind == ops.AuthCompendium:
-		id = w.compID
+	case e.Op.Auth.Kind == ops.AuthCanon:
+		id = w.canonID
 	case e.Op.Auth.Resolve != nil:
 		id = w.docID
 	}
@@ -53,7 +53,7 @@ func (w *gateWorld) opPath(e *ops.Entry, evID string) string {
 func (w *gateWorld) eventID(t *testing.T) string {
 	t.Helper()
 	var l struct{ Items []struct{ ID string } }
-	rec := w.s.do(w.owner, "GET", "/api/v1/compendiums/"+w.compID+"/timeline/events", "")
+	rec := w.s.do(w.owner, "GET", "/api/v1/canons/"+w.canonID+"/timeline/events", "")
 	_ = json.Unmarshal(rec.Body.Bytes(), &l)
 	if len(l.Items) == 0 {
 		t.Fatalf("no timeline event: %d %s", rec.Code, rec.Body)
@@ -147,7 +147,7 @@ func TestGateOpSweep(t *testing.T) {
 }
 
 // TestGateLockedReadsOfEverythingElse: the lists and aggregates that span projects (the library, search across
-// projects, notifications, a Compendium's views of the books that use it) show a protected project's title and say
+// projects, notifications, a Canon's views of the books that use it) show a protected project's title and say
 // it needs a passphrase; nothing else of it.
 func TestGateAggregatesDoNotLeak(t *testing.T) {
 	s := newAuthzServer(t)
@@ -155,10 +155,10 @@ func TestGateAggregatesDoNotLeak(t *testing.T) {
 	evID := w.eventID(t)
 	paths := []string{
 		"/api/v1/projects", "/api/v1/projects?state=all", "/api/v1/notifications", "/api/v1/notifications/count",
-		"/api/v1/compendiums", "/api/v1/compendiums/" + w.compID, "/api/v1/entities/" + w.entID, "/api/v1/entities/" + w.entID + "/appears-in",
-		"/api/v1/compendiums/" + w.compID + "/entities", "/api/v1/compendiums/" + w.compID + "/timeline/events", "/api/v1/timeline/events/" + evID,
-		"/api/v1/compendiums/" + w.compID + "/search?q=Heroine", "/api/v1/ai/usage", "/api/v1/files/usage",
-		"/", "/search?q=walks", "/search?q=Heroine", "/compendiums", "/c/gate-bible", "/c/gate-bible/entities", "/c/gate-bible/timeline",
+		"/api/v1/canons", "/api/v1/canons/" + w.canonID, "/api/v1/entities/" + w.entID, "/api/v1/entities/" + w.entID + "/appears-in",
+		"/api/v1/canons/" + w.canonID + "/entities", "/api/v1/canons/" + w.canonID + "/timeline/events", "/api/v1/timeline/events/" + evID,
+		"/api/v1/canons/" + w.canonID + "/search?q=Heroine", "/api/v1/ai/usage", "/api/v1/files/usage",
+		"/", "/search?q=walks", "/search?q=Heroine", "/canons", "/c/gate-bible", "/c/gate-bible/entities", "/c/gate-bible/timeline",
 		"/c/gate-bible/e/" + w.entID, "/timeline/events/" + evID, "/settings", "/import", "/api/v1/me/sessions",
 	}
 	for _, c := range []caller{w.editor, w.owner2, w.admin} {
@@ -259,9 +259,9 @@ func scanRoutes(t *testing.T) routeScan {
 }
 
 // patternIdents are the identifiers a registration builds its pattern from, with every value they take: the research routes
-// are registered once for projects and once for Compendiums from the same lines.
+// are registered once for projects and once for Canons from the same lines.
 var patternIdents = map[string][]string{
-	"research.go|page": {"/p/{slug}", "/c/{slug}"}, "research.go|ui": {"/ui/projects/{id}", "/ui/compendiums/{id}"},
+	"research.go|page": {"/p/{slug}", "/c/{slug}"}, "research.go|ui": {"/ui/projects/{id}", "/ui/canons/{id}"},
 	"mcp.go|mcpPath": {"/mcp"}, "pwa.go|offlinePath": {"/offline"},
 }
 
@@ -309,7 +309,7 @@ func routePatterns(t *testing.T) []string { return scanRoutes(t).patterns }
 var projectScoped = regexp.MustCompile(`^[A-Z]+ /(?:p/\{slug\}|ui/projects/\{id\}|ui/docs/\{id\}|files/\{id\}|api/v1/projects/\{id\}|api/v1/docs/\{id\})(?:/|$)`)
 
 // routeClass says why a route is not gated by its address, and where the proof is. walk names the sweep that walks
-// it (listed means walked): "compendium" in TestGateCompendiumPagesAreSwept, "admin" in TestGateAdminPagesCarryNothingOfAProject.
+// it (listed means walked): "canon" in TestGateCanonPagesAreSwept, "admin" in TestGateAdminPagesCarryNothingOfAProject.
 type routeClass struct{ why, walk string }
 
 // notProject is every route, by its exact pattern, that names no project in its address (or is not a person's page), with
@@ -319,6 +319,8 @@ var notProject = map[string]routeClass{
 	"GET /{$}":      {"the library: lists titles of protected projects, redacted in project.list", ""},
 	"GET /search":   {"search across projects: per-project results come from search.query, gated by the registry", ""},
 	"GET /settings": {"the person's own", ""}, "GET /settings/ai": {"the person's own", ""}, "GET /settings/mcp": {"the person's own", ""},
+	"GET /settings/appearance": {"the person's own", ""}, "GET /settings/writing": {"the person's own", ""}, "GET /settings/studio": {"the person's own", ""}, "GET /settings/mail": {"the person's own", ""},
+	"GET /settings/agents": {"the person's own", ""}, "GET /settings/desktop": {"the person's own, and only in the desktop app", ""},
 	"GET /import": {"an import form: no project", ""}, "GET /import/git": {"an import form: no project", ""},
 	// The staged import: a draft is the person's own, found by owner and id (another person's is not found); one that adds to a project is
 	// found only while its owner can still edit that project, by the gate-aware role (imports.access), so a locked project's draft is not found.
@@ -328,8 +330,8 @@ var notProject = map[string]routeClass{
 	"POST /ui/import/d/{id}/update": {"import.draft.update on the person's own draft", ""}, "POST /ui/import/d/{id}/apply": {"import.apply or import.append on the person's own draft", ""},
 	"POST /ui/import/d/{id}/discard": {"import.draft.discard on the person's own draft", ""}, "POST /ui/import/git": {"import.git_preview: the person's own job", ""},
 	"POST /ui/import/git/{job}/open": {"the person's own Git import job and its draft", ""},
-	"GET /compendiums":               {"the library of Compendiums", ""}, "GET /ui/compendiums/new": {"a Compendium form", ""},
-	"GET /timeline/events/{id}": {"redirects to the Compendium's event page", ""},
+	"GET /canons":                    {"the library of Canons", ""}, "GET /ui/canons/new": {"a Canon form", ""},
+	"GET /timeline/events/{id}": {"redirects to the Canon's event page", ""},
 	"GET /ui/csrf":              {"a token", ""}, "GET /ui/projects/new": {"a form for a new project", ""},
 	"GET /ui/shortcuts": {"a static list made from the shortcut registry: names no project and reads none", ""},
 	"GET /api/v1/_ops":  {"the op schema", ""}, "GET /api/v1/_whoami": {"the caller; names a pinned project only while the role function lets the caller open it", ""},
@@ -350,36 +352,36 @@ var notProject = map[string]routeClass{
 	"POST /ui/studio/sprint/{action}": {"studio.sprint.start (a project op: the registry gates it), .stop and .abandon", ""}, "POST /ui/studio/nudges/seen": {"studio.nudge.seen", ""},
 	"POST /ui/studio/cards": {"studio.card.create", ""}, "POST /ui/studio/cards/{id}/revoke": {"studio.card.revoke", ""},
 	"POST /ui/settings/progress": {"the person's own", ""}, "POST /ui/settings/nudges": {"the person's own", ""},
-	"POST /ui/settings/prefs": {"the person's own", ""}, "POST /ui/settings/kindle/{action}": {"the person's own", ""}, "POST /ui/settings/digest": {"the person's own", ""}, "POST /ui/settings/profile": {"the person's own", ""}, "POST /ui/settings/backups": {"administration", "admin"},
+	"POST /ui/settings/prefs": {"the person's own", ""}, "POST /ui/settings/kindle/{action}": {"the person's own", ""}, "POST /ui/settings/digest": {"the person's own", ""}, "POST /ui/settings/profile": {"the person's own", ""}, "POST /ui/admin/backups": {"administration", "admin"},
 	// administration: pages of the instance's operator, none of which shows a project's text; walked as an administrator
 	"GET /admin": {"administration", "admin"}, "GET /admin/diagnostics": {"administration", "admin"}, "GET /admin/diagnostics/download": {"administration", "admin"},
 	"GET /admin/quotas": {"administration", "admin"}, "GET /admin/users": {"administration", "admin"}, "GET /admin/users/{id}/disable": {"administration", "admin"},
 	"POST /ui/admin/users/{action}": {"administration", "admin"},
 	"GET /admin/pandoc":             {"administration", "admin"}, "POST /ui/admin/pandoc/{action}": {"administration", "admin"},
-	"GET /admin/mail": {"administration", "admin"}, "POST /ui/admin/mail/{action}": {"administration", "admin"},
-	// a Compendium's own pages: the Compendium is its own object, and what they show of a book goes through the role function
-	"GET /c/{slug}/manage": {"a Compendium page", "compendium"}, "GET /c/{slug}/changes": {"a Compendium page", "compendium"}, "GET /c/{slug}/changes/{cid}": {"a Compendium page", "compendium"},
-	"POST /ui/compendiums/{id}/manage/{action}": {"a Compendium form", "compendium"},
-	"GET /c/{slug}": {"a Compendium page", "compendium"}, "GET /c/{slug}/e/{id}": {"a Compendium page", "compendium"}, "GET /c/{slug}/e/{id}/merge": {"a Compendium page", "compendium"},
-	"GET /c/{slug}/entities": {"a Compendium page", "compendium"}, "GET /c/{slug}/fields": {"a Compendium page", "compendium"}, "GET /c/{slug}/files": {"a Compendium page", "compendium"},
-	"GET /c/{slug}/files/{att}": {"a Compendium page", "compendium"}, "GET /c/{slug}/timeline": {"a Compendium page", "compendium"},
-	"GET /c/{slug}/timeline/events/{id}": {"a Compendium page", "compendium"}, "GET /c/{slug}/timeline/events/new": {"a Compendium page", "compendium"},
-	"GET /ui/compendiums/{id}/files/list": {"a Compendium fragment", "compendium"}, "GET /ui/compendiums/{id}/purge": {"a Compendium fragment", "compendium"},
-	"GET /ui/compendiums/{id}/timeline/check": {"a Compendium fragment", "compendium"},
-	"POST /c/{slug}/export":                   {"a Compendium form", "compendium"}, "POST /ui/compendiums": {"a Compendium form", "compendium"},
-	"POST /ui/compendiums/{id}/{action}": {"a Compendium form", "compendium"}, "POST /ui/compendiums/{id}/entities": {"a Compendium form", "compendium"},
-	"POST /ui/compendiums/{id}/fields/{action}": {"a Compendium form", "compendium"}, "POST /ui/compendiums/{id}/files/{att}/{action}": {"a Compendium form", "compendium"},
-	"POST /ui/compendiums/{id}/purge": {"a Compendium form", "compendium"}, "POST /ui/compendiums/{id}/timeline/events": {"a Compendium form", "compendium"},
-	"POST /ui/entities/{id}/{action}": {"a Compendium form", "compendium"}, "POST /ui/entities/{id}/merge": {"a Compendium form", "compendium"},
-	"POST /ui/timeline/events/{id}": {"a Compendium form", "compendium"}, "POST /ui/timeline/events/{id}/restore": {"a Compendium form", "compendium"},
-	"POST /ui/timeline/events/{id}/scenes": {"a Compendium form", "compendium"}, "POST /ui/timeline/events/{id}/scenes/unlink": {"a Compendium form", "compendium"},
-	"POST /ui/timeline/events/{id}/trash": {"a Compendium form", "compendium"},
-	// a Compendium's research and scratchpad (a project's are under /p/{slug} and /ui/projects/{id} and gated by address)
-	"GET /c/{slug}/research": {"a Compendium page", "compendium"}, "GET /c/{slug}/research/board": {"a Compendium page", "compendium"},
-	"GET /c/{slug}/research/tags": {"a Compendium page", "compendium"}, "GET /c/{slug}/research/{note}": {"a Compendium page", "compendium"},
-	"GET /c/{slug}/scratch": {"a Compendium page", "compendium"}, "GET /ui/compendiums/{id}/research/board": {"a Compendium fragment", "compendium"},
-	"GET /ui/compendiums/{id}/research/tree": {"a Compendium fragment", "compendium"}, "POST /ui/compendiums/{id}/research/{action}": {"a Compendium form", "compendium"},
-	"POST /ui/compendiums/{id}/scratch": {"a Compendium form", "compendium"},
+	"GET /admin/backups": {"administration", "admin"}, "GET /admin/mail": {"administration", "admin"}, "POST /ui/admin/mail/{action}": {"administration", "admin"},
+	// a Canon's own pages: the Canon is its own object, and what they show of a book goes through the role function
+	"GET /c/{slug}/manage": {"a Canon page", "canon"}, "GET /c/{slug}/changes": {"a Canon page", "canon"}, "GET /c/{slug}/changes/{cid}": {"a Canon page", "canon"},
+	"POST /ui/canons/{id}/manage/{action}": {"a Canon form", "canon"},
+	"GET /c/{slug}":                        {"a Canon page", "canon"}, "GET /c/{slug}/e/{id}": {"a Canon page", "canon"}, "GET /c/{slug}/e/{id}/merge": {"a Canon page", "canon"},
+	"GET /c/{slug}/entities": {"a Canon page", "canon"}, "GET /c/{slug}/fields": {"a Canon page", "canon"}, "GET /c/{slug}/files": {"a Canon page", "canon"},
+	"GET /c/{slug}/files/{att}": {"a Canon page", "canon"}, "GET /c/{slug}/timeline": {"a Canon page", "canon"},
+	"GET /c/{slug}/timeline/events/{id}": {"a Canon page", "canon"}, "GET /c/{slug}/timeline/events/new": {"a Canon page", "canon"},
+	"GET /ui/canons/{id}/files/list": {"a Canon fragment", "canon"}, "GET /ui/canons/{id}/purge": {"a Canon fragment", "canon"},
+	"GET /ui/canons/{id}/timeline/check": {"a Canon fragment", "canon"},
+	"POST /c/{slug}/export":              {"a Canon form", "canon"}, "POST /ui/canons": {"a Canon form", "canon"},
+	"POST /ui/canons/{id}/{action}": {"a Canon form", "canon"}, "POST /ui/canons/{id}/entities": {"a Canon form", "canon"},
+	"POST /ui/canons/{id}/fields/{action}": {"a Canon form", "canon"}, "POST /ui/canons/{id}/files/{att}/{action}": {"a Canon form", "canon"},
+	"POST /ui/canons/{id}/purge": {"a Canon form", "canon"}, "POST /ui/canons/{id}/timeline/events": {"a Canon form", "canon"},
+	"POST /ui/entities/{id}/{action}": {"a Canon form", "canon"}, "POST /ui/entities/{id}/merge": {"a Canon form", "canon"},
+	"POST /ui/timeline/events/{id}": {"a Canon form", "canon"}, "POST /ui/timeline/events/{id}/restore": {"a Canon form", "canon"},
+	"POST /ui/timeline/events/{id}/scenes": {"a Canon form", "canon"}, "POST /ui/timeline/events/{id}/scenes/unlink": {"a Canon form", "canon"},
+	"POST /ui/timeline/events/{id}/trash": {"a Canon form", "canon"},
+	// a Canon's research and scratchpad (a project's are under /p/{slug} and /ui/projects/{id} and gated by address)
+	"GET /c/{slug}/research": {"a Canon page", "canon"}, "GET /c/{slug}/research/board": {"a Canon page", "canon"},
+	"GET /c/{slug}/research/tags": {"a Canon page", "canon"}, "GET /c/{slug}/research/{note}": {"a Canon page", "canon"},
+	"GET /c/{slug}/scratch": {"a Canon page", "canon"}, "GET /ui/canons/{id}/research/board": {"a Canon fragment", "canon"},
+	"GET /ui/canons/{id}/research/tree": {"a Canon fragment", "canon"}, "POST /ui/canons/{id}/research/{action}": {"a Canon form", "canon"},
+	"POST /ui/canons/{id}/scratch": {"a Canon form", "canon"},
 	// desktop mode only (SCRIOBH_DESKTOP=1; not registered otherwise, TestDesktopOffChangesNothing): the launch gate, the first-run
 	// profile form (before anyone is signed in: behind the launch cookie, TestDesktopOnlyTheShellsWindowCanSignIn), and the
 	// administrator's pages about this computer, none of which shows a project
@@ -579,19 +581,19 @@ func TestGateSweepSummary(t *testing.T) {
 }
 
 // Some ops name a project in a query or a body, not in their path, and check the role by hand (their auth kind is the
-// writer's or the Compendium's, not a project's). They are closed by the role function the gate lives in: a person who has
+// writer's or the Canon's, not a project's). They are closed by the role function the gate lives in: a person who has
 // not unlocked is never answered with success by any of them, whatever its declared auth. The list is every op found
 // with a project field outside its path (a test below fails when one appears that is not here).
 func TestGateCoversOpsThatCheckTheRoleByHand(t *testing.T) {
 	s := newAuthzServer(t)
 	w := newGateWorld(t, s)
-	evCompendium := w.compID
+	evCanon := w.canonID
 	cases := []struct{ name, method, path, body string }{
 		{"ai.budget.get", "GET", "/api/v1/ai/budget?project_id=" + w.pid, ""},
-		{"compendium.create", "POST", "/api/v1/compendiums", `{"name":"Another bible","project_id":"` + w.pid + `"}`},
+		{"canon.create", "POST", "/api/v1/canons", `{"name":"Another bible","project_id":"` + w.pid + `"}`},
 		{"key.create", "POST", "/api/v1/keys", `{"name":"k","scope":"write","project_id":"` + w.pid + `"}`},
 		{"notification.list", "GET", "/api/v1/notifications?project_id=" + w.pid, ""},
-		{"timeline.event.list", "GET", "/api/v1/compendiums/" + evCompendium + "/timeline/events?project=" + w.pid, ""},
+		{"timeline.event.list", "GET", "/api/v1/canons/" + evCanon + "/timeline/events?project=" + w.pid, ""},
 		{"POST ai run stream", "POST", w.base() + "/ai/run/stream", `{"recipe":"x"}`},
 		// the writing studio: a goal on a project, and a comparison of two drafts, answer as for a project that is not there
 		{"studio.goal.create", "POST", "/api/v1/me/studio/goals", `{"period":"day","measure":"words","target":5,"project_id":"` + w.pid + `"}`},
@@ -611,12 +613,12 @@ func TestGateCoversOpsThatCheckTheRoleByHand(t *testing.T) {
 		}
 	}
 	// the ops found by their fields: if a new one names a project outside its path, it must be added above
-	known := map[string]bool{"ai.budget.get": true, "compendium.create": true, "key.create": true, "notification.list": true,
-		"notification.read_all": true, "timeline.event.list": true, "compendium.purge": true,
+	known := map[string]bool{"ai.budget.get": true, "canon.create": true, "key.create": true, "notification.list": true,
+		"notification.read_all": true, "timeline.event.list": true, "canon.purge": true,
 		"studio.goal.create": true, "studio.compare": true,
 		"studio.card.create": true, // a flag (show_projects), not a project's id
-		"compendium.merge":   true, "compendium.merge.preview": true,
-		"compendium.split": true, "compendium.split.preview": true, // a flag (follow_projects), not a project's id
+		"canon.merge":        true, "canon.merge.preview": true,
+		"canon.split": true, "canon.split.preview": true, // a flag (follow_projects), not a project's id
 		// the staged import: the project a draft adds to is checked by imports.access with the gate-aware role, in the op, at every call
 		"import.stage": true, "import.draft.update": true}
 	for _, e := range s.Reg.Entries() {
@@ -643,7 +645,7 @@ func (s *Server) followGet(c caller, path string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// compAttachmentID uploads a small file to the Compendium (as its owner) and returns its id, so the file routes have one to walk.
+// compAttachmentID uploads a small file to the Canon (as its owner) and returns its id, so the file routes have one to walk.
 func (w *gateWorld) compAttachmentID(t *testing.T) string {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
@@ -654,15 +656,15 @@ func (w *gateWorld) compAttachmentID(t *testing.T) string {
 	if err := png.Encode(&pb, img); err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest("POST", "/api/v1/compendiums/"+w.compID+"/attachments?filename=bible.png", bytes.NewReader(pb.Bytes()))
+	req := httptest.NewRequest("POST", "/api/v1/canons/"+w.canonID+"/attachments?filename=bible.png", bytes.NewReader(pb.Bytes()))
 	req.AddCookie(w.owner.cookie)
 	rec := httptest.NewRecorder()
 	w.s.Handler().ServeHTTP(rec, req)
-	w.must(t, rec, "compendium attachment")
+	w.must(t, rec, "canon attachment")
 	return gateID(t, rec)
 }
 
-// walkFill fills a Compendium or administration route's parameters with real ids.
+// walkFill fills a Canon or administration route's parameters with real ids.
 func (w *gateWorld) walkFill(path, evID, att, note string) string {
 	out := strings.ReplaceAll(path, "{slug}", "gate-bible")
 	out = strings.ReplaceAll(out, "{note}", note)
@@ -674,7 +676,7 @@ func (w *gateWorld) walkFill(path, evID, att, note string) string {
 	case strings.HasPrefix(path, "/admin/users/"):
 		out = strings.ReplaceAll(out, "{id}", w.editor.userID)
 	default:
-		out = strings.ReplaceAll(out, "{id}", w.compID)
+		out = strings.ReplaceAll(out, "{id}", w.canonID)
 	}
 	out = strings.ReplaceAll(out, "{att}", att)
 	out = strings.ReplaceAll(out, "{action}", "trash")
@@ -688,8 +690,8 @@ func (w *gateWorld) walkClass(t *testing.T, class string, who []caller, minHits 
 	t.Helper()
 	evID := w.eventID(t)
 	att := w.compAttachmentID(t)
-	nrec := w.s.do(w.owner, "POST", "/api/v1/compendiums/"+w.compID+"/research", `{"title":"Bible note","body":"Words of the bible."}`)
-	w.must(t, nrec, "compendium note")
+	nrec := w.s.do(w.owner, "POST", "/api/v1/canons/"+w.canonID+"/research", `{"title":"Bible note","body":"Words of the bible."}`)
+	w.must(t, nrec, "canon note")
 	note := gateID(t, nrec)
 	hits := 0
 	for pat, c := range notProject {
@@ -704,7 +706,7 @@ func (w *gateWorld) walkClass(t *testing.T, class string, who []caller, minHits 
 				rec = w.s.followGet(who, filled)
 			} else {
 				if who.name == "owner2" {
-					continue // a form of a Compendium the owner owns would change it; the strangers' answers are the point
+					continue // a form of a Canon the owner owns would change it; the strangers' answers are the point
 				}
 				req := httptest.NewRequest(method, filled, strings.NewReader(url.Values{"_csrf": {w.csrf(who)}, "name": {"x"}, "title": {"x"}}.Encode()))
 				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -730,13 +732,13 @@ func (w *gateWorld) walkClass(t *testing.T, class string, who []caller, minHits 
 	return walked
 }
 
-// TestGateCompendiumPagesAreSwept walks every Compendium route in the exact-pattern table, GET and form, as people who have
-// not unlocked the project, and again as the owner who has: what the Compendium pages show of the books that use it (the
+// TestGateCanonPagesAreSwept walks every Canon route in the exact-pattern table, GET and form, as people who have
+// not unlocked the project, and again as the owner who has: what the Canon pages show of the books that use it (the
 // books an entity appears in, the scenes that tell an event, counts) must not carry the project's text while it is locked.
-func TestGateCompendiumPagesAreSwept(t *testing.T) {
+func TestGateCanonPagesAreSwept(t *testing.T) {
 	s := newAuthzServer(t)
 	w := newGateWorld(t, s)
-	if n := w.walkClass(t, "compendium", []caller{w.editor, w.owner2, w.admin}, 2, false); n < 30 {
+	if n := w.walkClass(t, "canon", []caller{w.editor, w.owner2, w.admin}, 2, false); n < 30 {
 		t.Errorf("walked only %d requests", n)
 	}
 }

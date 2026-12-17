@@ -60,7 +60,7 @@ func TestTrackedChangesBecomeSuggestionsAndAcceptingThemGivesTheFinalText(t *tes
 		t.Fatalf("preview: %d suggestions, %d comments (%v)", pv.Suggestions, pv.Comments, pv.Warnings)
 	}
 	w := strings.Join(pv.Warnings, "\n")
-	if !strings.Contains(w, "original, as its author left it with every change rejected") || !strings.Contains(w, "2 Word author(s)") {
+	if !strings.Contains(w, "original, as its author left it with every change dismissed") || !strings.Contains(w, "2 Word author(s)") {
 		t.Errorf("the preview does not say what the text is: %s", w)
 	}
 	ap := e.applyDocx(d, pv, imports.ApplyIn{})

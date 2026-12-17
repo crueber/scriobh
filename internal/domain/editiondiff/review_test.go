@@ -378,7 +378,7 @@ func TestReviewReaderSeesPrivateNotesInDocGetToo(t *testing.T) {
 	}
 }
 
-// Keys pinned elsewhere (another project, a Compendium; an instance administrator is an implicit owner of every project by design) and a pinned key
+// Keys pinned elsewhere (another project, a Canon; an instance administrator is an implicit owner of every project by design) and a pinned key
 // naming a second project in a comparison all get 404 on every edition op: nothing of the edition, not even its
 // existence.
 func TestReviewOutsidersGet404(t *testing.T) {
@@ -387,7 +387,7 @@ func TestReviewOutsidersGet404(t *testing.T) {
 	pb, eb, _ := f.imported(111, 3)
 	k := stepFor(t, f.diff(pa, ea, ""), cha[0].title).Key
 	pinnedB := ops.Principal{UserID: f.w.UserID, Role: ops.RoleWriter, Via: "apikey", KeyID: "k1", Scope: ops.ScopeAdmin, ProjectID: pb}
-	pinnedC := ops.Principal{UserID: f.w.UserID, Role: ops.RoleWriter, Via: "apikey", KeyID: "k2", Scope: ops.ScopeAdmin, CompendiumID: "cmp_x"}
+	pinnedC := ops.Principal{UserID: f.w.UserID, Role: ops.RoleWriter, Via: "apikey", KeyID: "k2", Scope: ops.ScopeAdmin, CanonID: "cmp_x"}
 	pinnedA := ops.Principal{UserID: f.w.UserID, Role: ops.RoleWriter, Via: "apikey", KeyID: "k3", Scope: ops.ScopeAdmin, ProjectID: pa}
 	calls := map[string]any{
 		"edition.diff":    editiondiff.DiffIn{ProjectID: pa, EditionID: ea},
@@ -396,7 +396,7 @@ func TestReviewOutsidersGet404(t *testing.T) {
 		"edition.take":    editiondiff.TakeIn{ProjectID: pa, EditionID: ea, Chapter: k, BaseRevision: 1},
 	}
 	for op, in := range calls {
-		for who, p := range map[string]ops.Principal{"key pinned to B": pinnedB, "compendium key": pinnedC} {
+		for who, p := range map[string]ops.Principal{"key pinned to B": pinnedB, "canon key": pinnedC} {
 			_, err := f.call(p, op, in)
 			if err == nil || ops.AsError(err).Code != ops.CodeNotFound {
 				t.Errorf("%s as %s: %v", op, who, err)

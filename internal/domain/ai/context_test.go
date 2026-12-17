@@ -8,7 +8,7 @@ import (
 
 	lib "github.com/crueber/scriobh/internal/ai"
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -87,8 +87,8 @@ func ptr[T any](v T) *T { return &v }
 func TestNeverSendOnEntitiesAndResearch(t *testing.T) {
 	e := newEnv(t, nil)
 	e.ready()
-	cid := e.compendium("Bible")
-	e.setCompendium(cid)
+	cid := e.canon("Bible")
+	e.setCanon(cid)
 	maire := e.entity(cid, "Maire Nolan", "Mrs Nolan")
 	secret := e.entity(cid, "Tomas Quill")
 	e.updateDoc(e.doc, "Maire Nolan met Tomas Quill at the quay.")
@@ -131,8 +131,8 @@ func TestNeverSendOnEntitiesAndResearch(t *testing.T) {
 func TestAMergeKeepsTheNeverSendFlag(t *testing.T) {
 	e := newEnv(t, nil)
 	e.ready()
-	cid := e.compendium("Bible")
-	e.setCompendium(cid)
+	cid := e.canon("Bible")
+	e.setCanon(cid)
 	src := e.entity(cid, "Secret Source")
 	dst := e.entity(cid, "Plain Target")
 	e.exclude("entity", src, true)
@@ -180,11 +180,11 @@ func TestContextStaysInsideTheProject(t *testing.T) {
 	}
 }
 
-func TestEntitiesFollowTheCompendiumReadRule(t *testing.T) {
+func TestEntitiesFollowTheCanonReadRule(t *testing.T) {
 	e := newEnv(t, nil)
 	e.ready()
-	cid := e.compendium("Bible") // the owner's; the editor is on the project, not in the Compendium
-	e.setCompendium(cid)
+	cid := e.canon("Bible") // the owner's; the editor is on the project, not in the Canon
+	e.setCanon(cid)
 	ada := e.entity(cid, "Ada Quill")
 	e.updateDoc(e.doc, "Ada Quill sat by the fire.")
 	in := e.freeform("x")
@@ -195,26 +195,26 @@ func TestEntitiesFollowTheCompendiumReadRule(t *testing.T) {
 	}
 	// The editor may not put in what they cannot read: auto finds nothing, naming it is refused.
 	if b := bodies(e.preview(e.editor, in)); strings.Contains(b, "Ada Quill (character)") {
-		t.Fatalf("an editor with no Compendium access got a sheet: %s", b)
+		t.Fatalf("an editor with no Canon access got a sheet: %s", b)
 	}
 	byID := in2(in, aicore.ChipSpec{Kind: lib.ChipEntities, IDs: []string{ada}})
 	_, err := e.try(e.editor, "ai.context.preview", byID)
 	wantCode(t, err, ops.CodeInvalid)
-	// Add them to the Compendium and it opens.
-	e.call(e.owner, "compendium.member.add", compendiums.MemberAddIn{ID: cid, Email: "editor@test.local", Role: "reader"})
+	// Add them to the Canon and it opens.
+	e.call(e.owner, "canon.member.add", canons.MemberAddIn{ID: cid, Email: "editor@test.local", Role: "reader"})
 	if b := bodies(e.preview(e.editor, in)); !strings.Contains(b, "Ada Quill (character)") {
-		t.Fatalf("a Compendium reader: %s", b)
+		t.Fatalf("a Canon reader: %s", b)
 	}
-	// A key pinned to the project reaches the primary Compendium only, as everywhere else.
+	// A key pinned to the project reaches the primary Canon only, as everywhere else.
 	pinned := e.owner
 	pinned.Via, pinned.Scope, pinned.ProjectID = "apikey", ops.ScopeWrite, e.project
 	e.enable("ask", func(p *aicore.PolicySetIn) { b := true; p.AgentsMayUse = &b })
 	if b := bodies(e.preview(pinned, in)); !strings.Contains(b, "Ada Quill (character)") {
-		t.Fatalf("pinned key, primary Compendium: %s", b)
+		t.Fatalf("pinned key, primary Canon: %s", b)
 	}
-	ref := e.compendium("Referenced")
+	ref := e.canon("Referenced")
 	other := e.entity(ref, "Zed Pell")
-	e.call(e.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: e.project, CompendiumID: ref})
+	e.call(e.owner, "project.canon.ref.add", canons.RefAddIn{ID: e.project, CanonID: ref})
 	_, err = e.try(pinned, "ai.context.preview", in2(in, aicore.ChipSpec{Kind: lib.ChipEntities, IDs: []string{other}}))
 	wantCode(t, err, ops.CodeInvalid)
 	if _, err := e.try(e.owner, "ai.context.preview", in2(in, aicore.ChipSpec{Kind: lib.ChipEntities, IDs: []string{other}})); err != nil {
@@ -295,8 +295,8 @@ func TestAScratchpadIsNeverInContext(t *testing.T) {
 
 func TestRedactionIsReversibleAndStable(t *testing.T) {
 	e := newEnv(t, nil)
-	cid := e.compendium("Bible")
-	e.setCompendium(cid)
+	cid := e.canon("Bible")
+	e.setCanon(cid)
 	e.entity(cid, "Maire Nolan", "Mrs Nolan")
 	e.entity(cid, "Tomas Quill")
 	e.updateDoc(e.doc, "Maire Nolan spoke to Tomas Quill. Mrs Nolan left. MAIRE NOLAN's coat stayed.")
@@ -310,7 +310,7 @@ func TestRedactionIsReversibleAndStable(t *testing.T) {
 	})
 	e.addProvider(f, "Main", false)
 	e.enable("ask", func(p *aicore.PolicySetIn) { r := "entities"; p.Redaction = &r })
-	// The editor is not in the Compendium, so its sheets are not theirs to send; the owner's request carries the sheets
+	// The editor is not in the Canon, so its sheets are not theirs to send; the owner's request carries the sheets
 	// (whose labels and text name the entities) as well, and nothing may leak.
 	own := e.freeform("Summarise what Maire Nolan did.")
 	own.Chips = []aicore.ChipSpec{{Kind: lib.ChipDocument}, {Kind: lib.ChipEntities, Auto: true}}

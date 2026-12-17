@@ -8,7 +8,7 @@ The rule that keeps this honest: **each phase must be usable on its own.** No ph
 Phase 0  Foundations        repo, CI, design tokens, auth shell
 Phase 1  v0.1 First Draft   write, save, structure, search, export
 Phase 2  v0.2 Structure     outline, revisions, mirror, Git push, goals
-Phase 3  v0.3 The Compendium  entities, timeline, research, CLI, platform
+Phase 3  v0.3 The Canon  entities, timeline, research, CLI, platform
 Phase 3.5 v0.3.5 Alternatives  manual variants, ghosting, stash
 Phase 4  v0.4 Writing Partner  AI, Lab, AI alternatives
 Phase 5  v0.5 Revision      comments, suggestions, sharing, real exports
@@ -24,7 +24,7 @@ Phase 10 v2.3.0 Updates     desktop auto-update from GitHub, after you say yes
 
 ## Priority
 
-**The editorial core is first-class; AI is second-class.** The order below is deliberate: the Compendium (entities, timeline, research) and Alternatives ship before the AI partner. If time is short, the AI phase slips; the editorial phases do not. No AI feature may become a dependency of drafting, outlining, or continuity.
+**The editorial core is first-class; AI is second-class.** The order below is deliberate: the Canon (entities, timeline, research) and Alternatives ship before the AI partner. If time is short, the AI phase slips; the editorial phases do not. No AI feature may become a dependency of drafting, outlining, or continuity.
 
 ---
 
@@ -85,26 +85,26 @@ Phase 10 v2.3.0 Updates     desktop auto-update from GitHub, after you say yes
 
 ---
 
-## Phase 3 — v0.3 "The Compendium"
+## Phase 3 — v0.3 "The Canon"
 
-**Goal:** the book gets a Compendium around it, and the platform grows up around the book. This is the first-class editorial phase.
+**Goal:** the book gets a Canon around it, and the platform grows up around the book. This is the first-class editorial phase.
 
-- A **Compendium** as a first-class library item: entities, research, clippings, timeline, and glossary. It can exist with or without a project, and a project has at most one primary Compendium.
-- Compendium membership separate from project membership, so a beta reader on one book cannot read the whole bible. A Compendium can be created and worked on with no project open.
-- Adding a project editor prompts to add them to the primary Compendium (default yes); reviewers and readers default no. No silent grants.
-- Entity bible: characters, places, items, organisations, concepts; custom fields, aliases, relationships, merge with a dry run.
+- A **Canon** as a first-class library item: entities, research, clippings, timeline, and glossary. It can exist with or without a project, and a project has at most one primary Canon.
+- Canon membership separate from project membership, so a beta reader on one book cannot read the whole Canon. A Canon can be created and worked on with no project open.
+- Adding a project editor prompts to add them to the primary Canon (default yes); reviewers and readers default no. No silent grants.
+- Canon: characters, places, items, organisations, concepts; custom fields, aliases, relationships, merge with a dry run.
 - Mention detection, the mention index, first appearance per project, and the "in this scene" sidebar.
-- Project-scoped overrides of shared entities, read-only references from other Compendiums, and whole-Compendium references.
-- Timeline: story dates, narrative order, participants; one Compendium timeline with a per-book order.
+- Project-scoped overrides of shared entities, read-only references from other Canons, and whole-Canon references.
+- Timeline: story dates, narrative order, participants; one Canon timeline with a per-book order.
 - Research notes, clippings, attachments, the research board, and the scratchpad.
 - Outline sorting by numerical order, timeline, or POV, with toggleable POV, story-date, status, and word columns.
 - Corkboard and status board; reading mode.
 - Platform: REST API and CLI, op schema, PWA shell, SSE and single-writer lease, Git repository import, HTML export and cover generator.
-- An agent-facing CLI: name-based addressing, JSON output, `--dry-run`, stable exit codes, idempotency, and scoped keys restricted to one compendium or project.
-- A generated agent skill: `scriobh --skill` for the full skill, `--skill compendium` for one recipe, install into coding agents, and `skill check` against the live schema. `make skill` regenerates it and CI fails when it is stale.
+- An agent-facing CLI: name-based addressing, JSON output, `--dry-run`, stable exit codes, idempotency, and scoped keys restricted to one canon or project.
+- A generated agent skill: `scriobh --skill` for the full skill, `--skill canon` for one recipe, install into coding agents, and `skill check` against the live schema. `make skill` regenerates it and CI fails when it is stale.
 - `scriobh bench` and the 500,000-word performance gate.
 
-**Exit criteria:** two projects share one entity bible without copying it; a Compendium can be created, edited, and exported with no project open; a project can override an entity for its own book without changing the Compendium record; adding a character and finding every mention takes under a minute; a timeline contradiction is visible with AI switched off; a 500,000-word project opens a chapter in under 150 ms and searches in under 80 ms; a script can create a project and a chapter through the API alone; a repository clones into a mapped project and the preview is accurate before anything is written; an agent with a compendium-scoped key creates a compendium, adds twenty entities, and drafts a chapter through the CLI, and `scriobh skill check` is green against that server.
+**Exit criteria:** two projects share one Canon without copying it; a Canon can be created, edited, and exported with no project open; a project can override an entity for its own book without changing the Canon record; adding a character and finding every mention takes under a minute; a timeline contradiction is visible with AI switched off; a 500,000-word project opens a chapter in under 150 ms and searches in under 80 ms; a script can create a project and a chapter through the API alone; a repository clones into a mapped project and the preview is accurate before anything is written; an agent with a canon-scoped key creates a canon, adds twenty entities, and drafts a chapter through the CLI, and `scriobh skill check` is green against that server.
 
 ---
 
@@ -136,7 +136,7 @@ Phase 10 v2.3.0 Updates     desktop auto-update from GitHub, after you say yes
 - AI alternatives for a selection, and the Lab: mark convoluted sentences, flag tone mismatches, fix punctuation, mask long sentences and hedges, and four trim modes. The Lab dims or marks; it never rewrites.
 - Critique mode that returns notes, not prose; rolling chapter summaries.
 - Accept all suggestions from one review in a single action, with a preview and one revision.
-- Continuity audit against the Compendium bible and timeline; entity extraction into suggested sheets; redaction mode; per-action model defaults and fallback chains.
+- Continuity audit against the Canon and timeline; entity extraction into suggested sheets; redaction mode; per-action model defaults and fallback chains.
 - Cost caps, usage log, audit log.
 - A red-team pass on prompt injection, credential leakage, and cost exhaustion.
 
@@ -251,10 +251,19 @@ Phase 10 v2.3.0 Updates     desktop auto-update from GitHub, after you say yes
 - U2, the shell: the first-run question, a daily check, a background download, Restart to Update, macOS and Windows and the AppImage in place, a notice for the `.deb`; tested from one release to the next on all three systems.
 - U3, signing: macOS Developer ID and notarisation (so the keychain item survives an update), and Windows code signing. U4, the bridge release: the first release that carries the key, installed by hand once. U5 and U6 are optional: an in-page notice, and a signed apt repository for the `.deb`.
 
-**Status:** v2.3.0 is released with print covers and desktop auto-update, v2.4.0 follows it with the import, the sidebar Compendium, writer comments, undo and redo, and v2.5.0 hardens and streamlines the server, CLI, writing view, and desktop shell without changing the UI. The updater has run against no real release yet, and v2.3.0 is the first real run; people on v2.2.x or earlier install it by hand, once. The desktop builds are unsigned.
+**Status:** v2.3.0 is released with print covers and desktop auto-update, v2.4.0 follows it with the import, the sidebar Canon, writer comments, undo and redo, and v2.5.0 hardens and streamlines the server, CLI, writing view, and desktop shell without changing the UI. The updater has run against no real release yet, and v2.3.0 is the first real run; people on v2.2.x or earlier install it by hand, once. The desktop builds are unsigned.
 
 **Exit criteria:** as listed under "Phases" in [UPDATES.md](UPDATES.md): a clean machine of each system updates from one release to the next through the real menu, the refusals refuse, and what was not seen (Windows, the macOS keychain without a Developer ID, anything on Intel) is said plainly.
 
+
+## Phase 11 — "Instrument" (the redesign; I0 done 2026-12-14)
+
+**Goal:** the whole app in the Instrument design the owner chose on 2026-12-14: a writing page that carries almost nothing at rest, plain section pages, cards and the braid in Arrange, and later an editor mode. Plan: [plans/INSTRUMENT.md](plans/INSTRUMENT.md); look: [DESIGN.md](DESIGN.md); rows: [FEATURES.md](FEATURES.md) section BM.
+
+- I0, the contract: DESIGN.md, the plan, FEATURES.md section BM, and the Canon rename (F-1353). Done.
+- I1, tokens and the frame. I2, the writing page (the rail, the dot, the edges, the notice line, the pill, the margin, the phone's strip and dock). I3, the drawer and the sheets. I4, the section pages, family by family. I5, what is new (cards, the braid, choosing several, labels on chapters, Book details, the share-page suggest, High contrast, the italic). I6, editor mode.
+
+**Exit criteria:** each phase passes the AGENTS.md checks (390 px, the keyboard alone, a reload with the network cut, the desktop smoke test, contrast, CSP) and is judged from real-browser screenshots against the mockups. I2 also needs an e2e step that sees the words of every save state and the lock.
 
 ---
 
@@ -285,7 +294,7 @@ If a phase runs long, ship the smaller thing:
 | The whole AI phase | Every editorial phase, unchanged |
 | Progress emails | In-app analytics |
 | Advanced pace and time-of-day charts | Basic counts and the 24-week calendar |
-| AI alternatives and the Lab | Manual alternatives and the Compendium tools |
+| AI alternatives and the Lab | Manual alternatives and the Canon tools |
 | Semantic search | FTS5 search |
 | Presence | Activity feed |
 | Git push sync | Manual export to a folder, then `git add` |

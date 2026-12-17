@@ -14,7 +14,7 @@
 # three people with the three roles, a book with parts, chapters, scenes, notes,
 # revisions and snapshots, comments and suggestions, share links, API keys, a
 # webhook, a static-site configuration, a picture named in a chapter and in a
-# research note, a Compendium with entities, relationships
+# research note, a Canon with entities, relationships
 # and mentions, goals, an import, a compile and an export, an AI provider with a
 # sealed key, an idempotency key and a Git remote pushed to a development Git
 # server and, from v1.1, a second remote with audience private (every operation

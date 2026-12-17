@@ -141,7 +141,7 @@ func TestReviewFormsDoWhatTheOpsAllow(t *testing.T) {
 		return w.callAs(t, w.reviewer, "suggestion.create", review.SuggestionCreateIn{ProjectID: w.pid, DocumentID: w.doc2, BaseRevision: d.Revision, Plain: true, Changes: []review.ChangeIn{{Quote: quote, Text: text}}}).(review.SuggestionItem).Item.ID
 	}
 	s1 := mk("plain and open", "plain and calm")
-	page := w.s.do(w.owner, "GET", "/p/shared-book/review", "")
+	page := w.s.do(w.owner, "GET", "/p/shared-book/review?view=suggestions", "")
 	if !strings.Contains(page.Body.String(), "plain and calm") || !strings.Contains(page.Body.String(), s1) {
 		t.Error("the suggestion is not listed")
 	}

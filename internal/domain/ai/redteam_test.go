@@ -199,8 +199,8 @@ func TestProviderErrorsAreGenericToEditorsAndDetailedInTheLog(t *testing.T) {
 func TestPolicyBypassAttempts(t *testing.T) {
 	e := newEnv(t, nil)
 	f := e.ready()
-	cid := e.compendium("Private bible")
-	e.setCompendium(cid)
+	cid := e.canon("Private bible")
+	e.setCanon(cid)
 	hidden := e.entity(cid, "Hidden Person")
 	attempts := map[string]aicore.RunIn{
 		"an entity the caller cannot read": in2(e.freeform("x"), aicore.ChipSpec{Kind: lib.ChipEntities, IDs: []string{hidden}}),

@@ -39,6 +39,7 @@ type SnapshotFile struct {
 	// Outline metadata: the one-line and long synopsis, scene metadata, the
 	// word target, and whether the document is compiled.
 	SynopsisShort, SynopsisLong, Pov, Location, StoryDate, StoryDateEnd string
+	Label                                                               string
 	TargetWords                                                         int
 	IncludeInCompile                                                    bool
 	// The entities the point of view and location are linked to, with the
@@ -48,7 +49,7 @@ type SnapshotFile struct {
 
 // LoadSnapshot reads a project for the mirror. Unlike an export it has no size
 // caps: a large project is still mirrored. Documents of kind research and
-// Compendium documents are left out, as in an export. It returns a not-found
+// Canon documents are left out, as in an export. It returns a not-found
 // error when the project does not exist.
 func LoadSnapshot(ctx context.Context, d *db.DB, projectID string, includeNotes bool) (*Snapshot, error) {
 	p, all, err := loadWith(ctx, d, projectID, false)
@@ -70,7 +71,7 @@ func LoadSnapshot(ctx context.Context, d *db.DB, projectID string, includeNotes 
 		s.Files = append(s.Files, SnapshotFile{Path: e.path, Content: e.data, SHA256: e.doc.hash, DocID: e.doc.ID,
 			Kind: e.doc.Kind, Title: e.doc.Title, Status: e.doc.Status, WordCount: e.doc.WordCount,
 			SynopsisShort: e.doc.SynopsisShort, SynopsisLong: e.doc.SynopsisLong, Pov: e.doc.Pov, Location: e.doc.Location,
-			StoryDate: e.doc.StoryDate, StoryDateEnd: e.doc.StoryDateEnd, TargetWords: e.doc.TargetWords, IncludeInCompile: e.doc.Include,
+			StoryDate: e.doc.StoryDate, StoryDateEnd: e.doc.StoryDateEnd, Label: e.doc.Label, TargetWords: e.doc.TargetWords, IncludeInCompile: e.doc.Include,
 			PovEntity: e.doc.PovEntity, LocationEntity: e.doc.LocationEntity})
 	}
 	return s, nil

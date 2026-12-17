@@ -7,18 +7,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/ops"
 )
 
-// The writing view's Compendium tab: its fragments, what each change does, and what each kind of person is shown (F-1253 to F-1260).
+// The writing view's Canon tab: its fragments, what each change does, and what each kind of person is shown (F-1253 to F-1260).
 
 type lkEnv struct {
 	entEnv
 	base string
-	// peReader is an editor of the book and a reader of its Compendium; ceProjReader is an editor of the Compendium and a reader of the book.
+	// peReader is an editor of the book and a reader of its Canon; ceProjReader is an editor of the Canon and a reader of the book.
 	peReader, ceProjReader, reviewer caller
 }
 
@@ -28,13 +28,13 @@ func newLkEnv(t *testing.T) lkEnv {
 	e.base = "/ui/projects/" + e.pid + "/lookup"
 	e.peReader = e.s.newCaller(t, "pe-reader", ops.RoleWriter)
 	e.s.addMember(t, e.pid, e.peReader.userID, ops.ProjectEditor)
-	e.s.addCompendiumMember(t, e.cid, e.peReader.userID, ops.ProjectReader)
+	e.s.addCanonMember(t, e.cid, e.peReader.userID, ops.ProjectReader)
 	e.ceProjReader = e.s.newCaller(t, "ce-proj-reader", ops.RoleWriter)
 	e.s.addMember(t, e.pid, e.ceProjReader.userID, ops.ProjectReader)
-	e.s.addCompendiumMember(t, e.cid, e.ceProjReader.userID, ops.ProjectEditor)
+	e.s.addCanonMember(t, e.cid, e.ceProjReader.userID, ops.ProjectEditor)
 	e.reviewer = e.s.newCaller(t, "lk-reviewer", ops.RoleReader)
 	e.s.addMember(t, e.pid, e.reviewer.userID, ops.ProjectReviewer)
-	e.s.addCompendiumMember(t, e.cid, e.reviewer.userID, ops.ProjectReader)
+	e.s.addCanonMember(t, e.cid, e.reviewer.userID, ops.ProjectReader)
 	return e
 }
 
@@ -70,14 +70,14 @@ func TestLookupListFindsByNameAndByOtherName(t *testing.T) {
 	if _, body = e.frag(e.owner, "?q=zzzz&part=rows"); !strings.Contains(body, "Nothing matches") {
 		t.Errorf("an empty search: %.500s", body)
 	}
-	// The primary Compendium's entries carry no tag; a referenced Compendium's entry says where it lives, and an entry the book renames
+	// The primary Canon's entries carry no tag; a referenced Canon's entry says where it lives, and an entry the book renames
 	// carries the book's version.
-	ref := e.call(t, "compendium.create", compendiums.CreateIn{Name: "Shared lore"}).(compendiums.Item).Item
+	ref := e.call(t, "canon.create", canons.CreateIn{Name: "Shared lore"}).(canons.Item).Item
 	e.call(t, "entity.create", entities.CreateIn{ID: ref.ID, Kind: "item", Name: "The brass lantern"})
-	e.call(t, "project.compendium.ref.add", compendiums.RefAddIn{ID: e.pid, CompendiumID: ref.ID})
+	e.call(t, "project.canon.ref.add", canons.RefAddIn{ID: e.pid, CanonID: ref.ID})
 	e.call(t, "project.entity.override.set", entities.OverrideSetIn{ID: e.pid, EntityID: e.quay, Name: strp("The Quay")})
 	_, body = e.frag(e.owner, "?part=rows")
-	if !strings.Contains(body, "Referenced: Shared lore") || !strings.Contains(body, "This book&#39;s version") || strings.Contains(body, "Primary Compendium") {
+	if !strings.Contains(body, "Referenced: Shared lore") || !strings.Contains(body, "This book&#39;s version") || strings.Contains(body, "Primary Canon") {
 		t.Errorf("tags: %s", between(body, "<ul", "</ul>"))
 	}
 	if !strings.Contains(body, "The Quay") {
@@ -220,7 +220,7 @@ func TestLookupOverrideSetsThisBooksVersionAndLeavesTheRecordAlone(t *testing.T)
 	}
 	rec := e.call(t, "entity.get", entities.GetIn{ID: e.maire}).(entities.DetailItem).Item
 	if rec.Name != "Máire Nolan" || rec.Fields["age"] != "34" || rec.Summary != "A ferrywoman." {
-		t.Errorf("the Compendium's record changed: %+v", rec)
+		t.Errorf("the Canon's record changed: %+v", rec)
 	}
 	pe := e.call(t, "project.entity.get", entities.ProjectGetIn{ID: e.pid, Entity: e.maire}).(entities.ProjectItem).Item
 	if pe.Name != "Mairín" || pe.Fields["age"] != "41" || !pe.Overridden || pe.Override == nil || pe.Override.Notes != "Book two." {
@@ -300,15 +300,46 @@ func TestLookupSelectionRanksLikelyEntriesByWord(t *testing.T) {
 	if _, body = e.frag(e.owner, "?sel="+url.QueryEscape("mrs  riviera")); !strings.Contains(body, "Already a name of Alexa Riviera") {
 		t.Errorf("the exact match: %s", between(body, "lk-sel", "</section>"))
 	}
-	// As targets: only the entries of the primary Compendium the caller edits are offered, the rest say why.
+	// As targets: only the entries of the primary Canon the caller edits are offered, the rest say why.
 	e.call(t, "entity.field.set", entities.FieldSetIn{ID: e.cid, Kind: "character", Key: "age", Label: "Age", Type: "text"})
 	_, body = e.frag(e.owner, "?alias="+url.QueryEscape("Mrs Riviera"))
 	if !strings.Contains(body, `class="lk-target"`) || !strings.Contains(body, "Add as another name") {
 		t.Errorf("targets: %.600s", body)
 	}
 	_, ro := e.frag(e.peReader, "?alias="+url.QueryEscape("Mrs Riviera"))
-	if strings.Contains(ro, `class="lk-target"`) || !strings.Contains(ro, "Only editors of its Compendium can give it another name") {
+	if strings.Contains(ro, `class="lk-target"`) || !strings.Contains(ro, "Only editors of its Canon can give it another name") {
 		t.Errorf("a reader is offered targets: %.600s", ro)
+	}
+}
+
+// Look up on selected words: the name (or another name) of an entry opens that entry; other words are searched for, with the words in the search box.
+func TestLookupOpensTheEntryTheSelectionNames(t *testing.T) {
+	e := newLkEnv(t)
+	riviera := e.entity(t, "character", "Alexa Riviera", "A captain.")
+	e.call(t, "entity.alias.add", entities.AliasAddIn{ID: riviera, Alias: "The Skipper"})
+	for _, sel := range []string{"Alexa Riviera", "alexa  riviera", "the skipper"} {
+		_, body := e.frag(e.owner, "?open=1&sel="+url.QueryEscape(sel))
+		if !strings.Contains(body, `id="lk-entry"`) || !strings.Contains(body, `data-entity="`+riviera+`"`) {
+			t.Errorf("%q does not open the entry: %.400s", sel, body)
+		}
+	}
+	// Part of a name is not the name: the likely entries are listed and the words are in the box.
+	_, body := e.frag(e.owner, "?open=1&sel=Riviera")
+	if strings.Contains(body, `id="lk-entry"`) || !strings.Contains(body, "Alexa Riviera") || !strings.Contains(body, `name="q" value="Riviera"`) {
+		t.Errorf("a first or last name: %.600s", body)
+	}
+	// Without open, ?sel= is the selection view as before (the banner offers the entry).
+	if _, body = e.frag(e.owner, "?sel=Alexa+Riviera"); strings.Contains(body, `id="lk-entry"`) || !strings.Contains(body, "Already a name of Alexa Riviera") {
+		t.Errorf("the selection view changed: %.400s", body)
+	}
+	// The box holding the selected words is not a typed search: the selection is still answered as one (every word, ranked).
+	_, body = e.frag(e.owner, "?part=rows&sel=Riviera+Quay&q=Riviera+Quay")
+	if !strings.Contains(body, "Alexa Riviera") {
+		t.Errorf("the selected words in the box: %.500s", body)
+	}
+	// Nothing is opened for a person who may not read the Canon.
+	if rec := e.fetchGet(e.projectOnly, e.base+"?open=1&sel=Alexa+Riviera"); strings.Contains(rec.Body.String(), "A captain.") || strings.Contains(rec.Body.String(), `id="lk-entry"`) {
+		t.Errorf("a name is opened or named to someone off the Canon: %.300s", rec.Body)
 	}
 }
 
@@ -328,63 +359,63 @@ func TestLookupNewEntry(t *testing.T) {
 	}
 	list := e.call(t, "entity.list", entities.ListIn{ID: e.cid, Name: "Captain Vell"}).(entities.ListOut)
 	if len(list.Items) != 1 || list.Items[0].Summary != "Keeps the lamp." {
-		t.Errorf("created in the primary Compendium: %+v", list.Items)
+		t.Errorf("created in the primary Canon: %+v", list.Items)
 	}
 	// A name that exists shows that entry, with a button, and keeps the typed words.
 	code, body, _ = e.postFrag(t, e.owner, "new", url.Values{"name": {"salt quay"}, "kind": {"place"}})
 	if code != http.StatusUnprocessableEntity || !strings.Contains(body, "Open Salt Quay") || !strings.Contains(body, `value="salt quay"`) {
 		t.Errorf("collision: %d %.500s", code, body)
 	}
-	// Not offered to a reader of the Compendium, and a refused request creates nothing.
+	// Not offered to a reader of the Canon, and a refused request creates nothing.
 	if code, body = e.frag(e.peReader, "?new=Nobody"); code != 200 || !strings.Contains(body, "lk-new-why") && strings.Contains(body, "lkn-name") {
-		t.Errorf("the form for a reader of the Compendium: %d %.400s", code, body)
+		t.Errorf("the form for a reader of the Canon: %d %.400s", code, body)
 	}
 	code, body, _ = e.postFrag(t, e.peReader, "new", url.Values{"name": {"Nobody"}, "kind": {"character"}})
 	if code == 200 {
-		t.Errorf("a reader of the Compendium created an entry: %d %s", code, body)
+		t.Errorf("a reader of the Canon created an entry: %d %s", code, body)
 	}
 	if l := e.call(t, "entity.list", entities.ListIn{ID: e.cid, Name: "Nobody"}).(entities.ListOut); len(l.Items) != 0 {
 		t.Errorf("an entry was created for a reader: %+v", l.Items)
 	}
-	// An editor of the Compendium who only reads the book may create (the same person could on the Compendium's own page).
+	// An editor of the Canon who only reads the book may create (the same person could on the Canon's own page).
 	if code, _, _ = e.postFrag(t, e.ceProjReader, "new", url.Values{"name": {"By the editor"}, "kind": {"item"}}); code != 200 {
-		t.Errorf("an editor of the Compendium creating from a book they read: %d", code)
+		t.Errorf("an editor of the Canon creating from a book they read: %d", code)
 	}
-	// A book with no primary Compendium does not offer it, and says to make one.
+	// A book with no primary Canon does not offer it, and says to make one.
 	bare := e.call(t, "project.create", projects.CreateIn{Title: "Bare"}).(projects.Item).Item
 	rec := e.s.do(e.owner, "GET", "/ui/projects/"+bare.ID+"/lookup?new=Vell", "")
-	if !strings.Contains(rec.Body.String(), "no Compendium to add to") {
-		t.Errorf("no Compendium: %.400s", rec.Body)
+	if !strings.Contains(rec.Body.String(), "no Canon to add to") {
+		t.Errorf("no Canon: %.400s", rec.Body)
 	}
 }
 
-func TestLookupNoCompendiumAndMake(t *testing.T) {
+func TestLookupNoCanonAndMake(t *testing.T) {
 	e := newLkEnv(t)
 	bare := e.call(t, "project.create", projects.CreateIn{Title: "Bare book"}).(projects.Item).Item
 	e.s.addMember(t, bare.ID, e.projectOnly.userID, ops.ProjectEditor)
 	get := func(c caller) string { return e.s.do(c, "GET", "/ui/projects/"+bare.ID+"/lookup", "").Body.String() }
-	if body := get(e.owner); !strings.Contains(body, "no Compendium yet") || !strings.Contains(body, "Make one for this book") {
+	if body := get(e.owner); !strings.Contains(body, "no Canon yet") || !strings.Contains(body, "Make one for this book") {
 		t.Errorf("the owner: %.500s", body)
 	}
-	if body := get(e.projectOnly); !strings.Contains(body, "no Compendium yet") || strings.Contains(body, "Make one for this book") || !strings.Contains(body, "Ask the owner") {
+	if body := get(e.projectOnly); !strings.Contains(body, "no Canon yet") || strings.Contains(body, "Make one for this book") || !strings.Contains(body, "Ask the owner") {
 		t.Errorf("an editor of the book: %.500s", body)
 	}
 	if rec := e.s.post(t, e.projectOnly, "/ui/projects/"+bare.ID+"/lookup/make", nil, "", true); rec.Code == 200 {
-		t.Errorf("an editor of the book made a Compendium: %d", rec.Code)
+		t.Errorf("an editor of the book made a Canon: %d", rec.Code)
 	}
-	if w := e.call(t, "project.compendium.get", compendiums.ProjectIn{ID: bare.ID}).(compendiums.WiringItem).Item; w.HasPrimary {
+	if w := e.call(t, "project.canon.get", canons.ProjectIn{ID: bare.ID}).(canons.WiringItem).Item; w.HasPrimary {
 		t.Fatalf("a refused make made one")
 	}
 	rec := e.s.post(t, e.owner, "/ui/projects/"+bare.ID+"/lookup/make", nil, "", true)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `id="lk-q"`) {
 		t.Errorf("make: %d %.300s", rec.Code, rec.Body)
 	}
-	if w := e.call(t, "project.compendium.get", compendiums.ProjectIn{ID: bare.ID}).(compendiums.WiringItem).Item; !w.HasPrimary || w.Primary == nil || w.Primary.Name != "Bare book: Compendium" {
-		t.Errorf("the book's Compendium: %+v", w)
+	if w := e.call(t, "project.canon.get", canons.ProjectIn{ID: bare.ID}).(canons.WiringItem).Item; !w.HasPrimary || w.Primary == nil || w.Primary.Name != "Bare book: Canon" {
+		t.Errorf("the book's Canon: %+v", w)
 	}
 	// An owner's second make is refused: the book has one now.
 	if rec := e.s.post(t, e.owner, "/ui/projects/"+bare.ID+"/lookup/make", nil, "", true); rec.Code == 200 {
-		t.Errorf("a second Compendium was made for the book: %d", rec.Code)
+		t.Errorf("a second Canon was made for the book: %d", rec.Code)
 	}
 }
 
@@ -401,9 +432,9 @@ func TestLookupStateMatrix(t *testing.T) {
 	}
 	rows := []row{
 		{who: e.owner, name: "owner", form: true, summary: true, book: true},
-		{who: e.peReader, name: "editor of the book, reader of the Compendium", book: true, reasons: []string{"only its editors can change it"}},
-		{who: e.reviewer, name: "reviewer of the book, reader of the Compendium", reasons: []string{"only its editors can change it", "Only editors of this book can set its version"}},
-		{who: e.ceProjReader, name: "editor of the Compendium, reader of the book", form: true, summary: true},
+		{who: e.peReader, name: "editor of the book, reader of the Canon", book: true, reasons: []string{"only its editors can change it"}},
+		{who: e.reviewer, name: "reviewer of the book, reader of the Canon", reasons: []string{"only its editors can change it", "Only editors of this book can set its version"}},
+		{who: e.ceProjReader, name: "editor of the Canon, reader of the book", form: true, summary: true},
 	}
 	for _, r := range rows {
 		code, body := e.frag(r.who, "?entity="+e.maire)
@@ -434,13 +465,13 @@ func TestLookupStateMatrix(t *testing.T) {
 			t.Errorf("%s: an input for a person who can change nothing", r.name)
 		}
 		if r.form && r.name == "owner" && !strings.Contains(body, "lk-scope") {
-			t.Errorf("%s: no switch between the Compendium and this book", r.name)
+			t.Errorf("%s: no switch between the Canon and this book", r.name)
 		}
 	}
-	// An entry reached by reference lives elsewhere: the record is text, with the Compendium named, and the book's version is open.
-	ref := e.call(t, "compendium.create", compendiums.CreateIn{Name: "Shared lore"}).(compendiums.Item).Item
+	// An entry reached by reference lives elsewhere: the record is text, with the Canon named, and the book's version is open.
+	ref := e.call(t, "canon.create", canons.CreateIn{Name: "Shared lore"}).(canons.Item).Item
 	le := e.call(t, "entity.create", entities.CreateIn{ID: ref.ID, Kind: "item", Name: "The brass lantern"}).(entities.Item).Item.ID
-	e.call(t, "project.compendium.ref.add", compendiums.RefAddIn{ID: e.pid, CompendiumID: ref.ID})
+	e.call(t, "project.canon.ref.add", canons.RefAddIn{ID: e.pid, CanonID: ref.ID})
 	_, body := e.frag(e.owner, "?entity="+le)
 	if !strings.Contains(body, "lives in Shared lore") || strings.Contains(body, `hx-post="`+e.base+`/save"`) || !strings.Contains(body, `hx-post="`+e.base+`/override"`) {
 		t.Errorf("a referenced entry: %.500s", between(body, `id="lk-entry"`, "</header>"))
@@ -455,21 +486,21 @@ func TestLookupStateMatrix(t *testing.T) {
 	if got := e.call(t, "entity.get", entities.GetIn{ID: le}).(entities.DetailItem).Item; got.Summary != "" || len(got.Aliases) != 0 {
 		t.Errorf("a referenced entry was written through the book: %+v", got)
 	}
-	// A Compendium in the trash is not read through the book at all: the list says why it is empty, and every write is refused.
-	e.call(t, "compendium.trash", compendiums.StateIn{ID: e.cid})
+	// A Canon in the trash is not read through the book at all: the list says why it is empty, and every write is refused.
+	e.call(t, "canon.trash", canons.StateIn{ID: e.cid})
 	if _, lb := e.frag(e.owner, ""); !strings.Contains(lb, "in the trash") || strings.Contains(lb, "Máire Nolan") {
-		t.Errorf("a trashed Compendium: %.600s", between(lb, `class="lk-list"`, "</form>"))
+		t.Errorf("a trashed Canon: %.600s", between(lb, `class="lk-list"`, "</form>"))
 	}
 	if code, _ := e.frag(e.owner, "?entity="+e.maire); code == 200 {
-		t.Errorf("an entry of a trashed Compendium was shown: %d", code)
+		t.Errorf("an entry of a trashed Canon was shown: %d", code)
 	}
 	for _, act := range []string{"save", "override", "alias"} {
 		if code, _, _ := e.postFrag(t, e.owner, act, url.Values{"entity_id": {e.maire}, "summary": {"into the trash"}, "alias": {"Trash"}}); code == 200 {
-			t.Errorf("%s into a Compendium in the trash: %d", act, code)
+			t.Errorf("%s into a Canon in the trash: %d", act, code)
 		}
 	}
 	if got := e.call(t, "entity.get", entities.GetIn{ID: e.maire}).(entities.DetailItem).Item; got.Summary == "into the trash" {
-		t.Errorf("a trashed Compendium was written: %+v", got)
+		t.Errorf("a trashed Canon was written: %+v", got)
 	}
 }
 

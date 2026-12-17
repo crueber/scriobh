@@ -1,8 +1,8 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/share.css"}}">{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/quiet.css"}}">{{end}}
 {{/* The one answer for a link that opens nothing, whatever the reason: it never says which. */}}
 {{define "content"}}
-<div class="sh">
+<div class="gone">
   <h1>{{$.T "sh.gone_h"}}</h1>
-  <p>{{$.T "sh.gone"}}</p>
+  <p class="lede">{{$.T "sh.gone"}}</p>
 </div>
 {{end}}

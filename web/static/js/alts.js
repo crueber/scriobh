@@ -8,6 +8,7 @@
   "use strict";
   var doc = document, win = window, S = win.scriobh, W = S && S.write, E = win.scriobhEditor;
   if (!W || !E || !W.editor || !W.editor.alts) return;
+  var wr = doc.getElementById("write").dataset; // read now: a project that locks takes #write out of the page (js/gate.js)
   var ed = W.editor, view = ed.view, A = ed.alts, id = W.cfg.id, can = W.cfg.canEdit && W.cfg.readonly !== "length";
   var el = function (tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   var OPEN = "<scriobh-ghost>", CLOSE = "</scriobh-ghost>", ALT = "<!-- scriobh:alts ";
@@ -365,12 +366,11 @@
   // attributes, which the page's policy forbids: one rule per element id.
   var sheet = null, rules = {};
   if (win.CSSStyleSheet && doc.adoptedStyleSheets) { sheet = new win.CSSStyleSheet(); doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat([sheet]); }
-  // `up`: put it above the place when there is room, so it covers the lines already read and not the one being read.
-  function place(node, c, up) {
+  function place(node, c) {
     if (!sheet) return;
     var w = Math.min(node.id === "alt-menu" ? 240 : 340, win.innerWidth - 16), left = Math.max(8, Math.min(c.left, win.innerWidth - w - 8)), vv = win.visualViewport;
     var room = (vv ? vv.offsetTop + vv.height : win.innerHeight) - 110, h = node.offsetHeight || 140;
-    var top = (up || c.bottom + 6 + h > room) && c.top - 6 - h > 60 ? c.top - 6 - h : c.bottom + 6;
+    var top = c.bottom + 6 + h > room && c.top - 6 - h > 60 ? c.top - 6 - h : c.bottom + 6;
     rules[node.id] = "#" + node.id + "{left:" + Math.round(left) + "px;top:" + Math.round(top) + "px;width:" + w + "px}";
     sheet.replaceSync(Object.keys(rules).map(function (k) { return rules[k]; }).join("\n"));
   }
@@ -486,12 +486,13 @@
     if (!cyc) { cyc = el("div", "alt-cycler"); cyc.id = "alt-cyc"; cyc.setAttribute("role", "group"); cyc.setAttribute("aria-label", "Wordings of this alternative"); doc.body.appendChild(cyc); }
     var c = chosen(a);
     cyc.replaceChildren();
-    [["Previous wording", "◀", function () { cycle("previous"); }], null, ["Next wording", "▶", function () { cycle("next"); }], ["Show the original", "Original", function () { cycle("original"); }]].forEach(function (x) {
+    [["Previous wording", "◀", function () { cycle("previous"); }], null, ["Next wording", "▶", function () { cycle("next"); }], ["Show the original", "Original", function () { cycle("original"); }], ["All the wordings", "All", function () { if (S.revising) S.revising.open("alts"); }]].forEach(function (x) {
       if (!x) { cyc.append(el("span", "alt-pos", a.chosen_position + " of " + a.variants.length + (c && c.original ? " (original)" : ""))); return; }
       var b = el("button", "btn quiet small", x[1]); b.type = "button"; b.setAttribute("aria-label", x[0]); b.addEventListener("pointerdown", function (e) { e.preventDefault(); }); b.addEventListener("click", x[2]); cyc.append(b);
     });
     cyc.hidden = false;
-    place(cyc, view.coordsAtPos(m.from), true);
+    var r = view.coordsAtPos(m.from);
+    if (S.margin) S.margin(cyc, r, 340); else place(cyc, r); // a margin note (js/margin.js, fetched below once the page is up)
   }
   function hideCycler() { if (cyc) cyc.hidden = true; }
 
@@ -570,7 +571,7 @@
       if (name === "previous") { cycle("previous"); return true; }
       if (name === "original") { cycle("original"); return true; }
       if (name === "revive") { api.reviveSelection(); return true; }
-      if (name === "stash") { if (S.stash) S.stash.sendSelection(); else W.lazy(W.cfg && doc.getElementById("write").dataset.stashSrc, "stash", function () { S.stash.sendSelection(); }); return true; }
+      if (name === "stash") { if (S.stash) S.stash.sendSelection(); else W.lazy(wr.stashSrc, "stash", function () { S.stash.sendSelection(); }); return true; }
       if (name === "sound") { try { var on = win.localStorage.getItem("scriobh:altsound") === "on"; win.localStorage.setItem("scriobh:altsound", on ? "off" : "on"); say(on ? "The cycling sound is off." : "The cycling sound is on, if this device is not muted."); } catch (e) { /* kept for this page */ } return true; }
       return false;
     }
@@ -634,18 +635,18 @@
     b.focus();
   }
   doc.addEventListener("pointerdown", function (e) { if (pop && !pop.contains(e.target)) closePop(); if (cyc && !cyc.hidden && !cyc.contains(e.target) && !(e.target.closest && e.target.closest(".scriobh-alt"))) hideCycler(); }, true);
-  // The selection bar (js/selbar.js) is fetched at the first selection the person finishes (a pointer release, or a Shift+arrow
-  // release), never on load, and never on a phone. Its three items lead this menu and run through it.
-  var sbM = {}, sbSrc = doc.getElementById("write").dataset.selbarSrc, sbAsk = false;
-  try { sbM = JSON.parse(doc.getElementById("write").dataset.selbarMsgs || "{}"); } catch (x) { sbM = {}; }
+  // The pill (js/selbar.js) is fetched at the first finished selection (a release, or a phone's handles), never on load.
+  var sbM = {}, sbSrc = wr.selbarSrc, sbAsk = false;
+  try { sbM = JSON.parse(wr.selbarMsgs || "{}"); } catch (x) { sbM = {}; }
   function selbarRun(k) { if (S.selbar) S.selbar.run(k); else W.lazy(sbSrc, "selbar", function () { S.selbar.run(k); }); }
   function selbarAsk() {
     var s = win.getSelection();
-    if (sbAsk || S.selbar || !sbSrc || !s || s.isCollapsed || !view.dom.contains(s.anchorNode) || win.matchMedia("(pointer: coarse)").matches) return;
+    if (sbAsk || S.selbar || !sbSrc || !s || s.isCollapsed || !view.dom.contains(s.anchorNode)) return;
     sbAsk = true;
     W.lazy(sbSrc, "selbar", function () { S.selbar.show(); });
   }
   doc.addEventListener("pointerup", selbarAsk, true);
+  doc.addEventListener("selectionchange", function () { if (matchMedia("(pointer: coarse)").matches) selbarAsk(); });
   doc.addEventListener("keyup", function (e) { if (/^(Shift|Arrow)/.test(e.key) && Date.now() - lastNav < 1000) selbarAsk(); }, true); // only after an arrow: a Shift chord is not a selection
   // The context menu: only where it has something to offer (a selection, an alternative, ghosted text); elsewhere the browser's own.
   var menu = null;
@@ -713,5 +714,5 @@
   // the places are asked for again (once nothing is being typed).
   doc.addEventListener("scriobh:saved", function () { if (touched || marks.length < items.filter(function (a) { return a.status === "active"; }).length) later(touched ? 300 : 2500); });
   scanGhosts(); redraw();
-  win.setTimeout(function () { api.refresh(); }, 300);
+  win.setTimeout(function () { api.refresh(); W.lazy(wr.marginSrc, "margin", function () {}); }, 300);
 })();

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import: working · Scríobh</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="word back" href="library.html">Scr<i>í</i>obh</a>
+  <nav><a href="#" aria-current="page">Library</a><a href="#">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a><a href="#">Admin</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid">
+<div class="head"><div><span class="caps">Library · Import</span><h1>Import from Git</h1><p class="sub"></p></div></div>
+ <nav class="words" aria-label="Where to import from"><a href="#">Files and exports</a><a href="#" aria-current="page">A Git repository</a></nav>
+ <div class="job"><span class="caps">The fetch</span><p class="what">Fetching the repository…</p>
+  <div class="prog" role="progressbar" aria-label="Fetching"><i style="width:38%"></i></div>
+  <p class="note-line">git.example.org/ione/long-slack.git · branch main · started a moment ago</p>
+  <p class="note-line">A large repository can take a few minutes. You can leave this page: the fetch carries on and waits in your list for a day. A fetch in progress cannot be stopped; when it ends you can throw it away.</p>
+  <p style="margin-top:18px"><a class="btn" href="#">Discard this import</a></p></div>
+ <h2 class="h">Other moments of an import</h2>
+ <div class="pane"><span class="caps">Sending the file</span>
+  <div class="prog"><i style="width:62%"></i></div>
+  <p class="note-line" style="margin-top:10px">Uploading 12 of 19 MiB…</p></div>
+ <div class="pane"><span class="caps">Reading the file</span>
+  <p class="what" style="font-size:19px">Reading The Long Slack, draft 3.docx…</p>
+  <div class="prog" style="margin-top:12px"><i style="width:80%"></i></div></div>
+ <div class="pane" style="border-top:3px solid var(--danger)"><span class="caps">This import cannot go on</span>
+  <p class="line bad">The host cannot find that repository, or says you may not read it.</p>
+  <p class="note-line">Check the spelling of the address; a private repository also needs a token.</p>
+  <p style="display:flex;gap:12px"><a class="btn primary" href="#">Try again</a><a class="btn" href="#">Discard this import</a></p></div>
+<p class="mock-cap">An import while it works: the fetch (the page polls every two seconds and nothing is invented about its stages), the upload line, reading the file, and the failure with Try again and Discard. The progress hairline is the kit’s.</p>
+</main>
+</body>
+</html>

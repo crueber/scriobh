@@ -6,7 +6,7 @@
 //
 // It writes, as NAME-light.png and NAME-dark.png:
 //   path-plan, path-write, path-revise, path-book   the four close-ups at the top of the page (840x1050)
-//   writing                                          the writing view with a Compendium entry open (2880x1800)
+//   writing                                          the writing view with a Canon entry open (2880x1800)
 // Needs Go (the dev server) and Playwright (cd scripts && npm ci). oxipng, when installed, makes the PNGs smaller.
 // It makes no request outside the machine.
 import { spawnSync } from "node:child_process";
@@ -65,15 +65,15 @@ for (const scheme of ["light", "dark"]) {
   await go(page, `/p/${slug}/outline`);
   await shot(page, "path-plan", scheme, { x: 240, y: 310 });
 
-  // The writing view with the Compendium entry of the character the selection names, open beside the text.
+  // The writing view with the Canon entry of the character the selection names, open beside the text.
   await go(page, `/p/${slug}/d/${gauge}`);
   await page.waitForSelector(".scriobh-prose .scriobh-alt");
   await quiet(page);
   await page.evaluate(() => window.scriobh.inspector.close());
   await shot(page, "path-write", scheme, { x: 495, y: 130 });
   await select(page, "Wenna Harrow");
-  await page.evaluate(() => window.scriobh.inspector.compendium("sel"));
-  await page.locator("#ipanel-compendium").getByText("Wenna Harrow", { exact: true }).first().click();
+  await page.evaluate(() => window.scriobh.inspector.canon("sel"));
+  await page.locator("#ipanel-canon").getByText("Wenna Harrow", { exact: true }).first().click();
   await sleep(1500);
   await quiet(page);
   await page.mouse.move(1430, 600); // off the text, so no hover card opens over a name

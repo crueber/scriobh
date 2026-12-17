@@ -27,7 +27,7 @@ import (
 //     the parser is withheld, never pushed as it is (failing closed is the rule);
 //   - the manifest is rebuilt from an allow-list: titles, paths, kinds and word counts of what is pushed. The
 //     mirror's synopses, point of view, location, story dates, targets, entity references (names from the
-//     bible), ids and statuses are not in it;
+//     Canon), ids and statuses are not in it;
 //   - an attachment is pushed only when a pushed document links to it;
 //   - the project's own cover (docs/COVERS.md) is pushed only when the remote's include_cover is on, which for a
 //     public remote is a person's decision at a browser, with the remote's name typed (F-861), and off until then:
@@ -66,7 +66,7 @@ func (s *Service) dbDocs(ctx context.Context, projectID string) map[string]dbDoc
 	// Trashed documents are read too: a document that was marked do not compile and then trashed is still out, and so
 	// is everything that hangs from it, while the mirror's manifest (which may be behind) still lists it.
 	rows, err := s.o.DB.Read().QueryContext(ctx, `SELECT id, COALESCE(parent_id,''), kind, status, include_in_compile, content_hash, deleted_at IS NOT NULL FROM documents
-		WHERE project_id = ? AND compendium_id IS NULL AND kind <> 'research'`, projectID)
+		WHERE project_id = ? AND canon_id IS NULL AND kind <> 'research'`, projectID)
 	if err != nil {
 		return out
 	}

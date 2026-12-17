@@ -11,7 +11,7 @@ import (
 	"github.com/crueber/scriobh/internal/alts"
 	"github.com/crueber/scriobh/internal/db"
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/ops"
 )
@@ -460,7 +460,7 @@ func (s *Service) noteAct(status string) func(*ops.Ctx, NoteActIn) (NoteActOut, 
 				return err
 			}
 			if kind == "extraction" && status == "accepted" {
-				return ops.Invalid("note_id", "A proposed entity is accepted with ai.extract.accept: it names the Compendium it goes into.")
+				return ops.Invalid("note_id", "A proposed entity is accepted with ai.extract.accept: it names the Canon it goes into.")
 			}
 			if cur != "open" && cur != status {
 				return ops.Conflict("That note was already " + cur + ".")
@@ -538,9 +538,9 @@ func (s *Service) dupFinder(c *ops.Ctx, projectID string) func() map[string]Exis
 
 // ExtractAcceptIn accepts a proposed entity.
 type ExtractAcceptIn struct {
-	ProjectID    string `path:"id" json:"-" desc:"Project id."`
-	NoteID       string `json:"note_id" desc:"The note of an extraction review."`
-	CompendiumID string `json:"compendium_id" desc:"The Compendium to create the entity in: the project's own or one it references, and one you may edit."`
+	ProjectID string `path:"id" json:"-" desc:"Project id."`
+	NoteID    string `json:"note_id" desc:"The note of an extraction review."`
+	CanonID   string `json:"canon_id" desc:"The Canon to create the entity in: the project's own or one it references, and one you may edit."`
 }
 
 // ProjectRef lets the registry authorize by membership.
@@ -551,8 +551,8 @@ func (in *ExtractAcceptIn) Validate() error {
 	if err := checkID("note_id", in.NoteID, "not_"); err != nil {
 		return err
 	}
-	if in.CompendiumID == "" || !db.ValidID(in.CompendiumID) {
-		return ops.Invalid("compendium_id", "Name the Compendium to create the entity in.")
+	if in.CanonID == "" || !db.ValidID(in.CanonID) {
+		return ops.Invalid("canon_id", "Name the Canon to create the entity in.")
 	}
 	return nil
 }
@@ -561,29 +561,29 @@ func (in *ExtractAcceptIn) Validate() error {
 type ExtractAcceptOut struct {
 	NoteID        string   `json:"note_id"`
 	EntityID      string   `json:"entity_id"`
-	CompendiumID  string   `json:"compendium_id"`
+	CanonID       string   `json:"canon_id"`
 	Already       bool     `json:"already,omitempty" desc:"This sheet was accepted before; nothing was created again."`
-	DroppedFields []string `json:"dropped_fields,omitempty" desc:"Proposed fields the Compendium does not define for this kind: they were left out."`
+	DroppedFields []string `json:"dropped_fields,omitempty" desc:"Proposed fields the Canon does not define for this kind: they were left out."`
 }
 
 func (s *Service) extractAccept(c *ops.Ctx, in ExtractAcceptIn) (ExtractAcceptOut, error) {
 	if err := s.mayAccept(c, c.DB(), c.P, in.ProjectID, lib.ActionExtraction); err != nil {
 		return ExtractAcceptOut{}, err
 	}
-	// The Compendium must be one this project draws on, and one the caller may edit.
+	// The Canon must be one this project draws on, and one the caller may edit.
 	var n int
-	_ = c.DB().Read().QueryRowContext(c, `SELECT count(*) FROM (SELECT compendium_id AS id FROM projects WHERE id = ?1 AND compendium_id IS NOT NULL
-		UNION SELECT target_compendium_id FROM compendium_refs WHERE owner_kind = 'project' AND owner_id = ?1) WHERE id = ?2`, in.ProjectID, in.CompendiumID).Scan(&n)
-	role, ok := compaccess.Role(c, c.DB().Read(), c.P.UserID, in.CompendiumID)
-	if n == 0 || !ok || !compaccess.AtLeast(role, compaccess.Editor) {
-		return ExtractAcceptOut{}, ops.NotFound("compendium")
+	_ = c.DB().Read().QueryRowContext(c, `SELECT count(*) FROM (SELECT canon_id AS id FROM projects WHERE id = ?1 AND canon_id IS NOT NULL
+		UNION SELECT target_canon_id FROM canon_refs WHERE owner_kind = 'project' AND owner_id = ?1) WHERE id = ?2`, in.ProjectID, in.CanonID).Scan(&n)
+	role, ok := canonaccess.Role(c, c.DB().Read(), c.P.UserID, in.CanonID)
+	if n == 0 || !ok || !canonaccess.AtLeast(role, canonaccess.Editor) {
+		return ExtractAcceptOut{}, ops.NotFound("canon")
 	}
-	// a key pinned to a project reaches that project's primary Compendium only, as everywhere else
-	if c.P.ProjectID != "" && (c.Env.ProjectPrimary == nil || c.Env.ProjectPrimary(c, c.P.ProjectID) != in.CompendiumID) {
-		return ExtractAcceptOut{}, ops.NotFound("compendium")
+	// a key pinned to a project reaches that project's primary Canon only, as everywhere else
+	if c.P.ProjectID != "" && (c.Env.ProjectPrimary == nil || c.Env.ProjectPrimary(c, c.P.ProjectID) != in.CanonID) {
+		return ExtractAcceptOut{}, ops.NotFound("canon")
 	}
-	if c.Env.CompendiumTrashed != nil && c.Env.CompendiumTrashed(c, in.CompendiumID) {
-		return ExtractAcceptOut{}, ops.Conflict("This Compendium is in the trash. Restore it to change anything in it.")
+	if c.Env.CanonTrashed != nil && c.Env.CanonTrashed(c, in.CanonID) {
+		return ExtractAcceptOut{}, ops.Conflict("This Canon is in the trash. Restore it to change anything in it.")
 	}
 	var out ExtractAcceptOut
 	err := c.DB().WithTx(c, func(t *sql.Tx) error {
@@ -596,7 +596,7 @@ func (s *Service) extractAccept(c *ops.Ctx, in ExtractAcceptIn) (ExtractAcceptOu
 		if err != nil {
 			return err
 		}
-		out.NoteID, out.CompendiumID = in.NoteID, in.CompendiumID
+		out.NoteID, out.CanonID = in.NoteID, in.CanonID
 		switch status {
 		case "accepted":
 			out.EntityID, out.Already = ref, true
@@ -608,7 +608,7 @@ func (s *Service) extractAccept(c *ops.Ctx, in ExtractAcceptIn) (ExtractAcceptOu
 		if json.Unmarshal([]byte(sheet), &sh) != nil || sh.Name == "" {
 			return ops.Invalid("note_id", "That note holds no proposed entity.")
 		}
-		ci := entities.CreateIn{ID: in.CompendiumID, Kind: sh.Kind, Name: sh.Name, Summary: sh.Summary, Aliases: sh.Aliases}
+		ci := entities.CreateIn{ID: in.CanonID, Kind: sh.Kind, Name: sh.Name, Summary: sh.Summary, Aliases: sh.Aliases}
 		if err := ci.Validate(); err != nil {
 			return err
 		}
@@ -634,8 +634,8 @@ func (s *Service) extractAccept(c *ops.Ctx, in ExtractAcceptIn) (ExtractAcceptOu
 		if _, err := t.ExecContext(c, `UPDATE ai_notes SET status = 'accepted', result_ref = ?, resolved_at = ? WHERE id = ?`, id, now(), in.NoteID); err != nil {
 			return err
 		}
-		c.Emit(ops.Event{Type: "entity.created", CompendiumID: in.CompendiumID, Payload: map[string]any{"entity_id": id, "kind": sh.Kind}})
-		c.Audit(ops.AuditEntry{Action: "ai.extract.accept", TargetType: "entity", TargetID: id, Detail: map[string]any{"project_id": in.ProjectID, "compendium_id": in.CompendiumID}})
+		c.Emit(ops.Event{Type: "entity.created", CanonID: in.CanonID, Payload: map[string]any{"entity_id": id, "kind": sh.Kind}})
+		c.Audit(ops.AuditEntry{Action: "ai.extract.accept", TargetType: "entity", TargetID: id, Detail: map[string]any{"project_id": in.ProjectID, "canon_id": in.CanonID}})
 		return c.FlushTo(t)
 	})
 	return out, mapErr(err)

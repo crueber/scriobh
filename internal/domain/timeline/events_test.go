@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -40,8 +40,8 @@ func TestEventLifecycle(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// A person of another Compendium is not a participant here.
-	other := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Other"}).(compendiums.Item).Item.ID
+	// A person of another Canon is not a participant here.
+	other := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Other"}).(canons.Item).Item.ID
 	alien := x.call(x.owner, "entity.create", entities.CreateIn{ID: other, Kind: "character", Name: "Alien"}).(entities.Item).Item.ID
 	x.expect(x.owner, "timeline.event.create", timeline.CreateIn{ID: x.cid, Title: "X", Participants: []timeline.Participant{{Entity: alien}}}, ops.CodeInvalid)
 
@@ -153,7 +153,7 @@ func TestListFiltersByEntityAndProject(t *testing.T) {
 	eq(t, "told in the project", got(timeline.ListIn{Project: x.pid}), []string{"A", "C"})
 	x.expect(x.owner, "timeline.event.list", timeline.ListIn{ID: x.cid, Project: "prj_00000000000000000000000000"}, ops.CodeNotFound)
 	// The list shows the scene to someone who can open its project, not to someone who cannot.
-	x.compendiumMember(x.stranger, "reader")
+	x.canonMember(x.stranger, "reader")
 	ev := x.call(x.stranger, "timeline.event.get", timeline.GetIn{ID: a.ID}).(timeline.EventItem).Item
 	if len(ev.Scenes) != 0 {
 		t.Errorf("a scene of a project the caller cannot open is shown: %+v", ev.Scenes)
@@ -175,18 +175,18 @@ func TestSceneLinking(t *testing.T) {
 	if again := x.call(x.owner, "timeline.scene.link", timeline.LinkIn{ID: s.ID, EventID: e.ID}).(timeline.LinkOut); again.Changed {
 		t.Errorf("a second link changed something")
 	}
-	// An event of a Compendium the book does not use cannot be linked, and looks like a missing one.
-	other := x.call(x.owner, "compendium.create", compendiums.CreateIn{Name: "Other"}).(compendiums.Item).Item.ID
+	// An event of a Canon the book does not use cannot be linked, and looks like a missing one.
+	other := x.call(x.owner, "canon.create", canons.CreateIn{Name: "Other"}).(canons.Item).Item.ID
 	oe := x.call(x.owner, "timeline.event.create", timeline.CreateIn{ID: other, Title: "Elsewhere"}).(timeline.EventItem).Item
 	real := x.expect(x.owner, "timeline.scene.link", timeline.LinkIn{ID: s.ID, EventID: oe.ID}, ops.CodeNotFound)
 	fake := x.expect(x.owner, "timeline.scene.link", timeline.LinkIn{ID: s.ID, EventID: "tle_00000000000000000000000000"}, ops.CodeNotFound)
 	if real.Message != fake.Message {
 		t.Errorf("%q vs %q", real.Message, fake.Message)
 	}
-	// An editor who is not on the Compendium cannot see events, so cannot link them.
+	// An editor who is not on the Canon cannot see events, so cannot link them.
 	x.projectMember(x.editor, ops.ProjectEditor)
 	x.expect(x.editor, "timeline.scene.link", timeline.LinkIn{ID: s.ID, EventID: e.ID}, ops.CodeNotFound)
-	x.compendiumMember(x.editor, "reader")
+	x.canonMember(x.editor, "reader")
 	x.call(x.editor, "timeline.scene.unlink", timeline.UnlinkIn{ID: s.ID, EventID: e.ID})
 	if n := x.count(`SELECT count(*) FROM timeline_event_docs`); n != 0 {
 		t.Errorf("unlink left %d rows", n)
@@ -223,12 +223,12 @@ func TestPurgeLeavesNoTimelineRows(t *testing.T) {
 	if n := x.count(`SELECT count(*) FROM timeline_events`); n != 1 {
 		t.Errorf("the event went with the project: %d", n)
 	}
-	// Purging the Compendium removes the events and their people.
-	x.call(x.owner, "compendium.trash", compendiums.StateIn{ID: x.cid})
-	x.call(x.owner, "compendium.purge", compendiums.PurgeIn{ID: x.cid, ConfirmName: "Bible"})
+	// Purging the Canon removes the events and their people.
+	x.call(x.owner, "canon.trash", canons.StateIn{ID: x.cid})
+	x.call(x.owner, "canon.purge", canons.PurgeIn{ID: x.cid, ConfirmName: "Bible"})
 	for _, tbl := range []string{"timeline_events", "timeline_event_people", "timeline_event_docs", "timeline_narrative"} {
 		if n := x.count(`SELECT count(*) FROM ` + tbl); n != 0 {
-			t.Errorf("%s keeps %d rows after the Compendium was purged", tbl, n)
+			t.Errorf("%s keeps %d rows after the Canon was purged", tbl, n)
 		}
 	}
 }

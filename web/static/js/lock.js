@@ -9,11 +9,25 @@
   function T(k, d) { return M[k] || d; }
   var on = false, timer = 0, busy = false;
 
+  // The new text is a new document, and a new document has its caret at the start. The writer put one in the read-only text, so
+  // it is carried across: left alone before the first change, moved by the size of the change after the last one, and at the
+  // start of the change when it was inside it. Words typed right after Take over land where they were reading.
+  function adoptKeepingCaret(cur) {
+    var v = S.write.editor.view, was = v.state.selection, old = v.state.doc.content;
+    S.write.adopt(cur, 1);
+    var d = v.state.doc, nu = d.content, s = old.findDiffStart(nu), e = old.findDiffEnd(nu);
+    function at(p) {
+      var q = s === null || p <= s ? p : e && p >= e.a ? p + e.b - e.a : s;
+      return d.resolve(Math.max(0, Math.min(q, nu.size)));
+    }
+    var C = was.constructor; // a text selection keeps its range; any other kind (all, a node) comes back as a caret
+    v.dispatch(v.state.tr.setSelection(C.between ? C.between(at(was.anchor), at(was.head)) : C.near(at(was.head))));
+  }
   // A locked page has nothing typed, so the server's copy is taken as it is when it moved on.
   function reconcile(cur) {
     var h = S.lockHost, W = S.write;
     W.editor.flush();
-    if ((cur.revision !== W.rev || !h.sameText(cur.content, W.serverMd)) && !h.needs()) W.adopt(cur, 1);
+    if ((cur.revision !== W.rev || !h.sameText(cur.content, W.serverMd)) && !h.needs()) adoptKeepingCaret(cur);
     else { W.rev = cur.revision; W.editor.alts.setComment(h.altLine(cur.content)); }
   }
   // Only Take over moves the caret: a page that gets its lease back alone never takes focus.
@@ -52,7 +66,7 @@
   function start() {
     if (on) return;
     on = true;
-    timer = win.setInterval(tick, 30000);
+    timer = win.setInterval(tick, 10000);
     doc.addEventListener("visibilitychange", tick);
     win.addEventListener("focus", tick);
   }

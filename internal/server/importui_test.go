@@ -119,7 +119,7 @@ func TestMirrorSummaryWords(t *testing.T) {
 	}
 }
 
-func TestBackupsSectionIsForAdministrators(t *testing.T) {
+func TestBackupsPageIsForAdministrators(t *testing.T) {
 	s := newAuthzServer(t)
 	writer := s.newCaller(t, "writer", ops.RoleWriter)
 	admin := s.newCaller(t, "admin", ops.RoleAdmin)
@@ -127,25 +127,32 @@ func TestBackupsSectionIsForAdministrators(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Backups is a word of Admin (it was a part of Settings): a writer finds a page that is not there, and Settings holds no part of it
 	if b := s.do(writer, "GET", "/settings", "").Body.String(); strings.Contains(b, `id="backups"`) || strings.Contains(b, "scriobh restore") {
-		t.Error("a writer sees the Backups section")
+		t.Error("a writer sees the Backups section in Settings")
 	}
-	b := s.do(admin, "GET", "/settings", "").Body.String()
+	if b := s.do(admin, "GET", "/settings", "").Body.String(); strings.Contains(b, `id="backups"`) {
+		t.Error("Settings still holds the Backups section")
+	}
+	if rec := s.do(writer, "GET", "/admin/backups", ""); rec.Code != 404 {
+		t.Errorf("a writer opened the Backups page: %d, want 404", rec.Code)
+	}
+	b := s.do(admin, "GET", "/admin/backups", "").Body.String()
 	for _, want := range []string{`id="backups"`, "Back up now", "scriobh restore", "secret.key", "There are no backups yet."} {
 		if !strings.Contains(b, want) {
-			t.Errorf("the administrator's settings lack %q", want)
+			t.Errorf("the Backups page lacks %q", want)
 		}
 	}
-	if rec := s.post(t, writer, "/ui/settings/backups", url.Values{}, "", false); rec.Code != 403 {
+	if rec := s.post(t, writer, "/ui/admin/backups", url.Values{}, "", false); rec.Code != 403 {
 		t.Errorf("a writer took a backup: %d, want 403", rec.Code)
 	}
-	if rec := s.post(t, admin, "/ui/settings/backups", url.Values{}, "-", false); rec.Code != 403 {
+	if rec := s.post(t, admin, "/ui/admin/backups", url.Values{}, "-", false); rec.Code != 403 {
 		t.Errorf("backup without a token: %d, want 403", rec.Code)
 	}
-	if rec := s.post(t, admin, "/ui/settings/backups", url.Values{}, "", false); rec.Code != 303 {
+	if rec := s.post(t, admin, "/ui/admin/backups", url.Values{}, "", false); rec.Code != 303 {
 		t.Fatalf("backup by an administrator: %d %s", rec.Code, rec.Body)
 	}
-	b = s.do(admin, "GET", "/settings?saved=backup", "").Body.String()
+	b = s.do(admin, "GET", "/admin/backups?saved=backup", "").Body.String()
 	if !strings.Contains(b, "Manual backup") || !strings.Contains(b, "/api/v1/admin/backups/") || !strings.Contains(b, "Backup taken.") {
 		t.Errorf("the new backup is not listed with a download link")
 	}

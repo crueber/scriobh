@@ -1,4 +1,5 @@
-/* Scríobh writing view: the Lab, a tab of the inspector. It marks the text and never rewrites it. The local checks (long
+/* Scríobh writing view: the Lab, the third word (Checks) of the Revising sheet (js/revising.js), and the list on the Lab's screen
+   (js/labscreen.js, which gives this file the little it needs of a page with no editor). It marks the text and never rewrites it. The local checks (long
    sentences, hedge words, double spaces and the like) need no model, no policy and no provider, and work with AI off. The checks
    that use a model (tangled sentences, tone, words to trim) exist only when AI is on, and go through the same preview as every
    other request. Marks are drawn in the text with a different line and a small letter for each kind (never colour alone) and
@@ -7,9 +8,10 @@
    writes. */
 (function () {
   "use strict";
-  var doc = document, win = window, S = win.scriobh, W = S && S.write, box = doc.getElementById("write");
+  var doc = document, win = window, S = win.scriobh, W = S && S.write, box = doc.getElementById("write") || doc.getElementById("labscreen");
   if (!W || !box || S.lab) return;
-  var P = W.cfg.project, DOC = W.cfg.id, ed = W.editor, view = ed.view, base = "/api/v1/projects/" + P, aiOn = box.dataset.ai === "on";
+  var P = W.cfg.project, DOC = W.cfg.id, ed = W.editor, view = ed && ed.view, base = "/api/v1/projects/" + P, aiOn = box.dataset.ai === "on" && !!view; // on the Lab's screen there is no editor: no text to mark, no model to ask
+  var page = "/p/" + W.cfg.slug + "/d/" + DOC;
   var MAXSET = 300; // the most marks one accept-all takes (the server's limit)
   var KIND = { long_sentence: "Long sentence", hedge_words: "Hedge word", punctuation_fix: "Punctuation", convoluted_sentence: "Tangled sentence", tone_mismatch: "Tone", trim_filler: "Filler", trim_adverbs: "Adverb", trim_repetition: "Repetition", trim_dialogue_tags: "Dialogue tag" };
   var PLURAL = { long_sentence: ["long sentence", "long sentences"], hedge_words: ["hedge word", "hedge words"], punctuation_fix: ["punctuation fix", "punctuation fixes"], convoluted_sentence: ["tangled sentence", "tangled sentences"], tone_mismatch: ["tone mark", "tone marks"], trim_filler: ["filler", "fillers"], trim_adverbs: ["adverb", "adverbs"], trim_repetition: ["repetition", "repetitions"], trim_dialogue_tags: ["dialogue tag", "dialogue tags"] };
@@ -45,6 +47,7 @@
 
   // ---- marks in the text --------------------------------------------------------------------------------------------------
   var marks = [], truncated = false, set = null, setDoc = null, root = null, shown = false, filter = "", visible = true, timer = 0, ctl = null;
+  try { visible = win.localStorage.getItem("scriobh:labmarks") !== "off"; } catch (e) { /* shown */ } // the switch is kept, and is the same on the Lab's screen
   // The set, carried through every edit since it was drawn: positions are always those of the text as it is now.
   function current() {
     if (!set) return null;
@@ -52,8 +55,10 @@
     return set;
   }
   function decorFn() { return visible ? (current() || []) : []; }
-  S.decorate(ed, "lab", decorFn);
+  function paint() { if (view) S.decorate(ed, "lab", decorFn); }
+  paint();
   function live() { // the marks that are still in the text, where they are now, in order
+    if (!view) return marks.filter(function (m) { return m.status === "open" && m.anchor && m.anchor.state === "placed"; }).map(function (m) { return { id: m.id, from: m.anchor.start, to: m.anchor.end }; }).sort(function (a, b) { return a.from - b.from; });
     var s = current();
     return s ? s.find().map(function (d) { return { id: d.spec.id, from: d.from, to: d.to }; }).sort(function (a, b) { return a.from - b.from; }) : [];
   }
@@ -83,8 +88,9 @@
   // Where the marks are in the editor's document, from where the server found them in the stored text. Only while the editor
   // holds exactly what is stored (nothing unsaved, the text as it was when the question went out).
   function draw(list, doc0, rev0) {
-    if (view.state.doc !== doc0 || W.rev !== rev0 || W.unsaved()) { later(900); return false; }
+    if (view && (view.state.doc !== doc0 || W.rev !== rev0 || W.unsaved())) { later(900); return false; }
     marks = list;
+    if (!view) return true;
     var open = list.filter(function (m) { return m.status === "open" && m.anchor && m.anchor.state === "placed"; });
     var rs = open.length ? toLive(ed.alts.rangesOf(bodyOf(W.serverMd), open.map(function (m) { return { start: m.anchor.start, end: m.anchor.end }; }))) : [];
     var decos = [];
@@ -93,13 +99,13 @@
       decos.push(win.scriobhEditor.Decoration.inline(rs[i].from, rs[i].to, { class: "lab-mark lab-" + m.kind, "data-lab": m.id, title: (KIND[m.kind] || m.kind) + ": " + (m.reason || HOW[m.kind] || "") }, { id: m.id }));
     });
     set = win.scriobhEditor.DecorationSet.create(view.state.doc, decos); setDoc = view.state.doc;
-    S.decorate(ed, "lab", decorFn);
+    paint();
     return true;
   }
   function later(ms) { win.clearTimeout(timer); timer = win.setTimeout(refresh, ms); }
   function refresh() {
     win.clearTimeout(timer);
-    var d0 = view.state.doc, r0 = W.rev;
+    var d0 = view && view.state.doc, r0 = W.rev;
     if (W.unsaved()) { later(1500); return Promise.resolve(); }
     return call("GET", base + "/ai/lab/marks?document_id=" + encodeURIComponent(DOC) + "&status=open").then(function (r) {
       if (!r.ok) { if (root) root.querySelector(".lab-list").replaceChildren(h("p", { class: "ai-bad", text: why(r) })); return; }
@@ -108,14 +114,10 @@
     });
   }
   doc.addEventListener("scriobh:saved", function () { if (marks.length || shown) later(1200); });
-  view.dom.addEventListener("click", function (e) {
-    var el = e.target.closest && e.target.closest(".lab-mark");
-    if (!el || !root || !(S.inspector && S.inspector.current === "lab")) return; // a tap in the text never opens a panel over it
-    var item = root.querySelector('[data-mark="' + el.dataset.lab + '"]'); if (item) { item.scrollIntoView({ block: "nearest" }); item.classList.add("is-current"); win.setTimeout(function () { item.classList.remove("is-current"); }, 1200); }
-  });
   function select(m) {
     var p = live().filter(function (x) { return x.id === m.id; })[0];
     if (!p) { note("That mark is not in the text as it is now. Check the chapter again."); return; }
+    if (S.revising) S.revising.close(); // the sheet is modal: the text is reached with it closed
     view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.create(view.state.doc, p.from, p.to)).scrollIntoView()); view.focus();
     say((KIND[m.kind] || m.kind) + ". " + (m.reason || HOW[m.kind] || ""));
   }
@@ -177,7 +179,7 @@
         if (p.diff_note) dlg.appendChild(h("p", { class: "fine", text: p.diff_note }));
         if ((p.skipped || []).length) dlg.appendChild(h("p", { class: "fine", text: p.skipped.length + " left out: " + p.skipped.map(function (s) { return ({ stale: "its text changed", overlap: "it overlaps another", hidden: "it is in a private note or ghosted text", not_open: "it is already settled" })[s.reason] || s.reason; }).join("; ") + "." }));
         var go = h("button", { type: "button", class: "btn solid", text: "Apply as one change" }), no = h("button", { type: "button", class: "btn", text: "Cancel" });
-        function close() { try { dlg.close(); } catch (e) { /* closed */ } dlg.remove(); (ctl && ctl.all && ctl.all.isConnected ? ctl.all : view).focus(); }
+        function close() { try { dlg.close(); } catch (e) { /* closed */ } dlg.remove(); if (ctl && ctl.all && ctl.all.isConnected) ctl.all.focus(); else if (view) view.focus(); }
         no.addEventListener("click", close);
         dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
         go.addEventListener("click", function () {
@@ -195,6 +197,7 @@
   function list() {
     var lst = root.querySelector(".lab-list"), open = marks.filter(function (m) { return m.status === "open" && (!filter || m.kind === filter); });
     var counts = {}; marks.forEach(function (m) { if (m.status === "open") counts[m.kind] = (counts[m.kind] || 0) + 1; });
+    [].forEach.call(doc.querySelectorAll("[data-n]"), function (n) { n.textContent = counts[n.dataset.n] || 0; }); // the Lab's screen: its kinds' figures
     var sel = root.querySelector(".lab-filter"); sel.replaceChildren(h("option", { value: "", text: "All kinds (" + marks.filter(function (m) { return m.status === "open"; }).length + ")" })); Object.keys(counts).forEach(function (k) { var o = h("option", { value: k, text: (KIND[k] || k) + " (" + counts[k] + ")" }); if (filter === k) o.selected = true; sel.appendChild(o); });
     lst.replaceChildren();
     if (truncated) lst.appendChild(h("p", { class: "ai-bad", text: "The list stops at the first 1,000 marks. Settle some, then check the chapter again for the rest." }));
@@ -204,8 +207,8 @@
     var ul = h("ul", { class: "ai-list" });
     open.forEach(function (m) {
       var out = ctl.live, acts = h("div", { class: "ai-row" }), ok = m.anchor && m.anchor.state === "placed";
-      var show = h("button", { type: "button", class: "btn small", text: "Show" });
-      if (ok) { show.addEventListener("click", function () { select(m); }); acts.appendChild(show); }
+      var show = view ? h("button", { type: "button", class: "btn small", text: "Show" }) : h("a", { class: "btn small", href: page + "?lab=" + m.id, text: "Go to it on the page" });
+      if (ok) { if (view) show.addEventListener("click", function () { select(m); }); acts.appendChild(show); }
       var li = h("li", { class: "ai-rv", "data-mark": m.id, "data-kind": m.kind },
         h("div", { class: "ai-tags" }, h("span", { class: "insp-tag lab-tag lab-" + m.kind }, h("span", { class: "lab-g", "aria-hidden": "true", text: GLYPH[m.kind] || "" }), KIND[m.kind] || m.kind), m.source === "model" ? h("span", { class: "insp-tag", text: "Model" }) : null, ok ? null : h("span", { class: "insp-tag", text: m.anchor && m.anchor.state === "stale" ? "text changed" : "not found" })),
         h("blockquote", { class: "ai-quote" }, plain(m.quote) ? h("span", { class: "ai-gap", text: quoteText(m) }) : h("q", { text: m.quote })), m.reason ? h("p", { class: "fine", text: m.reason }) : null,
@@ -224,9 +227,12 @@
     check.addEventListener("click", function () { analyse(check, out); });
     ctl = { check: check, out: out };
     var r = h("div", { class: "lab" });
-    r.appendChild(h("h2", { class: "ver-h", text: "Lab" }));
+    r.appendChild(h("h2", { class: "ver-h", text: "Checks" }));
     r.appendChild(h("p", { class: "fine", text: "The Lab marks the text and never rewrites it. These checks run here, with no model and no cost: long sentences, words that hedge, double spaces, repeated marks, spacing before punctuation, straight against curly quotes." }));
-    r.appendChild(h("div", { class: "ai-row" }, check)); r.appendChild(out);
+    var row = h("div", { class: "ai-row" }, check), whole = h("a", { class: "btn quiet small", href: page + "/lab", text: "Open the Lab" });
+    whole.addEventListener("click", function (e) { e.preventDefault(); S.revising.go(whole.href); });
+    if (view) row.appendChild(whole);
+    r.appendChild(row); r.appendChild(out);
     if (aiOn) {
       var mo = h("p", { class: "ai-result", role: "status" }), trim = h("select", { id: "lab-trim", "aria-label": "What to trim" }, [["filler", "Filler words"], ["adverbs", "Adverbs"], ["repetition", "Repetition"], ["dialogue_tags", "Dialogue tags"]].map(function (x) { return h("option", { value: x[0], text: x[1] }); }));
       r.appendChild(h("h2", { class: "ver-h", text: "Checks that use a model" }));
@@ -235,8 +241,9 @@
       b1.addEventListener("click", function () { model("lab.convoluted", {}, mo, b1); }); b2.addEventListener("click", function () { model("lab.tone", {}, mo, b2); }); b3.addEventListener("click", function () { model("lab.trim", { mode: trim.value }, mo, b3); });
       r.appendChild(h("div", { class: "ai-row" }, b1, b2)); r.appendChild(h("div", { class: "ai-row" }, trim, b3)); r.appendChild(mo);
     }
-    var vis = h("input", { type: "checkbox", id: "lab-vis" }); vis.checked = true;
-    vis.addEventListener("change", function () { visible = vis.checked; S.decorate(ed, "lab", decorFn); });
+    var vis = h("input", { type: "checkbox", id: "lab-vis" });
+    vis.checked = visible;
+    vis.addEventListener("change", function () { visible = vis.checked; try { win.localStorage.setItem("scriobh:labmarks", visible ? "on" : "off"); } catch (e) { /* not kept */ } paint(); });
     r.appendChild(h("h2", { class: "ver-h", text: "Marks" }));
     r.appendChild(h("div", { class: "ai-checks" }, h("label", {}, vis, h("span", { text: "Show the marks in the text" }))));
     var f = h("select", { class: "lab-filter", id: "lab-filter", "aria-label": "Which kind of mark" }); f.addEventListener("change", function () { filter = f.value; list(); });
@@ -252,10 +259,12 @@
       if (!root) root = build(); el.replaceChildren(root); shown = true; list(); refresh();
       if (S.labWant === "check") { S.labWant = ""; analyse(ctl.check, ctl.out); }
     },
+    // The mark a link from the Lab's screen names (?lab=), selected in the text.
+    go: function (id) { return refresh().then(function () { var m = marks.filter(function (x) { return x.id === id; })[0]; if (m) select(m); else note("That mark is not in the text as it is now. Check the chapter again."); }); },
     // The next (1) or previous (-1) mark from the caret, selected and read out.
     step: function (d) {
       var placed = live();
-      if (!placed.length) { if (S.inspector) S.inspector.open("lab", true); return; }
+      if (!placed.length) { if (S.revising) S.revising.open("lab"); return; }
       var at = view.state.selection.from, pick = null, i;
       if (d > 0) { for (i = 0; i < placed.length; i++) if (placed[i].from > at) { pick = placed[i]; break; } pick = pick || placed[0]; }
       else { for (i = placed.length - 1; i >= 0; i--) if (placed[i].to < at) { pick = placed[i]; break; } pick = pick || placed[placed.length - 1]; }

@@ -7,9 +7,12 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "review" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$d := .}}
-<div class="settings rq" id="rq">
-  <h1>{{$.T "rq.title"}}</h1>
+<div class="settings rs rq" id="rq">
+  <span class="caps-line">{{$.T "rq.title"}}</span>
+  <h1>{{$.T "rq.comments"}}</h1>
   <p class="sub">{{.Project.Title}}. {{$.T "rq.intro"}}</p>
+  {{template "review-words" (dict "P" $ "Slug" .Slug "Role" .Project.Role "Cur" "review")}}
+  <nav class="seg" aria-label="{{$.T "rq.comments"}}, {{$.T "rq.suggestions"}}"><a href="/p/{{.Slug}}/review"{{if ne .View "suggestions"}} aria-current="page"{{end}}>{{$.T "rq.comments"}}<span class="n">{{.Total}}</span></a><a href="/p/{{.Slug}}/review?view=suggestions"{{if eq .View "suggestions"}} aria-current="page"{{end}}>{{$.T "rq.suggestions"}}<span class="n">{{.SugTotal}}</span></a></nav>
   {{if .Flash}}<p class="saved" role="status">{{.Flash}}</p>{{end}}
   {{if .Error}}<p class="field-error" role="alert">{{.Error}}</p>{{end}}
 
@@ -37,29 +40,26 @@
     {{if .Plan.Skipped}}<p class="rv-stale">{{$.T "rq.skipped" "n" (len .Plan.Skipped)}}</p>
     <ul class="rv-plan">{{range .Plan.Skipped}}<li>{{if .Message}}{{.Message}}{{else}}{{.Reason}}{{end}}</li>{{end}}</ul>{{end}}
     <form method="post" action="/ui/projects/{{.ProjectID}}/review/accept_all" class="form-actions">
-      <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="step" value="apply"><input type="hidden" name="document_id" value="{{.Plan.DocID}}">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="step" value="apply"><input type="hidden" name="view" value="suggestions"><input type="hidden" name="document_id" value="{{.Plan.DocID}}">
       {{range .Plan.IDs}}<input type="hidden" name="suggestion_id" value="{{.}}">{{end}}
-      <a class="btn quiet" href="/p/{{.Slug}}/review" autofocus data-first data-cancel>{{$.T "rq.cancel"}}</a>
+      <a class="btn quiet" href="/p/{{.Slug}}/review?view=suggestions" autofocus data-first data-cancel>{{$.T "rq.cancel"}}</a>
       {{if .Plan.Count}}<button class="btn solid" type="submit" data-hold>{{$.T "rq.accept_go" "n" .Plan.Count}}</button>{{end}}
     </form>
   </section>
   {{end}}{{end}}
 
-  <section aria-labelledby="rq-c">
-    <h2 id="rq-c">{{$.T "rq.comments"}}</h2>
+  {{if ne .View "suggestions"}}<section aria-labelledby="rq-c">
+    <h2 id="rq-c" class="sr-only">{{$.T "rq.comments"}}</h2>
     {{if .Chapters}}<nav class="rq-chapters" aria-label="{{$.T "rq.chapters"}}">
       <a href="/p/{{.Slug}}/review"{{if not .Filter.Doc}} aria-current="page"{{end}}>{{$.T "rq.all"}}</a>
       {{range .Chapters}}{{if .Open}}<a href="/p/{{$d.Slug}}/review?doc={{.DocumentID}}"{{if eq $d.Filter.Doc .DocumentID}} aria-current="page"{{end}}>{{if .Title}}{{.Title}}{{else}}{{$.T "rq.untitled"}}{{end}} <span class="rq-n">{{.Open}}</span></a>{{end}}{{end}}
     </nav>{{end}}
     <form class="rq-filter" method="get" action="/p/{{.Slug}}/review">
       {{if .Filter.Doc}}<input type="hidden" name="doc" value="{{.Filter.Doc}}">{{end}}
-      <label for="rq-a">{{$.T "rq.by"}}</label>
-      <select id="rq-a" name="author"><option value="">{{$.T "rq.anyone"}}</option><option value="me"{{if eq .Filter.Author "me"}} selected{{end}}>{{$.T "rq.me"}}</option></select>
-      <label for="rq-k">{{$.T "rq.kind"}}</label>
-      <select id="rq-k" name="kind"><option value="">{{$.T "rq.any"}}</option><option value="comment"{{if eq .Filter.Kind "comment"}} selected{{end}}>{{$.T "rq.k_comment"}}</option><option value="question"{{if eq .Filter.Kind "question"}} selected{{end}}>{{$.T "rq.k_question"}}</option></select>
-      <label for="rq-s">{{$.T "rq.state"}}</label>
-      <select id="rq-s" name="state"><option value="">{{$.T "rq.any"}}</option><option value="active"{{if eq .Filter.State "active"}} selected{{end}}>{{$.T "rq.s_active"}}</option><option value="orphaned"{{if eq .Filter.State "orphaned"}} selected{{end}}>{{$.T "rq.s_lost"}}</option></select>
-      <button class="btn small" type="submit">{{$.T "rq.filter"}}</button>
+      <div class="fl"><label class="caps" for="rq-a">{{$.T "rq.by"}}</label><select class="in" id="rq-a" name="author"><option value="">{{$.T "rq.anyone"}}</option><option value="me"{{if eq .Filter.Author "me"}} selected{{end}}>{{$.T "rq.me"}}</option></select></div>
+      <div class="fl"><label class="caps" for="rq-k">{{$.T "rq.kind"}}</label><select class="in" id="rq-k" name="kind"><option value="">{{$.T "rq.any"}}</option><option value="comment"{{if eq .Filter.Kind "comment"}} selected{{end}}>{{$.T "rq.k_comment"}}</option><option value="question"{{if eq .Filter.Kind "question"}} selected{{end}}>{{$.T "rq.k_question"}}</option></select></div>
+      <div class="fl"><label class="caps" for="rq-s">{{$.T "rq.state"}}</label><select class="in" id="rq-s" name="state"><option value="">{{$.T "rq.any"}}</option><option value="active"{{if eq .Filter.State "active"}} selected{{end}}>{{$.T "rq.s_active"}}</option><option value="orphaned"{{if eq .Filter.State "orphaned"}} selected{{end}}>{{$.T "rq.s_lost"}}</option></select></div>
+      <button class="btn" type="submit">{{$.T "rq.filter"}}</button>
     </form>
     {{if .Total}}
     <form method="post" action="/ui/projects/{{.ProjectID}}/review/resolve_all" class="rq-all">
@@ -76,9 +76,8 @@
       {{if .Crumb}}<p class="fine">{{.Crumb}}</p>{{end}}
       <ul class="rv-list">{{range .Threads}}
         <li class="rv-card{{if .Orphan}} is-lost{{end}}" id="t-{{.ID}}">
+          <blockquote class="rv-quote">{{if .Orphan}}{{$.T "rq.gone"}}{{if .Quote}}<br>&ldquo;{{.Quote}}&rdquo;{{end}}{{else if .Quote}}<span class="rv-cm">{{.Quote}}</span>{{else}}<span class="caps">{{$.T "rq.book_whole"}}</span>{{end}}</blockquote>
           <p class="rv-meta"><strong>{{.Author}}</strong> <time class="rv-when" datetime="{{.At}}" title="{{.When}}">{{.When}}</time>{{if ne .Kind "comment"}} <span class="rv-kind">{{if eq .Kind "question"}}{{$.T "rq.k_question"}}{{else}}{{$.T "rq.k_note"}}{{end}}</span>{{end}}{{if .Replies}} <span class="rv-kind">{{if eq .Replies 1}}{{$.T "rq.reply_one"}}{{else}}{{$.T "rq.reply_many" "n" .Replies}}{{end}}</span>{{end}}</p>
-          {{if .Orphan}}<p class="rv-where is-lost">{{$.T "rq.gone"}}</p>{{end}}
-          {{if .Quote}}<blockquote class="rv-quote">&ldquo;{{.Quote}}&rdquo;</blockquote>{{end}}
           <p class="rv-body">{{.Body}}</p>
           <div class="rv-actions">
             {{if .ReadURL}}<a class="btn quiet small" href="{{.ReadURL}}">{{$.T "rq.in_context"}}</a>{{end}}
@@ -88,15 +87,15 @@
       </ul>
     </section>
     {{else}}<p class="fine" id="rq-none">{{if .AnyFilter}}{{$.T "rq.none_filtered"}}{{else}}{{$.T "rq.none"}}{{end}}</p>{{end}}
-  </section>
+  </section>{{else}}
 
   <section aria-labelledby="rq-s-h" id="rq-sug">
-    <h2 id="rq-s-h">{{$.T "rq.suggestions"}}</h2>
+    <h2 id="rq-s-h" class="sr-only">{{$.T "rq.suggestions"}}</h2>
     {{range .SugGroups}}{{$g := .}}
     <div class="rq-group">
       <h3>{{.Title}} <span class="rq-n">{{len .Sugs}}</span></h3>
       <form method="post" action="/ui/projects/{{$d.ProjectID}}/review/accept_all" class="rq-all">
-        <input type="hidden" name="_csrf" value="{{$d.CSRF}}"><input type="hidden" name="step" value="preview"><input type="hidden" name="document_id" value="{{.DocID}}">
+        <input type="hidden" name="_csrf" value="{{$d.CSRF}}"><input type="hidden" name="step" value="preview"><input type="hidden" name="view" value="suggestions"><input type="hidden" name="document_id" value="{{.DocID}}">
         {{range .Sugs}}<input type="hidden" name="suggestion_id" value="{{.ID}}">{{end}}
         <button class="btn small" type="submit">{{$.T "rq.accept_all"}}</button> <a class="btn quiet small" href="/p/{{$d.Slug}}/read/{{.DocID}}">{{$.T "rq.in_context"}}</a>
       </form>
@@ -107,14 +106,14 @@
           {{if .Note}}<p class="rv-body">{{.Note}}</p>{{end}}
           {{if .Stale}}<p class="rv-stale">{{$.T "rq.stale"}}</p>{{end}}
           <div class="rv-actions">
-            <form method="post" action="/ui/projects/{{$d.ProjectID}}/review/accept"><input type="hidden" name="_csrf" value="{{$d.CSRF}}"><input type="hidden" name="suggestion_id" value="{{.ID}}"><button class="btn solid small" type="submit">{{$.T "rq.accept"}}</button></form>
-            <form method="post" action="/ui/projects/{{$d.ProjectID}}/review/reject"><input type="hidden" name="_csrf" value="{{$d.CSRF}}"><input type="hidden" name="suggestion_id" value="{{.ID}}"><button class="btn quiet small" type="submit">{{$.T "rq.reject"}}</button></form>
+            <form method="post" action="/ui/projects/{{$d.ProjectID}}/review/accept"><input type="hidden" name="_csrf" value="{{$d.CSRF}}"><input type="hidden" name="suggestion_id" value="{{.ID}}"><input type="hidden" name="view" value="suggestions"><button class="btn solid small" type="submit">{{$.T "rq.accept"}}</button></form>
+            <form method="post" action="/ui/projects/{{$d.ProjectID}}/review/reject"><input type="hidden" name="_csrf" value="{{$d.CSRF}}"><input type="hidden" name="suggestion_id" value="{{.ID}}"><input type="hidden" name="view" value="suggestions"><button class="btn quiet small" type="submit">{{$.T "rq.reject"}}</button></form>
           </div>
         </li>{{end}}
       </ul>
     </div>
-    {{else}}<p class="fine">{{$.T "rq.no_sug"}}</p>{{end}}
-  </section>
+    {{else}}<p class="empty-line">{{$.T "rq.no_sug"}}</p>{{end}}
+  </section>{{end}}
 </div>
 {{end}}
 {{end}}

@@ -20,12 +20,12 @@ func newResFixture(t *testing.T) *resFixture {
 	t.Helper()
 	f := &resFixture{attFixture: newAttFixture(t, nil)}
 	f.pbase = "/api/v1/projects/" + f.pid
-	f.cbase = "/api/v1/compendiums/" + f.cid
-	// The reader is on the project but not the Compendium; the Compendium is the project's primary.
-	if rec := f.s.do(f.owner, "PUT", f.pbase+"/compendium", `{"compendium_id":"`+f.cid+`"}`); rec.Code != 200 {
+	f.cbase = "/api/v1/canons/" + f.cid
+	// The reader is on the project but not the Canon; the Canon is the project's primary.
+	if rec := f.s.do(f.owner, "PUT", f.pbase+"/canon", `{"canon_id":"`+f.cid+`"}`); rec.Code != 200 {
 		t.Fatalf("set the primary: %d %s", rec.Code, rec.Body)
 	}
-	f.s.addCompendiumMember(t, f.cid, f.editor.userID, ops.ProjectEditor)
+	f.s.addCanonMember(t, f.cid, f.editor.userID, ops.ProjectEditor)
 	return f
 }
 
@@ -61,12 +61,12 @@ func (f *resFixture) titles(t *testing.T, c caller, path string) []string {
 
 func eq(a, b []string) bool { return strings.Join(a, "|") == strings.Join(b, "|") }
 
-func TestResearchNotesCRUDForProjectsAndCompendiums(t *testing.T) {
+func TestResearchNotesCRUDForProjectsAndCanons(t *testing.T) {
 	f := newResFixture(t)
 	for _, o := range []struct {
 		name, base string
 		who        caller
-	}{{"project", f.pbase, f.editor}, {"compendium", f.cbase, f.editor}} {
+	}{{"project", f.pbase, f.editor}, {"canon", f.cbase, f.editor}} {
 		t.Run(o.name, func(t *testing.T) {
 			folder, _ := f.mustNote(t, o.who, o.base, `{"title":"Sources","kind":"folder"}`)
 			clip, crev := f.mustNote(t, o.who, o.base, `{"title":"Harbour history","kind":"clipping","parent_id":"`+folder+`","source_url":"https://example.org/harbour",
@@ -160,7 +160,7 @@ func TestResearchNotesCRUDForProjectsAndCompendiums(t *testing.T) {
 	// Notes of one owner are not reachable through another's routes.
 	pn, _ := f.mustNote(t, f.owner, f.pbase, `{"title":"Project only"}`)
 	if code, _ := f.call(f.owner, "GET", f.cbase+"/research/"+pn, ""); code != 404 {
-		t.Errorf("a project note through the Compendium: %d", code)
+		t.Errorf("a project note through the Canon: %d", code)
 	}
 	if got := f.titles(t, f.owner, f.pbase+"/research"); len(got) != 0 && !containsAll(got, "Project only") {
 		t.Errorf("project list: %v", got)
@@ -223,7 +223,7 @@ func manyTags(n int) string {
 	return strings.Join(xs, ",")
 }
 
-func TestResearchAuthorizationAndCompendiumPrivacy(t *testing.T) {
+func TestResearchAuthorizationAndCanonPrivacy(t *testing.T) {
 	f := newResFixture(t)
 	cn, _ := f.mustNote(t, f.owner, f.cbase, `{"title":"Bible secret","body":"The lighthouse keeper is the villain."}`)
 	pn, _ := f.mustNote(t, f.owner, f.pbase, `{"title":"Book note","body":"The lighthouse is on the north point."}`)
@@ -245,7 +245,7 @@ func TestResearchAuthorizationAndCompendiumPrivacy(t *testing.T) {
 		{f.stranger, "GET", f.pbase + "/research/" + pn, "", 404},
 		{f.stranger, "GET", f.pbase + "/research-board", "", 404},
 		{f.stranger, "GET", f.pbase + "/tags", "", 404},
-		// The Compendium's research: the project reader is not a member.
+		// The Canon's research: the project reader is not a member.
 		{f.reader, "GET", f.cbase + "/research", "", 404},
 		{f.reader, "GET", f.cbase + "/research/" + cn, "", 404},
 		{f.reader, "GET", f.cbase + "/research-board", "", 404},
@@ -254,21 +254,21 @@ func TestResearchAuthorizationAndCompendiumPrivacy(t *testing.T) {
 		{f.reader, "GET", f.cbase + "/search/research?q=lighthouse", "", 404},
 		{f.reader, "GET", f.cbase + "/search?q=lighthouse", "", 404},
 		{f.stranger, "GET", f.cbase + "/research/" + cn, "", 404},
-		{f.editor, "GET", f.cbase + "/research/" + cn, "", 200}, // the project's editor was made a Compendium member by the fixture
+		{f.editor, "GET", f.cbase + "/research/" + cn, "", 200}, // the project's editor was made a Canon member by the fixture
 	} {
 		if code, _ := f.call(tc.who, tc.method, tc.path, tc.body); code != tc.want {
 			t.Errorf("%s %s as %s: %d, want %d", tc.method, tc.path, tc.who.name, code, tc.want)
 		}
 	}
-	// A project's routes never return the Compendium's notes, with any id.
+	// A project's routes never return the Canon's notes, with any id.
 	if code, _ := f.call(f.owner, "GET", f.pbase+"/research/"+cn, ""); code != 404 {
-		t.Errorf("a Compendium note through the project: %d", code)
+		t.Errorf("a Canon note through the project: %d", code)
 	}
 	if got := f.titles(t, f.reader, f.pbase+"/research"); !eq(got, []string{"Book note"}) {
 		t.Errorf("the project's research: %v", got)
 	}
 	// Search: the project's research search finds the project's note only; the
-	// manuscript search finds neither; the Compendium's finds its own.
+	// manuscript search finds neither; the Canon's finds its own.
 	hits := func(c caller, path string) []string {
 		code, m := f.call(c, "GET", path, "")
 		if code != 200 {
@@ -292,16 +292,16 @@ func TestResearchAuthorizationAndCompendiumPrivacy(t *testing.T) {
 		t.Errorf("manuscript search: %d %v (it must answer, and find no research)", code, all)
 	}
 	if got := hits(f.editor, f.cbase+"/search/research?q=lighthouse"); !eq(got, []string{"Bible secret"}) {
-		t.Errorf("Compendium research search: %v", got)
+		t.Errorf("Canon research search: %v", got)
 	}
 	_, cs := f.call(f.editor, "GET", f.cbase+"/search?q=lighthouse%20keeper", "")
 	rs := cs["research"].([]any)
 	if len(rs) != 1 || rs[0].(map[string]any)["title"] != "Bible secret" || cs["research_total"].(float64) != 1 {
-		t.Errorf("search.compendium research: %v", cs)
+		t.Errorf("search.canon research: %v", cs)
 	}
-	// Even the search of a project that has the Compendium as its primary does not see it.
+	// Even the search of a project that has the Canon as its primary does not see it.
 	if got := hits(f.owner, f.pbase+"/search/research?q=villain"); len(got) != 0 {
-		t.Errorf("the project's search found the Compendium's note: %v", got)
+		t.Errorf("the project's search found the Canon's note: %v", got)
 	}
 	// Trashed notes drop out of search; edits are searchable at once.
 	_, cur := f.call(f.owner, "GET", f.pbase+"/research/"+pn, "")
@@ -317,9 +317,9 @@ func TestResearchAuthorizationAndCompendiumPrivacy(t *testing.T) {
 	if got := hits(f.reader, f.pbase+"/search/research?q=cormorant"); len(got) != 0 {
 		t.Errorf("a trashed note is searchable: %v", got)
 	}
-	// Keys: a key pinned to the project reaches its research and not the Compendium's; one pinned to the Compendium the reverse.
+	// Keys: a key pinned to the project reaches its research and not the Canon's; one pinned to the Canon the reverse.
 	pk, _ := f.s.mintKey(t, f.owner, `{"name":"p","project_id":"`+f.pid+`"}`)
-	ck, _ := f.s.mintKey(t, f.owner, `{"name":"c","compendium_id":"`+f.cid+`"}`)
+	ck, _ := f.s.mintKey(t, f.owner, `{"name":"c","canon_id":"`+f.cid+`"}`)
 	rk, _ := f.s.mintKey(t, f.owner, `{"name":"r","scope":"read"}`)
 	for _, tc := range []struct {
 		key, method, path, body string
@@ -327,7 +327,7 @@ func TestResearchAuthorizationAndCompendiumPrivacy(t *testing.T) {
 	}{
 		{pk, "GET", f.pbase + "/research", "", 200},
 		{pk, "POST", f.pbase + "/research", `{"title":"by key"}`, 201},
-		{pk, "GET", f.cbase + "/research", "", 200}, // a project key reaches the primary Compendium, as the owner can
+		{pk, "GET", f.cbase + "/research", "", 200}, // a project key reaches the primary Canon, as the owner can
 		{ck, "GET", f.cbase + "/research", "", 200},
 		{ck, "GET", f.pbase + "/research", "", 404},
 		{rk, "GET", f.pbase + "/research", "", 200},
@@ -417,7 +417,7 @@ func TestResearchBoardAndTags(t *testing.T) {
 	if _, m := f.call(f.owner, "GET", f.pbase+"/research/"+a, ""); fmt.Sprint(m["item"].(map[string]any)["tags"]) != "[]" {
 		t.Errorf("after a delete: %v", m)
 	}
-	// Tags are per owner: the Compendium's are its own, and a tag id from the project is not found there.
+	// Tags are per owner: the Canon's are its own, and a tag id from the project is not found there.
 	if code, _ := f.call(f.owner, "DELETE", f.cbase+"/tags/"+tides, ""); code != 404 {
 		t.Errorf("another owner's tag: %d", code)
 	}
@@ -502,12 +502,12 @@ func TestScratchpadIsPrivate(t *testing.T) {
 	if _, m := f.call(f.reader, "GET", sp, ""); m["item"].(map[string]any)["content"] != "reader's own note" {
 		t.Errorf("the pad after being re-added: %v", m)
 	}
-	// A Compendium's pad is separate from the project's.
-	if code, _ := f.call(f.editor, "PUT", f.cbase+"/scratchpad", `{"content":"compendium pad","base_revision":0}`); code != 200 {
-		t.Errorf("compendium pad: %d", code)
+	// A Canon's pad is separate from the project's.
+	if code, _ := f.call(f.editor, "PUT", f.cbase+"/scratchpad", `{"content":"canon pad","base_revision":0}`); code != 200 {
+		t.Errorf("canon pad: %d", code)
 	}
 	if _, m := f.call(f.editor, "GET", sp, ""); m["item"].(map[string]any)["content"] != "" {
-		t.Errorf("the project pad shows the Compendium's: %v", m)
+		t.Errorf("the project pad shows the Canon's: %v", m)
 	}
 	// Purges take them.
 	f.call(f.owner, "POST", f.pbase+"/trash", "")
@@ -520,14 +520,14 @@ func TestScratchpadIsPrivate(t *testing.T) {
 	}
 	f.call(f.owner, "POST", f.cbase+"/trash", "")
 	if code, _ := f.call(f.owner, "DELETE", f.cbase, `{"confirm_name":"Attached Bible"}`); code >= 300 {
-		t.Fatalf("purge compendium: %d", code)
+		t.Fatalf("purge canon: %d", code)
 	}
 	_ = f.s.DB.Read().QueryRow(`SELECT count(*) FROM scratchpads`).Scan(&n)
 	_ = n
 	var left int
-	_ = f.s.DB.Read().QueryRow(`SELECT count(*) FROM scratchpads WHERE compendium_id = ?`, f.cid).Scan(&left)
+	_ = f.s.DB.Read().QueryRow(`SELECT count(*) FROM scratchpads WHERE canon_id = ?`, f.cid).Scan(&left)
 	if left != 0 {
-		t.Errorf("%d pads remain after the Compendium's purge", left)
+		t.Errorf("%d pads remain after the Canon's purge", left)
 	}
 }
 

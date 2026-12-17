@@ -84,18 +84,14 @@ func p7MailFragmentFixtures() []fragmentFixture {
 	bad.Error, bad.Field, bad.Where = "Give one plain address, like name@kindle.com: no list, no name, no brackets.", "address", "kindle"
 	noEmail := acct(true, "")
 	noEmail.Digest.Email = ""
-	k := func(state string) map[string]any {
-		return map[string]any{"P": pg, "K": kindleCompile{State: state, Address: "wren_k@kindle.com"}, "ID": "prj_a", "Slug": "the-salt-road", "CSRF": "tok"}
-	}
 	return []fragmentFixture{
 		{"admin-tabs", "admin-tabs", map[string]any{"T": pg, "Tab": "mail"}},
+		{"finish-words", "finish-words", map[string]any{"P": pg, "Slug": "the-salt-road", "At": "kindle", "Role": "owner"}},
+		{"finish-words", "finish-words", map[string]any{"P": pg, "Slug": "the-salt-road", "At": "editions", "Role": "reader"}},
 		{"settings-mail", "settings-mail", map[string]any{"P": pg, "M": acct(true, "each morning"), "CSRF": "tok"}},
 		{"settings-mail", "settings-mail", map[string]any{"P": pg, "M": acct(false, ""), "CSRF": "tok"}},
 		{"settings-mail", "settings-mail", map[string]any{"P": pg, "M": confirm, "CSRF": "tok"}},
 		{"settings-mail", "settings-mail", map[string]any{"P": pg, "M": bad, "CSRF": "tok"}},
 		{"settings-mail", "settings-mail", map[string]any{"P": pg, "M": noEmail, "CSRF": "tok"}},
-		{"compile-kindle", "compile-kindle", k("ready")},
-		{"compile-kindle", "compile-kindle", k("noaddr")},
-		{"compile-kindle", "compile-kindle", k("off")},
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -169,7 +170,8 @@ func (s *Server) uiProjectPin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.shelf(w, r, libraryState(r), nil)
+	// The pin is chosen in the book's menu, so the menu closes as the shelf is redrawn.
+	s.shelf(w, r, libraryState(r), map[string]any{"scriobh:close": true})
 }
 
 // uiProjectMove runs archive, unarchive, trash or restore.
@@ -295,4 +297,14 @@ func addressedProjects(items []projects.Project) []projects.Project {
 		out[i] = p.Addressed()
 	}
 	return out
+}
+
+// spineSize gives a book on the shelf its own width and height, from its id, so the same book always stands the same way
+// (classes w1 to w3 and h1 to h4 in shelf.css; a page cannot carry style attributes).
+func spineSize(id string) string {
+	h := 0
+	for _, c := range id {
+		h = (h*31 + int(c)) & 0x7fffffff
+	}
+	return "w" + strconv.Itoa(h%3+1) + " h" + strconv.Itoa(h/3%4+1)
 }

@@ -247,3 +247,25 @@ func TestBind(t *testing.T) {
 		t.Errorf("a nested file keeps its relative path: %v", files[2])
 	}
 }
+
+// The Compendium's old command words and flags still reach the Canon's ops in v3.0, as the server's old names do.
+func TestParseCompendiumNames(t *testing.T) {
+	ix := cli.NewIndex(liveSchema(t))
+	for _, a := range [][]string{
+		{"compendium", "get", "World"},
+		{"Compendium", "get", "World"},
+		{"project", "compendium", "set", "Book", "--compendium-id", "cmp_1"},
+	} {
+		inv, err := ix.Parse(a)
+		if err != nil {
+			t.Errorf("%v: %v", a, err)
+			continue
+		}
+		if !strings.HasPrefix(inv.Op.Name, "canon.") && !strings.HasPrefix(inv.Op.Name, "project.canon.") {
+			t.Errorf("%v: %s", a, inv.Op.Name)
+		}
+		if a[1] == "compendium" && inv.Values["canon_id"][0] != "cmp_1" {
+			t.Errorf("%v: %v", a, inv.Values)
+		}
+	}
+}

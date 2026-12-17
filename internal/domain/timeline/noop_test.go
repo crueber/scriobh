@@ -36,7 +36,7 @@ func TestUpdateThatChangesNothingIsANoOp(t *testing.T) {
 	}
 }
 
-// A name that two live entities of one Compendium both answer to cannot be
+// A name that two live entities of one Canon both answer to cannot be
 // created through the ops (aliases and names are unique), but if the data ever
 // says so, an event refuses it as ambiguous instead of picking one.
 func TestAnAmbiguousNameIsRefusedNotPicked(t *testing.T) {

@@ -1,5 +1,5 @@
 // The demo library for the README media (scripts/readme-media.mjs): a small, believable novel with its outline, its
-// Compendium, a comment, alternative wordings and a writing history, and four other projects so the library looks lived in.
+// Canon, a comment, alternative wordings and a writing history, and four other projects so the library looks lived in.
 // Everything here is invented: the people, the book, the place. Nothing is read from a real account or a real manuscript.
 // It writes only through the REST ops of a throwaway development server. Build-time only; nothing here ships.
 import { execFileSync } from "node:child_process";
@@ -120,9 +120,9 @@ export async function seedDemo(kit, ctx, who) {
     body: "He checks the gauge before he looks at her. Keep that, and let her notice it on the page.",
   });
 
-  // The Compendium: the bible for the book.
-  const bible = (await A("POST", "/api/v1/compendiums", { name: "The Long Slack: Bible", kind: "fiction", description: "People, places and things in the Skerrow books." })).item;
-  const mk = async (kind, name, extra = {}) => (await A("POST", `/api/v1/compendiums/${bible.id}/entities`, { kind, name, ...extra })).item;
+  // The Canon: the Canon for the book.
+  const canonRec = (await A("POST", "/api/v1/canons", { name: "The Long Slack: Canon", kind: "fiction", description: "People, places and things in the Skerrow books." })).item;
+  const mk = async (kind, name, extra = {}) => (await A("POST", `/api/v1/canons/${canonRec.id}/entities`, { kind, name, ...extra })).item;
   const wenna = await mk("character", "Wenna Harrow", {
     sort_name: "Harrow, Wenna", summary: "Keeper of the tide book at Skerrow Quay. Precise, wry, slow to forgive.", color: "#2F5D50", aliases: ["The tide-keeper"],
     body: "She has kept her father's book for nine years, in his hand.\n\n## What she knows\n\n- Every tide of the estuary, by the colour of the water.\n- The night her brother left, and what the book says about it.\n\n> Water is the most obedient thing there is.\n",
@@ -135,7 +135,7 @@ export async function seedDemo(kit, ctx, who) {
   await mk("org", "The Estuary Board", { summary: "Sends the heights to a screen forty miles away." });
   await A("POST", `/api/v1/entities/${wenna.id}/relations`, { to_entity_id: isak.id, kind: "family", symmetric: true });
   await A("POST", `/api/v1/entities/${wenna.id}/relations`, { to_entity_id: quay.id, kind: "custom", label: "keeps the gauge at", inverse_label: "gauge kept by" });
-  await A("PUT", `/api/v1/projects/${book.id}/compendium`, { compendium_id: bible.id });
+  await A("PUT", `/api/v1/projects/${book.id}/canon`, { canon_id: canonRec.id });
   await A("PUT", `/api/v1/projects/${book.id}/goals`, { kind: "daily", target_words: 300 });
 
   await A("POST", `/api/v1/projects/${book.id}/pin`, { pinned: true });
@@ -145,7 +145,7 @@ export async function seedDemo(kit, ctx, who) {
   // A writing history, back-dated by the Go helper the studio scripts use (no op writes into the past): about four months,
   // most days written, some quiet, ending on a run of goal days that today can continue.
   seedHistory(dataDir, me.id, book.id);
-  return { book, ids, bible, wenna, others: made, me, rev: () => rev };
+  return { book, ids, canon: canonRec, wenna, others: made, me, rev: () => rev };
 }
 
 const dayAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);

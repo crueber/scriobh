@@ -37,7 +37,7 @@ func (e *env) outlineSource() string {
 	}
 	part := mk("Part One", "part", "Epigraph.\n", "", docs.UpdateIn{SynopsisShort: sp("The crossing."), TargetWords: ip(30000)})
 	ch := mk("Arrival", "chapter", "They came at dusk.\n", part, docs.UpdateIn{Status: sp("revise"), SynopsisShort: sp("A boat at dusk."),
-		SynopsisLong: sp("Line one.\n\nLine three, with <angle> & \"quotes\" and Máire."), TargetWords: ip(4000)})
+		SynopsisLong: sp("Line one.\n\nLine three, with <angle> & \"quotes\" and Máire."), TargetWords: ip(4000), Label: sp("flashback")})
 	mk("The Dock", "scene", "She waited.\n", ch, docs.UpdateIn{Status: sp("outline"), Pov: sp("Máire"), Location: sp("The dock"),
 		StoryDate: sp("1847-03-02"), StoryDateEnd: sp("1847-03-03"), TargetWords: ip(1200), IncludeInCompile: bp(false)})
 	mk("Plain", "chapter", "Nothing set.\n", "", docs.UpdateIn{SynopsisLong: sp("Two  spaces,\r\nand a trailing newline.\n")})
@@ -53,7 +53,7 @@ func (e *env) outlineOf(pid string) []string {
 	for _, id := range l.Order {
 		d := e.must(e.w, "doc.get", docs.DocIn{ID: id}).(docs.Item).Item
 		out = append(out, strings.Join([]string{d.Kind, d.Title, d.Status, "syn=" + d.SynopsisShort, "long=" + fmt.Sprintf("%q", d.SynopsisLong),
-			"pov=" + d.Pov, "loc=" + d.Location, "from=" + d.StoryDate, "to=" + d.StoryDateEnd,
+			"label=" + d.Label, "pov=" + d.Pov, "loc=" + d.Location, "from=" + d.StoryDate, "to=" + d.StoryDateEnd,
 			"target=" + strconv.Itoa(d.TargetWords), "compile=" + btoa(d.IncludeInCompile)}, " / "))
 	}
 	return out
@@ -101,7 +101,7 @@ func TestOutlineRoundTripsThroughTheMirror(t *testing.T) {
 	e := newEnv(t)
 	src := e.outlineSource()
 	want := e.outlineOf(src)
-	if joined := strings.Join(want, "\n"); !strings.Contains(joined, `note / Research note / draft / syn=Why the boat is late. / long="Notes keep their outline too." / pov= / loc= / from= / to= / target=250`) ||
+	if joined := strings.Join(want, "\n"); !strings.Contains(joined, `note / Research note / draft / syn=Why the boat is late. / long="Notes keep their outline too." / label= / pov= / loc= / from= / to= / target=250`) ||
 		!strings.Contains(joined, `long="Two  spaces,\r\nand a trailing newline.\n"`) {
 		t.Fatalf("the source lacks the note or the awkward whitespace:\n%s", joined)
 	}
@@ -136,7 +136,7 @@ func TestOutlineFieldsAreOptionalAndUntrusted(t *testing.T) {
 		"manuscript/01-a.md": "Text.\n",
 	})
 	out := e.must(e.w, "import.apply", imports.ApplyIn{Token: e.must(e.w, "import.preview", imports.PreviewIn{Files: old, Name: "x"}).(imports.PreviewOut).Token, Files: old, Name: "x"}).(imports.ApplyOut)
-	eq(t, e.outlineOf(out.ProjectID), []string{"chapter / A / draft / syn= / long=\"\" / pov= / loc= / from= / to= / target=0 / compile=yes"})
+	eq(t, e.outlineOf(out.ProjectID), []string{"chapter / A / draft / syn= / long=\"\" / label= / pov= / loc= / from= / to= / target=0 / compile=yes"})
 
 	long := strings.Repeat("x", 25_000)
 	// Wrong types: only the bad fields are lost; the title, status and the tree
@@ -153,7 +153,7 @@ func TestOutlineFieldsAreOptionalAndUntrusted(t *testing.T) {
 		}
 	}
 	wo := e.must(e.w, "import.apply", imports.ApplyIn{Token: wpv.Token, Files: wrong, Name: "x"}).(imports.ApplyOut)
-	eq(t, e.outlineOf(wo.ProjectID), []string{`chapter / Titled by the manifest / revise / syn= / long="kept" / pov= / loc= / from=1900 / to= / target=0 / compile=yes`})
+	eq(t, e.outlineOf(wo.ProjectID), []string{`chapter / Titled by the manifest / revise / syn= / long="kept" / label= / pov= / loc= / from=1900 / to= / target=0 / compile=yes`})
 
 	hostile := files(map[string]string{
 		"project.json": `{"project":{"title":"H"},"documents":[{"path":"manuscript/01-a.md","kind":"chapter","title":"A","status":"draft",

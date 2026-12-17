@@ -232,16 +232,16 @@ await kit.test("mirror: the project menu says whether the Markdown copy is curre
   await pg.keyboard.press("Escape");
 });
 
-await kit.test("backups: an administrator takes a backup, sees it listed and downloads it; a writer has no section", async () => {
+await kit.test("backups: an administrator takes a backup, sees it listed and downloads it; a writer has no page", async () => {
   const { ctx, page } = await kit.signedIn({}, "admin@dev.scriobh");
   try {
-    await page.goto(base() + "/settings");
+    await page.goto(base() + "/admin/backups");
     await page.locator("#backups").waitFor();
     const text = await page.locator("#backups").innerText();
     ok(/There are no backups yet|Scheduled|Manual/.test(text) && /secret\.key/.test(text) && /scriobh restore/.test(text), "the section: " + text.slice(0, 300));
     await page.getByRole("button", { name: "Back up now" }).click();
     await page.waitForURL(/saved=backup/);
-    await page.locator("#backups .saved").waitFor();
+    await page.locator(".saved").waitFor();
     const row = page.locator("#backups .sessions li").first();
     ok(/Manual backup/.test(await row.innerText()), "the new backup is not listed: " + (await row.innerText()));
     const dl = page.waitForEvent("download");
@@ -253,6 +253,8 @@ await kit.test("backups: an administrator takes a backup, sees it listed and dow
   await pg.goto(base() + "/settings");
   await pg.locator("#sessions").waitFor();
   eq(await pg.locator("#backups").count(), 0, "a writer sees the Backups section");
+  kit.allowed = [/status of 404/];
+  eq((await pg.goto(base() + "/admin/backups")).status(), 404, "a writer finds the Backups page");
 });
 
 // A stored zip written by hand (no dependency): entries are named files with their bytes.

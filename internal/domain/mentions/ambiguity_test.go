@@ -3,7 +3,7 @@ package mentions_test
 import (
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/mentions"
 	"github.com/crueber/scriobh/internal/domain/scenes"
 	"github.com/crueber/scriobh/internal/ops"
@@ -15,12 +15,12 @@ import (
 // any more than in mention.list.
 func TestAmbiguityIsNotRevealedAcrossTheBibleBoundary(t *testing.T) {
 	x := newH(t)
-	primary := x.compendium(x.owner, "Primary")
-	other := x.compendium(x.owner, "Other")
+	primary := x.canon(x.owner, "Primary")
+	other := x.canon(x.owner, "Other")
 	a := x.ent(x.owner, primary, "character", "Bran")
 	x.ent(x.owner, other, "character", "Bran the Elder", "Bran")
 	pid := x.project(x.owner, "Book", primary)
-	x.call(x.owner, "project.compendium.ref.add", compendiums.RefAddIn{ID: pid, CompendiumID: other})
+	x.call(x.owner, "project.canon.ref.add", canons.RefAddIn{ID: pid, CanonID: other})
 	d := x.doc(x.owner, pid, "One", "Bran sat by the fire.")
 	x.settle()
 
@@ -39,14 +39,14 @@ func TestAmbiguityIsNotRevealedAcrossTheBibleBoundary(t *testing.T) {
 		t.Fatalf("Bran is not in the sidebar: %+v", o)
 		return false
 	}
-	// A reader of both Compendiums is told.
+	// A reader of both Canons is told.
 	if b := byEntity(x.owner); len(b.Items) != 1 || !b.Items[0].Ambiguous {
 		t.Errorf("by_entity should flag it for a reader of both: %+v", b.Items)
 	}
 	if !flagged(sidebar(x.owner)) {
 		t.Errorf("scene.entities should flag it for a reader of both")
 	}
-	// A project member who can read only the primary Compendium is not.
+	// A project member who can read only the primary Canon is not.
 	x.projectMember(pid, x.editor, ops.ProjectEditor)
 	x.member(primary, x.editor, "reader")
 	if b := byEntity(x.editor); len(b.Items) != 1 || b.Items[0].Ambiguous {

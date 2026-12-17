@@ -24,7 +24,7 @@ Free and open source (MIT), on your own computer.
 
 Two longer videos follow one made-up book, *A Tithe of Light*, written for them:
 
-- **[A book from scratch](https://www.youtube.com/watch?v=a1POO7Q4MuI)** (4 minutes). It starts with an empty library. You see the outline and the Compendium made, a daily goal set and the first chapter written. It ends with an EPUB and a paperback.
+- **[A book from scratch](https://www.youtube.com/watch?v=a1POO7Q4MuI)** (4 minutes). It starts with an empty library. You see the outline and the Canon made, a daily goal set and the first chapter written. It ends with an EPUB and a paperback.
 - **[Revising a draft](https://www.youtube.com/watch?v=807b1-jLrug)** (2½ minutes). The same book with Part One written. A version is kept, a note left, a sentence cut and a passage ghosted. Other wordings are tried, and the changes are compared with the kept version. It ends with a manuscript for an editor.
 
 ## What it does
@@ -38,7 +38,7 @@ Most writing tools are note apps with a publish button, or word processors with 
 </tr>
 <tr>
 <td width="50%" valign="top"><a href="docs/media/alternatives-light.png"><img src="docs/media/alternatives-light.png" alt="A word with three wordings being cycled in place; the text always holds the chosen one (light theme)"></a><br><b>Try other wordings.</b> Keep two or three versions of a sentence and cycle them in place. The text holds the one you chose. Ghost a passage to read the page as if it were gone; nothing is deleted.</td>
-<td width="50%" valign="top"><a href="docs/media/compendium-dark.png"><img src="docs/media/compendium-dark.png" alt="The Compendium: the characters, places and things of a book, each an entry (dark theme)"></a><br><b>Keep track.</b> The Compendium holds your characters, places, items and concepts, with other names, a timeline and continuity checks. Share one across a series.</td>
+<td width="50%" valign="top"><a href="docs/media/canon-dark.png"><img src="docs/media/canon-dark.png" alt="The Canon: the characters, places and things of a book, each an entry (dark theme)"></a><br><b>Keep track.</b> The Canon holds your characters, places, items and concepts, with other names, a timeline and continuity checks. Share one across a series.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><a href="docs/media/studio-light.png"><img src="docs/media/studio-light.png" alt="The Writing Studio: words by period, a habit streak and a calendar of writing days; words you add count, cuts never do (light theme)"></a><br><b>Keep going.</b> Words by day, week and year, goals, streaks and sprints. It counts the words you add, so cutting text never counts against you.</td>
@@ -65,7 +65,7 @@ Also in the box:
   <a href="docs/media/library-dark.png"><img src="docs/media/library-dark.png" alt="The library in the dark theme" width="49%"></a>
   <a href="docs/media/write-dark.png"><img src="docs/media/write-dark.png" alt="The writing view in the dark theme" width="49%"></a>
   <a href="docs/media/outline-light.png"><img src="docs/media/outline-light.png" alt="The outline in the light theme" width="49%"></a>
-  <a href="docs/media/compendium-light.png"><img src="docs/media/compendium-light.png" alt="The Compendium in the light theme" width="49%"></a>
+  <a href="docs/media/canon-light.png"><img src="docs/media/canon-light.png" alt="The Canon in the light theme" width="49%"></a>
   <a href="docs/media/studio-dark.png"><img src="docs/media/studio-dark.png" alt="The Writing Studio in the dark theme" width="49%"></a>
   <a href="docs/media/compile-light.png"><img src="docs/media/compile-light.png" alt="The Compile page in the light theme" width="49%"></a>
   <a href="docs/media/review-dark.png"><img src="docs/media/review-dark.png" alt="The reading view in the dark theme" width="49%"></a>
@@ -283,7 +283,7 @@ Every write is one registered operation, rendered as an HTML page, a REST route,
 ## Everything in it
 
 - **Writing and structure.** A server-rendered writing surface over a ProseMirror editor with a Source view of the same Markdown, an outline with synopses and targets, wiki links and backlinks, versions you can compare and restore, search, light and dark themes, and an installable app shell with an offline page. Alternatives, ghosting, the stash and the Lab keep other wordings beside the chosen one.
-- **The Compendium.** Entities, aliases and relations, a timeline with continuity checks, research notes and boards, shared across projects.
+- **The Canon.** Entities, aliases and relations, a timeline with continuity checks, research notes and boards, shared across projects.
 - **The Writing Studio.** Goals counted in words added (never net words, and nothing is called missed or failed), streaks, sprints, a pace estimate and an activity calendar, all computed on your server and nowhere else.
 - **Review and sharing.** Comments anchored to the text, suggestions an editor accepts or rejects, read-only or comment links for guests, and an administrator console.
 - **Output.** Compile presets (US and UK manuscript DOCX, styled DOCX, EPUB 3, Markdown), print-ready PDF with covers, a submission bundle, HTML export, and static site publishing.

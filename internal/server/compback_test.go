@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/ops"
 	"github.com/crueber/scriobh/internal/testutil"
 )
 
-// "Back to writing" on a Compendium page, and the Compendium tab that goes to the Compendium (F-1264, F-1265).
+// "Back to writing" on a Canon page, and the Canon tab that goes to the Canon (F-1264, F-1265).
 
-// backEnv is a Compendium, its owner and two of the owner's books that both use it, each with a chapter.
+// backEnv is a Canon, its owner and two of the owner's books that both use it, each with a chapter.
 type backEnv struct {
 	entEnv
 	other, otherSlug string
@@ -31,7 +31,7 @@ func newBackEnv(t *testing.T) backEnv {
 	b.docA = b.call(t, "doc.create", docs.CreateIn{ProjectID: b.pid, Title: "The arrival", Kind: "chapter"}).(docs.Item).Item.ID
 	po := b.call(t, "project.create", projects.CreateIn{Title: "The Second Road"}).(projects.Item).Item
 	b.other, b.otherSlug = po.ID, po.Slug
-	b.call(t, "project.compendium.set", compendiums.SetIn{ID: b.other, CompendiumID: b.cid})
+	b.call(t, "project.canon.set", canons.SetIn{ID: b.other, CanonID: b.cid})
 	b.docB = b.call(t, "doc.create", docs.CreateIn{ProjectID: b.other, Title: "The crossing", Kind: "chapter"}).(docs.Item).Item.ID
 	return b
 }
@@ -47,11 +47,11 @@ func (b backEnv) page(c caller, path string) (int, string) {
 	return rec.Code, rec.Body.String()
 }
 
-func backLine(body string) string { return between(body, `<p class="comp-back">`, "</p>") }
+func backLine(body string) string { return between(body, `<p class="canon-back">`, "</p>") }
 
-func TestCompendiumPageGoesBackToTheBookMostRecentlyWrittenAndItsLastChapter(t *testing.T) {
+func TestCanonPageGoesBackToTheBookMostRecentlyWrittenAndItsLastChapter(t *testing.T) {
 	b := newBackEnv(t)
-	if _, body := b.page(b.owner, "/c/"+b.slug); strings.Contains(body, "comp-back") {
+	if _, body := b.page(b.owner, "/c/"+b.slug); strings.Contains(body, "canon-back") {
 		t.Errorf("a person who has opened no book is shown a way back: %s", backLine(body))
 	}
 	b.open(t, b.pid, b.docA)
@@ -71,7 +71,7 @@ func TestCompendiumPageGoesBackToTheBookMostRecentlyWrittenAndItsLastChapter(t *
 	}
 }
 
-func TestCompendiumPageBackSkipsATrashedBookAndNamesAnUntitledChapter(t *testing.T) {
+func TestCanonPageBackSkipsATrashedBookAndNamesAnUntitledChapter(t *testing.T) {
 	b := newBackEnv(t)
 	untitled := b.call(t, "doc.create", docs.CreateIn{ProjectID: b.other, Title: "", Kind: "scene"}).(docs.Item).Item.ID
 	b.open(t, b.pid, b.docA)
@@ -84,12 +84,12 @@ func TestCompendiumPageBackSkipsATrashedBookAndNamesAnUntitledChapter(t *testing
 		t.Errorf("a trashed book is skipped: %q", backLine(body))
 	}
 	b.call(t, "project.trash", projects.StateIn{ID: b.pid})
-	if _, body := b.page(b.owner, "/c/"+b.slug); strings.Contains(body, "comp-back") {
+	if _, body := b.page(b.owner, "/c/"+b.slug); strings.Contains(body, "canon-back") {
 		t.Errorf("both books in the trash: %q", backLine(body))
 	}
 }
 
-func TestCompendiumPageBackIsNotOnFragmentsNorMadeFromTheRequest(t *testing.T) {
+func TestCanonPageBackIsNotOnFragmentsNorMadeFromTheRequest(t *testing.T) {
 	b := newBackEnv(t)
 	b.open(t, b.pid, b.docA)
 	// What the request says never reaches the link: not a query, not the page it came from, not a header.
@@ -105,36 +105,36 @@ func TestCompendiumPageBackIsNotOnFragmentsNorMadeFromTheRequest(t *testing.T) {
 	}
 }
 
-func TestCompendiumTabOpensTheCompendiumOrTheWiringPage(t *testing.T) {
+func TestCanonTabOpensTheCanonOrTheWiringPage(t *testing.T) {
 	b := newBackEnv(t)
 	where := func(c caller, slug string) (int, string) {
-		rec := b.s.do(c, "GET", "/p/"+slug+"/compendium/open", "")
+		rec := b.s.do(c, "GET", "/p/"+slug+"/canon/open", "")
 		return rec.Code, rec.Header().Get("Location")
 	}
 	if code, loc := where(b.owner, b.pslug); code != http.StatusSeeOther || loc != "/c/"+b.slug+"/entities" {
-		t.Errorf("an owner of the book and the Compendium: %d %q", code, loc)
+		t.Errorf("an owner of the book and the Canon: %d %q", code, loc)
 	}
 	// The wiring page keeps its address and is reached from the project menu.
-	if code, body := b.page(b.owner, "/p/"+b.pslug+"/compendium"); code != 200 || !strings.Contains(body, "Compendium") {
+	if code, body := b.page(b.owner, "/p/"+b.pslug+"/canon"); code != 200 || !strings.Contains(body, "Canon") {
 		t.Errorf("the wiring page: %d", code)
 	}
 	_, body := b.page(b.owner, "/p/"+b.pslug+"/outline")
-	if n := strings.Count(body, `href="/p/`+b.pslug+`/compendium/open"`); n < 2 {
-		t.Errorf("the strip's tab and the phone's Bible go to the Compendium: %d links", n)
+	if n := strings.Count(body, `href="/p/`+b.pslug+`/canon/open"`); n < 2 {
+		t.Errorf("the strip's tab and the phone's Bible go to the Canon: %d links", n)
 	}
-	if !strings.Contains(body, `href="/p/`+b.pslug+`/compendium"`) || !strings.Contains(body, "Compendium settings") {
-		t.Errorf("the project menu keeps the wiring page: %.200s", between(body, "Compendium settings", "</li>"))
+	if !strings.Contains(body, `href="/p/`+b.pslug+`/canon"`) || !strings.Contains(body, "Canon settings") {
+		t.Errorf("the project menu keeps the wiring page: %.200s", between(body, "Canon settings", "</li>"))
 	}
 	// A book with a primary the caller is not on: the wiring page, which says why.
-	if code, loc := where(b.projectOnly, b.pslug); code != http.StatusSeeOther || loc != "/p/"+b.pslug+"/compendium" {
-		t.Errorf("a member of the book who is not on the Compendium: %d %q", code, loc)
+	if code, loc := where(b.projectOnly, b.pslug); code != http.StatusSeeOther || loc != "/p/"+b.pslug+"/canon" {
+		t.Errorf("a member of the book who is not on the Canon: %d %q", code, loc)
 	}
-	// A book with no Compendium: the wiring page.
-	b.call(t, "project.compendium.set", compendiums.SetIn{ID: b.other, CompendiumID: ""})
-	if code, loc := where(b.owner, b.otherSlug); code != http.StatusSeeOther || loc != "/p/"+b.otherSlug+"/compendium" {
-		t.Errorf("a book with no Compendium: %d %q", code, loc)
+	// A book with no Canon: the wiring page.
+	b.call(t, "project.canon.set", canons.SetIn{ID: b.other, CanonID: ""})
+	if code, loc := where(b.owner, b.otherSlug); code != http.StatusSeeOther || loc != "/p/"+b.otherSlug+"/canon" {
+		t.Errorf("a book with no Canon: %d %q", code, loc)
 	}
-	// A reader of the Compendium who reads the book is taken in; a stranger to the book is told nothing.
+	// A reader of the Canon who reads the book is taken in; a stranger to the book is told nothing.
 	b.s.addMember(t, b.pid, b.reader.userID, ops.ProjectReader)
 	if code, loc := where(b.reader, b.pslug); code != http.StatusSeeOther || loc != "/c/"+b.slug+"/entities" {
 		t.Errorf("a reader of both: %d %q", code, loc)
@@ -142,28 +142,28 @@ func TestCompendiumTabOpensTheCompendiumOrTheWiringPage(t *testing.T) {
 	if code, loc := where(b.stranger, b.pslug); code != http.StatusNotFound || loc != "" {
 		t.Errorf("a stranger to the book: %d %q", code, loc)
 	}
-	// The overview of the Compendium links each book to its wiring page.
-	if _, body = b.page(b.owner, "/c/"+b.slug); !strings.Contains(body, `href="/p/`+b.pslug+`/compendium">Settings`) {
+	// The overview of the Canon links each book to its wiring page.
+	if _, body = b.page(b.owner, "/c/"+b.slug); !strings.Contains(body, `href="/p/`+b.pslug+`/canon">Settings`) {
 		t.Errorf("Settings beside each project of the overview: %.300s", between(body, "Projects that use it", "</ul>"))
 	}
 }
 
-// With 50 books that use the Compendium, the way back (compendium.get, project.list, one read of the caller's own state and one chapter's
-// title) adds at most 10 ms (p95) to a Compendium page. It is timed where a page calls it, on a request that carries the session.
-func TestCompendiumPageBackCostsLittleWithFiftyBooks(t *testing.T) {
+// With 50 books that use the Canon, the way back (canon.get, project.list, one read of the caller's own state and one chapter's
+// title) adds at most 10 ms (p95) to a Canon page. It is timed where a page calls it, on a request that carries the session.
+func TestCanonPageBackCostsLittleWithFiftyBooks(t *testing.T) {
 	testutil.Timing(t)
 	b := newBackEnv(t)
 	for i := 0; i < 48; i++ {
 		po := b.call(t, "project.create", projects.CreateIn{Title: "Book " + strconv.Itoa(i)}).(projects.Item).Item
-		b.call(t, "project.compendium.set", compendiums.SetIn{ID: po.ID, CompendiumID: b.cid})
+		b.call(t, "project.canon.set", canons.SetIn{ID: po.ID, CanonID: b.cid})
 		d := b.call(t, "doc.create", docs.CreateIn{ProjectID: po.ID, Title: "Chapter", Kind: "chapter"}).(docs.Item).Item.ID
 		b.call(t, "project.open", projects.OpenIn{ID: po.ID, DocumentID: d})
 	}
 	var took []time.Duration
-	var got *compBack
+	var got *canonBack
 	b.s.mux.HandleFunc("GET /ui/zzback", func(w http.ResponseWriter, r *http.Request) {
 		t0 := time.Now()
-		got = b.s.compBackTo(r, b.cid)
+		got = b.s.canonBackTo(r, b.cid)
 		took = append(took, time.Since(t0))
 	})
 	for i := 0; i < 30; i++ {
@@ -174,7 +174,7 @@ func TestCompendiumPageBackCostsLittleWithFiftyBooks(t *testing.T) {
 	}
 	sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
 	p95 := took[len(took)*95/100-1]
-	t.Logf("compBackTo p95 with 50 books: %v", p95)
+	t.Logf("canonBackTo p95 with 50 books: %v", p95)
 	if p95 > 10*time.Millisecond {
 		t.Errorf("the way back costs %v (p95), want at most 10 ms", p95)
 	}

@@ -125,4 +125,4 @@ warnings:
 - 1 snapshot file(s) were not imported.
 - Files of the project this reader does not open: .autosave (1), .pdf (1), .plist (1).
 - Collections, custom metadata, targets and the project's settings are not imported.
-- 2 research note(s) look like character or place sheets. They will be imported as research notes; choose to make them entities, or make entities from them in the Compendium later.
+- 2 research note(s) look like character or place sheets. They will be imported as research notes; choose to make them entities, or make entities from them in the Canon later.

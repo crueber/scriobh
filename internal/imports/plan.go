@@ -112,6 +112,7 @@ type manifest struct {
 		SourcePath       flexString `json:"source_path"`
 		StoryDate        flexString `json:"story_date"`
 		StoryDateEnd     flexString `json:"story_date_end"`
+		Label            flexString `json:"label"`
 		TargetWords      flexInt    `json:"target_words"`
 		IncludeInCompile flexBool   `json:"include_in_compile"`
 	} `json:"documents"`
@@ -171,6 +172,7 @@ func (f *flexBool) UnmarshalJSON(b []byte) error {
 // cleaned to the limits doc.update enforces. The manifest is untrusted.
 type docMeta struct {
 	synopsis, synopsisLong, pov, location, storyDate, storyEnd string
+	label                                                      string
 	povEntity, locationEntity                                  string // untrusted ids from a version 3 manifest
 	target                                                     int
 	exclude                                                    bool
@@ -181,6 +183,7 @@ type docMeta struct {
 const (
 	maxSynopsisShort = 300
 	maxSceneField    = 200
+	maxLabel         = 40
 	maxStoryDate     = 64
 	maxSynopsisLong  = 20_000
 	maxTargetWords   = 10_000_000
@@ -195,6 +198,7 @@ func cleanMeta(d docInfo) (m docMeta, cut bool) {
 	m = docMeta{
 		synopsis: one(d.synopsisShort, maxSynopsisShort), pov: one(d.pov, maxSceneField), location: one(d.location, maxSceneField),
 		storyDate: one(d.storyDate, maxStoryDate), storyEnd: one(d.storyEnd, maxStoryDate),
+		label:   one(strings.Join(strings.Fields(d.label), " "), maxLabel),
 		exclude: d.includeInCompile.set && !d.includeInCompile.v, povEntity: d.povEntity, locationEntity: d.locationEntity,
 	}
 	if d.targetWords > 0 && d.targetWords <= maxTargetWords {
@@ -273,6 +277,7 @@ func (o Options) splits(key string) bool {
 type docInfo struct {
 	kind, title, status                                             string
 	synopsisShort, synopsisLong, pov, location, storyDate, storyEnd string
+	label                                                           string
 	povEntity, locationEntity                                       string
 	targetWords                                                     int
 	includeInCompile                                                flexBool
@@ -326,7 +331,7 @@ func buildPlan(in *intake, opt Options) *plan {
 			if cp, why := cleanPath(d.Path); why == "" {
 				b.info[cp] = docInfo{kind: d.Kind, title: d.Title, status: d.Status,
 					synopsisShort: string(d.SynopsisShort), synopsisLong: string(d.SynopsisLong), pov: string(d.Pov), location: string(d.Location),
-					storyDate: string(d.StoryDate), storyEnd: string(d.StoryDateEnd), targetWords: int(d.TargetWords), includeInCompile: d.IncludeInCompile,
+					storyDate: string(d.StoryDate), storyEnd: string(d.StoryDateEnd), label: string(d.Label), targetWords: int(d.TargetWords), includeInCompile: d.IncludeInCompile,
 					povEntity: string(d.PovEntity), locationEntity: string(d.LocationEntity), sourcePath: string(d.SourcePath)}
 			}
 		}

@@ -53,7 +53,7 @@ func statusOK(status string, drafts bool) (ok, draft bool) {
 //
 //   - A document marked do not compile, or inside one, is never published:
 //     leaving a chapter out of a compile leaves it out of the site.
-//   - Notes (kind note) are never published. Research and the Compendium are
+//   - Notes (kind note) are never published. Research and the Canon are
 //     not in the source at all.
 //   - Posts are the chapters (`chapters`) or the top-level documents
 //     (`top_level`); a scene inside a post folds into it, after its own text,

@@ -3,6 +3,8 @@ package server
 import (
 	"math"
 	"net/http"
+	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +43,45 @@ type outlineRow struct {
 	Date    string // the story date as written; "Undated" when there is none
 	Dated   bool   // it reads as a date, so the timeline can place it
 	DateRaw string
+	Ord     int // the place in reading order, 1 on; the board puts a card among its column's by it
+}
+
+// labelChip is one label in use in the book: a chip that filters the cards or the list by it, and clears the filter when it is on.
+type labelChip struct {
+	Label string
+	Count int
+	On    bool
+	Href  string
+}
+
+// labelsInUse counts the labels of the live documents, by name, and builds each chip's address with href.
+func labelsInUse(rows []outlineRow, current string, href func(label string) string) []labelChip {
+	n := map[string]int{}
+	for _, r := range rows {
+		if r.Label != "" {
+			n[r.Label]++
+		}
+	}
+	names := make([]string, 0, len(n))
+	for l := range n {
+		names = append(names, l)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		a, b := strings.ToLower(names[i]), strings.ToLower(names[j])
+		if a != b {
+			return a < b
+		}
+		return names[i] < names[j]
+	})
+	chips := make([]labelChip, 0, len(names))
+	for _, l := range names {
+		c := labelChip{Label: l, Count: n[l], On: l == current, Href: href(l)}
+		if c.On {
+			c.Href = href("")
+		}
+		chips = append(chips, c)
+	}
+	return chips
 }
 
 // outlineSort is one way to order the outline; the first is the manuscript's own.
@@ -75,6 +116,8 @@ type outlineView struct {
 	Cols      string // the columns shown by default: any of date, pov, status, words
 	Undated   int    // in the timeline order: scenes with no story date, which come last
 	NoPov     bool   // in the pov order: true when no scene has a point of view yet
+	Labels    []labelChip
+	Label     string // the label the list is filtered by, or empty
 }
 
 const maxOutlineLevel = 5
@@ -165,8 +208,10 @@ func buildOutline(proj projects.Project, out docs.OutlineOut, canEdit bool, csrf
 		}
 		row.Pct = percent(row.Words, row.Target)
 		row.Over = row.Target > 0 && row.Words > row.Target
+		row.Ord = len(v.Rows) + 1
 		v.Rows = append(v.Rows, row)
 	}
+	v.Labels = labelsInUse(v.Rows, "", func(l string) string { return outlineHref(proj.Slug, v.Sort, l) })
 	if out.Sort == "pov" {
 		byID := make(map[string]outlineRow, len(v.Rows))
 		for _, r := range v.Rows {
@@ -193,6 +238,48 @@ func buildOutline(proj projects.Project, out docs.OutlineOut, canEdit bool, csrf
 	return v
 }
 
+// outlineHref is the list's address for an order and a label filter.
+func outlineHref(slug, sortKey, label string) string {
+	q := url.Values{}
+	if sortKey == "timeline" || sortKey == "pov" {
+		q.Set("sort", sortKey)
+	}
+	if label != "" {
+		q.Set("label", label)
+	}
+	if len(q) == 0 {
+		return "/p/" + slug + "/outline"
+	}
+	return "/p/" + slug + "/outline?" + q.Encode()
+}
+
+// filterLabel keeps the rows that carry a label, in manuscript order, flat: moving is off while a filter is on, as it is in the
+// sorted orders. A label nobody uses is ignored.
+func (v *outlineView) filterLabel(label string) {
+	if label == "" || v.Sorted {
+		return
+	}
+	var on *labelChip
+	for i := range v.Labels {
+		if v.Labels[i].Label == label {
+			on = &v.Labels[i]
+		}
+	}
+	if on == nil {
+		return
+	}
+	on.On, on.Href = true, outlineHref(v.Slug, v.Sort, "")
+	v.Label = label
+	keep := v.Rows[:0:0]
+	for _, r := range v.Rows {
+		if r.Label == label {
+			r.Level = 0
+			keep = append(keep, r)
+		}
+	}
+	v.Rows = keep
+}
+
 // outlineFor loads the outline of a project the caller can open.
 func (s *Server) outlineFor(r *http.Request, projectID string) (outlineView, error) {
 	p := s.principal(r)
@@ -216,6 +303,15 @@ func (s *Server) outlineFor(r *http.Request, projectID string) (outlineView, err
 	return buildOutline(proj, oo.(docs.OutlineOut), canEdit, authFrom(r.Context()).CSRF), nil
 }
 
+// outlineListFor is outlineFor for the list's own page and fragment, which a label can filter.
+func (s *Server) outlineListFor(r *http.Request, projectID string) (outlineView, error) {
+	v, err := s.outlineFor(r, projectID)
+	if err == nil {
+		v.filterLabel(r.URL.Query().Get("label"))
+	}
+	return v, err
+}
+
 func (s *Server) outlinePage(w http.ResponseWriter, r *http.Request) {
 	p := s.principal(r)
 	if !p.Authenticated() {
@@ -228,7 +324,7 @@ func (s *Server) outlinePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start := time.Now()
-	v, err := s.outlineFor(r, pid)
+	v, err := s.outlineListFor(r, pid)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -243,7 +339,7 @@ func (s *Server) uiOutline(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, ops.Unauthenticated())
 		return
 	}
-	v, err := s.outlineFor(r, r.PathValue("id"))
+	v, err := s.outlineListFor(r, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/timeline"
 	"github.com/crueber/scriobh/internal/domain/vocab"
@@ -13,8 +13,8 @@ import (
 // Fixtures for the timeline pages, added to the template lint in web_test.go: every state a page can be in, with
 // awkward text (markup, long words, a hundred participants' worth of names) so the lint sees the worst of it.
 
-func tlFixtureComp(role string) compendiums.Compendium {
-	return compendiums.Compendium{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible <i>", Role: role}
+func tlFixtureComp(role string) canons.Canon {
+	return canons.Canon{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible <i>", Role: role}
 }
 
 func tlFixtureEvents(n int) []timeline.Event {
@@ -24,7 +24,7 @@ func tlFixtureEvents(n int) []timeline.Event {
 	}
 	var out []timeline.Event
 	for i := 0; i < n; i++ {
-		e := timeline.Event{ID: "tle_" + strconv.Itoa(i), CompendiumID: "cmp_a", Title: "The harbour opens <b>" + strconv.Itoa(i) + "</b>", Description: "# Heading\nA long first line. " + "word ",
+		e := timeline.Event{ID: "tle_" + strconv.Itoa(i), CanonID: "cmp_a", Title: "The harbour opens <b>" + strconv.Itoa(i) + "</b>", Description: "# Heading\nA long first line. " + "word ",
 			StoryDate: "1998-04-12", StoryLabel: "Midsummer, Year 312", Dated: true, Participants: people, Revision: 1,
 			Location: &vocab.Brief{ID: "ent_p", Name: "The Harbour", Kind: "place"},
 			Scenes:   []timeline.SceneLink{{ID: "doc_1", Title: "The arrival", Kind: "scene", ProjectID: "prj_a", ProjectTitle: "The Salt Road"}}}
@@ -68,12 +68,12 @@ func tlFixtureCheck(project bool) tlCheck {
 	return buildCheck(out, tlLinker{ProjectSlug: "p-a", EntityBase: "/p/p-a/timeline"}, project)
 }
 
-func tlFixtureComp1(role string, rows int, f tlFilter) tlCompData {
+func tlFixtureComp1(role string, rows int, f tlFilter) tlCanonData {
 	c := tlFixtureComp(role)
 	can, why := tlCanEdit(c)
-	d := tlCompData{C: c, Slug: c.Slug, CSRF: "tok_writer", CanEdit: can, Why: why, Filter: f, Filtered: f.active(),
+	d := tlCanonData{C: c, Slug: c.Slug, CSRF: "tok_writer", CanEdit: can, Why: why, Filter: f, Filtered: f.active(),
 		Entities: []entities.Entry{{ID: "ent_a", Name: "Máire Nolan", Kind: "character"}, {ID: "ent_p", Name: "The Harbour", Kind: "place"}},
-		Projects: []compendiums.ProjectUse{{ID: "prj_a", Title: "The Salt Road", Relation: "primary"}}}
+		Projects: []canons.ProjectUse{{ID: "prj_a", Title: "The Salt Road", Relation: "primary"}}}
 	d.Rows = tlRows(tlFixtureEvents(rows), c.Slug, map[string]tlBook{"prj_a": {ID: "prj_a", Slug: "p-a", Title: "The Salt Road", Editable: true}})
 	d.Total = rows
 	if rows > 0 {
@@ -103,7 +103,6 @@ func tlFixtureProj(order string, movable bool, rows int) tlProjData {
 	if rows > 0 {
 		d.First, d.Last = 1, rows
 	}
-	d.Strip = buildStrip(tlFixturePoints(), func(from, to string) string { return tlRange(url.Values{"order": {order}}, from, to) })
 	return d
 }
 
@@ -133,13 +132,19 @@ func tlFixtureEvent(role string, mode string) tlEventData {
 		d.Books = []tlBook{{ID: "prj_a", Slug: "p-a", Title: "The Salt Road", Editable: true}}
 		d.Linkable, d.Book = true, "prj_a"
 		d.Options = []tlSceneOpt{{ID: "doc_3", Title: "Low tide", Where: "Part one"}, {ID: "doc_4", Title: "High tide"}}
-		d.LinkErr = "You can change this Compendium, but not the book that scene is in, so the link was not changed."
+		d.LinkErr = "You can change this Canon, but not the book that scene is in, so the link was not changed."
 	}
 	if d.CanEdit && !d.New {
 		d.Scenes = tlRows([]timeline.Event{e}, c.Slug, map[string]tlBook{"prj_a": {ID: "prj_a", Slug: "p-a", Title: "The Salt Road", Editable: true}})[0].SceneRows
 	} else if !d.New {
 		d.Scenes = tlRows([]timeline.Event{e}, c.Slug, map[string]tlBook{})[0].SceneRows
 	}
+	return d
+}
+
+func tlFixtureSheet(mode string) tlEventData {
+	d := tlFixtureEvent("editor", mode)
+	d.Sheet = "prj_1"
 	return d
 }
 
@@ -173,7 +178,6 @@ func tlPageFixtures() []fixture {
 	paged := tlFixtureComp1("owner", 50, tlFilter{})
 	paged.Total, paged.Prev, paged.Next = 120, "?#tl-events", "?offset=50#tl-events"
 	emptyProj := tlFixtureProj("story", false, 0)
-	emptyProj.Strip = buildStrip(nil, nil)
 	emptyProj.Unplaced, emptyProj.Hidden = 3, true
 	pc := tlFixtureProj("narrative", true, 6)
 	pck := tlFixtureCheck(true)
@@ -183,7 +187,30 @@ func tlPageFixtures() []fixture {
 	filteredProj := tlFixtureProj("story", false, 0)
 	filteredProj.Filter, filteredProj.Filtered, filteredProj.Total, filteredProj.All = tlFilter{Entity: "ent_a", From: "1990x"}, true, 0, 5
 	filteredProj.Error, filteredProj.Field = "Use a date such as 1998, 1998-04 or 1998-04-12 for the start of the range.", "from"
+	drawn := tlFixtureProj("story", false, 0)
+	drawn.NewHref = "/c/the-salt-bible/timeline/events/new"
+	drawn.Drawn, drawn.Braid, drawn.NewSheet, drawn.FilterText, drawn.CheckHref = true, buildBraid(brFixture()), brSheet("prj_1", ""), "anyone or anywhere, any dates", "?view=drawn&check=1"
+	checkedBraid := brFixture()
+	bck := tlFixtureCheck(true)
+	bck.numberFindings()
+	checkedBraid.Check = &bck
+	drawnCheck := drawn
+	drawnCheck.Braid, drawnCheck.Check, drawnCheck.CheckHref = buildBraid(checkedBraid), &bck, "?view=drawn"
+	drawnRead := drawn
+	drawnRead.CanEdit, drawnRead.NewSheet = false, ""
+	rin := brFixture()
+	rin.CanEdit = false
+	drawnRead.Braid = buildBraid(rin)
+	drawnEmpty := drawn
+	drawnEmpty.Braid = buildBraid(brIn{Slug: "slack", ProjectID: "prj_1", CanEdit: true})
+	capped := tlFixtureProj("story", false, 4)
+	capped.Capped = 140
 	return []fixture{
+		{"project-timeline", with("The book in two orders", "/p/p-a/timeline", drawn)},
+		{"project-timeline", with("The book in two orders", "/p/p-a/timeline", drawnCheck)},
+		{"project-timeline", with("The book in two orders", "/p/p-a/timeline", drawnRead)},
+		{"project-timeline", with("The book in two orders", "/p/p-a/timeline", drawnEmpty)},
+		{"project-timeline", with("The book in two orders", "/p/p-a/timeline", capped)},
 		{"timeline", with("Timeline of The Salt Road Bible", "/c/the-salt-bible/timeline", tlFixtureComp1("owner", 5, tlFilter{}))},
 		{"timeline", with("Timeline", "/c/the-salt-bible/timeline", tlFixtureComp1("reader", 3, tlFilter{}))},
 		{"timeline", with("Timeline", "/c/the-salt-bible/timeline", empty)},
@@ -223,5 +250,9 @@ func tlFragmentFixtures() []fragmentFixture {
 		{"timeline-parts", "tl-rows", tlFixtureComp1("owner", 4, tlFilter{})},
 		{"timeline-parts", "tl-ptable", tlFixtureProj("narrative", true, 5)},
 		{"timeline-parts", "tl-ptable", tlFixtureProj("story", false, 5)},
+		{"braid", "tl-sheet", tlFixtureSheet("edit")},
+		{"braid", "tl-sheet", tlFixtureSheet("new")},
+		{"braid", "tl-sheet", tlFixtureSheet("error")},
+		{"braid", "tl-sheet", tlFixtureSheet("linking")},
 	}
 }

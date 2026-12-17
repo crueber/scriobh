@@ -1,0 +1,28 @@
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/labscreen.css"}}"><script src="{{asset "js/labscreen.js"}}" defer></script>{{end}}
+{{define "crumb"}}
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/d/{{.Data.Doc.ID}}">{{.Data.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">Checks</span></nav>
+{{end}}
+{{define "tab-write"}}{{template "ptab-phone" ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role}}{{end}}
+{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role))}}{{end}}
+{{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="labscreen" id="labscreen" data-project="{{.Project.ID}}" data-slug="{{.Slug}}" data-doc="{{.Doc.ID}}" data-ai="{{if .AI.On}}on{{else}}off{{end}}" data-lab-src="{{asset "js/lab.js"}}" data-lab-css="{{asset "css/lab.css"}}" data-ai-css="{{asset "css/aiwrite.css"}}">
+  <header class="ls-head">
+    <div>
+      <p class="eyebrow">The Lab &middot; {{.Title}}</p>
+      <h1>Checks on this chapter</h1>
+      <p class="ls-sub">The Lab marks the text and never rewrites it. Nothing changes until you accept one mark, or a chosen set as one change you have seen first.</p>
+    </div>
+    <p class="ls-acts"><a class="btn" href="/p/{{.Slug}}/d/{{.Doc.ID}}">Back to the page</a></p>
+  </header>
+  <p class="sr-only" id="lab-say" role="status" aria-live="polite"></p>
+  <section aria-labelledby="ls-kinds-h">
+    <h2 id="ls-kinds-h">By kind</h2>
+    <p class="ls-lede">{{if .AI.On}}The first three run here, with no model and no cost. The other six use the writing partner, which asks you first: run them from Revising, Checks, on the page, and their marks come back here.{{else}}The first three run here, with no model and no cost. The other six use the Writing partner, which is off for this book, so they are off here too.{{end}}</p>
+    <ul class="ls-key">{{range .Kinds}}<li{{if not .Local}}{{if not $.Data.AI.On}} class="is-off"{{end}}{{end}}><span class="ls-kind" aria-hidden="true">{{.Letter}}</span><span class="lab-mark lab-{{.Key}} ls-line" aria-hidden="true">      </span><span>{{.Name}} <small{{if or .Local $.Data.AI.On}} data-n="{{.Key}}"{{end}}>{{if not .Local}}{{if not $.Data.AI.On}}off{{end}}{{end}}</small></span></li>{{end}}</ul>
+  </section>
+  <div id="lab-root" class="ls-root"><noscript><p class="ls-lede">The Lab's list needs its script. Your text is unchanged.</p></noscript></div>
+</div>
+{{end}}
+{{end}}

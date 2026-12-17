@@ -13,7 +13,7 @@ import (
 // The hub fans committed events out to live subscribers. It is a wake-up
 // consumer of the Store, like the mirror: one goroutine reads the rows that are
 // new since its cursor and hands each to the subscribers of its project and of
-// its Compendium. Nothing polls per client. The goroutine exists only while at
+// its Canon. Nothing polls per client. The goroutine exists only while at
 // least one subscriber does, so an idle server runs none of it.
 //
 // Replay and live delivery do not overlap. Subscribe records the hub's cursor
@@ -23,27 +23,27 @@ import (
 
 // Scope is what a subscriber follows.
 type Scope struct {
-	Kind string // "project" or "compendium"
+	Kind string // "project" or "canon"
 	ID   string
 }
 
 // Scope kinds.
 const (
-	ScopeProject    = "project"
-	ScopeCompendium = "compendium"
+	ScopeProject = "project"
+	ScopeCanon   = "canon"
 )
 
 // Event is one committed event as the stream reads it. Payload is the raw
 // stored map; Clean it before it leaves the process.
 type Event struct {
-	Seq          int64
-	Type         string
-	ProjectID    string
-	DocumentID   string
-	CompendiumID string
-	ActorID      string
-	Payload      map[string]any
-	At           string
+	Seq        int64
+	Type       string
+	ProjectID  string
+	DocumentID string
+	CanonID    string
+	ActorID    string
+	Payload    map[string]any
+	At         string
 }
 
 // Subscription is one live follower. Close it when done.
@@ -250,8 +250,8 @@ func (h *Hub) deliver(e Event) {
 	if e.ProjectID != "" {
 		h.send(Scope{ScopeProject, e.ProjectID}, e)
 	}
-	if e.CompendiumID != "" {
-		h.send(Scope{ScopeCompendium, e.CompendiumID}, e)
+	if e.CanonID != "" {
+		h.send(Scope{ScopeCanon, e.CanonID}, e)
 	}
 	h.cursor = e.Seq
 }
@@ -286,7 +286,7 @@ type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-const eventCols = `seq, type, COALESCE(project_id,''), COALESCE(document_id,''), COALESCE(compendium_id,''), COALESCE(actor_id,''), payload_json, created_at`
+const eventCols = `seq, type, COALESCE(project_id,''), COALESCE(document_id,''), COALESCE(canon_id,''), COALESCE(actor_id,''), payload_json, created_at`
 
 func scanEvents(rows *sql.Rows) ([]Event, error) {
 	defer rows.Close()
@@ -294,7 +294,7 @@ func scanEvents(rows *sql.Rows) ([]Event, error) {
 	for rows.Next() {
 		var e Event
 		var raw string
-		if err := rows.Scan(&e.Seq, &e.Type, &e.ProjectID, &e.DocumentID, &e.CompendiumID, &e.ActorID, &raw, &e.At); err != nil {
+		if err := rows.Scan(&e.Seq, &e.Type, &e.ProjectID, &e.DocumentID, &e.CanonID, &e.ActorID, &raw, &e.At); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(raw), &e.Payload)
@@ -354,8 +354,8 @@ func (s *Store) ReplayScope(ctx context.Context, sc Scope, after, upTo int64, w 
 		return Replay{Reset: true}, nil
 	}
 	col := "project_id"
-	if sc.Kind == ScopeCompendium {
-		col = "compendium_id"
+	if sc.Kind == ScopeCanon {
+		col = "canon_id"
 	}
 	rows, err := s.DB.Read().QueryContext(ctx, `SELECT `+eventCols+` FROM events WHERE `+col+` = ? AND seq > ? AND seq <= ? ORDER BY seq LIMIT ?`,
 		sc.ID, after, upTo, w.Events+1)

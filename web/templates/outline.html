@@ -1,5 +1,5 @@
 {{define "head"}}
-<link rel="stylesheet" href="{{asset "css/outline.css"}}">
+<link rel="stylesheet" href="{{asset "css/arrange.css"}}">
 {{if .Data.CanEdit}}<script src="{{asset "js/outline.js"}}" defer></script>{{end}}
 {{end}}
 
@@ -13,7 +13,7 @@
 {{define "content"}}
 {{with .Data}}
 <section class="outline" id="outline" aria-labelledby="o-title" data-project="{{.ProjectID}}" data-slug="{{.Slug}}" data-can-edit="{{.CanEdit}}" data-ext="{{asset "js/outsort.js"}}">
-  <h1 id="o-title" tabindex="-1">Outline</h1>
+  {{template "arrange-head" (dict "Slug" .Slug "Here" "outline" "ID" "o-title" "Title" "Outline" "Tip" "Every chapter in a line, with its status and its words.")}}
   <div id="o-body">{{template "outline-body" .}}</div>
   {{template "live-marker" (dict "Scope" "project" "ID" .ProjectID)}}
   {{if .CanEdit}}

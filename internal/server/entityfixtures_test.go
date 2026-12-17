@@ -3,7 +3,7 @@ package server
 import (
 	"html/template"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
 )
@@ -11,8 +11,8 @@ import (
 // Fixtures for the entity bible's pages and fragments, appended to the template lint's own lists: every template
 // and partial is rendered with data that fills each branch, and held to the CSP and privacy rules.
 
-func entComp(role string) compendiums.Compendium {
-	return compendiums.Compendium{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible", Kind: "fiction", Role: role}
+func entComp(role string) canons.Canon {
+	return canons.Canon{ID: "cmp_a", Slug: "the-salt-bible", Name: "The Salt Road Bible", Kind: "fiction", Role: role}
 }
 
 func entRows() []entityRow {
@@ -25,7 +25,7 @@ func entRows() []entityRow {
 
 func entListFixture(role string, rows []entityRow, mod func(*entityListData)) entityListData {
 	c := entComp(role)
-	d := entityListData{Compendium: c, Slug: c.Slug, CSRF: "tok_writer", CanEdit: compEditable(c), RoleWords: roleWords(role), Kinds: entityKinds, State: "live",
+	d := entityListData{Canon: c, Slug: c.Slug, CSRF: "tok_writer", CanEdit: canonEditable(c), RoleWords: roleWords(role), Kinds: entityKinds, State: "live",
 		Rows: rows, Total: len(rows), Values: map[string]string{}, Live: true, Src: "/c/the-salt-bible/entities?frag=1"}
 	if mod != nil {
 		mod(&d)
@@ -35,7 +35,7 @@ func entListFixture(role string, rows []entityRow, mod func(*entityListData)) en
 
 func entSheetFixture(role string, mod func(*entityPageData)) entityPageData {
 	c := entComp(role)
-	e := entities.Detail{Entity: entities.Entity{ID: "ent_a", CompendiumID: "cmp_a", Kind: "character", Name: "Máire Nolan", SortName: "Nolan, Máire", Summary: "A ferrywoman.", Body: "She knows **every** tide.\n\n<script>alert(1)</script>",
+	e := entities.Detail{Entity: entities.Entity{ID: "ent_a", CanonID: "cmp_a", Kind: "character", Name: "Máire Nolan", SortName: "Nolan, Máire", Summary: "A ferrywoman.", Body: "She knows **every** tide.\n\n<script>alert(1)</script>",
 		Fields: map[string]string{"age": "34", "born": "1790-03", "stray": "kept"}, Color: "#2F5D50", Revision: 4,
 		Aliases: []entities.Alias{{ID: "ali_1", Alias: "The Ferrywoman", Notes: "what the quay calls her"}, {ID: "ali_2", Alias: "Mam"}}},
 		Relations: []entities.Relation{
@@ -43,7 +43,7 @@ func entSheetFixture(role string, mod func(*entityPageData)) entityPageData {
 			{ID: "rel_2", Direction: "both", OtherID: "ent_d", OtherName: "Tadhg Ó Néill", Kind: "rival", Label: "rival of"},
 			{ID: "rel_3", Direction: "in", OtherID: "ent_e", OtherName: "Old Nolan", Kind: "family", Label: "daughter of"},
 		}}
-	d := entityPageData{Compendium: c, Slug: c.Slug, CSRF: "tok_writer", CanEdit: compEditable(c), E: e, Kind: "Character", Color: e.Color, RoleWords: roleWords(role),
+	d := entityPageData{Canon: c, Slug: c.Slug, CSRF: "tok_writer", CanEdit: canonEditable(c), E: e, Kind: "Character", Color: e.Color, RoleWords: roleWords(role),
 		BodyHTML: template.HTML("<p>She knows <strong>every</strong> tide.</p>"), Swatches: projects.Swatches(), Values: map[string]string{}, Live: true,
 		Fields: []fieldRow{
 			{FieldDef: entities.FieldDef{Kind: "character", Key: "age", Label: "Age", Type: "number"}, Value: "34"},
@@ -64,8 +64,8 @@ func entSheetFixture(role string, mod func(*entityPageData)) entityPageData {
 
 func entMergeFixture(plan bool) mergeData {
 	c := entComp("editor")
-	src := entities.Detail{Entity: entities.Entity{ID: "ent_a", CompendiumID: "cmp_a", Kind: "character", Name: "Maire"}}
-	d := mergeData{Compendium: c, Slug: c.Slug, CSRF: "tok_writer", Source: src,
+	src := entities.Detail{Entity: entities.Entity{ID: "ent_a", CanonID: "cmp_a", Kind: "character", Name: "Maire"}}
+	d := mergeData{Canon: c, Slug: c.Slug, CSRF: "tok_writer", Source: src,
 		Candidates: []entityRow{{ID: "ent_b", Kind: "character", KindLabel: "Character", Name: "Máire Nolan", Summary: "A ferrywoman.", Aliases: []string{"Mam"}, Color: "#2F5D50"}}}
 	if !plan {
 		return d
@@ -86,7 +86,7 @@ func entMergeFixture(plan bool) mergeData {
 
 func entFieldsFixture(role string, errScope string) fieldsData {
 	c := entComp(role)
-	d := fieldsData{Compendium: c, Slug: c.Slug, CSRF: "tok_writer", CanEdit: compEditable(c), Types: []string{"text", "number", "date", "choice"}, Values: map[string]string{"kind": "place", "key": "Old"}, Saved: "The field is saved."}
+	d := fieldsData{Canon: c, Slug: c.Slug, CSRF: "tok_writer", CanEdit: canonEditable(c), Types: []string{"text", "number", "date", "choice"}, Values: map[string]string{"kind": "place", "key": "Old"}, Saved: "The field is saved."}
 	for _, k := range entityKinds {
 		g := fieldKindGroup{Kind: k.ID, Plural: k.Plural, Singular: k.Singular}
 		if k.ID == "character" {
@@ -103,8 +103,8 @@ func entFieldsFixture(role string, errScope string) fieldsData {
 func entProjList(mod func(*projEntityListData)) projEntityListData {
 	d := projEntityListData{Project: fixtureProjects()[0], Slug: "p-a", CSRF: "tok_writer", Kinds: entityKinds, Live: true, Src: "/p/p-a/entities?frag=1", Total: 2,
 		Rows: []projEntityRow{
-			{ID: "ent_a", Kind: "character", KindLabel: "Character", Name: "Máire Nolan", Summary: "A ferrywoman.", Color: "#2F5D50", Via: "primary", ViaLabel: viaLabels["primary"], Compendium: "The Salt Road Bible", Overridden: true},
-			{ID: "ent_b", Kind: "place", KindLabel: "Place", Name: "Salt Quay", Via: "link", ViaLabel: viaLabels["link"], Compendium: "A shared bible"},
+			{ID: "ent_a", Kind: "character", KindLabel: "Character", Name: "Máire Nolan", Summary: "A ferrywoman.", Color: "#2F5D50", Via: "primary", ViaLabel: viaLabels["primary"], Canon: "The Salt Road Bible", Overridden: true},
+			{ID: "ent_b", Kind: "place", KindLabel: "Place", Name: "Salt Quay", Via: "link", ViaLabel: viaLabels["link"], Canon: "A shared bible"},
 		}}
 	if mod != nil {
 		mod(&d)
@@ -116,14 +116,14 @@ func entProjSheet(canEdit, link bool, errText string) projSheetData {
 	pr := fixtureProjects()[0]
 	over := "Mairín"
 	pe := entities.ProjectEntity{ID: "ent_a", Kind: "character", Name: over, Summary: "A ferrywoman.", Body: "She knows tides.", Fields: map[string]string{"age": "36"}, Aliases: []string{"Mam"}, Color: "#2F5D50",
-		CompendiumID: "cmp_a", CompendiumName: "The Salt Road Bible", Via: "primary", Overridden: true,
+		CanonID: "cmp_a", CanonName: "The Salt Road Bible", Via: "primary", Overridden: true,
 		Override: &entities.OverrideView{Name: &over, Fields: map[string]string{"age": "36", "eyes": ""}, Notes: "Older in this book."},
 		Base:     &entities.Base{Name: "Máire Nolan", Summary: "A ferrywoman.", Fields: map[string]string{"age": "34"}}}
 	if link {
 		pe.Via = "link"
 	}
 	d := projSheetData{Project: pr, Slug: pr.Slug, CSRF: "tok_writer", CanEdit: canEdit, E: pe, Kind: "Character", Color: "#2F5D50", ViaLabel: viaLabels[pe.Via],
-		BodyHTML: template.HTML("<p>She knows tides.</p>"), Notes: "Older in this book.", CompSlug: "the-salt-bible", Saved: projSheetSaved["override"], Values: map[string]string{},
+		BodyHTML: template.HTML("<p>She knows tides.</p>"), Notes: "Older in this book.", CanonSlug: "the-salt-bible", Saved: projSheetSaved["override"], Values: map[string]string{},
 		OverrideSet: true, BaseName: "Máire Nolan", BaseSummary: "A ferrywoman.", OvName: over, IsLink: link, Live: true,
 		Fields: []projSheetField{
 			{FieldDef: entities.FieldDef{Kind: "character", Key: "age", Label: "Age", Type: "number"}, Effective: "36", Base: "34", Override: "36", Has: true},
@@ -172,7 +172,7 @@ func entityPageFixtures() []fixture {
 		})),
 		mk("entity", "Máire Nolan", "/c/the-salt-bible/e/ent_a", entSheetFixture("editor", func(d *entityPageData) { d.E.Trashed = true })),
 		mk("entity", "Máire Nolan", "/c/the-salt-bible/e/ent_a", entSheetFixture("editor", func(d *entityPageData) {
-			d.Compendium.Trashed, d.CanEdit = true, false
+			d.Canon.Trashed, d.CanEdit = true, false
 			d.E.Aliases, d.E.Body, d.E.Summary, d.Relations, d.Color = nil, "", "", nil, ""
 		})),
 		mk("entity-merge", "Merge Maire", "/c/the-salt-bible/e/ent_a/merge", entMergeFixture(false)),
@@ -189,7 +189,7 @@ func entityPageFixtures() []fixture {
 		mk("entity-fields", "Fields", "/c/the-salt-bible/fields", entFieldsFixture("reader", "")),
 		mk("project-entities", "Entities of The Salt Road", "/p/p-a/entities", entProjList(func(d *projEntityListData) { d.Next, d.Q = "/p/p-a/entities?offset=50", "ma" })),
 		mk("project-entities", "Entities of The Salt Road", "/p/p-a/entities", entProjList(func(d *projEntityListData) { d.Rows, d.Total, d.Hidden = nil, 0, true })),
-		mk("project-entities", "Entities of The Salt Road", "/p/p-a/entities", entProjList(func(d *projEntityListData) { d.Rows, d.Total, d.NoBible = nil, 0, true })),
+		mk("project-entities", "Entities of The Salt Road", "/p/p-a/entities", entProjList(func(d *projEntityListData) { d.Rows, d.Total, d.NoCanon = nil, 0, true })),
 		mk("project-entity", "Máire Nolan", "/p/p-a/e/ent_a", entProjSheet(true, false, "")),
 		mk("project-entity", "Máire Nolan", "/p/p-a/e/ent_a", entProjSheet(true, true, "That value is not allowed.")),
 		mk("project-entity", "Máire Nolan", "/p/p-a/e/ent_a", entProjSheet(false, false, "")),

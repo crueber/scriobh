@@ -27,8 +27,8 @@ const api = async (method, path, data) => {
 };
 
 const p = (await api("POST", "/api/v1/projects", { title: "The Salt Road", kind: "novel", author_name: "Máire Nolan" })).item;
-const c = (await api("POST", "/api/v1/compendiums", { name: "The Salt Road bible", project_id: p.id })).item;
-const ent = async (kind, name, summary, aliases) => (await api("POST", `/api/v1/compendiums/${c.id}/entities`, { kind, name, summary, aliases })).item;
+const c = (await api("POST", "/api/v1/canons", { name: "The Salt Road bible", project_id: p.id })).item;
+const ent = async (kind, name, summary, aliases) => (await api("POST", `/api/v1/canons/${c.id}/entities`, { kind, name, summary, aliases })).item;
 const mara = await ent("character", "Mara Voss", "The harbour clerk who keeps the ledger and tells no one what it says.", ["Mara"]);
 const tobias = await ent("character", "Tobias Hale", "The ferryman, who refuses the crossing.", ["Tobias"]);
 const quay = await ent("place", "Saltmarsh Quay", "A grey quay, empty since the storm.", ["the quay"]);
@@ -79,11 +79,11 @@ const states = (size) => async ({ page, shot, wait }) => {
   await shot("names", { fullPage: false });
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.scriobh.inspector.open("scene", false));
-  await page.locator("#ipanel-scene .sc-name").first().waitFor();
+  await page.locator("#ipanel-canon .sc-name").first().waitFor();
   await sleep(200);
   await shot("tab", { fullPage: false });
-  await page.locator("#ipanel-scene").getByRole("button", { name: "Ada" }).first().click().catch(() => null);
-  await page.locator("#ipanel-scene .sc-name").first().click();
+  await page.locator("#ipanel-canon").getByRole("button", { name: "Ada" }).first().click().catch(() => null);
+  await page.locator("#ipanel-canon .sc-name").first().click();
   await sleep(150);
   await shot("tab-card", { fullPage: false });
   await page.getByRole("button", { name: /Change the point of view/ }).click().catch(() => null);
@@ -103,7 +103,7 @@ const states = (size) => async ({ page, shot, wait }) => {
   await page.goto(`${base}/c/${c.slug}/e/${mara.id}`, { waitUntil: "load" });
   await wait("#where .where-row");
   await page.locator("#where").scrollIntoViewIfNeeded();
-  await shot("where-compendium", full);
+  await shot("where-canon", full);
 };
 for (const size of Object.keys(sizes)) {
   for (const scheme of ["light", "dark"]) await run(size, scheme, `${size}-${scheme}`, states(size));

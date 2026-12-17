@@ -12,7 +12,7 @@ import (
 	"github.com/crueber/scriobh/internal/text"
 )
 
-// Tags are labels a project or a Compendium keeps for its research notes. A
+// Tags are labels a project or a Canon keeps for its research notes. A
 // name is unique among the owner's tags ignoring case and diacritics, the
 // colour is one of a fixed list of tokens, and renaming, merging and deleting
 // work on every note that uses the tag at once.
@@ -33,11 +33,11 @@ type TagItem struct {
 
 // TagListIn lists an owner's tags.
 type TagListIn struct {
-	ID string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 }
 
-func (in TagListIn) ProjectRef() string    { return in.ID }
-func (in TagListIn) CompendiumRef() string { return in.ID }
+func (in TagListIn) ProjectRef() string { return in.ID }
+func (in TagListIn) CanonRef() string   { return in.ID }
 
 // TagListOut lists tags by name.
 type TagListOut struct {
@@ -47,43 +47,43 @@ type TagListOut struct {
 
 // TagCreateIn creates a tag.
 type TagCreateIn struct {
-	ID    string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID    string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	Name  string `json:"name"`
 	Color string `json:"color,omitempty" enum:"slate,clay,ochre,moss,teal,blue,plum,rose" desc:"Default slate."`
 }
 
-func (in TagCreateIn) ProjectRef() string    { return in.ID }
-func (in TagCreateIn) CompendiumRef() string { return in.ID }
+func (in TagCreateIn) ProjectRef() string { return in.ID }
+func (in TagCreateIn) CanonRef() string   { return in.ID }
 
 // TagIn names one tag of an owner.
 type TagIn struct {
-	ID    string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID    string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	TagID string `path:"tag_id" json:"-" desc:"Tag id." ref:"tag"`
 }
 
-func (in TagIn) ProjectRef() string    { return in.ID }
-func (in TagIn) CompendiumRef() string { return in.ID }
+func (in TagIn) ProjectRef() string { return in.ID }
+func (in TagIn) CanonRef() string   { return in.ID }
 
 // TagUpdateIn renames a tag or changes its colour.
 type TagUpdateIn struct {
-	ID    string  `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID    string  `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	TagID string  `path:"tag_id" json:"-" desc:"Tag id." ref:"tag"`
 	Name  *string `json:"name,omitempty"`
 	Color *string `json:"color,omitempty" enum:"slate,clay,ochre,moss,teal,blue,plum,rose"`
 }
 
-func (in TagUpdateIn) ProjectRef() string    { return in.ID }
-func (in TagUpdateIn) CompendiumRef() string { return in.ID }
+func (in TagUpdateIn) ProjectRef() string { return in.ID }
+func (in TagUpdateIn) CanonRef() string   { return in.ID }
 
 // TagMergeIn merges a tag into another.
 type TagMergeIn struct {
-	ID     string `path:"id" json:"-" desc:"Project id (project.* ops) or Compendium id (compendium.* ops)."`
+	ID     string `path:"id" json:"-" desc:"Project id (project.* ops) or Canon id (canon.* ops)."`
 	TagID  string `path:"tag_id" json:"-" desc:"The tag to merge away." ref:"tag"`
 	IntoID string `json:"into_id" desc:"The tag that keeps the notes." ref:"tag"`
 }
 
-func (in TagMergeIn) ProjectRef() string    { return in.ID }
-func (in TagMergeIn) CompendiumRef() string { return in.ID }
+func (in TagMergeIn) ProjectRef() string { return in.ID }
+func (in TagMergeIn) CanonRef() string   { return in.ID }
 
 // TagDeleteOut says what a delete or merge did.
 type TagDeleteOut struct {
@@ -176,14 +176,14 @@ func tagCreate(c *ops.Ctx, o owner, in TagCreateIn) (TagItem, error) {
 			return ops.Conflict("There is already a tag with that name.")
 		}
 		id := db.NewID("tag")
-		var project, compendium any
+		var project, canon any
 		if o.kind == OwnerProject {
 			project = o.id
 		} else {
-			compendium = o.id
+			canon = o.id
 		}
-		if _, err := tx.Exec(`INSERT INTO tags(id, project_id, compendium_id, name, name_key, color, created_at) VALUES (?,?,?,?,?,?,?)`,
-			id, project, compendium, name, key, color, db.Now()); err != nil {
+		if _, err := tx.Exec(`INSERT INTO tags(id, project_id, canon_id, name, name_key, color, created_at) VALUES (?,?,?,?,?,?,?)`,
+			id, project, canon, name, key, color, db.Now()); err != nil {
 			return err
 		}
 		t, err := loadTag(c, tx, o, id)

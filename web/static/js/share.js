@@ -1,12 +1,10 @@
-/* Scríobh: the page a share link opens, for a person with no account. It reads the link from the address, asks
-   /s/{token}/api for the contents and each chapter as the chapter is reached, and for a comment link takes a name and
-   comments on a selection. No cookie is read or written and nothing goes anywhere but this address: the passphrase's proof
-   (a header, since a page that is navigated to cannot send one) is kept in this tab's session storage, and the name for
-   the next comment likewise. Chapter text arrives as a fragment from the server's whitelist renderer and is the only
-   markup inserted; everything a person wrote is set as text. Strings come from the page (data-msg).
-   Its requests send no cookie, except on a desktop instance (data-desktop): there the window's port answers only a request
-   that carries the launch cookie, so the page sends this origin's cookies. The server ignores every cookie on /s/ either
-   way (the session middleware is skipped there), so nothing about the reader changes. */
+/* Scríobh: the page a share link opens, for a person with no account. It reads the link from the address, asks /s/{token}/api for
+   the contents and each chapter as it is reached, and for a comment link takes a name and comments or suggests on a selection.
+   No cookie is read or written and nothing goes anywhere but this address: the passphrase's proof (a header, since a navigated
+   page cannot send one) and the name are kept in this tab's session storage. Chapter text arrives as a fragment from the
+   server's whitelist renderer and is the only markup inserted; everything a person wrote is set as text. Strings come from the
+   page (data-msg). Requests send no cookie, except on a desktop instance (data-desktop), whose window port answers only a
+   request with the launch cookie; the server ignores every cookie on /s/ either way. */
 (function () {
   "use strict";
   var doc = document, win = window, root = doc.getElementById("sh");
@@ -19,6 +17,7 @@
   function mineIds() { try { return JSON.parse(mem(MK) || "[]"); } catch (e) { return []; } }
   function iMade(id) { return mineIds().indexOf(id) >= 0; }
   function iMake(id) { var a = mineIds(); a.push(id); mem(MK, JSON.stringify(a.slice(-200))); }
+  var SK = "scriobh.share.sent." + base;
   var BLOCK = ".r-prose p, .r-prose li, .r-prose h2, .r-prose h3, .r-prose h4, .r-prose h5, .r-prose h6";
   var SKIP = BLOCK + ", sup.fnref, .omitted";
   try { M = JSON.parse(doc.getElementById("sh-msg").dataset.msg || "{}"); } catch (e) { M = {}; }
@@ -189,7 +188,8 @@
         if (rdrafts[th.id] != null) reply(li, th, true);
       });
     });
-    if (!ol.firstChild) ol.appendChild(el("li", "fine", T("none", "There are no comments on this link yet.")));
+    if (!ol.firstChild && !mem(SK)) ol.appendChild(el("li", "fine", T("none", "There are no comments on this link yet.")));
+    if (mem(SK)) win.ScShareSuggest.draw(bag(), ol);
   }
   function iMark(t) { (t && t.comments || []).slice(-1).forEach(function (c) { iMake(c.id); }); } // the comment this tab just made
   function nameOK() {
@@ -221,9 +221,21 @@
       return { thread: r.json.thread };
     });
   }
+  function switcher(box, cap, m) {
+    var d = el("div", "rv-tabs");
+    [compose, suggest].forEach(function (f, i) {
+      var b = el("button", "btn quiet small", i ? T("mode_s", "Suggest a change") : T("mode_c", "Comment")); b.type = "button"; b.setAttribute("aria-pressed", String(i === m));
+      if (i !== m) b.onclick = function () { f(cap); };
+      d.appendChild(b);
+    });
+    box.appendChild(d);
+  }
+  // the suggest composer: share-suggest.js, loaded first
+  function bag() { return { T: T, api: api, msg: msg, nameOK: nameOK, say: say, popHide: popHide, switcher: switcher, man: man, mem: mem, SK: SK, redraw: drawThreads }; }
+  function suggest(cap) { win.ScShareSuggest.open(bag(), cap); }
   function compose(cap, body0) {
     var box = $("#sh-compose"); box.hidden = false; box.textContent = "";
-    if (!cap.whole) box.appendChild(el("p", "sh-quote", "“" + cap.quote + "”"));
+    if (!cap.whole) { switcher(box, cap, 0); box.appendChild(el("p", "sh-quote", "“" + cap.quote + "”")); }
     var fm = form(cap.whole ? T("your_chapter", "Your comment on this chapter") : T("your_comment", "Your comment"), "sh-new", function (body, name) {
       return post({ document_id: cap.doc, selection: cap.whole ? "" : cap.quote, before: cap.before || "", after: cap.after || "", body: body, name: name }).then(function (o) {
         if (o.err) return o.err;
@@ -271,8 +283,8 @@
     popCap = c; $("#sh-pop").hidden = false;
   }
   doc.addEventListener("selectionchange", function () { win.clearTimeout(st); st = win.setTimeout(popUpdate, 120); });
-  $("#sh-pop-b").addEventListener("mousedown", function (e) { e.preventDefault(); });
-  $("#sh-pop-b").addEventListener("click", function () { if (popCap) compose(popCap); });
+  $("#sh-pop").addEventListener("mousedown", function (e) { e.preventDefault(); });
+  $("#sh-pop").addEventListener("click", function (e) { if (popCap && e.target.id) (e.target.id === "sh-pop-s" ? suggest : compose)(popCap); });
 
   // a keyboard can place a cursor in the text and select from it, as the reading view does
   var GRAN = { ArrowLeft: ["backward", "character", "word"], ArrowRight: ["forward", "character", "word"], ArrowUp: ["backward", "line", "line"], ArrowDown: ["forward", "line", "line"] };
@@ -289,7 +301,7 @@
       var p = index(b).map[0], r = doc.createRange(); r.setStart(p[0], p[1]); r.collapse(true); s.removeAllRanges(); s.addRange(r);
       b.scrollIntoView({ block: "center" }); e.preventDefault(); caret = true; say(T("caret", "Paragraph chosen. Shift and the arrow keys select words; C comments.")); return;
     }
-    if (e.key === "c" && caret) { var cap = capture(); if (!cap && inBook) { var bb = blockOf(s.anchorNode), ix = index(bb); cap = ix.text ? { doc: bb.closest(".r-sec").dataset.doc, quote: ix.text.slice(0, 400).trim(), before: "", after: "" } : null; } if (cap && !cap.err) { e.preventDefault(); compose(cap); } }
+    if ((e.key === "c" || e.key === "s") && caret) { var cap = capture(); if (!cap && inBook) { var bb = blockOf(s.anchorNode), ix = index(bb); cap = ix.text ? { doc: bb.closest(".r-sec").dataset.doc, quote: ix.text.slice(0, 400).trim(), before: "", after: "" } : null; } if (cap && !cap.err) { e.preventDefault(); (e.key === "s" ? suggest : compose)(cap); } }
   });
 
   // ---- the download, a print, a name ------------------------------------------------------------------------------------

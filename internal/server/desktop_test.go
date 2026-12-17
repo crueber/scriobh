@@ -393,7 +393,7 @@ func TestDesktopFirstRunSignsInThroughTheEmbeddedIssuer(t *testing.T) {
 	if !strings.HasSuffix(p.url, "/desktop/profile") {
 		t.Fatalf("with no profile the sign-in ended at %s", p.url)
 	}
-	for _, want := range []string{"local profile", "no password", `name="name"`, `name="email"`, `autocomplete="name"`, `<label for="dp-name">`} {
+	for _, want := range []string{"local profile", "no password", `name="name"`, `name="email"`, `autocomplete="name"`, `<label class="caps" for="dp-name">`} {
 		if !strings.Contains(p.body, want) {
 			t.Errorf("the profile page lacks %q", want)
 		}

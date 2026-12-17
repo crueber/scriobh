@@ -1,14 +1,14 @@
-// Package entities is the entity bible: characters, places, items,
+// Package entities is the Canon: characters, places, items,
 // organisations and concepts, with aliases, typed relationships, custom fields,
 // merge, and the project-scoped view of them (overrides, references, links).
 //
-// Every entity belongs to a Compendium, and every op that names an entity is
-// authorized by the owning Compendium (RequireCompendiumVia): a project member
-// who is not on the Compendium cannot read it, and someone who cannot see the
-// Compendium gets the same 404 as for an entity that does not exist. Queries
-// carry the Compendium id, so an id from another Compendium is simply not found.
+// Every entity belongs to a Canon, and every op that names an entity is
+// authorized by the owning Canon (RequireCanonVia): a project member
+// who is not on the Canon cannot read it, and someone who cannot see the
+// Canon gets the same 404 as for an entity that does not exist. Queries
+// carry the Canon id, so an id from another Canon is simply not found.
 //
-// Effective entities (a Compendium's entity as one project sees it) are
+// Effective entities (a Canon's entity as one project sees it) are
 // resolved in one place, scope.go, so a page cannot show the wrong version of a
 // character.
 package entities
@@ -27,7 +27,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compaccess"
+	"github.com/crueber/scriobh/internal/domain/canonaccess"
 	"github.com/crueber/scriobh/internal/ops"
 	"github.com/crueber/scriobh/internal/text"
 )
@@ -63,21 +63,21 @@ type Alias struct {
 
 // Entity is a full entity sheet.
 type Entity struct {
-	ID           string            `json:"id"`
-	CompendiumID string            `json:"compendium_id"`
-	Kind         string            `json:"kind" enum:"character,place,item,org,concept"`
-	Name         string            `json:"name"`
-	SortName     string            `json:"sort_name" desc:"What lists sort by when it is not the name (a surname first). Empty means the name."`
-	Summary      string            `json:"summary" desc:"One or two lines."`
-	Body         string            `json:"body" desc:"Markdown."`
-	Fields       map[string]string `json:"fields" desc:"Custom field values by key, as canonical strings (a number as 34, a date as YYYY-MM-DD)."`
-	Aliases      []Alias           `json:"aliases"`
-	Color        string            `json:"color" desc:"Empty, or #rrggbb."`
-	Revision     int               `json:"revision" desc:"Increments on every change to the sheet itself; send it back as base_revision to refuse a stale write."`
-	Trashed      bool              `json:"trashed"`
-	TrashedAt    string            `json:"trashed_at,omitempty"`
-	CreatedAt    string            `json:"created_at"`
-	UpdatedAt    string            `json:"updated_at" desc:"Moves on any change, including aliases and relationships."`
+	ID        string            `json:"id"`
+	CanonID   string            `json:"canon_id"`
+	Kind      string            `json:"kind" enum:"character,place,item,org,concept"`
+	Name      string            `json:"name"`
+	SortName  string            `json:"sort_name" desc:"What lists sort by when it is not the name (a surname first). Empty means the name."`
+	Summary   string            `json:"summary" desc:"One or two lines."`
+	Body      string            `json:"body" desc:"Markdown."`
+	Fields    map[string]string `json:"fields" desc:"Custom field values by key, as canonical strings (a number as 34, a date as YYYY-MM-DD)."`
+	Aliases   []Alias           `json:"aliases"`
+	Color     string            `json:"color" desc:"Empty, or #rrggbb."`
+	Revision  int               `json:"revision" desc:"Increments on every change to the sheet itself; send it back as base_revision to refuse a stale write."`
+	Trashed   bool              `json:"trashed"`
+	TrashedAt string            `json:"trashed_at,omitempty"`
+	CreatedAt string            `json:"created_at"`
+	UpdatedAt string            `json:"updated_at" desc:"Moves on any change, including aliases and relationships."`
 	// RedirectedFrom is set when the id asked for was merged into this entity.
 	RedirectedFrom string `json:"redirected_from,omitempty" desc:"Set when the id you asked for was merged into this entity; use this entity's id from now on."`
 }
@@ -101,22 +101,22 @@ type Item struct {
 	Item Entity `json:"item"`
 }
 
-const entityCols = `e.id, e.compendium_id, e.kind, e.name, e.sort_name, e.summary, e.body, e.fields_json, e.color, e.revision,
+const entityCols = `e.id, e.canon_id, e.kind, e.name, e.sort_name, e.summary, e.body, e.fields_json, e.color, e.revision,
 	e.trashed_at IS NOT NULL, COALESCE(e.trashed_at, ''), e.created_at, e.updated_at`
 
 func scanEntity(row interface{ Scan(...any) error }) (Entity, error) {
 	var e Entity
 	var fields string
-	err := row.Scan(&e.ID, &e.CompendiumID, &e.Kind, &e.Name, &e.SortName, &e.Summary, &e.Body, &fields, &e.Color, &e.Revision,
+	err := row.Scan(&e.ID, &e.CanonID, &e.Kind, &e.Name, &e.SortName, &e.Summary, &e.Body, &fields, &e.Color, &e.Revision,
 		&e.Trashed, &e.TrashedAt, &e.CreatedAt, &e.UpdatedAt)
 	e.Fields = parseFields(fields)
 	e.Aliases = []Alias{}
 	return e, err
 }
 
-// load reads one entity of a Compendium with its aliases.
-func load(ctx context.Context, q queryer, compendiumID, id string) (Entity, error) {
-	e, err := scanEntity(q.QueryRowContext(ctx, `SELECT `+entityCols+` FROM entities e WHERE e.id = ? AND e.compendium_id = ?`, id, compendiumID))
+// load reads one entity of a Canon with its aliases.
+func load(ctx context.Context, q queryer, canonID, id string) (Entity, error) {
+	e, err := scanEntity(q.QueryRowContext(ctx, `SELECT `+entityCols+` FROM entities e WHERE e.id = ? AND e.canon_id = ?`, id, canonID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Entity{}, ops.NotFound("entity")
 	}
@@ -143,8 +143,8 @@ func load(ctx context.Context, q queryer, compendiumID, id string) (Entity, erro
 // entityID is implemented by op inputs that name an entity.
 type entityID interface{ EntityID() string }
 
-// resolveEntity finds the Compendium that owns the entity an input names.
-// A merged entity's old id resolves (for a year) to the Compendium it was in,
+// resolveEntity finds the Canon that owns the entity an input names.
+// A merged entity's old id resolves (for a year) to the Canon it was in,
 // so entity.get can answer with where it went; every other op then finds no
 // entity and says not found.
 func resolveEntity(ctx context.Context, env *ops.Env, in any) (string, bool) {
@@ -153,23 +153,23 @@ func resolveEntity(ctx context.Context, env *ops.Env, in any) (string, bool) {
 		return "", false
 	}
 	var cid sql.NullString
-	err := env.DB.Read().QueryRowContext(ctx, `SELECT compendium_id FROM entities WHERE id = ?`, ref.EntityID()).Scan(&cid)
+	err := env.DB.Read().QueryRowContext(ctx, `SELECT canon_id FROM entities WHERE id = ?`, ref.EntityID()).Scan(&cid)
 	if err == nil {
-		return cid.String, cid.Valid // a project-local entity has no Compendium: not reachable here
+		return cid.String, cid.Valid // a project-local entity has no Canon: not reachable here
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", false
 	}
 	var found string
-	if err := env.DB.Read().QueryRowContext(ctx, `SELECT compendium_id FROM entity_redirects WHERE from_id = ? AND created_at >= ?`,
+	if err := env.DB.Read().QueryRowContext(ctx, `SELECT canon_id FROM entity_redirects WHERE from_id = ? AND created_at >= ?`,
 		ref.EntityID(), db.Format(db.NowTime().Add(-RedirectTTL))).Scan(&found); err != nil {
 		return "", false
 	}
 	return found, true
 }
 
-// via is RequireCompendiumVia with the entity resolver.
-func via(role string) ops.Auth { return ops.RequireCompendiumVia(role, resolveEntity) }
+// via is RequireCanonVia with the entity resolver.
+func via(role string) ops.Auth { return ops.RequireCanonVia(role, resolveEntity) }
 
 // ---- text for search -----------------------------------------------------------------------------------
 
@@ -179,7 +179,7 @@ func via(role string) ops.Auth { return ops.RequireCompendiumVia(role, resolveEn
 func syncText(tx *sql.Tx, id string) error {
 	var cid sql.NullString
 	var name, summary, body string
-	if err := tx.QueryRow(`SELECT compendium_id, name, summary, body FROM entities WHERE id = ?`, id).Scan(&cid, &name, &summary, &body); err != nil {
+	if err := tx.QueryRow(`SELECT canon_id, name, summary, body FROM entities WHERE id = ?`, id).Scan(&cid, &name, &summary, &body); err != nil {
 		return err
 	}
 	if !cid.Valid {
@@ -189,8 +189,8 @@ func syncText(tx *sql.Tx, id string) error {
 	if err := tx.QueryRow(`SELECT group_concat(alias, char(10)) FROM entity_aliases WHERE entity_id = ?`, id).Scan(&aliases); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`INSERT INTO entity_text(entity_id, compendium_id, name, aliases, summary, body) VALUES (?,?,?,?,?,?)
-		ON CONFLICT(entity_id) DO UPDATE SET compendium_id = excluded.compendium_id, name = excluded.name, aliases = excluded.aliases,
+	_, err := tx.Exec(`INSERT INTO entity_text(entity_id, canon_id, name, aliases, summary, body) VALUES (?,?,?,?,?,?)
+		ON CONFLICT(entity_id) DO UPDATE SET canon_id = excluded.canon_id, name = excluded.name, aliases = excluded.aliases,
 			summary = excluded.summary, body = excluded.body`,
 		id, cid.String, name, aliases.String, text.Plain(summary), text.Plain(body))
 	return err
@@ -204,15 +204,15 @@ func touch(tx *sql.Tx, id, now string) error {
 
 // ---- collisions ------------------------------------------------------------------------------------------
 
-// clash finds a live entity of the Compendium, other than except, whose name or
+// clash finds a live entity of the Canon, other than except, whose name or
 // alias folds to key. A name and an alias may not collide: a mention of that
 // word would not say which entity it means.
-func clash(ctx context.Context, q queryer, compendiumID, key, except string) (id, name, via string, found bool, err error) {
-	err = q.QueryRowContext(ctx, `SELECT id, name, 'name' FROM entities WHERE compendium_id = ? AND trashed_at IS NULL AND name_key = ? AND id <> ?
+func clash(ctx context.Context, q queryer, canonID, key, except string) (id, name, via string, found bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT id, name, 'name' FROM entities WHERE canon_id = ? AND trashed_at IS NULL AND name_key = ? AND id <> ?
 		UNION ALL
 		SELECT e.id, e.name, 'alias' FROM entity_aliases a JOIN entities e ON e.id = a.entity_id
-		WHERE e.compendium_id = ? AND e.trashed_at IS NULL AND a.alias_key = ? AND e.id <> ? LIMIT 1`,
-		compendiumID, key, except, compendiumID, key, except).Scan(&id, &name, &via)
+		WHERE e.canon_id = ? AND e.trashed_at IS NULL AND a.alias_key = ? AND e.id <> ? LIMIT 1`,
+		canonID, key, except, canonID, key, except).Scan(&id, &name, &via)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", "", false, nil
 	}
@@ -220,7 +220,7 @@ func clash(ctx context.Context, q queryer, compendiumID, key, except string) (id
 }
 
 func clashError(what, word, id, name, via string) *ops.Error {
-	return ops.ConflictWith(fmt.Sprintf("%s %q is already used as the %s of %q in this Compendium. Rename one, or merge the two entities.", what, word, via, name),
+	return ops.ConflictWith(fmt.Sprintf("%s %q is already used as the %s of %q in this Canon. Rename one, or merge the two entities.", what, word, via, name),
 		map[string]any{"entity_id": id, "name": name, "via": via})
 }
 
@@ -257,9 +257,9 @@ func checkColor(c string) error {
 
 // CreateIn creates an entity.
 type CreateIn struct {
-	ID       string         `path:"id" json:"-" desc:"Compendium id."`
+	ID       string         `path:"id" json:"-" desc:"Canon id."`
 	Kind     string         `json:"kind" enum:"character,place,item,org,concept" desc:"Fixed once created."`
-	Name     string         `json:"name" desc:"Up to 200 characters. Unique among the Compendium's live entities, ignoring case and spacing, and not equal to anyone's alias."`
+	Name     string         `json:"name" desc:"Up to 200 characters. Unique among the Canon's live entities, ignoring case and spacing, and not equal to anyone's alias."`
 	SortName string         `json:"sort_name,omitempty" desc:"What lists sort by when it is not the name."`
 	Summary  string         `json:"summary,omitempty" desc:"One or two lines, up to 1,000 characters."`
 	Body     string         `json:"body,omitempty" desc:"Markdown, up to 200 KB."`
@@ -268,8 +268,8 @@ type CreateIn struct {
 	Color    string         `json:"color,omitempty" desc:"#rrggbb."`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in CreateIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in CreateIn) CanonRef() string { return in.ID }
 
 // Validate normalises and checks the input.
 func (in *CreateIn) Validate() error {
@@ -360,11 +360,11 @@ func Insert(ctx context.Context, tx *sql.Tx, in CreateIn, now string) (string, e
 		return "", err
 	}
 	id := db.NewID("ent")
-	if _, err := tx.Exec(`INSERT INTO entities(id, compendium_id, kind, name, name_key, sort_name, sort_key, summary, body, fields_json, color, created_at, updated_at)
+	if _, err := tx.Exec(`INSERT INTO entities(id, canon_id, kind, name, name_key, sort_name, sort_key, summary, body, fields_json, color, created_at, updated_at)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, in.ID, in.Kind, in.Name, nameKey, in.SortName, sortKey(in.Name, in.SortName),
 		in.Summary, in.Body, marshalFields(fields), in.Color, now, now); err != nil {
 		if db.IsUniqueViolation(err) {
-			return "", ops.Conflict("An entity with that name already exists in this Compendium.")
+			return "", ops.Conflict("An entity with that name already exists in this Canon.")
 		}
 		return "", err
 	}
@@ -383,7 +383,7 @@ func create(c *ops.Ctx, in CreateIn) (Item, error) {
 		if err != nil {
 			return err
 		}
-		c.Emit(ops.Event{Type: "entity.created", CompendiumID: in.ID, Payload: map[string]any{"entity_id": id, "kind": in.Kind}})
+		c.Emit(ops.Event{Type: "entity.created", CanonID: in.ID, Payload: map[string]any{"entity_id": id, "kind": in.Kind}})
 		if err := c.FlushTo(tx); err != nil {
 			return err
 		}
@@ -403,7 +403,7 @@ type GetIn struct {
 	ID string `path:"id" json:"-" desc:"Entity id. An id that was merged into another entity still answers, with redirected_from set, for a year."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in GetIn) EntityID() string { return in.ID }
 
 // Relation is a relationship as read from one entity.
@@ -435,7 +435,7 @@ func get(c *ops.Ctx, in GetIn) (DetailItem, error) {
 	var cid sql.NullString
 	id := in.ID
 	redirected := ""
-	if err := q.QueryRowContext(c, `SELECT compendium_id FROM entities WHERE id = ?`, id).Scan(&cid); err != nil {
+	if err := q.QueryRowContext(c, `SELECT canon_id FROM entities WHERE id = ?`, id).Scan(&cid); err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			return DetailItem{}, err
 		}
@@ -444,12 +444,12 @@ func get(c *ops.Ctx, in GetIn) (DetailItem, error) {
 			return DetailItem{}, ops.NotFound("entity")
 		}
 		redirected, id = in.ID, to
-		if err := q.QueryRowContext(c, `SELECT compendium_id FROM entities WHERE id = ?`, id).Scan(&cid); err != nil {
+		if err := q.QueryRowContext(c, `SELECT canon_id FROM entities WHERE id = ?`, id).Scan(&cid); err != nil {
 			return DetailItem{}, ops.NotFound("entity")
 		}
 	}
-	// The registry authorized the Compendium the asked-for id lives in; a
-	// redirect target is in the same one (a merge never crosses Compendiums).
+	// The registry authorized the Canon the asked-for id lives in; a
+	// redirect target is in the same one (a merge never crosses Canons).
 	e, err := load(c, q, cid.String, id)
 	if err != nil {
 		return DetailItem{}, err
@@ -464,9 +464,9 @@ func get(c *ops.Ctx, in GetIn) (DetailItem, error) {
 
 // ---- list ---------------------------------------------------------------------------------------------------------------
 
-// ListIn lists a Compendium's entities.
+// ListIn lists a Canon's entities.
 type ListIn struct {
-	ID     string `path:"id" json:"-" desc:"Compendium id."`
+	ID     string `path:"id" json:"-" desc:"Canon id."`
 	Kind   string `query:"kind" desc:"Only one kind." enum:"character,place,item,org,concept"`
 	Q      string `query:"q" desc:"Names and aliases containing these characters, ignoring case."`
 	Name   string `query:"name" desc:"The entity whose name or alias is exactly this, ignoring case and spacing: the way to turn a name into an id."`
@@ -475,8 +475,8 @@ type ListIn struct {
 	Cursor string `query:"cursor" desc:"next_cursor from the previous page."`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in ListIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in ListIn) CanonRef() string { return in.ID }
 
 // Validate defaults and checks.
 func (in *ListIn) Validate() error {
@@ -515,7 +515,7 @@ type cursor struct {
 }
 
 func list(c *ops.Ctx, in ListIn) (ListOut, error) {
-	where := ` WHERE e.compendium_id = ?`
+	where := ` WHERE e.canon_id = ?`
 	args := []any{in.ID}
 	switch in.State {
 	case "live":
@@ -632,7 +632,7 @@ type UpdateIn struct {
 	Color        *string        `json:"color,omitempty" desc:"#rrggbb, or empty for none."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in UpdateIn) EntityID() string { return in.ID }
 
 // Validate trims and checks every field that was sent.
@@ -731,14 +731,14 @@ func update(c *ops.Ctx, in UpdateIn) (Item, error) {
 		if _, err := tx.Exec(`UPDATE entities SET name = ?, name_key = ?, sort_name = ?, sort_key = ?, summary = ?, body = ?, fields_json = ?, color = ?,
 			revision = revision + 1, updated_at = ? WHERE id = ?`, name, nameKey, sortName, sortKey(name, sortName), summary, body, fj, color, now, in.ID); err != nil {
 			if db.IsUniqueViolation(err) {
-				return ops.Conflict("An entity with that name already exists in this Compendium.")
+				return ops.Conflict("An entity with that name already exists in this Canon.")
 			}
 			return err
 		}
 		if err := syncText(tx, in.ID); err != nil {
 			return err
 		}
-		c.Emit(ops.Event{Type: "entity.updated", CompendiumID: cid, Payload: map[string]any{"entity_id": in.ID}})
+		c.Emit(ops.Event{Type: "entity.updated", CanonID: cid, Payload: map[string]any{"entity_id": in.ID}})
 		if err := c.FlushTo(tx); err != nil {
 			return err
 		}
@@ -751,11 +751,11 @@ func update(c *ops.Ctx, in UpdateIn) (Item, error) {
 	return Item{Item: out}, nil
 }
 
-// ownerOf finds an entity's Compendium inside the writer's transaction. An
+// ownerOf finds an entity's Canon inside the writer's transaction. An
 // entity id that was merged away is not an entity: only entity.get follows it.
 func ownerOf(ctx context.Context, q queryer, id string) (string, bool) {
 	var cid sql.NullString
-	if err := q.QueryRowContext(ctx, `SELECT compendium_id FROM entities WHERE id = ?`, id).Scan(&cid); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT canon_id FROM entities WHERE id = ?`, id).Scan(&cid); err != nil {
 		return "", false
 	}
 	return cid.String, cid.Valid
@@ -768,7 +768,7 @@ type StateIn struct {
 	ID string `path:"id" json:"-" desc:"Entity id."`
 }
 
-// EntityID lets the registry find the owning Compendium.
+// EntityID lets the registry find the owning Canon.
 func (in StateIn) EntityID() string { return in.ID }
 
 func trash(c *ops.Ctx, in StateIn) (Item, error) { return setTrashed(c, in, true) }
@@ -817,7 +817,7 @@ func setTrashed(c *ops.Ctx, in StateIn, on bool) (Item, error) {
 		if on {
 			typ, action = "entity.trashed", "entity.trash"
 		}
-		c.Emit(ops.Event{Type: typ, CompendiumID: cid, Payload: map[string]any{"entity_id": in.ID}})
+		c.Emit(ops.Event{Type: typ, CanonID: cid, Payload: map[string]any{"entity_id": in.ID}})
 		c.Audit(ops.AuditEntry{Action: action, TargetType: "entity", TargetID: in.ID})
 		if err := c.FlushTo(tx); err != nil {
 			return err
@@ -834,35 +834,35 @@ func setTrashed(c *ops.Ctx, in StateIn, on bool) (Item, error) {
 // Register adds the entity ops.
 func Register(r *ops.Registry) {
 	ops.Register(r, ops.Op{
-		Name: "entity.create", Method: "POST", Path: "/api/v1/compendiums/{id}/entities", Status: 201,
-		Desc: "Create an entity (character, place, item, org or concept) in a Compendium, with a summary, a Markdown body, typed custom fields and aliases. " +
-			"The name is unique among the Compendium's live entities ignoring case and spacing, and no alias may equal another entity's name or alias; a clash is a 409 that names the other entity. Editor.",
-		Auth: ops.RequireCompendium(compaccess.Editor),
+		Name: "entity.create", Method: "POST", Path: "/api/v1/canons/{id}/entities", Status: 201,
+		Desc: "Create an entity (character, place, item, org or concept) in a Canon, with a summary, a Markdown body, typed custom fields and aliases. " +
+			"The name is unique among the Canon's live entities ignoring case and spacing, and no alias may equal another entity's name or alias; a clash is a 409 that names the other entity. Editor.",
+		Auth: ops.RequireCanon(canonaccess.Editor),
 	}, create)
 	ops.Register(r, ops.Op{
-		Name: "entity.list", Method: "GET", Path: "/api/v1/compendiums/{id}/entities",
-		Desc: "List a Compendium's entities in sort order, a page at a time, without bodies. Filter by kind, by q (names and aliases containing it) or by name (the entity called exactly this, by name or alias: how to turn a name into an id). Trashed ones with state=trashed.",
-		Auth: ops.RequireCompendium(compaccess.Reader),
+		Name: "entity.list", Method: "GET", Path: "/api/v1/canons/{id}/entities",
+		Desc: "List a Canon's entities in sort order, a page at a time, without bodies. Filter by kind, by q (names and aliases containing it) or by name (the entity called exactly this, by name or alias: how to turn a name into an id). Trashed ones with state=trashed.",
+		Auth: ops.RequireCanon(canonaccess.Reader),
 	}, list)
 	ops.Register(r, ops.Op{
 		Name: "entity.get", Method: "GET", Path: "/api/v1/entities/{id}",
 		Desc: "Get one entity sheet with its aliases, custom fields and relationships. An id that was merged into another entity answers with the target and redirected_from, for a year.",
-		Auth: via(compaccess.Reader),
+		Auth: via(canonaccess.Reader),
 	}, get)
 	ops.Register(r, ops.Op{
 		Name: "entity.update", Method: "PATCH", Path: "/api/v1/entities/{id}",
 		Desc: "Change an entity's name, sort name, summary, body, colour or custom field values. Send only what changes. The kind is fixed. Pass base_revision to refuse a stale write. Editor.",
-		Auth: via(compaccess.Editor),
+		Auth: via(canonaccess.Editor),
 	}, update)
 	ops.Register(r, ops.Op{
 		Name: "entity.trash", Method: "POST", Path: "/api/v1/entities/{id}/trash",
 		Desc: "Move an entity to the trash: it leaves lists, search, projects and the mirror, and its name and aliases are free to reuse. Nothing is deleted. Editor.",
-		Auth: via(compaccess.Editor),
+		Auth: via(canonaccess.Editor),
 	}, trash)
 	ops.Register(r, ops.Op{
 		Name: "entity.restore", Method: "POST", Path: "/api/v1/entities/{id}/restore",
 		Desc: "Take an entity out of the trash. Refused with a 409 naming the other entity if its name or an alias has been used since. Editor.",
-		Auth: via(compaccess.Editor),
+		Auth: via(canonaccess.Editor),
 	}, restore)
 	registerAliases(r)
 	registerRelations(r)

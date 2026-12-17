@@ -35,14 +35,14 @@
   // Changes run one at a time, in order, so two quick presses can never interleave.
   function enqueue(fn) { moving++; chain = chain.then(fn, fn).then(function () { moving--; }, function () { moving--; }); return chain; }
 
-  var cards = function () { return $$(cardsView ? ".ccard" : ".bcard", body); };
+  var cards = function () { return $$(cardsView ? ".ccard" : ".bcard", body).filter(function (c) { return c.offsetParent !== null; }); };
   var byId = function (id) { return id ? $("#c-" + id, body) : null; };
   var title = function (c) { return c.dataset.title; };
   var statusName = function (v) { return (STATUS.filter(function (s) { return s[0] === v; })[0] || ["", v])[1]; };
 
   // ---- redrawing -------------------------------------------------------------------------------------------
   function busy() {
-    return moving > 0 || !!$(".cedit, .cmove, .cconf", body) || !!(doc.activeElement && doc.activeElement.closest && doc.activeElement.closest(".cedit, .cmove, .cconf"));
+    return moving > 0 || !!win.__arrHeld || !!$(".cedit, .cmove, .cconf", body) || !!(doc.activeElement && doc.activeElement.closest && doc.activeElement.closest(".cedit, .cmove, .cconf"));
   }
   function swap(text) {
     var a = active && active.dataset.id, focused = doc.activeElement, inCard = focused && body.contains(focused) && focused !== body, which = inCard && focused.dataset && focused.dataset.act;
@@ -50,11 +50,12 @@
     body.innerHTML = text;
     active = null;
     laneTools();
+    doc.dispatchEvent(new win.CustomEvent("scriobh:boards-swapped"));
     var c = byId(a);
-    cards().forEach(function (x) { rove(x, false); });
+    roveAll(c);
     if (c) { activate(c); if (keep) { var t = which && $('[data-act="' + which + '"]', c); (t && !t.disabled ? t : c).focus(); } }
-    else if (cards()[0]) rove(cards()[0], true);
   }
+  function roveAll(k) { var v = cards(); v.forEach(function (x) { rove(x, false); }); if (!k && v[0]) rove(v[0], true); }
   function refresh() {
     var mine = ++asked, q = cardsView ? location.search : "";
     return fetch("/ui/projects/" + project + "/" + (cardsView ? "cards" : "board") + q, { credentials: "same-origin", headers: { "X-Scriobh-Fetch": "1" } }).then(function (r) {
@@ -111,6 +112,7 @@
       t.appendChild(b1); t.appendChild(b2);
     }
     c.appendChild(t);
+    c.dispatchEvent(new win.CustomEvent("scriobh:tools", { bubbles: true }));
   }
 
   // ---- reordering (the corkboard) --------------------------------------------------------------------------------
@@ -349,8 +351,8 @@
 
   // ---- start -------------------------------------------------------------------------------------------------------
   laneTools();
-  var first = cards();
-  first.forEach(function (c) { rove(c, false); });
-  if (first.length) rove(first[0], true);
+  roveAll();
+  // What the other scripts of these pages (hand.js, choose.js) use; nothing here is a second way to write.
+  win.scriobhBoards = { root: root, body: body, enqueue: enqueue, api: api, refresh: refresh, say: say, fail: fail, byId: byId, cards: cards, settle: settle, post: post, attempt: attempt, roveAll: roveAll, icon: icon, el: el, title: title, STATUS: STATUS, statusName: statusName };
   win.__boardsReady = true;
 })();

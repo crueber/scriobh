@@ -26,7 +26,7 @@ func (s *Server) registerMCPUI(m *http.ServeMux) {
 type mcpGroupRow struct {
 	Name          string
 	Read, Write   int
-	Core, Bible   bool
+	Core, Canons  bool
 	OnlyAdminTier bool
 }
 
@@ -42,7 +42,7 @@ type mcpData struct {
 	Enabled        bool
 	Origin         string // what the request says this server is; the page's script puts its own origin in its place
 	URL            string // the endpoint with the chosen query
-	Set            string // core, bible, both, all
+	Set            string // core, Canon, both, all
 	ReadOnly       bool
 	Groups         []mcpGroupRow
 	Tools          int
@@ -57,7 +57,7 @@ type mcpData struct {
 }
 
 // mcpSets are the choices the page offers, in order: what goes in ?groups= for each.
-var mcpSets = []struct{ ID, Groups string }{{"core", "core"}, {"bible", "bible"}, {"both", "core,bible"}, {"all", ""}}
+var mcpSets = []struct{ ID, Groups string }{{"core", "core"}, {"canons", "canons"}, {"both", "core,canons"}, {"all", ""}}
 
 // requestOrigin is this server's origin as the request names it. It is a starting point for the page's text; the
 // page's script replaces it with the browser's own location.origin, which is what the person actually reached.
@@ -92,19 +92,19 @@ func (s *Server) mcpPage(w http.ResponseWriter, r *http.Request) {
 	d.ReadOnly = q.Get("readonly") == "1" || q.Get("set") == "" // read only until the person asks for writes
 	if d.Enabled {
 		cat := s.mcp.catalog
-		core, bible := map[string]bool{}, map[string]bool{}
+		core, canonSet := map[string]bool{}, map[string]bool{}
 		for _, g := range mcpPresets["core"] {
 			core[g] = true
 		}
-		for _, g := range mcpPresets["bible"] {
-			bible[g] = true
+		for _, g := range mcpPresets["canons"] {
+			canonSet[g] = true
 		}
 		rows := map[string]*mcpGroupRow{}
 		for i := range cat.Tools {
 			t := &cat.Tools[i]
 			row := rows[t.Group()]
 			if row == nil {
-				row = &mcpGroupRow{Name: t.Group(), Core: core[t.Group()], Bible: bible[t.Group()], OnlyAdminTier: true}
+				row = &mcpGroupRow{Name: t.Group(), Core: core[t.Group()], Canons: canonSet[t.Group()], OnlyAdminTier: true}
 				rows[t.Group()] = row
 			}
 			if !t.AdminTier() {
@@ -196,8 +196,8 @@ func (s *Server) mcpPage(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case k.ProjectID != "":
 					row.Pin = pg.T("mcp.k_project", "title", firstNonEmptyStr(titles[k.ProjectID], pg.T("mcp.k_one_project")))
-				case k.CompendiumID != "":
-					row.Pin = pg.T("mcp.k_compendium")
+				case k.CanonID != "":
+					row.Pin = pg.T("mcp.k_canon")
 				}
 				d.Keys = append(d.Keys, row)
 			}

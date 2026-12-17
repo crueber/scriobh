@@ -3,10 +3,13 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"html"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -182,6 +185,7 @@ func TestDesktopSignInListenerOpensOnRequestAndAnswersOnlyItsTwoAddresses(t *tes
 	if got := b.watch.setBy(su.Host); len(got) != 0 {
 		t.Errorf("the listener set cookies on the browser: %v", got)
 	}
+	plainPageAllowsOnlyItsOwnStyle(t, p)
 	if !closed(su.Host) || w.signinPort() != 0 {
 		t.Error("the listener is still open after the sign-in")
 	}
@@ -674,5 +678,51 @@ func TestTheWindowShowsWhoSignedInBeforeItTakesTheSession(t *testing.T) {
 	}
 	if p := w.launchOnly().hop("POST", signinHandoffPath, url.Values{"_csrf": {form[1]}, "h": {form[2]}}, nil); signedIn(p) {
 		t.Error("the handoff was good twice")
+	}
+}
+
+// plainPageAllowsOnlyItsOwnStyle checks a plain page of the sign-in listener: one inline style block, no style attribute, no
+// link, script, font or picture, and a policy that allows that block by its hash and no other inline style.
+func plainPageAllowsOnlyItsOwnStyle(t *testing.T, p page) {
+	t.Helper()
+	m := regexp.MustCompile(`(?s)<style>(.*?)</style>`).FindAllStringSubmatch(p.body, -1)
+	if len(m) != 1 {
+		t.Fatalf("the plain page has %d style blocks, want exactly one", len(m))
+	}
+	for _, bad := range []string{" style=", "<link", "<script", "<img", "@import", "url(", "@font-face"} {
+		if strings.Contains(p.body, bad) {
+			t.Errorf("the plain page contains %q", bad)
+		}
+	}
+	sum := sha256.Sum256([]byte(m[0][1]))
+	want := "style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	got := p.header.Get("Content-Security-Policy")
+	if !strings.Contains(got, want+";") {
+		t.Errorf("the policy %q does not allow the page's own style by its hash (%s)", got, want)
+	}
+	if strings.Contains(got, "'unsafe-inline'") || strings.Contains(got, "style-src 'self'") || !strings.Contains(got, "script-src 'self'") || !strings.Contains(got, "default-src 'none'") {
+		t.Errorf("the plain page's policy is looser than it should be: %q", got)
+	}
+	if strings.Count(got, "style-src") != 1 {
+		t.Errorf("the plain page's policy names style-src %d times: %q", strings.Count(got, "style-src"), got)
+	}
+}
+
+// Every plain answer of the listener carries the same style block, whatever its words, so one hash covers them all.
+func TestSignInPlainPageStyleIsOneBlockForEveryAnswer(t *testing.T) {
+	s := newWebServer(t)
+	for _, c := range []struct{ h, mk, msg string }{
+		{"desktop.signin_over_h", "desktop.signin_over_p", ""}, {"desktop.signin_bad_h", "desktop.signin_bad_p", ""},
+		{"desktop.signin_failed_h", "", "It was <b>not</b> finished."}, {"desktop.signin_done_h", "desktop.signin_done_p", ""},
+		{"desktop.id_ticket_done_h", "desktop.id_ticket_done_p", ""},
+	} {
+		rec := httptest.NewRecorder()
+		s.signinPlain(rec, httptest.NewRequest("GET", "/", nil), http.StatusOK, c.h, c.mk, c.msg)
+		res := rec.Result()
+		body, _ := io.ReadAll(res.Body)
+		plainPageAllowsOnlyItsOwnStyle(t, page{status: res.StatusCode, body: string(body), header: res.Header})
+		if strings.Contains(string(body), "<b>") {
+			t.Errorf("%s: a message is written as text, not markup", c.h)
+		}
 	}
 }

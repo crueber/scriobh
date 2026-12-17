@@ -12,8 +12,8 @@
 //	  README.md              says the folder is generated
 //	  manuscript/            numbered tree, the same one the Markdown bundle uses
 //	  notes/
-//	  compendium/            read-only projection of the Compendium material the project uses
-//	compendium-<slug>--<id suffix>/  a Compendium no project uses as its primary (see flushCompendium)
+//	  canon/            read-only projection of the Canon material the project uses
+//	canon-<slug>--<id suffix>/  a Canon no project uses as its primary (see flushCanon)
 //	.state/<project id>.json what was last written (outside every project folder)
 //	.tmp/                    temporary files, on the same file system
 //
@@ -157,10 +157,10 @@ type diskState struct {
 	Fingerprint string            `json:"fingerprint"`
 	Files       map[string]string `json:"files"` // path -> sha256 of what was written
 	WrittenAt   string            `json:"written_at"`
-	// Projection is the fingerprint of the compendium/ projection the files
-	// under compendium/ were written from. While it is unchanged, a project's
+	// Projection is the fingerprint of the canon/ projection the files
+	// under canon/ were written from. While it is unchanged, a project's
 	// flush carries those records forward instead of rendering every entity
-	// again, so a chapter save never re-renders a 5,000-entity bible.
+	// again, so a chapter save never re-renders a 5,000-entity Canon.
 	Projection string `json:"projection,omitempty"`
 }
 
@@ -313,14 +313,14 @@ func (m *Mirror) poll(ctx context.Context) {
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(max(seq), 0) FROM events`).Scan(&upper); err != nil || upper <= m.cursor.Load() {
 		return
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT project_id, compendium_id FROM events WHERE seq > ? AND seq <= ? AND (project_id IS NOT NULL OR compendium_id IS NOT NULL)
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT project_id, canon_id FROM events WHERE seq > ? AND seq <= ? AND (project_id IS NOT NULL OR canon_id IS NOT NULL)
 		AND type NOT LIKE 'comment.%' AND type NOT LIKE 'review.%' AND type NOT LIKE 'share.%' AND type NOT LIKE 'suggestion.%' AND type NOT LIKE 'export.%'`, m.cursor.Load(), upper)
 	if err != nil {
 		m.log.Warn("mirror: reading events failed", "err", err)
 		return
 	}
 	seen := map[string]bool{}
-	var ids, compendiums []string
+	var ids, canons []string
 	for rows.Next() {
 		var pid, cid sql.NullString
 		if err := rows.Scan(&pid, &cid); err != nil {
@@ -332,17 +332,17 @@ func (m *Mirror) poll(ctx context.Context) {
 		}
 		if cid.Valid && !seen[cid.String] {
 			seen[cid.String] = true
-			compendiums = append(compendiums, cid.String)
+			canons = append(canons, cid.String)
 		}
 	}
 	rows.Close()
-	// A change to a Compendium rewrites the standalone mirror of that
-	// Compendium and the compendium/ folder of every project that uses it.
-	for _, cid := range compendiums {
+	// A change to a Canon rewrites the standalone mirror of that
+	// Canon and the canon/ folder of every project that uses it.
+	for _, cid := range canons {
 		ids = append(ids, cid)
 		affected, err := entities.AffectedProjects(ctx, tx, cid)
 		if err != nil {
-			m.log.Warn("mirror: finding the projects of a changed Compendium failed", "err", err)
+			m.log.Warn("mirror: finding the projects of a changed Canon failed", "err", err)
 			continue
 		}
 		for _, pid := range affected {
@@ -351,8 +351,8 @@ func (m *Mirror) poll(ctx context.Context) {
 				ids = append(ids, pid)
 			}
 		}
-		// A Compendium that references this one names it in its manifest.
-		if refs, err := entities.ReferencingCompendiums(ctx, tx, cid); err == nil {
+		// A Canon that references this one names it in its manifest.
+		if refs, err := entities.ReferencingCanons(ctx, tx, cid); err == nil {
 			for _, rid := range refs {
 				if !seen[rid] {
 					seen[rid] = true
@@ -377,21 +377,21 @@ func (m *Mirror) reconcile(ctx context.Context) {
 		m.log.Warn("mirror: could not check the mirrors at start-up", "err", err)
 		return
 	}
-	cfps, err := compendiumFingerprints(ctx, m.o.DB.Read(), "")
+	cfps, err := canonFingerprints(ctx, m.o.DB.Read(), "")
 	if err != nil {
-		m.log.Warn("mirror: could not check the Compendium mirrors at start-up", "err", err)
+		m.log.Warn("mirror: could not check the Canon mirrors at start-up", "err", err)
 		return
 	}
 	for id, fp := range fps {
 		st := m.loadState(m.proj(id))
-		if st.Fingerprint != fp || st.Dir == "" || !m.exists(filepath.Join(m.root, st.Dir, ManifestName)) {
+		if st.Fingerprint != fp || st.Dir == "" || !m.exists(filepath.Join(m.root, st.Dir, ManifestName)) || preCanon(st) {
 			m.enqueue(id)
 		}
 	}
 	for id, fp := range cfps {
 		fps[id] = fp
 		st := m.loadState(m.proj(id))
-		if st.Fingerprint != fp || st.Dir == "" || !m.exists(filepath.Join(m.root, st.Dir, CompendiumManifestName)) {
+		if st.Fingerprint != fp || st.Dir == "" || !m.exists(filepath.Join(m.root, st.Dir, CanonManifestName)) {
 			m.enqueue(id)
 		}
 	}
@@ -638,9 +638,9 @@ func (m *Mirror) Rebuild(ctx context.Context, projectID string) (Status, error) 
 	var fps map[string]string
 	var err error
 	what := "project"
-	if isCompendiumID(projectID) {
-		what = "compendium"
-		fps, err = compendiumFingerprints(ctx, m.o.DB.Read(), projectID)
+	if isCanonID(projectID) {
+		what = "canon"
+		fps, err = canonFingerprints(ctx, m.o.DB.Read(), projectID)
 	} else {
 		fps, _, err = fingerprints(ctx, m.o.DB.Read(), projectID)
 	}
@@ -648,11 +648,11 @@ func (m *Mirror) Rebuild(ctx context.Context, projectID string) (Status, error) 
 		return Status{}, err
 	}
 	if _, ok := fps[projectID]; !ok {
-		if isCompendiumID(projectID) {
+		if isCanonID(projectID) {
 			var n int
-			_ = m.o.DB.Read().QueryRowContext(ctx, `SELECT count(*) FROM compendiums WHERE id = ? AND deleted_at IS NULL`, projectID).Scan(&n)
+			_ = m.o.DB.Read().QueryRowContext(ctx, `SELECT count(*) FROM canons WHERE id = ? AND deleted_at IS NULL`, projectID).Scan(&n)
 			if n > 0 {
-				return Status{}, ops.Conflict("This Compendium is the primary of a project, so it has no folder of its own: its entities are in that project's compendium/ folder. Rebuild the project instead.")
+				return Status{}, ops.Conflict("This Canon is the primary of a project, so it has no folder of its own: its entities are in that project's canon/ folder. Rebuild the project instead.")
 			}
 		}
 		return Status{}, ops.NotFound(what)
@@ -703,8 +703,8 @@ func (m *Mirror) flush(ctx context.Context, id string, force bool) (changed bool
 	}()
 
 	st := m.loadState(p)
-	if isCompendiumID(id) {
-		changed, removed, err = m.flushCompendium(ctx, p, id, st, force)
+	if isCanonID(id) {
+		changed, removed, err = m.flushCanon(ctx, p, id, st, force)
 		return changed, err
 	}
 	// Fingerprint first, snapshot second: a change between them leaves a
@@ -737,7 +737,7 @@ func (m *Mirror) flush(ctx context.Context, id string, force bool) (changed bool
 	for n, b := range exFiles {
 		files[n] = b
 	}
-	// The compendium/ projection. While its fingerprint is unchanged the
+	// The canon/ projection. While its fingerprint is unchanged the
 	// recorded files are carried forward without being rendered again.
 	projFP := projs[id]
 	dir := dirName(id, snap.Project.Slug)
@@ -778,7 +778,7 @@ func (m *Mirror) stamp() string { return m.clk.Now().UTC().Format("2006-01-02T15
 func (m *Mirror) apply(id string, st *diskState, dir string, files map[string][]byte, ext map[string]extFile, carry, force bool) (*diskState, []string, error) {
 	next := &diskState{Dir: dir, Files: map[string]string{}, WrittenAt: st.WrittenAt}
 	if carry {
-		// The compendium/ files are not in files: what was recorded stays.
+		// The canon/ files are not in files: what was recorded stays.
 		for n, v := range st.Files {
 			if carried(n) {
 				next.Files[n] = v
@@ -872,9 +872,18 @@ func (m *Mirror) apply(id string, st *diskState, dir string, files map[string][]
 		next.Files[name] = e.SHA
 		changed = append(changed, name)
 	}
-	// Remove the files of documents that are gone. Normally the old record
-	// says which; after a force, a move or lost state, walk what is there.
+	// Remove the files of documents that are gone. The old record says which;
+	// after a force, a move or lost state, also walk what is there. A recorded
+	// file outside the walked folders (a renamed manifest, such as the
+	// pre-Canon compendium.json) goes too: this mirror wrote it.
 	var stale []string
+	for n := range st.Files {
+		_, want := files[n]
+		_, wantExt := ext[n]
+		if !want && !wantExt && !(carry && carried(n)) {
+			stale = append(stale, n)
+		}
+	}
 	if force || moved {
 		want := make(map[string][]byte, len(files)+len(ext))
 		for n, b := range files {
@@ -883,12 +892,12 @@ func (m *Mirror) apply(id string, st *diskState, dir string, files map[string][]
 		for n := range ext {
 			want[n] = nil
 		}
-		stale = m.walkStale(base, want, staleRoots(id, carry))
-	} else {
-		for n := range st.Files {
-			_, want := files[n]
-			_, wantExt := ext[n]
-			if !want && !wantExt && !(carry && carried(n)) {
+		recorded := make(map[string]bool, len(stale))
+		for _, n := range stale {
+			recorded[n] = true
+		}
+		for _, n := range m.walkStale(base, want, staleRoots(id, carry)) {
+			if !recorded[n] {
 				stale = append(stale, n)
 			}
 		}
@@ -908,8 +917,8 @@ func (m *Mirror) apply(id string, st *diskState, dir string, files map[string][]
 	return next, changed, nil
 }
 
-// walkStale lists the Markdown files under manuscript/, notes/ and compendium/
-// that the project no longer has (compendium/ only when its files were rendered
+// walkStale lists the Markdown files under manuscript/, notes/ and canon/
+// that the project no longer has (canon/ only when its files were rendered
 // this time). Nothing outside those folders is ours to remove.
 func (m *Mirror) walkStale(base string, want map[string][]byte, roots []string) []string {
 	var stale []string
@@ -936,7 +945,7 @@ func (m *Mirror) walkStale(base string, want map[string][]byte, roots []string) 
 	return stale
 }
 
-// projectionPresent reports whether every compendium/ file the record says was
+// projectionPresent reports whether every canon/ file the record says was
 // written is still there as a regular file. Files that are rendered again are
 // compared against the disk; files that are carried forward are not rendered,
 // so this is what keeps a deleted or damaged folder from being trusted: one
@@ -958,16 +967,16 @@ func (m *Mirror) projectionPresent(st *diskState, dir string) bool {
 }
 
 // staleRoots are the folders whose unaccounted-for files are ours to remove: a
-// project's manuscript, notes and (when it was rendered this time) compendium
-// projection, or a standalone Compendium's entities and research.
+// project's manuscript, notes and (when it was rendered this time) canon
+// projection, or a standalone Canon's entities and research.
 func staleRoots(id string, carry bool) []string {
-	if isCompendiumID(id) {
+	if isCanonID(id) {
 		return []string{"entities", researchDir, attachmentsDir}
 	}
 	if carry {
 		return []string{"manuscript", "notes", researchDir, stashDir, attachmentsDir, coverDir, strings.TrimSuffix(projectResearch, "/")}
 	}
-	return []string{"manuscript", "notes", researchDir, stashDir, attachmentsDir, coverDir, "compendium"}
+	return []string{"manuscript", "notes", researchDir, stashDir, attachmentsDir, coverDir, "canon"}
 }
 
 // pruneEmpty removes dir and its parents up to base while they are empty.
@@ -1003,8 +1012,8 @@ func (m *Mirror) removeProject(p *project, st *diskState) (bool, error) {
 // findDir looks for a folder that belongs to the project when no state says
 // where it is: the name ends with the id suffix and project.json carries the id.
 func (m *Mirror) findDir(id string) string {
-	if isCompendiumID(id) {
-		return m.findCompendiumDir(id)
+	if isCanonID(id) {
+		return m.findCanonDir(id)
 	}
 	entries, err := m.fs.ReadDir(m.root)
 	if err != nil {

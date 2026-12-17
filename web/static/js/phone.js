@@ -1,14 +1,13 @@
-/* Scríobh writing view, phone (under 640 px): the sheet gives the caret back when it closes (Escape, its close button, or a tap on
-   the text), keeps the caret line above it and the keyboard, and the Aa button opens the formatting strip. U11.3. */
+/* Scríobh writing view, phone (under 1024 px): the sheet gives the caret back when it closes (Escape, its close button, or a tap on
+   the text), and keeps the caret line above it and the keyboard. */
 (function () {
   "use strict";
   var doc = document, win = window, S = win.scriobh, W = S && S.write;
-  var box = doc.getElementById("inspector"), bar = doc.getElementById("fmtbar"), aa = doc.getElementById("fmt-aa"), track = doc.getElementById("fmt-track");
+  var box = doc.getElementById("inspector");
   if (!W || !W.editor || !box || !S.inspector) return;
-  var view = W.editor.view, sheet = win.matchMedia("(max-width: 639px)"), strip = win.matchMedia("(max-width: 639px) and (pointer: coarse)");
+  var view = W.editor.view, sheet = win.matchMedia("(max-width: 1023px)");
   var tapped = false, wasOpen = false, lastKey = false, byKey = false, isOpen = function () { return box.classList.contains("is-open"); };
-  // The caret line stays between the header and the sheet (its layout top: the sheet may still be sliding in). Nothing to keep once
-  // the page is gone: a project that locks takes the header, the text and the sheet out of the page (js/gate.js).
+  // The caret line stays above the sheet (its layout top: it may still be sliding in); nothing to keep once a lock took the page (js/gate.js).
   function keep() {
     var top = doc.querySelector(".topbar");
     if (!sheet.matches || !isOpen() || !top || !box.isConnected || !view.dom.isConnected) return;
@@ -20,7 +19,7 @@
   // Closed by other than a tap: the caret returns, unless focus went somewhere on purpose.
   function back() {
     var ae = doc.activeElement;
-    if (!ae || ae === doc.body || box.contains(ae) || ae.classList.contains("insp-open")) { var y = win.scrollY; view.focus(); win.scrollTo(0, y); } // the browser scrolls to the caret on focus; the page stays put
+    if (!ae || ae === doc.body || box.contains(ae) || ae.classList.contains("insp-open") || ae.id === "save-state") { var y = win.scrollY; view.focus(); win.scrollTo(0, y); } // focus scrolls to the caret; the page stays put
   }
   new win.MutationObserver(function () {
     var open = isOpen();
@@ -42,18 +41,4 @@
   doc.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !e.defaultPrevented && sheet.matches && isOpen() && !doc.querySelector(":popover-open, dialog[open]")) S.inspector.close(false);
   });
-  // js/format.js works out the "more" button from the track's scroll, which new contents do not raise. If the bar did not load, there is no Aa.
-  if (aa && track) {
-    var applyStrip = function () {
-      if (!strip.matches) bar.removeAttribute("data-aa");
-      else if (bar.dataset.aa !== "open") bar.dataset.aa = "closed";
-      aa.setAttribute("aria-expanded", String(bar.dataset.aa === "open" && strip.matches));
-      track.dispatchEvent(new Event("scroll"));
-    };
-    aa.addEventListener("click", function () { bar.dataset.aa = bar.dataset.aa === "open" ? "closed" : "open"; applyStrip(); });
-    // An arrow on the closed strip opens it, so the arrows reach every button.
-    bar.addEventListener("keydown", function (e) { if (bar.dataset.aa === "closed" && /^Arrow(Left|Right)$/.test(e.key)) { bar.dataset.aa = "open"; applyStrip(); } }, true);
-    strip.addEventListener("change", applyStrip);
-    applyStrip();
-  }
 }());

@@ -6,7 +6,7 @@ import (
 	"github.com/crueber/scriobh/internal/domain/entities"
 )
 
-// Fixtures for the Compendium tab's fragments and the shared entry component, appended to the template lint's lists.
+// Fixtures for the Canon tab's fragments and the shared entry component, appended to the template lint's lists.
 
 func lkTestPage() Page { return Page{Lang: "en", CSRF: "tok_writer", UIDir: "ltr"} }
 
@@ -20,7 +20,7 @@ func lkViewFixture(mod func(*lookupView)) lookupView {
 
 func lkRows() []lkRow {
 	return []lkRow{
-		{ID: "ent_a", Kind: "character", KindLabel: "Character", Name: "Máire Nolan", Summary: "A ferrywoman with a <b>long</b> memory.", Color: "#2F5D50", ViaLabel: "Primary Compendium", Overridden: true, CanTarget: true},
+		{ID: "ent_a", Kind: "character", KindLabel: "Character", Name: "Máire Nolan", Summary: "A ferrywoman with a <b>long</b> memory.", Color: "#2F5D50", ViaLabel: "Primary Canon", Overridden: true, CanTarget: true},
 		{ID: "ent_b", Kind: "place", KindLabel: "Place", Name: "Salt Quay", ViaLabel: "Referenced: Shared", Why: "This entry lives in Shared."},
 	}
 }
@@ -33,13 +33,13 @@ func lkEntryFixture(scope string, mod func(*lkEntry)) *lkEntry {
 		{FieldDef: entities.FieldDef{Kind: "character", Key: "eyes", Label: "Eyes", Type: "text"}},
 	}
 	e := &lkEntry{ID: "ent_a", Name: "Máire Nolan", Kind: "character", KindLabel: "Character", Summary: "A ferrywoman.", Body: "She knows **every** tide.", Color: "#2F5D50",
-		Via: "primary", ViaLabel: "Primary Compendium", CompName: "Salt Bible", CompSlug: "salt-bible", Revision: 3, Scope: scope,
+		Via: "primary", ViaLabel: "Primary Canon", CanonName: "Salt Bible", CanonSlug: "salt-bible", Revision: 3, Scope: scope,
 		Aliases: []lkAlias{{ID: "ali_1", Alias: "Mam", Notes: "what the quay calls her"}, {ID: "ali_2", Alias: "The Ferrywoman"}},
 		Grid:    gridOf(fields, false), GridRO: gridOf(fields, true), HTML: template.HTML("<p>She knows <strong>every</strong> tide.</p>"), Words: 4,
 		Relations: []relRow{{Relation: entities.Relation{ID: "rel_1", OtherID: "ent_b", OtherName: "Salt Quay", Label: "keeps the ferry at", Notes: "since the flood"}}},
 		Book:      []lkBookField{{FieldDef: fields[0].FieldDef, Value: "40", Base: "34"}, {FieldDef: fields[2].FieldDef}, {FieldDef: fields[3].FieldDef, Blanked: true}},
 		BookSet:   true, OvName: "Mairín", OvSummary: "Older.", OvNotes: "Older in book two.", BaseName: "Máire Nolan", BaseSummary: "A ferrywoman.",
-		Sheet: "/p/the-salt-road/e/ent_a", CompHref: "/c/salt-bible/e/ent_a", WhereHref: "/p/the-salt-road/e/ent_a#where"}
+		Sheet: "/p/the-salt-road/e/ent_a", CanonHref: "/c/salt-bible/e/ent_a", WhereHref: "/p/the-salt-road/e/ent_a#where"}
 	switch scope {
 	case "record":
 		e.CanRecord, e.CanBook, e.CanAlias, e.CanPOV = true, true, true, true
@@ -71,12 +71,12 @@ func lookupFragmentFixtures() []fragmentFixture {
 		{"lookup", "lk-main", lkViewFixture(func(v *lookupView) { v.Mode, v.Owner = "none", false })},
 		{"lookup", "lk-main", lkViewFixture(func(v *lookupView) { v.Mode = "closed" })},
 		{"lookup", "lk-main", lkViewFixture(func(v *lookupView) {
-			v.Mode, v.CanCreate, v.CompName, v.NewName = "new", true, "Salt Bible", "Captain Vell"
+			v.Mode, v.CanCreate, v.CanonName, v.NewName = "new", true, "Salt Bible", "Captain Vell"
 		})},
 		{"lookup", "lk-main", lkViewFixture(func(v *lookupView) {
 			v.Mode, v.CanCreate, v.NewName, v.NewKind, v.Error, v.Existing = "new", true, "Mam", "character", "An entry already goes by “Mam”.", &lkRow{ID: "ent_a", Name: "Máire Nolan"}
 		})},
-		{"lookup", "lk-main", lkViewFixture(func(v *lookupView) { v.Mode, v.CreateWhy = "new", "This book has no Compendium to add to." })},
+		{"lookup", "lk-main", lkViewFixture(func(v *lookupView) { v.Mode, v.CreateWhy = "new", "This book has no Canon to add to." })},
 		{"lookup", "lk-main", entry("record", nil)},
 		{"lookup", "lk-main", entry("record", func(e *lkEntry) { e.Aliases = nil })},
 		{"lookup", "lk-main", entry("book", nil)},

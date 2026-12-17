@@ -1,39 +1,47 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/entities.css"}}"><link rel="stylesheet" href="{{asset "css/entry.css"}}"><script src="{{asset "js/entity.js"}}" defer></script>{{end}}
-{{define "crumb"}}<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/entities">Entities</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{.Data.E.Name}}</span></nav>{{end}}
-{{define "tab-write"}}{{template "ptab-phone" ptabs .Data.Slug "" "compendium" .Data.Project.Role}}{{end}}
-{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug "" "compendium" .Data.Project.Role))}}{{end}}
-{{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "compendium" .Data.Project.Role}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/kit.css"}}"><link rel="stylesheet" href="{{asset "css/cast.css"}}"><link rel="stylesheet" href="{{asset "css/entry.css"}}"><script src="{{asset "js/entity.js"}}" defer></script>{{end}}
+{{define "crumb"}}<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/entities">Everyone</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{.Data.E.Name}}</span></nav>{{end}}
+{{define "tab-write"}}{{template "ptab-phone" ptabs .Data.Slug "" "canon" .Data.Project.Role}}{{end}}
+{{define "projmore"}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug "" "canon" .Data.Project.Role))}}{{end}}
+{{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "canon" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$e := .E}}
-<div class="settings ents sheet entry" id="sheet" data-entity="{{$e.ID}}" data-project="{{.Project.ID}}">
+<div class="settings cast sheet entry" id="sheet" data-entity="{{$e.ID}}" data-project="{{.Project.ID}}">
   {{template "live-marker" (dict "Scope" "project" "ID" .Project.ID)}}
   <p class="sr-only" id="ent-announce" role="status" aria-live="polite"></p>
-  <header class="en-head">
-    <div class="en-title"><h1>{{template "entity-swatch" .Color}} {{$e.Name}}</h1><span class="ent-kind">{{.Kind}}</span>{{if $e.Overridden}}<span class="ent-kind">This book&rsquo;s version</span>{{end}}</div>
-    <p class="en-meta">{{.ViaLabel}}: {{$e.CompendiumName}}. This is how {{.Project.Title}} reads it{{if $e.Overridden}}, with this book&rsquo;s own changes{{end}}.{{if .CompSlug}} <a href="/c/{{.CompSlug}}/e/{{$e.ID}}">Open its sheet in the Compendium</a>{{end}}</p>
-    {{if .Saved}}<p class="saved" role="status">{{.Saved}}</p>{{end}}
-    {{if .Error}}<p class="field-error" role="alert" id="ent-error" tabindex="-1">{{.Error}}</p>{{end}}
-    {{if $e.Aliases}}<div class="en-aka"><span class="en-akal" id="aka-l">Also known as</span><ul class="en-chips" aria-labelledby="aka-l">{{range $e.Aliases}}<li class="en-chip"><span>{{.}}</span></li>{{end}}</ul></div>{{end}}
-    {{if $e.Summary}}<p class="en-lede">{{$e.Summary}}</p>{{end}}
-  </header>
-  <nav class="en-index" aria-label="On this sheet">
-    <a href="#description">Description</a><a href="#fields">Fields {{.Grid.Filled}}/{{.Grid.Total}}</a>{{if .Notes}}<a href="#notes">Private notes</a>{{end}}<a href="#where">Appears in</a>{{if .CanEdit}}<a href="#override">This book&rsquo;s version</a>{{end}}
-  </nav>
-  <div class="ent-read">
-    {{template "entry-desc" (dict "P" $ "HTML" .BodyHTML "Words" .Words "RO" true)}}
-    {{if .Grid.Total}}{{template "entry-fields" (dict "G" .GridRO "P" $ "RO" true)}}{{end}}
-    {{if .Notes}}<section class="en-sec" id="notes" aria-labelledby="h-notes"><h2 id="h-notes" class="en-h">Private notes for this book</h2><p class="pre">{{.Notes}}</p></section>{{end}}
+  <p class="crumbline"><a href="/p/{{.Slug}}/entities">Everyone</a> &rsaquo; {{.Kind}}</p>
+  {{if .Saved}}<p class="saved" role="status">{{.Saved}}</p>{{end}}
+  {{if .Error}}<p class="field-error" role="alert" id="ent-error" tabindex="-1">{{.Error}}</p>{{end}}
+  <div class="ehead">{{template "portrait" (dict "Name" $e.Name "Kind" $e.Kind "Color" .Color "Size" "xl")}}
+    <div><h1>{{$e.Name}}</h1>
+    {{if $e.Aliases}}<div class="aka"><span class="caps" id="aka-l">Also known as</span>{{range $e.Aliases}}<em>{{.}}</em>{{end}}</div>{{end}}
+    <p class="fine">{{.ViaLabel}}: {{$e.CanonName}}. This is how {{.Project.Title}} reads it{{if $e.Overridden}}, with this book&rsquo;s own changes{{end}}.</p></div>
+    <div class="acts">
+      {{if .CanonSlug}}<div class="twoway" role="group" aria-label="Which version"><a href="/c/{{.CanonSlug}}/e/{{$e.ID}}">In the Canon</a><a href="/p/{{.Slug}}/e/{{$e.ID}}" aria-current="page">This book&rsquo;s version</a></div>{{end}}
+      {{if .CanEdit}}<a class="btn solid" href="#override">Change it for this book</a>{{end}}
+    </div>
   </div>
-
-  {{template "where-project" .Where}}
+  {{if $e.Summary}}<p class="lede2">{{$e.Summary}}</p>{{end}}
+  <div class="ecols">
+    <div>
+      <section class="esec" id="description" aria-labelledby="h-desc"><h2 id="h-desc" class="sr-only">Description</h2>
+        {{if .Words}}<div class="md">{{.BodyHTML}}</div>{{else}}<p class="fine">No description yet.</p>{{end}}</section>
+      {{if .Notes}}<section class="esec" id="notes" aria-labelledby="h-notes"><h2 id="h-notes">Private notes for this book</h2><p class="pre">{{.Notes}}</p></section>{{end}}
+      <div class="esec" id="sec-where">{{template "where-project" .Where}}</div>
+    </div>
+    <aside class="aside-card" aria-label="About this entry">
+      <section id="fields"><h2>Fields</h2>
+        {{$g := .GridRO}}{{if $g.Fields}}<dl class="facts">{{range $g.Fields}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{else}}<p class="fine">No field has a value yet.</p>{{end}}</section>
+      {{if .CanonSlug}}<section><h2>The Canon</h2><div class="qlinks"><a href="/c/{{.CanonSlug}}/e/{{$e.ID}}">Open its page in the Canon</a></div></section>{{end}}
+    </aside>
+  </div>
 
   {{if .CanEdit}}<section class="en-sec" id="override" aria-labelledby="h-ov">
     <h2 id="h-ov" class="en-h">This book&rsquo;s version</h2>
-    <p class="fine">Change how only this book reads the entity: a different name, a different age, a private note. The Compendium&rsquo;s own entry is never changed here, and other books are not affected. Leave a box empty to use the Compendium&rsquo;s.</p>
+    <p class="fine">Change how only this book reads the entity: a different name, a different age, a private note. The Canon&rsquo;s own entry is never changed here, and other books are not affected. Leave a box empty to use the Canon&rsquo;s.</p>
     <form class="form" method="post" action="/ui/projects/{{.Project.ID}}/entity-override/set">
       <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="entity_id" value="{{$e.ID}}">
-      <div class="field"><label for="ov-name">Name in this book</label><input id="ov-name" type="text" name="name" value="{{if .Values.name}}{{.Values.name}}{{else}}{{.OvName}}{{end}}" maxlength="200" autocomplete="off" aria-describedby="ov-name-h"><span class="hint" id="ov-name-h">The Compendium calls it {{.BaseName}}.</span></div>
-      <div class="field"><label for="ov-summary">Summary in this book</label><textarea id="ov-summary" name="summary" rows="2" aria-describedby="ov-summary-h">{{if .Values.summary}}{{.Values.summary}}{{else}}{{.OvSummary}}{{end}}</textarea><span class="hint" id="ov-summary-h">{{if .BaseSummary}}The Compendium says: {{.BaseSummary}}{{else}}The Compendium has no summary.{{end}}</span></div>
+      <div class="field"><label for="ov-name">Name in this book</label><input id="ov-name" type="text" name="name" value="{{if .Values.name}}{{.Values.name}}{{else}}{{.OvName}}{{end}}" maxlength="200" autocomplete="off" aria-describedby="ov-name-h"><span class="hint" id="ov-name-h">The Canon calls it {{.BaseName}}.</span></div>
+      <div class="field"><label for="ov-summary">Summary in this book</label><textarea id="ov-summary" name="summary" rows="2" aria-describedby="ov-summary-h">{{if .Values.summary}}{{.Values.summary}}{{else}}{{.OvSummary}}{{end}}</textarea><span class="hint" id="ov-summary-h">{{if .BaseSummary}}The Canon says: {{.BaseSummary}}{{else}}The Canon has no summary.{{end}}</span></div>
       {{range .Fields}}{{if or .Base .Override .Has}}{{template "ov-field" (dict "F" . "V" $.Data.Values)}}{{end}}{{end}}
       <details class="more"><summary>Fields neither has a value for</summary>
       {{range .Fields}}{{if not (or .Base .Override .Has)}}{{template "ov-field" (dict "F" . "V" $.Data.Values)}}{{end}}{{end}}</details>
@@ -45,7 +53,7 @@
 
   {{if and .CanEdit .IsLink}}<section id="unlink" aria-labelledby="h-un">
     <h2 id="h-un">Linked entity</h2>
-    <p class="sub">This entity is linked into the project by itself, and the project sees nothing else of its Compendium. Unlinking takes it out of the book&rsquo;s reach. The entity itself stays in its Compendium.</p>
+    <p class="sub">This entity is linked into the project by itself, and the project sees nothing else of its Canon. Unlinking takes it out of the book&rsquo;s reach. The entity itself stays in its Canon.</p>
     <form method="post" action="/ui/projects/{{.Project.ID}}/entity-override/unlink"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="entity_id" value="{{$e.ID}}"><button class="btn quiet danger-text" type="submit">Unlink from this project</button></form>
   </section>{{end}}
 </div>
@@ -54,5 +62,5 @@
 
 {{define "ov-field"}}<div class="field"><label for="ov-f-{{.F.Key}}">{{.F.Label}}</label>
         <input id="ov-f-{{.F.Key}}" type="text" name="f.{{.F.Key}}" value="{{with index .V (printf "f.%s" .F.Key)}}{{.}}{{else}}{{.F.Override}}{{end}}" autocomplete="off" aria-describedby="ov-f-{{.F.Key}}-h"{{if eq .F.Type "date"}} placeholder="YYYY, YYYY-MM or YYYY-MM-DD"{{end}}>
-        <span class="hint" id="ov-f-{{.F.Key}}-h">{{if .F.Base}}The Compendium says: {{.F.Base}}{{else}}The Compendium has no value.{{end}}{{if eq .F.Type "choice"}} Allowed: {{range $i, $c := .F.Choices}}{{if $i}}, {{end}}{{$c}}{{end}}.{{end}}</span>
+        <span class="hint" id="ov-f-{{.F.Key}}-h">{{if .F.Base}}The Canon says: {{.F.Base}}{{else}}The Canon has no value.{{end}}{{if eq .F.Type "choice"}} Allowed: {{range $i, $c := .F.Choices}}{{if $i}}, {{end}}{{$c}}{{end}}.{{end}}</span>
         <label class="check"><input type="checkbox" name="blank.{{.F.Key}}" value="1"{{if .F.Blanked}} checked{{end}}><span>Show nothing for {{.F.Label}} in this book</span></label></div>{{end}}

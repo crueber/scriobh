@@ -46,7 +46,7 @@ await kit.test("AI is off by default: the account page says so, and the writing 
   await pg.keyboard.press("ControlOrMeta+Shift+KeyP");
   await pg.keyboard.type("rewrite");
   await sleep(300);
-  eq(await pg.locator("#palette li").filter({ hasText: /rewrite|Ask the writing partner/i }).count(), 0, "no AI command in the palette");
+  eq(await pg.locator("#palette [role=option]").filter({ hasText: /rewrite|Ask the writing partner/i }).count(), 0, "no AI command in the palette");
   await pg.keyboard.press("Escape");
   eq((await api(wren.ctx, "GET", "/api/v1/ai/status")).json.enabled, true, "AI is allowed by the server");
   eq(fake.count(), 0, "nothing was sent anywhere");
@@ -128,6 +128,8 @@ await kit.test("the owner opts in: mode, providers, what it may do, redaction an
   await pg.waitForSelector(".scriobh-prose");
   eq(await pg.locator("#write").getAttribute("data-ai"), "on", "the page knows AI is on");
   eq(await pg.locator("#itab-ai").count(), 1, "the AI tab is there");
+  eq((await pg.locator("#itab-ai").innerText()).trim(), "Partner", "the sixth word is Partner, after Details");
+  eq(await pg.evaluate(() => [...document.querySelectorAll(".insp-tab")].pop().id), "itab-ai", "and last");
   eq(await pg.locator('#fmtbar [data-cmd="ai"]').count(), 1, "and its toolbar button");
   ok((await pg.locator(".ai-chip").innerText()).includes("ask first"), "the header says what mode it is in");
   eq(fake.count(), 0, "still nothing sent");
@@ -161,7 +163,7 @@ await kit.test("a reader is told the settings are not for them and makes no AI r
   await rory.page.goto(`${base()}/p/${book.slug}/d/${doc}`);
   await rory.page.waitForSelector(".scriobh-prose");
   eq(await rory.page.locator(".ai-chip").count(), 0, "a reader sees no AI chip");
-  eq(await rory.page.locator("#itab-lab").count(), 0, "and no Lab");
+  eq(await rory.page.locator("#rtab-lab").count(), 0, "and no Checks word in the Revising sheet");
   // The account page is not for a reader either: it says so and offers nothing.
   await rory.page.goto(`${base()}/settings/ai`);
   await rory.page.locator("#ai-root .ai-banner").first().waitFor();

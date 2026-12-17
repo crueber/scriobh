@@ -1,0 +1,1 @@
+{{define "lab-fig"}}<dl class="ls-dl"><dt>Words</dt><dd>{{.Words}}</dd><dt>Marks</dt><dd>{{if .Marks}}<ul class="ls-marks">{{range .Marks}}<li title="{{.Reason}}"><span class="ls-kind" aria-hidden="true">{{.Kind.Letter}}</span><span>{{.Said}}: &ldquo;{{.Quote}}&rdquo;</span></li>{{end}}</ul>{{else}}none{{end}}</dd></dl>{{end}}

@@ -49,10 +49,10 @@ func prose(r *rand.Rand, words int, names []string) string {
 }
 
 // bigProject builds a 60,000-word project (60 scenes of 1,000 words) over a
-// Compendium of n entities (every fourth has an alias, names are non-ASCII).
+// Canon of n entities (every fourth has an alias, names are non-ASCII).
 func bigProject(t *testing.T, x *h, n int) (pid, cid string, names []string, docIDs []string) {
 	t.Helper()
-	cid = x.compendium(x.owner, "Bible")
+	cid = x.canon(x.owner, "Bible")
 	now := db.Now()
 	err := x.d.WithTx(x.ctx, func(tx *sql.Tx) error {
 		for i := 0; i < n; i++ {

@@ -260,6 +260,8 @@ type tlFinding struct {
 	Message  string // the op's own sentence
 	Explain  string // what the rule looks at, and what to do about it
 	Links    []tlLink
+	Num      int      // its number among the findings, errors first: the braid marks the same number on what it names
+	Keys     []string // event:<id> and scene:<id> of what it names, for those marks
 }
 
 // tlCheck is the check panel.
@@ -273,7 +275,9 @@ type tlCheck struct {
 	Scenes   int
 	Hidden   bool
 	Indexing bool
-	Project  bool // a book's check; otherwise a Compendium's
+	Project  bool // a book's check; otherwise a Canon's
+	Numbered bool // the findings carry their numbers, because marks on the braid show the same ones
+	WarnFrom int  // the number the first warning has
 	Headline string
 	Empty    string
 }
@@ -307,7 +311,7 @@ func tlMessage(kind, msg string) string {
 
 // tlLinker says where the links of a finding go.
 type tlLinker struct {
-	ProjectSlug string // the book whose scenes open; empty on a Compendium's check
+	ProjectSlug string // the book whose scenes open; empty on a Canon's check
 	EntityBase  string // the timeline page an entity filters, such as /c/the-salt-road/timeline
 }
 
@@ -346,6 +350,7 @@ func buildCheck(out timeline.CheckOut, l tlLinker, project bool) tlCheck {
 		}
 		for _, e := range f.Events {
 			tf.Links = append(tf.Links, tlLink{Kind: "event", Text: e.Title + tlDateNote(e.StoryDate), Href: l.event(e.ID)})
+			tf.Keys = append(tf.Keys, "event:"+e.ID)
 		}
 		for _, s := range f.Scenes {
 			text := displayTitle(s.Title) + tlDateNote(s.StoryDate)
@@ -353,6 +358,7 @@ func buildCheck(out timeline.CheckOut, l tlLinker, project bool) tlCheck {
 				text += ", in " + displayTitle(s.Breadcrumb[n-2].Title)
 			}
 			tf.Links = append(tf.Links, tlLink{Kind: "scene", Text: text, Href: l.scene(s.ID)})
+			tf.Keys = append(tf.Keys, "scene:"+s.ID)
 		}
 		for _, e := range f.Entities {
 			tf.Links = append(tf.Links, tlLink{Kind: "entity", Text: e.Name, Href: l.entity(e.ID)})
@@ -370,9 +376,26 @@ func buildCheck(out timeline.CheckOut, l tlLinker, project bool) tlCheck {
 		c.Empty = "These checks found nothing to flag. They look for one person at two places at once, an event before a birth or after a death, a scene that ends before it starts, something told after what happens later, a scene dated before a person's first event, and dates that cannot be read. They cannot tell whether the story is consistent; they only compare what is written down."
 	default:
 		c.Headline = "Read " + tlCount(out.Events, "event", "events") + "."
-		c.Empty = "These checks found nothing to flag. On a Compendium's own timeline they look for one person at two places at once, and an event before a birth or after a death. Scenes belong to books, so open a book's timeline to check its scenes. They cannot tell whether the story is consistent; they only compare what is written down."
+		c.Empty = "These checks found nothing to flag. On a Canon's own timeline they look for one person at two places at once, and an event before a birth or after a death. Scenes belong to books, so open a book's timeline to check its scenes. They cannot tell whether the story is consistent; they only compare what is written down."
 	}
 	return c
+}
+
+// numberFindings gives the findings the numbers the braid's marks show: one run across the errors and then the warnings, so the
+// second list does not start again at 1. The Canon's page shows no numbers.
+func (c *tlCheck) numberFindings() {
+	n := 0
+	for i := range c.Errs {
+		n++
+		c.Errs[i].Num = n
+	}
+	c.WarnFrom = n + 1
+	for i := range c.Warns {
+		n++
+		c.Warns[i].Num = n
+	}
+	c.Findings = append(append([]tlFinding(nil), c.Errs...), c.Warns...)
+	c.Numbered = true
 }
 
 func tlDateNote(d string) string {

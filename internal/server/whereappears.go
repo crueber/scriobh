@@ -13,7 +13,7 @@ import (
 
 // "Where this appears" on an entity sheet. In a book it is the documents that mention the entity, in reading order,
 // with a snippet and a count each, and the first appearance on top (mention.by_entity and entity.first_appearance).
-// In a Compendium it is the books that mention it that the caller can open, and how many more there are that they
+// In a Canon it is the books that mention it that the caller can open, and how many more there are that they
 // cannot (entity.appears_in): those are counted and never named. Everything is read through the ops, so what the
 // caller may not read is left out by the same rules as everywhere else.
 
@@ -31,7 +31,7 @@ type whereRow struct {
 	First     bool
 }
 
-// whereBook is one book that mentions an entity of a Compendium.
+// whereBook is one book that mentions an entity of a Canon.
 type whereBook struct {
 	Title     string
 	Href      string
@@ -42,7 +42,7 @@ type whereBook struct {
 	Indexing  bool
 }
 
-// whereData is the section's content, for one book or for a Compendium's books.
+// whereData is the section's content, for one book or for a Canon's books.
 type whereData struct {
 	Rows      []whereRow
 	Books     []whereBook
@@ -70,7 +70,7 @@ func (s *Server) whereInProject(r *http.Request, proj projects.Project, entityID
 	w := &whereData{}
 	out, err := s.Reg.Call(r.Context(), p, "mention.by_entity", mentions.ByEntityIn{ID: proj.ID, Entity: entityID, Limit: wherePage, Offset: off})
 	if err != nil {
-		// Not readable here is the same answer as none: nothing about the bible is told.
+		// Not readable here is the same answer as none: nothing about the Canon is told.
 		if ops.AsError(err).Code != ops.CodeNotFound {
 			w.Failed = true
 		}
@@ -113,7 +113,7 @@ func (s *Server) whereInProject(r *http.Request, proj projects.Project, entityID
 	return w
 }
 
-// whereAcross asks which books mention an entity of a Compendium.
+// whereAcross asks which books mention an entity of a Canon.
 func (s *Server) whereAcross(r *http.Request, entityID string) *whereData {
 	p := s.principal(r)
 	w := &whereData{}

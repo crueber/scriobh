@@ -1,6 +1,6 @@
-/* Scríobh live updates: follows /api/v1/events for the one project or Compendium a page names (a hidden
-   <span data-live="project:ID"> or "compendium:ID") and hands each event to the page as a `scriobh:event` on
-   document, with the frame's data as detail ({type, seq, project_id or compendium_id, document_id, by_you,
+/* Scríobh live updates: follows /api/v1/events for the one project or Canon a page names (a hidden
+   <span data-live="project:ID"> or "canon:ID") and hands each event to the page as a `scriobh:event` on
+   document, with the frame's data as detail ({type, seq, project_id or canon_id, document_id, by_you,
    payload}: ids and tokens only). It resumes from the last id it saw, backs off when the connection drops,
    stops while the tab is hidden, and says `reset` when it fell too far behind, so a page refetches. It never
    changes the page itself: what to do with an event is each page's business, and a page never lets one overwrite
@@ -9,7 +9,7 @@
   "use strict";
   var doc = document, win = window, mark = doc.querySelector("[data-live]");
   if (!mark || !win.fetch || !win.TextDecoder || !win.AbortController) return;
-  var p = mark.dataset.live.split(":"), url = "/api/v1/events?" + (p[0] === "compendium" ? "compendium=" : "project=") + encodeURIComponent(p[1]);
+  var p = mark.dataset.live.split(":"), url = "/api/v1/events?" + (p[0] === "canon" ? "canon=" : "project=") + encodeURIComponent(p[1]);
   // The writing view's marker says so (data-flush): in the desktop app that stream is also told when the app is about to restart for
   // an update, and js/doc.js saves (a plain server ignores the parameter).
   if (mark.dataset.flush === "1") url += "&flush=1";

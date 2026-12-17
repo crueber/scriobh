@@ -53,7 +53,7 @@ func registerComments(r *ops.Registry) {
 
 // AuthorOut says who wrote a comment.
 type AuthorOut struct {
-	Kind   string `json:"kind" enum:"user,guest,removed,label" desc:"user: a member. guest: a person with a share link (name is shown as Guest: Name). removed: an account that no longer exists; the text is kept. label: the name of a Word author, from an imported .docx: not an account, and never matched to one."`
+	Kind   string `json:"kind" enum:"user,guest,removed,label,link" desc:"user: a member. guest: a person with a share link (name is shown as Guest: Name). removed: an account that no longer exists; the text is kept. label: the name of a Word author, from an imported .docx: not an account, and never matched to one. link: the name a reader gave when they suggested a change through a share link; not an account, and shown with (from a link)."`
 	UserID string `json:"user_id,omitempty"`
 	Name   string `json:"name"`
 }

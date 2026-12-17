@@ -1,17 +1,17 @@
 {{define "tl-check"}}<div class="tl-checkbody">
-  {{if .Hidden}}<p class="tl-note">Some Compendiums this book draws on are not open to you, so their events are left out of this check.</p>{{end}}
+  {{if .Hidden}}<p class="tl-note">Some Canons this book draws on are not open to you, so their events are left out of this check.</p>{{end}}
   {{if .Indexing}}<p class="tl-note" role="status">The index of who appears in which scene is still catching up with recent edits, so findings about a person's scenes may be a little behind. Check again in a moment.</p>{{end}}
   <p class="fine tl-read">{{.Headline}}{{if .Findings}} It found {{.Errors}} {{plural .Errors "error" "errors"}} and {{.Warnings}} {{plural .Warnings "warning" "warnings"}}.{{end}}</p>
   {{if .Findings}}
   {{if .Errs}}<h3 class="tl-sevh">Errors</h3>
   <ol class="tl-findings" aria-label="Errors">{{range .Errs}}{{template "tl-find" .}}{{end}}</ol>{{end}}
   {{if .Warns}}<h3 class="tl-sevh">Warnings</h3>
-  <ol class="tl-findings" aria-label="Warnings">{{range .Warns}}{{template "tl-find" .}}{{end}}</ol>{{end}}
+  <ol class="tl-findings" aria-label="Warnings"{{if .Numbered}} start="{{.WarnFrom}}"{{end}}>{{range .Warns}}{{template "tl-find" .}}{{end}}</ol>{{end}}
   {{else}}<p class="tl-empty">{{.Empty}}</p>{{end}}
 </div>{{end}}
 
 {{define "tl-find"}}<li class="tl-find" data-sev="{{.Severity}}" data-kind="{{.Kind}}">
-  <p class="tl-find-h"><span class="tl-sev">{{.SevText}}</span> <strong>{{.Label}}</strong></p>
+  <p class="tl-find-h">{{if .Num}}<span class="tl-num{{if eq .Severity "warning"}} w{{end}}"><span class="sr-only">Finding </span>{{.Num}}</span>{{end}}<span class="tl-sev">{{.SevText}}</span> <strong>{{.Label}}</strong></p>
   <p class="tl-msg">{{.Message}}</p>
   {{if .Explain}}<p class="fine">{{.Explain}}</p>{{end}}
   {{if .Links}}<ul class="tl-links" aria-label="What this is about">{{range .Links}}<li data-k="{{.Kind}}">{{if .Href}}<a href="{{.Href}}"><span class="tl-k">{{.Kind}}</span> {{.Text}}</a>{{else}}<span><span class="tl-k">{{.Kind}}</span> {{.Text}}</span>{{end}}</li>{{end}}</ul>{{end}}

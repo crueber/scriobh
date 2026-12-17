@@ -724,9 +724,6 @@ func stGoalOf(t stT, g studio.GoalOut) stGoal {
 	default:
 		out.Message = t.N("studio.ui.goal.left."+g.Measure, g.Remaining)
 	}
-	if g.Net != nil && *g.Net != g.Value && g.Measure == "words" && g.Period != "total" {
-		out.Net = t.T("studio.ui.goal.net", "n", *g.Net)
-	}
 	if f := g.Forecast; f != nil && !g.Met {
 		for _, n := range f.Notes {
 			if n.Key == "studio.forecast.behind" { // an answer from before: a projection after a deadline is not counted out in days
@@ -826,9 +823,6 @@ func stChartOf(t stT, so studio.SeriesOut) stChart {
 	c.Pace = []string{t.N("studio.ui.pace.day", so.AvgPerDay)}
 	if so.Figures.WritingDays > 0 {
 		c.Pace = append(c.Pace, t.N("studio.ui.pace.writing_day", so.AvgPerWritingDay), t.N("studio.ui.pace.days", so.Figures.WritingDays))
-	}
-	if so.Figures.Net != so.Figures.Words {
-		c.Pace = append(c.Pace, t.T("studio.ui.pace.net", "n", so.Figures.Net))
 	}
 	return c
 }
@@ -1253,7 +1247,10 @@ func (s *Server) uiStudioSprint(w http.ResponseWriter, r *http.Request) {
 
 // ---- compare and export ----------------------------------------------------------------------------------------------
 
-type stCompareRow struct{ Label, A, B, Change string }
+type stCompareRow struct {
+	Label, A, B, Change string
+	Quiet               bool // net words: kept for the record, in a quieter row
+}
 
 type studioDataData struct {
 	stBase
@@ -1268,6 +1265,15 @@ type studioDataData struct {
 	Rows     []stCompareRow
 	Ranges   []opt
 	Tables   []opt
+	// moved here from Today: when you write most, your words by book, and the line of the last three weeks
+	NoWords  bool
+	Weekdays []stMeter
+	Parts    []stMeter
+	BestDay  string
+	BestHour string
+	Trend    string
+	TrendFig string
+	Books    []stProject
 }
 
 func (s *Server) studioDataPage(w http.ResponseWriter, r *http.Request) {
@@ -1332,11 +1338,11 @@ func (s *Server) studioDataPage(w http.ResponseWriter, r *http.Request) {
 			return stNum(n)
 		}
 		d.Rows = []stCompareRow{
-			{t.T("studio.ui.compare.words"), stNum(o.A.Words), stNum(o.B.Words), signed(o.Words.Change)},
-			{t.T("studio.ui.compare.net"), stNum(o.A.Net), stNum(o.B.Net), signed(o.Net.Change)},
-			{t.T("studio.ui.compare.minutes"), stNum(o.A.Minutes), stNum(o.B.Minutes), signed(o.Minutes.Change)},
-			{t.T("studio.ui.compare.sessions"), stNum(o.A.Sessions), stNum(o.B.Sessions), signed(o.A.Sessions - o.B.Sessions)},
-			{t.T("studio.ui.compare.days"), stNum(o.A.WritingDays), stNum(o.B.WritingDays), signed(o.Days)},
+			{t.T("studio.ui.compare.words"), stNum(o.A.Words), stNum(o.B.Words), signed(o.Words.Change), false},
+			{t.T("studio.ui.compare.net_record"), stNum(o.A.Net), stNum(o.B.Net), signed(o.Net.Change), true},
+			{t.T("studio.ui.compare.minutes"), stNum(o.A.Minutes), stNum(o.B.Minutes), signed(o.Minutes.Change), false},
+			{t.T("studio.ui.compare.sessions"), stNum(o.A.Sessions), stNum(o.B.Sessions), signed(o.A.Sessions - o.B.Sessions), false},
+			{t.T("studio.ui.compare.days"), stNum(o.A.WritingDays), stNum(o.B.WritingDays), signed(o.Days), false},
 		}
 	case stRefused(err):
 		d.Error, d.Field, d.Form = t.T("studio.ui.err.compare"), "a_from", "compare"
@@ -1344,7 +1350,14 @@ func (s *Server) studioDataPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "studio-data", s.page(r, t.T("studio.ui.data.title"), d))
+	// what Today no longer holds: when you write most, your words by book, and the line of the last three weeks
+	if do, err := s.Reg.Call(r.Context(), s.principal(r), "studio.dashboard", studio.DashboardIn{}); err == nil {
+		sd := studioData{stBase: d.stBase}
+		sd.fill(do.(studio.DashboardOut), nil, nil)
+		d.NoWords, d.Weekdays, d.Parts, d.BestDay, d.BestHour = sd.Chart.Empty, sd.Weekdays, sd.Parts, sd.BestDay, sd.BestHour
+		d.Trend, d.TrendFig, d.Books = sd.Trend, sd.TrendFig, sd.Projects
+	}
+	s.render(w, r, http.StatusOK, "studio-data", s.page(r, t.T("studio.ui.w_data"), d))
 }
 
 // ---- the private progress card ---------------------------------------------------------------------------------------
@@ -1468,7 +1481,7 @@ func (s *Server) uiSettingsProgress(w http.ResponseWriter, r *http.Request) {
 	back := func(f stFlash) {
 		f.Page, f.Form = "settings", "progress"
 		s.stStash(r, f)
-		http.Redirect(w, r, "/settings", http.StatusSeeOther) // no fragment: the section focuses its own answer
+		http.Redirect(w, r, "/settings/studio", http.StatusSeeOther) // no fragment: the section focuses its own answer
 	}
 	on := r.PostFormValue("do") == "on"
 	if _, err := s.Reg.Call(r.Context(), s.principal(r), "mail.progress.set", mail.ProgressSetIn{Enabled: on, Frequency: r.PostFormValue("frequency")}); err != nil {
@@ -1496,7 +1509,7 @@ func (s *Server) uiSettingsNudges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.stStash(r, stFlash{Page: "settings", Form: "nudges", Msg: t.T(map[bool]string{true: "studio.ui.nudges.saved_on", false: "studio.ui.nudges.saved_off"}[on])})
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/studio", http.StatusSeeOther)
 }
 
 // ---- the writing view's sprint line -----------------------------------------------------------------------------------

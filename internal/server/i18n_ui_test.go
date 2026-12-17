@@ -131,7 +131,7 @@ func TestManuscriptDirectionIsHonouredWhereTheTextIsShown(t *testing.T) {
 		t.Error("an English book is not left to right")
 	}
 	// the stylesheets let each paragraph choose, and use logical properties
-	for _, f := range []string{"../../web/static/css/review.css", "../../web/static/css/share.css", "../../web/static/css/editor.css"} {
+	for _, f := range []string{"../../web/static/css/review.css", "../../web/static/css/editor.css"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

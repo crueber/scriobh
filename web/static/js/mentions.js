@@ -1,4 +1,4 @@
-/* Scríobh writing view: names from the bible, underlined in the text.
+/* Scríobh writing view: names from the Canon, underlined in the text.
    - After a save, or when the page has been still, mention.list?spans=true says where each name and alias is. They
      are never asked for, nor drawn anew, while keys are going down; between asks, an edit only moves the marks that
      it did not touch.
@@ -14,7 +14,7 @@
   "use strict";
   var doc = document, win = window, S = win.scriobh, W = S && S.write, E = win.scriobhEditor;
   if (!W || !E || !W.editor || !W.editor.view) return;
-  var ed = W.editor, view = ed.view, api = W.api, slug = W.cfg.slug, T = E.markdown.schema, LET = /[\p{L}\p{N}]/u;
+  var ed = W.editor, view = ed.view, api = W.api, slug = W.cfg.slug, T = E.markdown.schema, LET = /[\p{L}\p{N}]/u, marginSrc = doc.getElementById("write").dataset.marginSrc;
   var el = function (tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   var KIND = { character: "Character", place: "Place", item: "Item", org: "Organisation", concept: "Concept" };
   var on = true, items = {}, base = null, marks = [], set = null, setDoc = null, lastKey = 0, timer = 0, asked = 0, retries = 0;
@@ -115,10 +115,9 @@
   soon(1200);
 
   // ---- the card ----------------------------------------------------------------------------------------------------------------
-  var card = el("div", "men-card"), sheet = null, shownFor = null, hideT = 0, showT = 0;
-  card.id = "men-card"; card.setAttribute("role", "group"); card.setAttribute("aria-label", "Name from the Compendium"); card.hidden = true;
+  var card = el("div", "men-card"), shownFor = null, hideT = 0, showT = 0;
+  card.id = "men-card"; card.setAttribute("role", "group"); card.setAttribute("aria-label", "Name from the Canon"); card.hidden = true;
   doc.body.appendChild(card);
-  if (win.CSSStyleSheet && doc.adoptedStyleSheets) { sheet = new win.CSSStyleSheet(); doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat([sheet]); }
   function hide() { win.clearTimeout(showT); win.clearTimeout(hideT); card.hidden = true; shownFor = null; }
   function say(m) { var l = doc.getElementById("live"); if (l) { l.textContent = ""; win.setTimeout(function () { l.textContent = m; }, 40); } }
   function show(node, announce) {
@@ -140,23 +139,23 @@
       var also = (it.also || []).map(function (x) { return x.name; });
       card.append(el("p", "men-sum", "These words could also mean" + (also.length ? ": " + also.join(", ") : " another entity") + ". The first is used."));
     }
-    card.hidden = false;
-    if (sheet) {
-      var r = node.getBoundingClientRect(), w = Math.min(320, win.innerWidth - 16), left = Math.max(8, Math.min(r.left, win.innerWidth - w - 8));
-      var vv = win.visualViewport, room = (vv ? vv.offsetTop + vv.height : win.innerHeight) - 110, h = card.offsetHeight || 90;
-      var top = r.bottom + 6 + h > room && r.top - 6 - h > 60 ? r.top - 6 - h : r.bottom + 6;
-      sheet.replaceSync("#men-card{left:" + Math.round(left) + "px;top:" + Math.round(top) + "px;width:" + w + "px}");
-    }
+    // beside its line, or under its paragraph: js/margin.js, fetched the first time; the card is drawn only once it is placed
+    W.lazy(marginSrc, "margin", function () { if (shownFor !== node) return; card.hidden = false; S.margin(card, node.getBoundingClientRect(), 320); });
   }
   function markOf(t) { return t && t.closest ? t.closest(".mention") : null; }
+  // A card a long way from its word (beside the line, or under a long paragraph) gives the pointer a second to cross, not 350 ms.
+  function later() {
+    var c = card.getBoundingClientRect(), w = shownFor ? shownFor.getBoundingClientRect() : c;
+    win.clearTimeout(hideT); hideT = win.setTimeout(hide, Math.max(c.left - w.right, w.left - c.right, c.top - w.bottom, w.top - c.bottom) > 40 ? 1000 : 350);
+  }
   view.dom.addEventListener("mouseover", function (e) {
     var m = markOf(e.target);
     win.clearTimeout(showT);
-    if (!m) { if (!card.hidden) hideT = win.setTimeout(hide, 350); return; }
+    if (!m) { if (!card.hidden) later(); return; }
     showT = win.setTimeout(function () { show(m); }, 450);
   });
   card.addEventListener("mouseover", function () { win.clearTimeout(hideT); });
-  card.addEventListener("mouseleave", function () { hideT = win.setTimeout(hide, 350); });
+  card.addEventListener("mouseleave", later);
   view.dom.addEventListener("click", function (e) {
     var m = markOf(e.target);
     if (!m) { hide(); return; }
@@ -188,11 +187,11 @@
       : markOf(n.childNodes[at.offset - 1]) || markOf(n.childNodes[at.offset]) || markOf(n); // at the edge of a name, it is the name
     return m && view.dom.contains(m) ? items[Number(m.dataset.mention)] : null;
   }
-  // The entry opens in the inspector's Compendium tab, and the page stays where it is; without the inspector the sheet opens as it did.
+  // The entry opens in the inspector's Canon tab, and the page stays where it is; without the inspector the sheet opens as it did.
   function toTab(id) {
     if (!S.inspector) { W.flushAll().then(function () { win.location.assign("/p/" + slug + "/e/" + id); }); return; }
     S.lookupWant = { entity: id };
-    S.inspector.open("compendium", false);
+    S.inspector.open("canon", false);
   }
   S.mentions = {
     get on() { return on; },
@@ -200,7 +199,7 @@
     refresh: function () { retries = 0; soon(500); },
     open: function () {
       var it = underCaret();
-      if (!it) { say(on ? "The cursor is not in a name from the Compendium." : "Names from the Compendium are turned off."); if (S.toast) S.toast("The cursor is not in a name from the Compendium."); return false; }
+      if (!it) { say(on ? "The cursor is not in a name from the Canon." : "Names from the Canon are turned off."); if (S.toast) S.toast("The cursor is not in a name from the Canon."); return false; }
       toTab(it.entity.id);
       return true;
     },
@@ -208,7 +207,7 @@
       on = !on; hide();
       try { win.localStorage.setItem("scriobh:mentions", on ? "on" : "off"); } catch (e) { /* kept for this page only */ }
       if (on) ask(); else redraw();
-      var l = doc.getElementById("live"); if (l) l.textContent = on ? "Names from the Compendium are underlined." : "Names from the Compendium are no longer underlined.";
+      var l = doc.getElementById("live"); if (l) l.textContent = on ? "Names from the Canon are underlined." : "Names from the Canon are no longer underlined.";
       return on;
     }
   };

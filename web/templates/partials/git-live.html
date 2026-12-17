@@ -1,18 +1,18 @@
 {{define "git-live"}}{{$r := .Remote}}
 <div id="git-live" class="git-live" data-poll="{{.Poll}}" data-src="/ui/projects/{{.Project.ID}}/git/status?remote={{$r.ID}}" data-state="{{$r.Status.State}}"{{if .Poll}} aria-busy="true"{{end}}>
   <section id="status" aria-labelledby="h-status">
-    <h2 id="h-status">{{$.Pg.T "git.status.h"}}</h2>
+    <h2 id="h-status" class="sr-only">{{$.Pg.T "git.status.h"}}</h2>
     <div class="banner" data-tone="{{.Banner.Tone}}" id="git-banner">
       <p class="banner-head"><span class="mark" aria-hidden="true"></span><strong id="git-headline">{{.Banner.Headline}}</strong></p>
       {{if .Banner.Detail}}<p class="banner-detail">{{.Banner.Detail}}</p>{{end}}
       {{if .Banner.Hint}}<p class="banner-hint">{{.Banner.Hint}}</p>{{end}}
     </div>
-    <dl class="facts git-facts">
-      <div><dt>{{$.Pg.T "git.status.remote"}}</dt><dd>{{$r.Name}}</dd></div>
-      <div><dt>{{$.Pg.T "git.facts.address"}}</dt><dd class="wrap">{{$r.URL}}</dd></div>
-      <div><dt>{{$.Pg.T "git.facts.branch"}}</dt><dd>{{$r.Branch}}{{if $r.PathPrefix}}, {{$.Pg.T "git.status.folder"}} {{$r.PathPrefix}}{{end}}</dd></div>
-      <div><dt>{{$.Pg.T "git.remotes.audience"}}</dt><dd>{{if eq $r.Audience "public"}}{{$.Pg.T "git.audience.public.short"}}{{if $r.OnlyDone}}, {{$.Pg.T "git.remotes.only_done"}}{{end}}{{else}}{{$.Pg.T "git.audience.private.short"}}{{end}}</dd></div>
-      <div><dt>{{$.Pg.T "git.status.commits_as"}}</dt><dd class="wrap">{{$r.Author}}</dd></div>
+    <dl class="facts">
+      <dt>{{$.Pg.T "git.status.remote"}}</dt><dd>{{$r.Name}}</dd>
+      <dt>{{$.Pg.T "git.facts.address"}}</dt><dd class="wrap">{{$r.URL}}</dd>
+      <dt>{{$.Pg.T "git.facts.branch"}}</dt><dd>{{$r.Branch}}{{if $r.PathPrefix}}, {{$.Pg.T "git.status.folder"}} {{$r.PathPrefix}}{{end}}</dd>
+      <dt>{{$.Pg.T "git.remotes.audience"}}</dt><dd>{{if eq $r.Audience "public"}}{{$.Pg.T "git.audience.public.short"}}{{if $r.OnlyDone}}, {{$.Pg.T "git.remotes.only_done"}}{{end}}{{else}}{{$.Pg.T "git.audience.private.short"}}{{end}}</dd>
+      <dt>{{$.Pg.T "git.status.commits_as"}}</dt><dd class="wrap">{{$r.Author}}</dd>
     </dl>
     {{if .CanEdit}}<div class="row-actions">
       {{if $r.RestorePaused}}

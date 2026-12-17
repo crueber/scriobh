@@ -76,9 +76,9 @@ A key **acts as the person who made it, narrowed**:
 | --- | --- |
 | `scope` `read` | Every op whose scope is `read` (most GETs). |
 | `scope` `write` (the default) | Also every op whose scope is `write`: what its owner may write. |
-| `scope` `admin` | Also ops whose scope is `admin`: key management, project and Compendium membership, webhooks, backups and the console, when its owner is allowed them. |
-| `project_id` pin | Only that project and its primary Compendium; nothing instance-wide (`403` "this key is restricted to one project or compendium"). Another project answers `404`. |
-| `compendium_id` pin | Only that Compendium, and no project. |
+| `scope` `admin` | Also ops whose scope is `admin`: key management, project and Canon membership, webhooks, backups and the console, when its owner is allowed them. |
+| `project_id` pin | Only that project and its primary Canon; nothing instance-wide (`403` "this key is restricted to one project or canon"). Another project answers `404`. |
+| `canon_id` pin | Only that Canon, and no project. |
 | `expires_in_days` | Default 90, `0` for never, at most 3650. |
 
 A key can never be stronger than its owner and can never make a key stronger than itself. A new key's `agent` flag (default true) marks its writes in the audit log. A key that is not recognised (mistyped, revoked, expired, belonging to a removed person) is `401` with `WWW-Authenticate: Bearer realm="scriobh"`, and never falls back to a cookie; one client address that offers 30 unrecognised keys in a minute is then answered `429`.
@@ -90,21 +90,21 @@ Scope is **not** the same as the HTTP method. It is declared per op, defaults fr
 Access has two layers, both checked before the body is read:
 
 - **Instance role** from the identity provider's groups: `admin`, `writer`, `reader`. Ops marked *instance writer* or *instance admin* need it (a reader cannot create a project: `403`).
-- **Project role** (and **Compendium role**, which is separate: being on a project never grants the Compendium): `owner` over `editor` over `reviewer` over `reader`. The table says which an op needs. An instance administrator acts as `owner` of every project through the API (the pages treat an administrator as a stranger to what was not shared with them).
+- **Project role** (and **Canon role**, which is separate: being on a project never grants the Canon): `owner` over `editor` over `reviewer` over `reader`. The table says which an op needs. An instance administrator acts as `owner` of every project through the API (the pages treat an administrator as a stranger to what was not shared with them).
 
 Refusals are chosen so that existence does not leak:
 
 | Situation | Answer |
 | --- | --- |
 | Not signed in, or a bad key | `401 unauthenticated` |
-| A project or Compendium you cannot see, or that does not exist | `404 not_found` ("project not found"): the two are indistinguishable |
+| A project or Canon you cannot see, or that does not exist | `404 not_found` ("project not found"): the two are indistinguishable |
 | A member whose role is too low for the op | `403 forbidden` ("your role on this project cannot do this") |
 | A key whose scope is too low | `403 forbidden` ("this key cannot do that; it needs the write scope") |
 | A key pinned elsewhere | `404` for another project, `403` for an instance-wide op |
 | An op for browsers only, called with a key | `403 forbidden` |
 | An administrator-console op, called by anyone else | `404` ("page not found"), marked *404 to others* in the table |
 
-`GET /api/v1/_whoami` says who the caller is and what it may do: the user, `via` (`session` or `apikey`), the key's scope, pin and expiry, the project or Compendium a pinned key works in, the schema hash and the server version. It answers for a pinned key, which instance-wide ops would refuse.
+`GET /api/v1/_whoami` says who the caller is and what it may do: the user, `via` (`session` or `apikey`), the key's scope, pin and expiry, the project or Canon a pinned key works in, the schema hash and the server version. It answers for a pinned key, which instance-wide ops would refuse.
 
 ## Requests and responses
 
@@ -126,7 +126,7 @@ Every error is `{"error": {"code", "message", "field"?, "data"?, "retry_after"?}
 | `forbidden` | 403 | Signed in, but the role, scope, pin or the browser-only rule refuses it; also a cross-origin mutation. |
 | `not_found` | 404 | Nothing by that id, or nothing you may see. Also an unknown `/api/` path (`endpoint not found`). |
 | `method_not_allowed` | 405 | A known path with the wrong method; `Allow` lists the right ones. |
-| `conflict` | 409 | A stale `base_revision`, a write to a project or a Compendium that is in the trash (`data.reason` is `project_trashed` or `compendium_trashed`), a repeat of a request whose response held a secret, any other state that forbids the change. May carry `data` (below). |
+| `conflict` | 409 | A stale `base_revision`, a write to a project or a Canon that is in the trash (`data.reason` is `project_trashed` or `canon_trashed`), a repeat of a request whose response held a secret, any other state that forbids the change. May carry `data` (below). |
 | `invalid` | 422 | The input is wrong: malformed JSON, an unknown field, a missing or out-of-range value. `field` names it when one field is to blame. |
 | `dry_run_unsupported` | 422 | A dry run of an op that has effects a rollback cannot undo (see [Dry runs](#dry-runs)). |
 | `idempotency_key_reuse` | 422 | An `Idempotency-Key` was already used for a different request. |
@@ -202,7 +202,7 @@ There is no single pagination scheme: each list op uses the one its data suits, 
 | `cursor` | `ai.run.list`, `entity.list`, `project.attachment.list`, `webhook.deliveries` | Send the answer's `next_cursor` as `cursor` (webhook deliveries: `before`). Absent on the last page. |
 | `before` | `revision.list`, `git.push_history` | The id of the last item you have (`revision.list` returns it as `next`); the next page is older. |
 | `after` | `review.queue` | A thread id: the threads after it in queue order. |
-| Not paged | `project.list` (at most 500), `compendium.list`, `doc.list`, `outline.get` | The whole answer. Where a cap exists (`project.list`, `compendium.list`) `truncated: true` says it cut the list short, and the field is absent otherwise; narrow with `q` or `state`. |
+| Not paged | `project.list` (at most 500), `canon.list`, `doc.list`, `outline.get` | The whole answer. Where a cap exists (`project.list`, `canon.list`) `truncated: true` says it cut the list short, and the field is absent otherwise; narrow with `q` or `state`. |
 
 ## Limits and rate limits
 
@@ -219,7 +219,7 @@ These are served by hand, outside the registry, so they are not in the generated
 | --- | --- |
 | `GET /api/v1/_ops` | The op schema (every op, its input and output). `ETag` is the schema hash; `If-None-Match` gives `304`. Any signed-in caller. |
 | `GET /api/v1/_whoami` | Who the caller is and what it may do (above). |
-| `GET /api/v1/events?project=ID` or `?compendium=ID` | Live updates as server-sent events. Authorized like `project.get`/`compendium.get` and re-checked at every heartbeat (25 seconds). Frames carry an `id`; reconnect with `Last-Event-ID` (or `last_event_id`) to be caught up; `event: bye` ends it. At most `SCRIOBH_SSE_PER_USER` (10) and `SCRIOBH_SSE_TOTAL` (200) streams; a proxy must not buffer it. See ARCHITECTURE.md, "Live updates". |
+| `GET /api/v1/events?project=ID` or `?canon=ID` | Live updates as server-sent events. Authorized like `project.get`/`canon.get` and re-checked at every heartbeat (25 seconds). Frames carry an `id`; reconnect with `Last-Event-ID` (or `last_event_id`) to be caught up; `event: bye` ends it. At most `SCRIOBH_SSE_PER_USER` (10) and `SCRIOBH_SSE_TOTAL` (200) streams; a proxy must not buffer it. See ARCHITECTURE.md, "Live updates". |
 | `POST /api/v1/projects/{id}/ai/run/stream` | `ai.run` as server-sent events: `event: start` (model, provider, run id), `delta` (`{"text"}`), then `done` (the same `item` as `ai.run`) or `error`. Closing the connection cancels the request at the provider. |
 | `GET /files/{id}` | An attachment's bytes, for someone who can read its owner; `ETag` is the content hash. |
 | `GET /healthz`, `GET /readyz` | Liveness (`{"status":"ok","version"}`) and readiness (database up, every migration applied). No sign-in. |
@@ -281,7 +281,7 @@ curl -s -H "Authorization: Bearer $KEY" "$BASE/api/v1/projects/$PROJECT/search?q
 #   "snippet_html":"The road to the <mark>salt</mark> flats ...","offset":16,"word_count":13,...}],"total":1}
 ```
 
-Every word must match, the last may be a prefix, case and diacritics are ignored. `snippet_html` is escaped apart from `<mark>`. Page with `offset` and `next_offset`. Research notes, the Compendium and its research have their own search ops (`search.research`, `search.compendium`, `search.compendium_research`).
+Every word must match, the last may be a prefix, case and diacritics are ignored. `snippet_html` is escaped apart from `<mark>`. Page with `offset` and `next_offset`. Research notes, the Canon and its research have their own search ops (`search.research`, `search.canon`, `search.canon_research`).
 
 ### Export and compile
 
@@ -423,11 +423,11 @@ curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
 
 ## The op table
 
-How to read it. **Request** is the method and path. **Access** is who may call the op: an *instance writer* or *instance admin*, or the lowest *project* or *Compendium* role (`reader`, `reviewer`, `editor`, `owner`). **Scope** is the lowest API-key scope that may call it (a browser session is not limited by scope). **Notes** lists what is unusual: *browser session only* (an API key is refused), *404 to others* (an operation of the administrator console answers `404` rather than `403`), *no dry run*, *permanent* (destroys data beyond the trash; MCP offers it only on request), *body is the file* (the request body is the file's bytes), and a success status other than 200. Groups are the first part of the op name.
+How to read it. **Request** is the method and path. **Access** is who may call the op: an *instance writer* or *instance admin*, or the lowest *project* or *Canon* role (`reader`, `reviewer`, `editor`, `owner`). **Scope** is the lowest API-key scope that may call it (a browser session is not limited by scope). **Notes** lists what is unusual: *browser session only* (an API key is refused), *404 to others* (an operation of the administrator console answers `404` rather than `403`), *no dry run*, *permanent* (destroys data beyond the trash; MCP offers it only on request), *body is the file* (the request body is the file's bytes), and a success status other than 200. Groups are the first part of the op name.
 
 <!-- BEGIN GENERATED: op table (make skill) -->
 
-461 operations, schema `sha256:d1142203dc08`. Generated from the op registry by `make skill`; do not edit between the markers.
+461 operations, schema `sha256:0464f1fee9ab`. Generated from the op registry by `make skill`; do not edit between the markers.
 
 #### `account` (3)
 
@@ -471,7 +471,7 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 | `ai.defaults.set` | `PUT /api/v1/projects/{id}/ai/defaults` | project editor | write | browser session only | From a browser session only (it is configuration, like the policy). |
 | `ai.exclude.list` | `GET /api/v1/projects/{id}/ai/exclude` | project editor | read |  | What is flagged never-send in the project (entities as far as you may read them). |
 | `ai.exclude.set` | `PUT /api/v1/projects/{id}/ai/exclude` | project editor | write | browser session only | Browser sessions only: an API key cannot lift a never-send flag. |
-| `ai.extract.accept` | `POST /api/v1/projects/{id}/ai/extract/accept` | project editor | write |  | Create the entity an extraction proposed, in a Compendium the project draws on and you may edit. |
+| `ai.extract.accept` | `POST /api/v1/projects/{id}/ai/extract/accept` | project editor | write |  | Create the entity an extraction proposed, in a Canon the project draws on and you may edit. |
 | `ai.extract.dismiss` | `POST /api/v1/projects/{id}/ai/extract/dismiss` | project editor | write |  | Dismiss a proposed entity. |
 | `ai.lab.accept` | `POST /api/v1/projects/{id}/ai/lab/accept` | project editor | write |  | Accept one mark. A mark with a fix applies exactly that edit (a trim deletes the marked words and one neighbouring space), as one history entry with… |
 | `ai.lab.accept_all` | `POST /api/v1/projects/{id}/ai/lab/accept_all` | project editor | write |  | Accept a chosen set of marks of one document as one change: one transaction, one history entry (ai-accepted). |
@@ -545,6 +545,58 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 | `backup.download` | `GET /api/v1/admin/backups/{id}` | instance admin | admin |  | Download one backup by the id backup.list gave. Never takes a path. |
 | `backup.list` | `GET /api/v1/admin/backups` | instance admin | admin |  | List the backups in the data directory, newest first: manual, scheduled and pre-restore. |
 
+#### `canon` (47)
+
+| Op | Request | Access | Scope | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `canon.archive` | `POST /api/v1/canons/{id}/archive` | canon owner | write |  | Archive a Canon: hidden from the default list, still fully readable and still used by its projects. |
+| `canon.attachment.delete` | `DELETE /api/v1/canons/{id}/attachments/{att_id}` | canon editor | write | permanent | Delete an attachment and its file. Refused while documents or notes still link to it, unless force is set. |
+| `canon.attachment.download` | `GET /api/v1/canons/{id}/attachments/{att_id}/download` | canon reader | read |  | Download an attachment's bytes (the CLI: --output FILE). |
+| `canon.attachment.get` | `GET /api/v1/canons/{id}/attachments/{att_id}` | canon reader | read |  | Get one attachment's details (not its bytes: see download, or the url). |
+| `canon.attachment.list` | `GET /api/v1/canons/{id}/attachments` | canon reader | read |  | List a Canon's attachments, newest first. |
+| `canon.attachment.refs` | `GET /api/v1/canons/{id}/attachments/{att_id}/refs` | canon reader | read |  | Where an attachment is used: the documents and notes whose Markdown links to it. |
+| `canon.attachment.update` | `PATCH /api/v1/canons/{id}/attachments/{att_id}` | canon editor | write |  | Change an attachment's alt text or display name. |
+| `canon.attachment.upload` | `POST /api/v1/canons/{id}/attachments` | canon editor | write | no dry run, body is the file, 201 on success | Upload a file to a Canon. The request body is the file itself (the CLI: --file @path); the name and alt text are query parameters. |
+| `canon.attachment.usage` | `GET /api/v1/canons/{id}/attachment-usage` | canon reader | read |  | Storage in use by a Canon, by you, and its limits. |
+| `canon.change.get` | `GET /api/v1/canons/{id}/changes/{change_id}` | canon owner | read | browser session only | One recorded merge or split with its before-state: every entity that moved (its name and revision as they were), every entity merged away with its… |
+| `canon.change.list` | `GET /api/v1/canons/{id}/changes` | canon owner | read | browser session only | The merges and splits that moved entities into or out of this Canon, newest first: when, by whom, the counts. |
+| `canon.create` | `POST /api/v1/canons` | instance writer | write | 201 on success | Create a Canon: the shared Canon (entities, and later research and a timeline) for one story world or subject. |
+| `canon.export` | `POST /api/v1/canons/{id}/export` | canon editor | write |  | Export a Canon as a Markdown bundle (a zip): one file per entity with front matter (name, kind, aliases, summary, custom fields, relationships), a… |
+| `canon.get` | `GET /api/v1/canons/{id}` | canon reader | read |  | Get one Canon with what depends on it: the projects that use it (named only when the caller can open them), the Canons it references and how many… |
+| `canon.list` | `GET /api/v1/canons` | any signed-in caller | read |  | List the Canons the caller is a member of, most recently changed first. |
+| `canon.member.add` | `POST /api/v1/canons/{id}/members` | canon owner | admin | no dry run, 201 on success | Give a person access to a Canon, as an editor or a reader. They must already have signed in to this instance; find them by exact email. |
+| `canon.member.list` | `GET /api/v1/canons/{id}/members` | canon owner | read |  | List who can open a Canon and their roles. Owner only. |
+| `canon.member.remove` | `DELETE /api/v1/canons/{id}/members` | canon owner | admin |  | Take a person off a Canon. Their project memberships are untouched, and so is anything they wrote. |
+| `canon.member.update` | `PATCH /api/v1/canons/{id}/members` | canon owner | admin |  | Change a member's role (editor or reader). The owner's role cannot change. |
+| `canon.merge` | `POST /api/v1/canons/{id}/merge` | canon owner | write | browser session only, permanent | Move this Canon's entities (all of them, or entity_ids) into another, in one transaction, keeping their ids: aliases, mentions, links, overrides and… |
+| `canon.merge.preview` | `POST /api/v1/canons/{id}/merge/preview` | canon owner | read | browser session only | Preview merging this Canon (the source) into another (into_id), or moving some of its entities there (entity_ids): which entities move, which names… |
+| `canon.primary.preview` | `POST /api/v1/projects/{id}/canon/primary/preview` | project owner | read | browser session only | Preview changing a project's primary Canon: the entities that enter and leave the project, its overrides that become dormant, the mention index rows… |
+| `canon.primary.set` | `PUT /api/v1/projects/{id}/canon/primary` | project owner | write | browser session only | Set or clear a project's primary Canon (canon_id empty clears it) with the preview's fingerprint. |
+| `canon.purge` | `DELETE /api/v1/canons/{id}` | canon owner | write | permanent | Permanently delete a Canon with its entities, aliases, relationships, field definitions, overrides, links, references and recorded exports. |
+| `canon.ref.add` | `POST /api/v1/canons/{id}/refs` | canon owner | write |  | Reference another Canon from this one, read-only (a shared cosmology, a common history, a house style). |
+| `canon.ref.remove` | `DELETE /api/v1/canons/{id}/refs` | canon owner | write |  | Stop referencing another Canon. Owner of this Canon. |
+| `canon.research.board` | `GET /api/v1/canons/{id}/research-board` | canon reader | read |  | The research board as data: columns by status or by tag, and the notes in each. |
+| `canon.research.create` | `POST /api/v1/canons/{id}/research` | canon editor | write | 201 on success | Create a research note, a clipping or a folder in a Canon. A clipping's address, date and quote are what you enter; nothing is fetched. |
+| `canon.research.get` | `GET /api/v1/canons/{id}/research/{note_id}` | canon reader | read |  | Get one research note with its body. |
+| `canon.research.list` | `GET /api/v1/canons/{id}/research` | canon reader | read |  | List a Canon's research notes, clippings and folders as a flat tree with reading order. |
+| `canon.research.move` | `POST /api/v1/canons/{id}/research/{note_id}/move` | canon editor | write |  | Move a research note to another folder or position. |
+| `canon.research.restore` | `POST /api/v1/canons/{id}/research/{note_id}/restore` | canon editor | write |  | Restore a trashed note and what was trashed with it. |
+| `canon.research.trash` | `POST /api/v1/canons/{id}/research/{note_id}/trash` | canon editor | write |  | Move a note, and a folder's contents, to the trash. |
+| `canon.research.update` | `PATCH /api/v1/canons/{id}/research/{note_id}` | canon editor | write |  | Save a research note. Send the revision you last saw; a stale revision is a 409. |
+| `canon.restore` | `POST /api/v1/canons/{id}/restore` | canon owner | write |  | Take a Canon out of the trash. Owner only; restoring a live Canon does nothing. |
+| `canon.scratch.get` | `GET /api/v1/canons/{id}/scratchpad` | canon reader | read | browser session only | Read your private scratchpad for this Canon. It is yours alone: nobody else, an administrator included, can read it through Scríobh, and an API key… |
+| `canon.scratch.set` | `PUT /api/v1/canons/{id}/scratchpad` | canon reader | write | browser session only | Save your private scratchpad for this Canon. Send the revision you last saw; a stale revision is a 409. |
+| `canon.split` | `POST /api/v1/canons/{id}/split` | canon owner | write | browser session only, permanent, 201 on success | Move the chosen entities (entity_ids) of this Canon into a new Canon named name, owned by the caller, in one transaction, keeping their ids. |
+| `canon.split.preview` | `POST /api/v1/canons/{id}/split/preview` | canon owner | read | browser session only | Preview moving the chosen entities (entity_ids) of this Canon into a new one named name: the plan canon.merge.preview gives for a merge, with nothing… |
+| `canon.tag.create` | `POST /api/v1/canons/{id}/tags` | canon editor | write | 201 on success | Create a tag. Tags are also created when a note is saved with a new name. |
+| `canon.tag.delete` | `DELETE /api/v1/canons/{id}/tags/{tag_id}` | canon editor | write | permanent | Delete a tag. Notes lose it and are otherwise unchanged. |
+| `canon.tag.list` | `GET /api/v1/canons/{id}/tags` | canon reader | read |  | List a Canon's tags with how many research notes use each. |
+| `canon.tag.merge` | `POST /api/v1/canons/{id}/tags/{tag_id}/merge` | canon editor | write | permanent | Merge a tag into another: its notes carry the other tag, and it is deleted. |
+| `canon.tag.update` | `PATCH /api/v1/canons/{id}/tags/{tag_id}` | canon editor | write |  | Rename a tag or change its colour. Notes keep it. |
+| `canon.trash` | `POST /api/v1/canons/{id}/trash` | canon owner | write |  | Move a Canon to the trash. Owner only; nothing is deleted, but projects stop showing its entities until it is restored. |
+| `canon.unarchive` | `POST /api/v1/canons/{id}/unarchive` | canon owner | write |  | Bring an archived Canon back to the list. Owner only; does nothing when it is not archived. |
+| `canon.update` | `PATCH /api/v1/canons/{id}` | canon owner | write |  | Change a Canon's name, kind or description. Send only the fields to change. |
+
 #### `comment` (9)
 
 | Op | Request | Access | Scope | Notes | What it does |
@@ -558,58 +610,6 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 | `comment.reopen` | `POST /api/v1/projects/{id}/comments/{comment_id}/reopen` | project reviewer | write |  | Reopen a resolved thread. Same permission as resolving. |
 | `comment.resolve` | `POST /api/v1/projects/{id}/comments/{comment_id}/resolve` | project reviewer | write |  | Resolve a thread. An editor or the owner may resolve any thread; a reviewer only their own. |
 | `comment.update` | `PATCH /api/v1/projects/{id}/comments/{comment_id}` | project reviewer | write |  | Reword a comment. Only its author, and only within 15 minutes of writing it (of sharing it, for one that was written as private); after that, reply… |
-
-#### `compendium` (47)
-
-| Op | Request | Access | Scope | Notes | What it does |
-| --- | --- | --- | --- | --- | --- |
-| `compendium.archive` | `POST /api/v1/compendiums/{id}/archive` | compendium owner | write |  | Archive a Compendium: hidden from the default list, still fully readable and still used by its projects. |
-| `compendium.attachment.delete` | `DELETE /api/v1/compendiums/{id}/attachments/{att_id}` | compendium editor | write | permanent | Delete an attachment and its file. Refused while documents or notes still link to it, unless force is set. |
-| `compendium.attachment.download` | `GET /api/v1/compendiums/{id}/attachments/{att_id}/download` | compendium reader | read |  | Download an attachment's bytes (the CLI: --output FILE). |
-| `compendium.attachment.get` | `GET /api/v1/compendiums/{id}/attachments/{att_id}` | compendium reader | read |  | Get one attachment's details (not its bytes: see download, or the url). |
-| `compendium.attachment.list` | `GET /api/v1/compendiums/{id}/attachments` | compendium reader | read |  | List a Compendium's attachments, newest first. |
-| `compendium.attachment.refs` | `GET /api/v1/compendiums/{id}/attachments/{att_id}/refs` | compendium reader | read |  | Where an attachment is used: the documents and notes whose Markdown links to it. |
-| `compendium.attachment.update` | `PATCH /api/v1/compendiums/{id}/attachments/{att_id}` | compendium editor | write |  | Change an attachment's alt text or display name. |
-| `compendium.attachment.upload` | `POST /api/v1/compendiums/{id}/attachments` | compendium editor | write | no dry run, body is the file, 201 on success | Upload a file to a Compendium. The request body is the file itself (the CLI: --file @path); the name and alt text are query parameters. |
-| `compendium.attachment.usage` | `GET /api/v1/compendiums/{id}/attachment-usage` | compendium reader | read |  | Storage in use by a Compendium, by you, and its limits. |
-| `compendium.change.get` | `GET /api/v1/compendiums/{id}/changes/{change_id}` | compendium owner | read | browser session only | One recorded merge or split with its before-state: every entity that moved (its name and revision as they were), every entity merged away with its… |
-| `compendium.change.list` | `GET /api/v1/compendiums/{id}/changes` | compendium owner | read | browser session only | The merges and splits that moved entities into or out of this Compendium, newest first: when, by whom, the counts. |
-| `compendium.create` | `POST /api/v1/compendiums` | instance writer | write | 201 on success | Create a Compendium: the shared Compendium (entities, and later research and a timeline) for one story world or subject. |
-| `compendium.export` | `POST /api/v1/compendiums/{id}/export` | compendium editor | write |  | Export a Compendium as a Markdown bundle (a zip): one file per entity with front matter (name, kind, aliases, summary, custom fields, relationships)… |
-| `compendium.get` | `GET /api/v1/compendiums/{id}` | compendium reader | read |  | Get one Compendium with what depends on it: the projects that use it (named only when the caller can open them), the Compendiums it references and… |
-| `compendium.list` | `GET /api/v1/compendiums` | any signed-in caller | read |  | List the Compendiums the caller is a member of, most recently changed first. |
-| `compendium.member.add` | `POST /api/v1/compendiums/{id}/members` | compendium owner | admin | no dry run, 201 on success | Give a person access to a Compendium, as an editor or a reader. |
-| `compendium.member.list` | `GET /api/v1/compendiums/{id}/members` | compendium owner | read |  | List who can open a Compendium and their roles. Owner only. |
-| `compendium.member.remove` | `DELETE /api/v1/compendiums/{id}/members` | compendium owner | admin |  | Take a person off a Compendium. Their project memberships are untouched, and so is anything they wrote. |
-| `compendium.member.update` | `PATCH /api/v1/compendiums/{id}/members` | compendium owner | admin |  | Change a member's role (editor or reader). The owner's role cannot change. |
-| `compendium.merge` | `POST /api/v1/compendiums/{id}/merge` | compendium owner | write | browser session only, permanent | Move this Compendium's entities (all of them, or entity_ids) into another, in one transaction, keeping their ids: aliases, mentions, links, overrides… |
-| `compendium.merge.preview` | `POST /api/v1/compendiums/{id}/merge/preview` | compendium owner | read | browser session only | Preview merging this Compendium (the source) into another (into_id), or moving some of its entities there (entity_ids): which entities move, which… |
-| `compendium.primary.preview` | `POST /api/v1/projects/{id}/compendium/primary/preview` | project owner | read | browser session only | Preview changing a project's primary Compendium: the entities that enter and leave the project, its overrides that become dormant, the mention index… |
-| `compendium.primary.set` | `PUT /api/v1/projects/{id}/compendium/primary` | project owner | write | browser session only | Set or clear a project's primary Compendium (compendium_id empty clears it) with the preview's fingerprint. |
-| `compendium.purge` | `DELETE /api/v1/compendiums/{id}` | compendium owner | write | permanent | Permanently delete a Compendium with its entities, aliases, relationships, field definitions, overrides, links, references and recorded exports. |
-| `compendium.ref.add` | `POST /api/v1/compendiums/{id}/refs` | compendium owner | write |  | Reference another Compendium from this one, read-only (a shared cosmology, a common history, a house style). |
-| `compendium.ref.remove` | `DELETE /api/v1/compendiums/{id}/refs` | compendium owner | write |  | Stop referencing another Compendium. Owner of this Compendium. |
-| `compendium.research.board` | `GET /api/v1/compendiums/{id}/research-board` | compendium reader | read |  | The research board as data: columns by status or by tag, and the notes in each. |
-| `compendium.research.create` | `POST /api/v1/compendiums/{id}/research` | compendium editor | write | 201 on success | Create a research note, a clipping or a folder in a Compendium. |
-| `compendium.research.get` | `GET /api/v1/compendiums/{id}/research/{note_id}` | compendium reader | read |  | Get one research note with its body. |
-| `compendium.research.list` | `GET /api/v1/compendiums/{id}/research` | compendium reader | read |  | List a Compendium's research notes, clippings and folders as a flat tree with reading order. |
-| `compendium.research.move` | `POST /api/v1/compendiums/{id}/research/{note_id}/move` | compendium editor | write |  | Move a research note to another folder or position. |
-| `compendium.research.restore` | `POST /api/v1/compendiums/{id}/research/{note_id}/restore` | compendium editor | write |  | Restore a trashed note and what was trashed with it. |
-| `compendium.research.trash` | `POST /api/v1/compendiums/{id}/research/{note_id}/trash` | compendium editor | write |  | Move a note, and a folder's contents, to the trash. |
-| `compendium.research.update` | `PATCH /api/v1/compendiums/{id}/research/{note_id}` | compendium editor | write |  | Save a research note. Send the revision you last saw; a stale revision is a 409. |
-| `compendium.restore` | `POST /api/v1/compendiums/{id}/restore` | compendium owner | write |  | Take a Compendium out of the trash. Owner only; restoring a live Compendium does nothing. |
-| `compendium.scratch.get` | `GET /api/v1/compendiums/{id}/scratchpad` | compendium reader | read | browser session only | Read your private scratchpad for this Compendium. It is yours alone: nobody else, an administrator included, can read it through Scríobh, and an API… |
-| `compendium.scratch.set` | `PUT /api/v1/compendiums/{id}/scratchpad` | compendium reader | write | browser session only | Save your private scratchpad for this Compendium. Send the revision you last saw; a stale revision is a 409. |
-| `compendium.split` | `POST /api/v1/compendiums/{id}/split` | compendium owner | write | browser session only, permanent, 201 on success | Move the chosen entities (entity_ids) of this Compendium into a new Compendium named name, owned by the caller, in one transaction, keeping their ids. |
-| `compendium.split.preview` | `POST /api/v1/compendiums/{id}/split/preview` | compendium owner | read | browser session only | Preview moving the chosen entities (entity_ids) of this Compendium into a new one named name: the plan compendium.merge.preview gives for a merge… |
-| `compendium.tag.create` | `POST /api/v1/compendiums/{id}/tags` | compendium editor | write | 201 on success | Create a tag. Tags are also created when a note is saved with a new name. |
-| `compendium.tag.delete` | `DELETE /api/v1/compendiums/{id}/tags/{tag_id}` | compendium editor | write | permanent | Delete a tag. Notes lose it and are otherwise unchanged. |
-| `compendium.tag.list` | `GET /api/v1/compendiums/{id}/tags` | compendium reader | read |  | List a Compendium's tags with how many research notes use each. |
-| `compendium.tag.merge` | `POST /api/v1/compendiums/{id}/tags/{tag_id}/merge` | compendium editor | write | permanent | Merge a tag into another: its notes carry the other tag, and it is deleted. |
-| `compendium.tag.update` | `PATCH /api/v1/compendiums/{id}/tags/{tag_id}` | compendium editor | write |  | Rename a tag or change its colour. Notes keep it. |
-| `compendium.trash` | `POST /api/v1/compendiums/{id}/trash` | compendium owner | write |  | Move a Compendium to the trash. Owner only; nothing is deleted, but projects stop showing its entities until it is restored. |
-| `compendium.unarchive` | `POST /api/v1/compendiums/{id}/unarchive` | compendium owner | write |  | Bring an archived Compendium back to the list. Owner only; does nothing when it is not archived. |
-| `compendium.update` | `PATCH /api/v1/compendiums/{id}` | compendium owner | write |  | Change a Compendium's name, kind or description. Send only the fields to change. |
 
 #### `compile` (8)
 
@@ -670,24 +670,24 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 
 | Op | Request | Access | Scope | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `entity.alias.add` | `POST /api/v1/entities/{id}/aliases` | compendium editor | write | 201 on success | Add an alias (a nickname, a title, a former name) to an entity. |
-| `entity.alias.remove` | `DELETE /api/v1/entities/{id}/aliases` | compendium editor | write | permanent | Remove one alias from an entity, by the alias id entity.get lists. |
-| `entity.appears_in` | `GET /api/v1/entities/{id}/appears-in` | compendium reader | read |  | Which books mention this entity: for each project the caller can open, how many documents and mentions, and the first appearance. |
-| `entity.create` | `POST /api/v1/compendiums/{id}/entities` | compendium editor | write | 201 on success | Create an entity (character, place, item, org or concept) in a Compendium, with a summary, a Markdown body, typed custom fields and aliases. |
-| `entity.field.list` | `GET /api/v1/compendiums/{id}/entity-fields` | compendium reader | read |  | List a Compendium's custom entity fields, by kind: key, label, type (text, number, date or choice) and the choices of a choice field. |
-| `entity.field.remove` | `DELETE /api/v1/compendiums/{id}/entity-fields` | compendium editor | write | permanent | Remove a custom field definition. Refused while entities or project overrides hold a value for it, unless drop_values is set, which deletes those… |
-| `entity.field.set` | `PUT /api/v1/compendiums/{id}/entity-fields` | compendium editor | write |  | Define a custom field for one kind of entity, or change an existing one's label and choices (its type is fixed once defined). |
-| `entity.first_appearance` | `GET /api/v1/projects/{id}/first-appearance` | project reader | read |  | The first document, in reading order, that mentions an entity, per project (a Compendium is shared, so first appearance is a fact about one book). |
-| `entity.get` | `GET /api/v1/entities/{id}` | compendium reader | read |  | Get one entity sheet with its aliases, custom fields and relationships. |
-| `entity.list` | `GET /api/v1/compendiums/{id}/entities` | compendium reader | read |  | List a Compendium's entities in sort order, a page at a time, without bodies. |
-| `entity.merge` | `POST /api/v1/entities/{id}/merge` | compendium editor | write | permanent | Merge this entity (the source) into another of the same kind in the same Compendium (into_id). |
-| `entity.referenced.list` | `GET /api/v1/compendiums/{id}/referenced-entities` | compendium reader | read |  | The entities of the Compendiums this one references, read-only, in sort order, a page at a time. |
-| `entity.relation.add` | `POST /api/v1/entities/{id}/relations` | compendium editor | write | 201 on success | Relate this entity to another in the same Compendium with a typed edge (family, ally, rival, mentor, romantic, member or custom) and a label that… |
-| `entity.relation.list` | `GET /api/v1/entities/{id}/relations` | compendium reader | read |  | List an entity's relationships with live entities, as they read from this entity: direction out, in or both, and the label for that side. |
-| `entity.relation.remove` | `DELETE /api/v1/entities/{id}/relations` | compendium editor | write | permanent | Remove a relationship that touches this entity, by the relation id entity.relation.list gives. |
-| `entity.restore` | `POST /api/v1/entities/{id}/restore` | compendium editor | write |  | Take an entity out of the trash. Refused with a 409 naming the other entity if its name or an alias has been used since. |
-| `entity.trash` | `POST /api/v1/entities/{id}/trash` | compendium editor | write |  | Move an entity to the trash: it leaves lists, search, projects and the mirror, and its name and aliases are free to reuse. |
-| `entity.update` | `PATCH /api/v1/entities/{id}` | compendium editor | write |  | Change an entity's name, sort name, summary, body, colour or custom field values. |
+| `entity.alias.add` | `POST /api/v1/entities/{id}/aliases` | canon editor | write | 201 on success | Add an alias (a nickname, a title, a former name) to an entity. |
+| `entity.alias.remove` | `DELETE /api/v1/entities/{id}/aliases` | canon editor | write | permanent | Remove one alias from an entity, by the alias id entity.get lists. |
+| `entity.appears_in` | `GET /api/v1/entities/{id}/appears-in` | canon reader | read |  | Which books mention this entity: for each project the caller can open, how many documents and mentions, and the first appearance. |
+| `entity.create` | `POST /api/v1/canons/{id}/entities` | canon editor | write | 201 on success | Create an entity (character, place, item, org or concept) in a Canon, with a summary, a Markdown body, typed custom fields and aliases. |
+| `entity.field.list` | `GET /api/v1/canons/{id}/entity-fields` | canon reader | read |  | List a Canon's custom entity fields, by kind: key, label, type (text, number, date or choice) and the choices of a choice field. |
+| `entity.field.remove` | `DELETE /api/v1/canons/{id}/entity-fields` | canon editor | write | permanent | Remove a custom field definition. Refused while entities or project overrides hold a value for it, unless drop_values is set, which deletes those… |
+| `entity.field.set` | `PUT /api/v1/canons/{id}/entity-fields` | canon editor | write |  | Define a custom field for one kind of entity, or change an existing one's label and choices (its type is fixed once defined). |
+| `entity.first_appearance` | `GET /api/v1/projects/{id}/first-appearance` | project reader | read |  | The first document, in reading order, that mentions an entity, per project (a Canon is shared, so first appearance is a fact about one book). |
+| `entity.get` | `GET /api/v1/entities/{id}` | canon reader | read |  | Get one entity sheet with its aliases, custom fields and relationships. |
+| `entity.list` | `GET /api/v1/canons/{id}/entities` | canon reader | read |  | List a Canon's entities in sort order, a page at a time, without bodies. |
+| `entity.merge` | `POST /api/v1/entities/{id}/merge` | canon editor | write | permanent | Merge this entity (the source) into another of the same kind in the same Canon (into_id). |
+| `entity.referenced.list` | `GET /api/v1/canons/{id}/referenced-entities` | canon reader | read |  | The entities of the Canons this one references, read-only, in sort order, a page at a time. |
+| `entity.relation.add` | `POST /api/v1/entities/{id}/relations` | canon editor | write | 201 on success | Relate this entity to another in the same Canon with a typed edge (family, ally, rival, mentor, romantic, member or custom) and a label that reads… |
+| `entity.relation.list` | `GET /api/v1/entities/{id}/relations` | canon reader | read |  | List an entity's relationships with live entities, as they read from this entity: direction out, in or both, and the label for that side. |
+| `entity.relation.remove` | `DELETE /api/v1/entities/{id}/relations` | canon editor | write | permanent | Remove a relationship that touches this entity, by the relation id entity.relation.list gives. |
+| `entity.restore` | `POST /api/v1/entities/{id}/restore` | canon editor | write |  | Take an entity out of the trash. Refused with a 409 naming the other entity if its name or an alias has been used since. |
+| `entity.trash` | `POST /api/v1/entities/{id}/trash` | canon editor | write |  | Move an entity to the trash: it leaves lists, search, projects and the mirror, and its name and aliases are free to reuse. |
+| `entity.update` | `PATCH /api/v1/entities/{id}` | canon editor | write |  | Change an entity's name, sort name, summary, body, colour or custom field values. |
 
 #### `export` (5)
 
@@ -767,7 +767,7 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 
 | Op | Request | Access | Scope | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `key.create` | `POST /api/v1/keys` | instance writer | admin | no dry run, 201 on success | Create an API key for yourself, with a scope and an optional restriction to one project (and that project's primary compendium) or to one compendium. |
+| `key.create` | `POST /api/v1/keys` | instance writer | admin | no dry run, 201 on success | Create an API key for yourself, with a scope and an optional restriction to one project (and that project's primary canon) or to one canon. |
 | `key.list` | `GET /api/v1/keys` | instance writer | admin |  | List your API keys, newest first, with their scope, restriction, last use and expiry. |
 | `key.revoke` | `POST /api/v1/keys/{id}/revoke` | instance writer | admin |  | Revoke one of your API keys now, and every key it created. Revoking twice is fine. |
 
@@ -807,8 +807,8 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 
 | Op | Request | Access | Scope | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `mirror.compendium.rebuild` | `POST /api/v1/compendiums/{id}/mirror/rebuild` | compendium editor | write | no dry run | Rewrite a standalone Compendium's Markdown mirror now, comparing every file with what is on disk and repairing any that differ. |
-| `mirror.compendium.status` | `GET /api/v1/compendiums/{id}/mirror` | compendium reader | read |  | How a Compendium's own Markdown mirror stands (see mirror.status). |
+| `mirror.canon.rebuild` | `POST /api/v1/canons/{id}/mirror/rebuild` | canon editor | write | no dry run | Rewrite a standalone Canon's Markdown mirror now, comparing every file with what is on disk and repairing any that differ. |
+| `mirror.canon.status` | `GET /api/v1/canons/{id}/mirror` | canon reader | read |  | How a Canon's own Markdown mirror stands (see mirror.status). |
 | `mirror.rebuild` | `POST /api/v1/projects/{id}/mirror/rebuild` | project editor | write | no dry run | Rewrite the project's Markdown mirror now, comparing every file with what is on disk and repairing any that differ. |
 | `mirror.status` | `GET /api/v1/projects/{id}/mirror` | project reader | read |  | How the project's Markdown mirror stands: whether a write is pending, when a file last changed, the last error, the file count, and a hash of the… |
 
@@ -871,11 +871,11 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 | `project.attachment.update` | `PATCH /api/v1/projects/{id}/attachments/{att_id}` | project editor | write |  | Change an attachment's alt text or display name. |
 | `project.attachment.upload` | `POST /api/v1/projects/{id}/attachments` | project editor | write | no dry run, body is the file, 201 on success | Upload a file to a project. The request body is the file itself (the CLI: --file @path); the name and alt text are query parameters. |
 | `project.attachment.usage` | `GET /api/v1/projects/{id}/attachment-usage` | project reader | read |  | Storage in use by a project, by you, and its limits. |
-| `project.compendium.create` | `POST /api/v1/projects/{id}/compendium` | project owner | write | 201 on success | Create a Compendium for a project and make it the project's primary, in one step. |
-| `project.compendium.get` | `GET /api/v1/projects/{id}/compendium` | project reader | read |  | A project's Compendium wiring: its primary Compendium and the whole Compendiums it references. |
-| `project.compendium.ref.add` | `POST /api/v1/projects/{id}/compendium/refs` | project owner | write |  | Reference a whole Compendium from a project, read-only: its entities appear in the project's resolved entities and in the mirror's compendium/… |
-| `project.compendium.ref.remove` | `DELETE /api/v1/projects/{id}/compendium/refs` | project owner | write |  | Stop referencing a Compendium from a project. Project owner. |
-| `project.compendium.set` | `PUT /api/v1/projects/{id}/compendium` | project owner | write |  | Set or clear a project's primary Compendium (compendium_id empty clears it). |
+| `project.canon.create` | `POST /api/v1/projects/{id}/canon` | project owner | write | 201 on success | Create a Canon for a project and make it the project's primary, in one step. |
+| `project.canon.get` | `GET /api/v1/projects/{id}/canon` | project reader | read |  | A project's Canon wiring: its primary Canon and the whole Canons it references. |
+| `project.canon.ref.add` | `POST /api/v1/projects/{id}/canon/refs` | project owner | write |  | Reference a whole Canon from a project, read-only: its entities appear in the project's resolved entities and in the mirror's canon/ folder, and… |
+| `project.canon.ref.remove` | `DELETE /api/v1/projects/{id}/canon/refs` | project owner | write |  | Stop referencing a Canon from a project. Project owner. Overrides the project made for its entities are kept, dormant. |
+| `project.canon.set` | `PUT /api/v1/projects/{id}/canon` | project owner | write |  | Set or clear a project's primary Canon (canon_id empty clears it). |
 | `project.cover` | `GET /api/v1/projects/{id}/cover` | project reader | read |  | The project's cover as an image. With a cover layout of its own (project.cover_layout.get) it is the front as a JPEG, at most 2560 px on the long… |
 | `project.cover_layout.check` | `POST /api/v1/projects/{id}/cover-layout/check` | project reader | read |  | Check the layout against a print trim and a printer's profile (kdp, ingram or generic): each picture's resolution, a wrap's measured spine against… |
 | `project.cover_layout.clear` | `DELETE /api/v1/projects/{id}/cover-layout` | project editor | write |  | Go back to the generated cover. The pictures stay as attachments until you delete them. |
@@ -883,19 +883,19 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 | `project.cover_layout.set` | `PUT /api/v1/projects/{id}/cover-layout` | project editor | write |  | Set the project's cover layout: the whole layout at once, with the revision you read (0 when there is none yet; a stale revision is a conflict). |
 | `project.cover_layout.upload` | `POST /api/v1/projects/{id}/cover-layout/images` | project editor | write | no dry run, body is the file, 201 on success | Upload a cover picture. The request body is the picture itself (the CLI: --file @path); part says which part of the cover it is for: front, back or… |
 | `project.create` | `POST /api/v1/projects` | instance writer | write | 201 on success | Create a project. The caller becomes its owner. |
-| `project.entity.get` | `GET /api/v1/projects/{id}/entity` | project reader | read |  | One entity as the project sees it: the effective name, summary and fields, the Compendium's body, the override (with the Compendium's own values in… |
-| `project.entity.link.add` | `POST /api/v1/projects/{id}/entity-links` | project editor | write |  | Link one entity from a Compendium into this project, read-only (a cameo): it appears among the project's entities and in the mirror's compendium/… |
-| `project.entity.link.list` | `GET /api/v1/projects/{id}/entity-links` | project reader | read |  | List the single entities this project links from Compendiums it does not otherwise use (cameos). |
+| `project.entity.get` | `GET /api/v1/projects/{id}/entity` | project reader | read |  | One entity as the project sees it: the effective name, summary and fields, the Canon's body, the override (with the Canon's own values in base), and… |
+| `project.entity.link.add` | `POST /api/v1/projects/{id}/entity-links` | project editor | write |  | Link one entity from a Canon into this project, read-only (a cameo): it appears among the project's entities and in the mirror's canon/ folder. |
+| `project.entity.link.list` | `GET /api/v1/projects/{id}/entity-links` | project reader | read |  | List the single entities this project links from Canons it does not otherwise use (cameos). |
 | `project.entity.link.remove` | `DELETE /api/v1/projects/{id}/entity-links` | project editor | write |  | Remove a linked entity from the project. Its override, if any, is kept, dormant. |
-| `project.entity.list` | `GET /api/v1/projects/{id}/entities` | project reader | read |  | The entities a project shows, as the project sees them: its primary Compendium's, those of Compendiums it references, and single linked entities… |
-| `project.entity.override.clear` | `DELETE /api/v1/projects/{id}/entity-overrides` | project editor | write | permanent | Remove this book's override of an entity, so it shows the Compendium's record again. |
+| `project.entity.list` | `GET /api/v1/projects/{id}/entities` | project reader | read |  | The entities a project shows, as the project sees them: its primary Canon's, those of Canons it references, and single linked entities, each with the… |
+| `project.entity.override.clear` | `DELETE /api/v1/projects/{id}/entity-overrides` | project editor | write | permanent | Remove this book's override of an entity, so it shows the Canon's record again. |
 | `project.entity.override.set` | `PUT /api/v1/projects/{id}/entity-overrides` | project editor | write |  | Override a shared entity for this book only: a different name or summary, different values for custom fields, private notes. |
 | `project.get` | `GET /api/v1/projects/{id}` | project reader | read |  | Get one project the caller can open, with word and document counts and the caller's pin and last-opened state. |
 | `project.list` | `GET /api/v1/projects` | any signed-in caller | read |  | List the projects the caller can open: pinned first, then most recently opened by the caller, then most recently edited. |
 | `project.lock` | `POST /api/v1/projects/{id}/lock` | project reader | write | browser session only, no dry run | Lock the project again in this browser session, now. Any member, browser session only. |
 | `project.member.add` | `POST /api/v1/projects/{id}/members` | project owner | admin | no dry run, 201 on success | Add a person to a project as an editor, a reviewer or a reader. |
-| `project.member.list` | `GET /api/v1/projects/{id}/members` | project owner | read |  | List who is on a project and their roles. Owner only. When the project has a primary Compendium and the caller is a member of it, each person's role… |
-| `project.member.remove` | `DELETE /api/v1/projects/{id}/members` | project owner | admin |  | Take a person off a project. Their Compendium access is separate and stays: the result says whether they remain on the project's primary Compendium… |
+| `project.member.list` | `GET /api/v1/projects/{id}/members` | project owner | read |  | List who is on a project and their roles. Owner only. When the project has a primary Canon and the caller is a member of it, each person's role on… |
+| `project.member.remove` | `DELETE /api/v1/projects/{id}/members` | project owner | admin |  | Take a person off a project. Their Canon access is separate and stays: the result says whether they remain on the project's primary Canon, and… |
 | `project.member.update` | `PATCH /api/v1/projects/{id}/members` | project owner | admin |  | Change a member's role on the project (editor, reviewer or reader). |
 | `project.open` | `POST /api/v1/projects/{id}/open` | project reader | write |  | Record that the caller opened the project, and optionally which document they are in, so the library can offer Continue where I left off. |
 | `project.passphrase.clear` | `DELETE /api/v1/projects/{id}/passphrase` | project owner | write | browser session only, no dry run | Remove the project's passphrase. Project owner, browser session only; current must be given. |
@@ -968,17 +968,17 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 | --- | --- | --- | --- | --- | --- |
 | `scene.entities` | `GET /api/v1/docs/{id}/scene-entities` | project reader | read |  | The "in this scene" sidebar: the entities a document mentions, plus its point of view and location, each with kind, summary (the book's override… |
 | `scene.link_entities` | `POST /api/v1/projects/{id}/scenes/link-entities` | project owner | write |  | Turn the free-text point of view and location of this project's scenes into entity references: each distinct value is matched, exactly and ignoring… |
-| `scene.set_location` | `PUT /api/v1/docs/{id}/location` | project editor | write |  | Set where a scene happens to an entity of the Compendium (usually a place), by id, name or alias among the entities the caller may read (empty clears… |
-| `scene.set_pov` | `PUT /api/v1/docs/{id}/pov` | project editor | write |  | Set a scene's point of view to a character of the Compendium, by id, name or alias among the entities the caller may read (empty clears the link and… |
+| `scene.set_location` | `PUT /api/v1/docs/{id}/location` | project editor | write |  | Set where a scene happens to an entity of the Canon (usually a place), by id, name or alias among the entities the caller may read (empty clears the… |
+| `scene.set_pov` | `PUT /api/v1/docs/{id}/pov` | project editor | write |  | Set a scene's point of view to a character of the Canon, by id, name or alias among the entities the caller may read (empty clears the link and keeps… |
 
 #### `search` (12)
 
 | Op | Request | Access | Scope | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `search.compendium` | `GET /api/v1/compendiums/{id}/search` | compendium reader | read |  | Search a Compendium's entities: names, aliases, summaries and bodies, best matches first (a name or alias match outranks a body match). |
-| `search.compendium_research` | `GET /api/v1/compendiums/{id}/search/research` | compendium reader | read |  | Search a Compendium's research notes and clippings, paged. Needs membership of the Compendium. |
+| `search.canon` | `GET /api/v1/canons/{id}/search` | canon reader | read |  | Search a Canon's entities: names, aliases, summaries and bodies, best matches first (a name or alias match outranks a body match). |
+| `search.canon_research` | `GET /api/v1/canons/{id}/search/research` | canon reader | read |  | Search a Canon's research notes and clippings, paged. Needs membership of the Canon. |
 | `search.query` | `GET /api/v1/projects/{id}/search` | project reader | read |  | Search a project's documents: titles, synopses and text, best matches first. |
-| `search.research` | `GET /api/v1/projects/{id}/search/research` | project reader | read |  | Search a project's own research notes and clippings (not the manuscript, and never a Compendium's research). |
+| `search.research` | `GET /api/v1/projects/{id}/search/research` | project reader | read |  | Search a project's own research notes and clippings (not the manuscript, and never a Canon's research). |
 | `search.semantic` | `GET /api/v1/projects/{id}/search/semantic` | project editor | read | no dry run | Search a project by meaning: the chunks of the manuscript's chosen wording whose embedding is closest to the question, with document, position, score… |
 | `search.semantic.disable` | `POST /api/v1/projects/{id}/search/semantic/disable` | project owner | write | browser session only | Owner, browser sessions only. Stop indexing and refuse semantic searches. |
 | `search.semantic.enable` | `POST /api/v1/projects/{id}/search/semantic/enable` | project owner | write | browser session only | Owner, browser sessions only: an API key cannot change what leaves the server. |
@@ -1075,25 +1075,25 @@ How to read it. **Request** is the method and path. **Access** is who may call t
 | `suggestion.create` | `POST /api/v1/projects/{id}/suggestions` | project reviewer | write | 201 on success | Propose a change to a document's text: up to 50 changes, each a range (offsets at base_revision, or a quote with the words around it) and the text to… |
 | `suggestion.get` | `GET /api/v1/projects/{id}/suggestions/{suggestion_id}` | project reviewer | read |  | One suggestion with its changes. |
 | `suggestion.list` | `GET /api/v1/projects/{id}/suggestions` | project reviewer | read |  | List suggestions, newest first: all of the project's, or one document's. |
-| `suggestion.reject` | `POST /api/v1/projects/{id}/suggestions/{suggestion_id}/reject` | project editor | write |  | Reject an open suggestion. The text is not touched. The author is notified. |
+| `suggestion.reject` | `POST /api/v1/projects/{id}/suggestions/{suggestion_id}/reject` | project editor | write |  | Dismiss an open suggestion (its status becomes rejected). The text is not touched. |
 | `suggestion.withdraw` | `POST /api/v1/projects/{id}/suggestions/{suggestion_id}/withdraw` | project reviewer | write |  | Take back your own open suggestion. |
 
 #### `timeline` (13)
 
 | Op | Request | Access | Scope | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `timeline.canon.check` | `GET /api/v1/canons/{id}/timeline/check` | canon reader | read |  | The event-only checks for a Canon's own timeline (a place conflict, an event before a birth or after a death), without any book's scenes. |
 | `timeline.check` | `GET /api/v1/projects/{id}/timeline/check` | project reader | read |  | Find contradictions in a book's timeline by fixed rules: one person at two places at once, an event before a person's `born` date or after their… |
-| `timeline.compendium.check` | `GET /api/v1/compendiums/{id}/timeline/check` | compendium reader | read |  | The event-only checks for a Compendium's own timeline (a place conflict, an event before a birth or after a death), without any book's scenes. |
-| `timeline.event.create` | `POST /api/v1/compendiums/{id}/timeline/events` | compendium editor | write | 201 on success | Add an event to a Compendium's timeline: a title, an optional story date (YYYY, YYYY-MM, YYYY-MM-DD or with a time; partial dates are fine) and end… |
-| `timeline.event.delete` | `DELETE /api/v1/timeline/events/{id}` | compendium editor | write |  | Move an event to the trash. Its people, place and scene links are kept, so timeline.event.restore brings it back exactly. |
-| `timeline.event.get` | `GET /api/v1/timeline/events/{id}` | compendium reader | read |  | One event with its people, place and the scenes that tell it (only those in projects the caller can open). |
-| `timeline.event.list` | `GET /api/v1/compendiums/{id}/timeline/events` | compendium reader | read |  | A Compendium's timeline in story order (dated events by start then end, undated last, ties by title), paged. |
-| `timeline.event.restore` | `POST /api/v1/timeline/events/{id}/restore` | compendium editor | write |  | Bring a trashed event back. Does nothing if it is not in the trash. |
-| `timeline.event.update` | `PATCH /api/v1/timeline/events/{id}` | compendium editor | write |  | Change an event. Only what is sent changes; participants, when sent, replace the whole list. |
+| `timeline.event.create` | `POST /api/v1/canons/{id}/timeline/events` | canon editor | write | 201 on success | Add an event to a Canon's timeline: a title, an optional story date (YYYY, YYYY-MM, YYYY-MM-DD or with a time; partial dates are fine) and end, a… |
+| `timeline.event.delete` | `DELETE /api/v1/timeline/events/{id}` | canon editor | write |  | Move an event to the trash. Its people, place and scene links are kept, so timeline.event.restore brings it back exactly. |
+| `timeline.event.get` | `GET /api/v1/timeline/events/{id}` | canon reader | read |  | One event with its people, place and the scenes that tell it (only those in projects the caller can open). |
+| `timeline.event.list` | `GET /api/v1/canons/{id}/timeline/events` | canon reader | read |  | A Canon's timeline in story order (dated events by start then end, undated last, ties by title), paged. |
+| `timeline.event.restore` | `POST /api/v1/timeline/events/{id}/restore` | canon editor | write |  | Bring a trashed event back. Does nothing if it is not in the trash. |
+| `timeline.event.update` | `PATCH /api/v1/timeline/events/{id}` | canon editor | write |  | Change an event. Only what is sent changes; participants, when sent, replace the whole list. |
 | `timeline.order.get` | `GET /api/v1/projects/{id}/timeline/order` | project reader | read |  | The order this book tells its events in: derived from where its scenes sit unless the book set its own. |
 | `timeline.order.set` | `PUT /api/v1/projects/{id}/timeline/order` | project editor | write |  | Set this book's own order of events (event_ids, first told first; events not named follow in their derived order), or reset it to the order the… |
-| `timeline.project.view` | `GET /api/v1/projects/{id}/timeline` | project reader | read |  | A book's timeline: the events of the Compendiums the caller can read that the book draws on, and the dated scenes no event covers, merged in story… |
-| `timeline.scene.link` | `POST /api/v1/docs/{id}/timeline-events` | project editor | write |  | Say that this scene tells an event. The event must be readable by the caller and belong to a Compendium the scene's book uses. |
+| `timeline.project.view` | `GET /api/v1/projects/{id}/timeline` | project reader | read |  | A book's timeline: the events of the Canons the caller can read that the book draws on, and the dated scenes no event covers, merged in story order… |
+| `timeline.scene.link` | `POST /api/v1/docs/{id}/timeline-events` | project editor | write |  | Say that this scene tells an event. The event must be readable by the caller and belong to a Canon the scene's book uses. |
 | `timeline.scene.unlink` | `DELETE /api/v1/docs/{id}/timeline-events` | project editor | write |  | Say that this scene no longer tells an event. Does nothing if it did not. |
 
 #### `webhook` (9)

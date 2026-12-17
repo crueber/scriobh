@@ -1,6 +1,6 @@
 {{define "where-project"}}{{with .}}
 <section id="where" class="where" aria-labelledby="h-where"{{if .Indexing}} data-indexing="1"{{end}}>
-  <h2 id="h-where">Where this appears</h2>
+  <h2 id="h-where">Appears in</h2>
   {{if .Failed}}<p class="fine">This could not be read just now. Reload the page to try again.</p>
   {{else if not .Rows}}<p class="fine">{{if .Indexing}}Still looking through the book for this name. This fills in within a moment.{{else}}No document in this book names it yet. A name or alias written in the text, or a [[link]] to it, counts.{{end}}</p>
   {{else}}
@@ -22,7 +22,7 @@
 <section id="where" class="where" aria-labelledby="h-where"{{if or .Indexing (and (not .Books) (not .Hidden) (not .Failed))}} data-indexing="1"{{end}}>
   <h2 id="h-where"{{if .Compact}} class="sr-only"{{end}}>Where this appears</h2>
   {{if .Failed}}<p class="fine">This could not be read just now. Reload the page to try again.</p>
-  {{else if and (not .Books) (not .Hidden)}}<p class="fine">{{if .Indexing}}Still looking through the books for this name. This fills in within a moment.{{else}}No book names it yet. A book that uses this Compendium shows it here once a name, an alias or a [[link]] in its text matches.{{end}}</p>
+  {{else if and (not .Books) (not .Hidden)}}<p class="fine">{{if .Indexing}}Still looking through the books for this name. This fills in within a moment.{{else}}No book names it yet. A book that uses this Canon shows it here once a name, an alias or a [[link]] in its text matches.{{end}}</p>
   {{else}}
   {{if .Books}}<p class="sub">Named in {{num .Documents}} {{plural .Documents "document" "documents"}} of {{len .Books}} {{plural (len .Books) "book" "books"}} you can open.{{if .Indexing}} The counts may be a little behind.{{end}}</p>
   <ul class="where-list">{{range .Books}}

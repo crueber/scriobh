@@ -9,8 +9,8 @@ import (
 )
 
 // Focus mode (UX-FIXES batch B, card 2): the cookie scriobh_focus=1 is drawn as the focus-mode class on the body before the page is
-// painted, so going to another chapter stays in it; any other value is not. The header has the Focus button (hidden until the script
-// wires it) and the Leave focus control, which is shown only in focus mode.
+// painted, so going to another chapter stays in it; any other value is not. The bar has no Focus button since Instrument I2 (F-066);
+// the Leave focus control is shown only in focus mode.
 func TestFocusModeIsDrawnFromTheCookie(t *testing.T) {
 	e := newWriteEnv(t)
 	get := func(cookie string) string {
@@ -34,9 +34,9 @@ func TestFocusModeIsDrawnFromTheCookie(t *testing.T) {
 		t.Error("an unknown focus cookie turned focus mode on")
 	}
 	html := get("")
-	focus := regexp.MustCompile(`<button[^>]*id="focus-open"[^>]*>`).FindString(html)
-	if focus == "" || !strings.Contains(focus, `aria-label="Focus"`) || !strings.Contains(focus, "hidden") {
-		t.Errorf("the writing header has no hidden labelled Focus button (id focus-open): %q", focus)
+	// The page at rest is focus (Instrument I2, F-066): the bar has no Focus button; Alt+Shift+F, the palette and the menu reach it.
+	if strings.Contains(html, `id="focus-open"`) {
+		t.Error("the writing bar still has the Focus button (id focus-open)")
 	}
 	leave := regexp.MustCompile(`<button[^>]*id="focus-leave"[^>]*>`).FindString(html)
 	if leave == "" || !strings.Contains(leave, "Leave focus") {

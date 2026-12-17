@@ -1,21 +1,20 @@
-{{/* The Compendium tab of the writing view's inspector (F-1253 to F-1261): fragments of one panel, drawn by internal/server/lookupui.go.
+{{/* The Canon tab of the writing view's inspector (F-1253 to F-1261): fragments of one panel, drawn by internal/server/lookupui.go.
    The entry itself is the shared component of partials/entry.html. Nothing here carries a script or a style attribute; every
    word is the catalogue's. */}}
 
 {{define "lk-main"}}{{if eq .Mode "none"}}{{template "lk-none" .}}{{else if eq .Mode "closed"}}{{template "lk-closed" .}}{{else if eq .Mode "entry"}}{{template "lk-entry" .}}{{else if eq .Mode "new"}}{{template "lk-new" .}}{{else if eq .Mode "events"}}{{template "lk-events" .}}{{else if eq .Mode "notes"}}{{template "lk-notes" .}}{{else if eq .Mode "note"}}{{template "lk-note" .}}{{else if eq .Mode "newnote"}}{{template "lk-newnote" .}}{{else}}{{template "lk-list" .}}{{end}}{{end}}
 
-{{define "lk-none"}}{{template "lk-views" .}}<div class="lk-state" id="lk-none"><p class="lk-h" tabindex="-1">{{.T "lk.none"}}</p>
+{{define "lk-none"}}<div class="lk-state" id="lk-none"><p class="lk-h" tabindex="-1">{{.T "lk.none"}}</p>
   {{if .Owner}}<p class="fine">{{.T "lk.none_owner"}}</p><form hx-post="{{.Base}}/make" hx-target="#lk-main" hx-swap="innerHTML"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn solid" type="submit">{{.T "lk.make"}}</button></form>
   {{else}}<p class="fine">{{.T "lk.none_other"}}</p>{{end}}</div>{{end}}
 
-{{define "lk-closed"}}{{template "lk-views" .}}<div class="lk-state" id="lk-closed"><p class="lk-h" tabindex="-1">{{.T "lk.closed"}}</p><p class="fine">{{.T "lk.closed_why"}}</p></div>{{end}}
+{{define "lk-closed"}}<div class="lk-state" id="lk-closed"><p class="lk-h" tabindex="-1">{{.T "lk.closed"}}</p><p class="fine">{{.T "lk.closed_why"}}</p></div>{{end}}
 
 {{define "lk-list"}}<div class="lk-list">
-  {{if not .Sel}}{{template "lk-views" .}}{{end}}
   {{if .Notice}}<p class="lk-why" id="lk-notice">{{.Notice}}</p>{{end}}
   <form class="lk-search" role="search" aria-label="{{.T "lk.search"}}" hx-get="{{.Base}}" hx-target="#lk-rows" hx-swap="innerHTML" hx-trigger="input changed delay:200ms from:#lk-q, search from:#lk-q, change from:#lk-kind, submit">
     <input type="hidden" name="part" value="rows">{{if .Alias}}<input type="hidden" name="alias" value="{{.Sel}}">{{else if .Sel}}<input type="hidden" name="sel" value="{{.Sel}}">{{end}}
-    <label class="sr-only" for="lk-q">{{.T "lk.search"}}</label><input id="lk-q" type="search" name="q" value="{{.Q}}" placeholder="{{.T "lk.search"}}" autocomplete="off" spellcheck="false">
+    <label class="sr-only" for="lk-q">{{.T "lk.search"}}</label><input id="lk-q" type="search" name="q" value="{{if .Q}}{{.Q}}{{else if and .Sel (not .Alias)}}{{.Sel}}{{end}}" placeholder="{{.T "lk.search"}}" autocomplete="off" spellcheck="false">
     <label class="sr-only" for="lk-kind">{{.T "lk.kind_label"}}</label><select id="lk-kind" name="kind"><option value="">{{.T "lk.kind_all"}}</option>{{$k := .Kind}}{{range .Kinds}}<option value="{{.ID}}"{{if eq .ID $k}} selected{{end}}>{{.Plural}}</option>{{end}}</select>
   </form>
   <p id="lk-status" class="lk-status" role="status" aria-live="polite">{{.Status}}</p>
@@ -29,6 +28,7 @@
     </div>
     {{if .Alias}}<p class="fine">{{.T "lk.sel_pick"}}</p>{{end}}
   </section>{{end}}
+  {{if not .Sel}}<div id="lk-scene" class="lk-scenehead"></div>{{end}}
   <div id="lk-rows">{{template "lk-rows" .}}</div>
   {{if not .Sel}}<p class="lk-newline"><button type="button" class="btn quiet small" hx-get="{{.Base}}?new=" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{.T "lk.new_entry"}}</button></p>{{end}}
 </div>{{end}}
@@ -58,7 +58,7 @@
   <h3 class="lk-h" id="lk-new-h" tabindex="-1">{{.T "lk.new_h"}}</h3>
   {{if not .CanCreate}}<p class="fine" id="lk-new-why">{{.CreateWhy}}</p>
   {{else}}
-  <p class="fine">{{.T "lk.new_where" "name" .CompName}}</p>
+  <p class="fine">{{.T "lk.new_where" "name" .CanonName}}</p>
   {{if .Error}}<p class="field-error" role="alert" id="lk-new-err">{{.Error}}</p>{{end}}
   {{with .Existing}}<p class="lk-already"><button type="button" class="btn small" hx-get="{{$.Base}}?entity={{.ID}}" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{$.T "lk.open_named" "name" .Name}}</button></p>{{end}}
   <form class="lk-newform" hx-post="{{.Base}}/new" hx-target="#lk-main" hx-swap="innerHTML">
@@ -155,21 +155,32 @@
   <details class="en-sec" id="lk-sec-rel"><summary class="en-sum"><span class="en-h">{{.T "lk.rel_h"}} ({{len $e.Relations}})</span></summary>
     {{if $e.Relations}}<ul class="ent-list">{{range $e.Relations}}<li><span><strong>{{.Label}}</strong> {{.OtherName}}{{if .Notes}} <span class="fine">{{.Notes}}</span>{{end}}</span></li>{{end}}</ul>
     {{else}}<p class="fine">{{.T "lk.rel_none"}}</p>{{end}}
-    <p class="fine"><a href="{{$e.CompHref}}">{{.T "lk.rel_edit"}}</a></p></details>
-  <p class="lk-links"><a href="{{$e.CompHref}}">{{.T "lk.open_comp"}}</a> <a href="{{$e.Sheet}}">{{.T "lk.open_sheet"}}</a> <a href="{{$e.WhereHref}}">{{.T "lk.open_where"}}</a></p>
+    <p class="fine"><a href="{{$e.CanonHref}}">{{.T "lk.rel_edit"}}</a></p></details>
+  <p class="lk-links"><a href="{{$e.CanonHref}}">{{.T "lk.open_comp"}}</a> <a href="{{$e.Sheet}}">{{.T "lk.open_sheet"}}</a> <a href="{{$e.WhereHref}}">{{.T "lk.open_where"}}</a></p>
   {{if or $e.CanPOV $e.CanLoc}}<p class="lk-scene">{{if $e.CanPOV}}<button type="button" class="btn small" data-lk-scene="pov" data-entity="{{$e.ID}}">{{.T "lk.use_pov"}}</button>{{end}}{{if $e.CanLoc}}<button type="button" class="btn small" data-lk-scene="location" data-entity="{{$e.ID}}">{{.T "lk.use_loc"}}</button>{{end}}</p>{{end}}
 </div>{{end}}
 
 
-{{/* The other views of the panel (F-1262, F-1263): the events this scene tells, and the book's notes. */}}
-{{define "lk-views"}}<div class="lk-views" role="group" aria-label="{{.T "lk.views"}}">
-  <button type="button" class="btn small" aria-pressed="{{eq .View "entries"}}" hx-get="{{.Base}}" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{.T "lk.view_entries"}}</button>
-  <button type="button" class="btn small" aria-pressed="{{eq .View "events"}}" hx-get="{{.Base}}?view=events" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{.T "lk.view_scene"}}</button>
-  <button type="button" class="btn small" aria-pressed="{{eq .View "notes"}}" hx-get="{{.Base}}?view=notes" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{.T "lk.view_notes"}}</button>
-</div>{{end}}
+{{/* Edit mode's cast (F-1369): the scene's head, then each name of the Canon in the chapter as a compact entry (partials/entry.html), then the ones linked and not
+   named. js/edit.js draws the strips and opens an entry in place through ?entity=. Every word is the catalogue's. */}}
+{{define "lk-cast"}}{{if eq .Mode "none"}}{{template "lk-none" .}}{{else if eq .Mode "closed"}}{{template "lk-closed" .}}{{else}}{{$c := .Cast}}{{$p := .Page}}<div class="ecast" id="cast-body" data-doc="{{$c.DocID}}"{{if $c.Indexing}} data-indexing{{end}}><div id="lk-scene" class="lk-scenehead" hidden></div>
+  <div class="lh"><span class="caps">{{.T "edit.cast_h"}}</span></div>
+  <dl class="scene">
+    <dt class="caps">{{.T "edit.told_by"}}</dt><dd>{{if $c.Pov.Brief}}<b>{{$c.Pov.Brief.Name}}</b>{{else if $c.Pov.Text}}<b>{{$c.Pov.Text}}</b>{{else}}<span class="fine">{{.T "edit.not_set"}}</span>{{end}}</dd><dd class="a">{{if $c.CanEdit}}<button type="button" data-sc="pick" data-field="pov">{{.T "edit.change"}}<span class="sr-only"> {{.T "edit.told_by"}}</span></button>{{end}}</dd>
+    <dt class="caps">{{.T "edit.at"}}</dt><dd>{{if $c.Place.Brief}}<b>{{$c.Place.Brief.Name}}</b>{{else if $c.Place.Text}}<b>{{$c.Place.Text}}</b>{{else}}<span class="fine">{{.T "edit.not_set"}}</span>{{end}}</dd><dd class="a">{{if $c.CanEdit}}<button type="button" data-sc="pick" data-field="location">{{.T "edit.change"}}<span class="sr-only"> {{.T "edit.at"}}</span></button>{{end}}</dd>
+    <dt class="caps">{{.T "edit.when"}}</dt><dd>{{if $c.When}}<b>{{$c.When}}</b>{{else}}<span class="fine">{{.T "edit.not_set"}}</span>{{end}}</dd><dd class="a">{{if $c.CanEdit}}<button type="button" data-when>{{.T "edit.change"}}<span class="sr-only"> {{.T "edit.when"}}</span></button>{{end}}</dd>
+  </dl>
+  {{range $c.Named}}{{template "entry-compact" (dict "E" . "P" $p "Base" $.Base)}}{{end}}
+  {{if $c.Linked}}<div class="lh tight"><span class="caps">{{.T "edit.linked_h"}}</span></div>{{range $c.Linked}}{{template "entry-compact" (dict "E" . "P" $p "Base" $.Base)}}{{end}}{{end}}
+  {{if and (not $c.Named) (not $c.Linked)}}<p class="fine pad">{{if $c.Indexing}}{{.T "edit.indexing"}}{{else}}{{.T "edit.none_named"}}{{end}}</p>{{end}}
+  {{if $c.Left}}<p class="fine pad">{{.N "edit.left" $c.Left}}</p>{{end}}
+  {{if $c.Hidden}}<p class="fine pad">{{.T "edit.hidden"}}</p>{{end}}
+  <p class="foot"><button type="button" hx-get="{{.Base}}?q=" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{.T "edit.lookup"}}</button></p>
+</div>{{end}}{{end}}
 
+{{/* The scene's events (F-1262), reached from the scene head of the panel, and the book's notes (F-1263), which are the Notes word's quick notes. */}}
 {{define "lk-events"}}{{$sc := .Scene}}<div class="lk-view lk-events" id="lk-view" data-view="events">
-  {{template "lk-views" .}}
+  <div class="lk-bar"><button type="button" class="btn small quiet" id="lk-evback" hx-get="{{.Base}}" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{.T "lk.back_scene"}}</button></div>
   <h3 class="lk-h" id="lk-h" tabindex="-1">{{.T "lk.ev_h"}}</h3>
   <p class="fine lk-scenename">{{.T "lk.ev_scene" "title" $sc.DocTitle}}</p>
   <p id="lk-status" class="lk-status" role="status" aria-live="polite">{{.Status}}</p>
@@ -189,7 +200,7 @@
     <div id="lk-ev-hits" aria-live="polite">{{template "lk-ev-hits" .}}</div>
   </section>{{end}}
   {{if $sc.CanNew}}<details class="lk-evnew"><summary>{{.T "lk.ev_new"}}</summary>
-    <p class="fine">{{.T "lk.new_where" "name" $sc.CompName}}</p>
+    <p class="fine">{{.T "lk.new_where" "name" $sc.CanonName}}</p>
     <form class="lk-newform" hx-post="{{.Base}}/event-new" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]" hx-target="#lk-main" hx-swap="innerHTML">
       <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="doc" value="{{$sc.DocID}}">
       <div class="field"><label for="lkev-title">{{.T "lk.ev_title"}}</label><input id="lkev-title" type="text" name="title" maxlength="200" required autocomplete="off"></div>
@@ -207,7 +218,6 @@
   </li>{{end}}</ul>{{else}}<p class="lk-empty">{{.T "lk.ev_hits_none"}}</p>{{end}}{{end}}{{end}}
 
 {{define "lk-notes"}}{{$n := .Notes}}<div class="lk-view lk-notesview" id="lk-view" data-view="notes">
-  {{template "lk-views" .}}
   <h3 class="lk-h" id="lk-h" tabindex="-1">{{.T "lk.nt_h"}}</h3>
   <form class="lk-search" role="search" aria-label="{{.T "lk.nt_find"}}" hx-get="{{.Base}}" hx-target="#lk-nrows" hx-swap="innerHTML" hx-trigger="input changed delay:200ms from:#lk-nq, search from:#lk-nq, submit">
     <input type="hidden" name="view" value="notes"><input type="hidden" name="part" value="nrows">

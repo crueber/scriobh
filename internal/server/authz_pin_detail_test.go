@@ -6,13 +6,13 @@ import (
 	"testing"
 )
 
-// compendium.get names the projects that use a Compendium, to a person who can
-// open them. A pinned key reaches one project at most, and a Compendium-pinned
-// key none: it gets counts, never names (nor the names of other Compendiums).
+// canon.get names the projects that use a Canon, to a person who can
+// open them. A pinned key reaches one project at most, and a Canon-pinned
+// key none: it gets counts, never names (nor the names of other Canons).
 func TestPinnedKeysGetCountsNotNames(t *testing.T) {
 	pw := newPinWorld(t)
 	s := pw.s
-	if rec := s.do(pw.w, "POST", "/api/v1/compendiums/"+pw.oneID+"/refs", `{"target_id":"`+pw.twoID+`"}`); rec.Code >= 300 {
+	if rec := s.do(pw.w, "POST", "/api/v1/canons/"+pw.oneID+"/refs", `{"target_id":"`+pw.twoID+`"}`); rec.Code >= 300 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	type detail struct {
@@ -25,9 +25,9 @@ func TestPinnedKeysGetCountsNotNames(t *testing.T) {
 	}
 	read := func(key string) (detail, string) {
 		t.Helper()
-		var rec = s.doKey(key, "GET", "/api/v1/compendiums/"+pw.oneID, "")
+		var rec = s.doKey(key, "GET", "/api/v1/canons/"+pw.oneID, "")
 		if rec.Code != 200 {
-			t.Fatalf("compendium.get: %d %s", rec.Code, rec.Body)
+			t.Fatalf("canon.get: %d %s", rec.Code, rec.Body)
 		}
 		var d detail
 		_ = json.Unmarshal(rec.Body.Bytes(), &d)
@@ -35,11 +35,11 @@ func TestPinnedKeysGetCountsNotNames(t *testing.T) {
 	}
 	// The person sees both projects by name.
 	var mine detail
-	_ = json.Unmarshal(s.do(pw.w, "GET", "/api/v1/compendiums/"+pw.oneID, "").Body.Bytes(), &mine)
+	_ = json.Unmarshal(s.do(pw.w, "GET", "/api/v1/canons/"+pw.oneID, "").Body.Bytes(), &mine)
 	if len(mine.Item.Projects) != 2 || len(mine.Item.References) != 1 {
 		t.Fatalf("the person's own view: %+v", mine)
 	}
-	for who, key := range map[string]string{"compendium key": pw.readC, "compendium write key": pw.writeC, "project key": pw.readP, "project write key": pw.writeP} {
+	for who, key := range map[string]string{"canon key": pw.readC, "canon write key": pw.writeC, "project key": pw.readP, "project write key": pw.writeP} {
 		d, body := read(key)
 		if len(d.Item.Projects) != 0 || d.Item.HiddenProjects != 2 {
 			t.Errorf("%s: projects %v hidden %d: %s", who, d.Item.Projects, d.Item.HiddenProjects, body)
@@ -49,7 +49,7 @@ func TestPinnedKeysGetCountsNotNames(t *testing.T) {
 		}
 		for _, name := range []string{"Pinned Book", "Sibling Book", "Two", pw.proj, pw.other, pw.twoID} {
 			if strings.Contains(body, name) {
-				t.Errorf("%s: compendium.get names %q: %s", who, name, body)
+				t.Errorf("%s: canon.get names %q: %s", who, name, body)
 			}
 		}
 	}

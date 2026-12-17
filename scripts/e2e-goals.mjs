@@ -33,7 +33,12 @@ await kit.test("goals: the empty page invites a target, and the keyboard reaches
   ok(body.includes("No daily target yet"), "no invitation to set a daily target");
   ok(body.includes("never counts against you"), "the promise about cutting is missing");
   ok(!/\bmissed\b|\bbehind\b|\bfailed\b/i.test(body), "the page uses shaming words");
-  eq(await pg.locator(".ptabs a[aria-current=page]").innerText(), "Goals", "the current tab");
+  // Goals is in the book menu (the arrow beside the book's name), which marks it and itself
+  eq(await pg.locator(".ptabs a[aria-current=page]").count(), 0, "no section word is current on Goals");
+  eq(await pg.locator(".book-menu-btn").getAttribute("aria-current"), "true", "the book menu's arrow is marked");
+  await pg.locator(".book-menu-btn").click();
+  eq((await pg.locator("#book-menu .menu-item[aria-current=page]").innerText()).trim(), "Goals for this book", "the current item of the book menu");
+  await pg.keyboard.press("Escape");
   // Tab through the page until the daily field has focus.
   let found = false;
   for (let i = 0; i < 40 && !found; i++) {
@@ -56,7 +61,7 @@ await kit.test("goals: words added meet the target, the calendar says so in word
   await waitFor(async () => (await today.innerText()).includes("350 words added"), "today's words");
   const t = await today.innerText();
   ok(t.includes("Daily target of 300 met."), "target not marked met: " + t);
-  ok(/Streak\s*1 day/.test(t.replace(/\n/g, " ")), "streak: " + t);
+  ok(/streak\s*1 day/i.test(t.replace(/\n/g, " ")), "streak: " + t); // the label is set in capitals by the stylesheet, which innerText reads
   const cell = pg.locator("td.day.today");
   ok((await cell.getAttribute("class")).includes("hit"), "today's cell lacks the tick class");
   const label = await cell.locator(".sr-only").textContent();
@@ -67,8 +72,7 @@ await kit.test("goals: words added meet the target, the calendar says so in word
   await pg.reload();
   const t2 = await pg.locator("#today").innerText();
   ok(t2.includes("350 words added"), "a cut took words away from the day: " + t2);
-  ok(/Net change today: 40 words/.test(t2), "the net change is not shown: " + t2.split("\n").join(" "));
-  ok(t2.includes("never counts against the day"), "no calm note about cutting");
+  ok(!/net/i.test(t2), "net words are not on the Goals page (they are one quiet row in Studio, Data): " + t2.split("\n").join(" "));
   ok(t2.includes("Daily target of 300 met."), "a cut un-met the day");
 });
 
@@ -107,8 +111,8 @@ await kit.test("goals: at 390 px nothing scrolls sideways and More marks this pa
   const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, cell: document.querySelector("td.day").getBoundingClientRect().width }));
   ok(m.sw <= m.iw, `the page scrolls sideways: ${m.sw} > ${m.iw}`);
   ok(m.cell >= 30, "the calendar cells are too small: " + m.cell);
-  // Goals sits under More on a phone since the project pages grew past five tabs: the menu marks it as the current page.
-  eq((await page.locator(".menu-item[aria-current=page]").first().innerText()).trim(), "Goals", "the More menu's current item");
+  // Goals sits under More on a phone (the book menu's words are in More there): the menu marks it as the current page.
+  eq((await page.locator(".menu-item[aria-current=page]").first().innerText()).trim(), "Goals for this book", "the More menu's current item");
   const targets = await page.evaluate(() => [...document.querySelectorAll(".goals .btn, .goals input:not([type=hidden]), .goals .ranges a, .goals summary")].map((e) => e.tagName + "." + e.className + ":" + Math.round(e.getBoundingClientRect().height)));
   const small = targets.filter((t) => +t.split(":").pop() < 40);
   ok(small.length === 0, "a control is under 40 px tall: " + small.join(", "));

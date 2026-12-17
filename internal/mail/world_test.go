@@ -64,7 +64,7 @@ type world struct {
 	admin, alice, bob, carol person
 	project                  string
 
-	compMu   sync.Mutex
+	canonMu  sync.Mutex
 	reqs     []EditionRequest
 	editionN int    // changes the edition's hash
 	bodySize int    // bytes of the fake edition
@@ -146,16 +146,16 @@ func (w *world) addProject(title string, owner person, members map[person]string
 
 // compile is the fake edition builder: it records what it was asked for and answers a file of a set size.
 func (w *world) compile(_ context.Context, _ ops.Principal, req EditionRequest) (*Edition, error) {
-	w.compMu.Lock()
-	defer w.compMu.Unlock()
+	w.canonMu.Lock()
+	defer w.canonMu.Unlock()
 	w.reqs = append(w.reqs, req)
 	body := bytes.Repeat([]byte{'E', 'P', 'U', 'B', byte(w.editionN)}, w.bodySize/5+1)[:w.bodySize]
 	return &Edition{Filename: w.title, ContentType: epubType, Body: body, InputHash: fmt.Sprintf("hash-%d-%s", w.editionN, req.ProjectID), SHA256: "", Documents: 3}, nil
 }
 
 func (w *world) requests() []EditionRequest {
-	w.compMu.Lock()
-	defer w.compMu.Unlock()
+	w.canonMu.Lock()
+	defer w.canonMu.Unlock()
 	return append([]EditionRequest(nil), w.reqs...)
 }
 

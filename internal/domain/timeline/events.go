@@ -16,7 +16,7 @@ import (
 
 // Participant is one person (an entity) taking part in an event.
 type Participant struct {
-	Entity string `json:"entity" desc:"An entity of this Compendium: its id, or its name or alias."`
+	Entity string `json:"entity" desc:"An entity of this Canon: its id, or its name or alias."`
 	Role   string `json:"role,omitempty" desc:"What they did there, up to 60 characters: host, witness, victim."`
 }
 
@@ -39,7 +39,7 @@ type SceneLink struct {
 // Event is a timeline event as read.
 type Event struct {
 	ID           string       `json:"id"`
-	CompendiumID string       `json:"compendium_id"`
+	CanonID      string       `json:"canon_id"`
 	Title        string       `json:"title"`
 	Description  string       `json:"description" desc:"Markdown."`
 	StoryDate    string       `json:"story_date" desc:"YYYY, YYYY-MM, YYYY-MM-DD or YYYY-MM-DDTHH:MM; empty for undated."`
@@ -59,7 +59,7 @@ type EventItem struct {
 	Item Event `json:"item"`
 }
 
-// ---- resolving an event's Compendium ------------------------------------------------------------------------------
+// ---- resolving an event's Canon ------------------------------------------------------------------------------
 
 type eventIDer interface{ EventID() string }
 
@@ -69,22 +69,22 @@ func resolveEvent(ctx context.Context, env *ops.Env, in any) (string, bool) {
 		return "", false
 	}
 	var cid string
-	if err := env.DB.Read().QueryRowContext(ctx, `SELECT compendium_id FROM timeline_events WHERE id = ?`, ref.EventID()).Scan(&cid); err != nil {
+	if err := env.DB.Read().QueryRowContext(ctx, `SELECT canon_id FROM timeline_events WHERE id = ?`, ref.EventID()).Scan(&cid); err != nil {
 		return "", false
 	}
 	return cid, true
 }
 
-func via(role string) ops.Auth { return ops.RequireCompendiumVia(role, resolveEvent) }
+func via(role string) ops.Auth { return ops.RequireCanonVia(role, resolveEvent) }
 
 // ---- reading ---------------------------------------------------------------------------------------------------------
 
 // visibleProject reports whether the caller may open a project, honouring a
-// key's pin: a key pinned to a Compendium reaches no project, one pinned to a
+// key's pin: a key pinned to a Canon reaches no project, one pinned to a
 // project reaches that project.
 func visibleProject(c *ops.Ctx, projectID string) bool {
 	switch {
-	case c.P.CompendiumID != "":
+	case c.P.CanonID != "":
 		return false
 	case c.P.ProjectID != "" && c.P.ProjectID != projectID:
 		return false
@@ -95,18 +95,18 @@ func visibleProject(c *ops.Ctx, projectID string) bool {
 	return ok
 }
 
-// wire turns events into their read form: entities named by the Compendium's
+// wire turns events into their read form: entities named by the Canon's
 // own records, scenes only of projects the caller can open.
 func wire(c *ops.Ctx, q vocab.Querier, es []*ev) ([]Event, error) {
 	cids := map[string]bool{}
 	for _, e := range es {
-		cids[e.Compendium] = true
+		cids[e.Canon] = true
 	}
 	var list []string
 	for id := range cids {
 		list = append(list, id)
 	}
-	// The places and people the events name, not every entity of the Compendium: a page of events reads only its own entities.
+	// The places and people the events name, not every entity of the Canon: a page of events reads only its own entities.
 	ents := map[string]bool{}
 	for _, e := range es {
 		if e.Loc != "" {
@@ -120,7 +120,7 @@ func wire(c *ops.Ctx, q vocab.Querier, es []*ev) ([]Event, error) {
 	for id := range ents {
 		entIDs = append(entIDs, id)
 	}
-	briefs, err := compBriefsOf(c, q, list, entIDs)
+	briefs, err := canonBriefsOf(c, q, list, entIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func wire(c *ops.Ctx, q vocab.Querier, es []*ev) ([]Event, error) {
 	}
 	out := make([]Event, 0, len(es))
 	for _, e := range es {
-		o := Event{ID: e.ID, CompendiumID: e.Compendium, Title: e.Title, Description: e.Desc, StoryDate: e.Date, StoryDateEnd: e.End, StoryLabel: e.Label,
+		o := Event{ID: e.ID, CanonID: e.Canon, Title: e.Title, Description: e.Desc, StoryDate: e.Date, StoryDateEnd: e.End, StoryLabel: e.Label,
 			Dated: e.dated(), Participants: []PersonOut{}, Scenes: []SceneLink{}, Revision: e.Rev, UpdatedAt: e.At, Trashed: e.Trashed}
 		if b, ok := briefs[e.Loc]; ok {
 			o.Location = &b
@@ -194,7 +194,7 @@ type GetIn struct {
 	ID string `path:"id" json:"-" desc:"Event id."`
 }
 
-// EventID lets the registry find the owning Compendium.
+// EventID lets the registry find the owning Canon.
 func (in GetIn) EventID() string { return in.ID }
 
 func get(c *ops.Ctx, in GetIn) (EventItem, error) {
@@ -216,9 +216,9 @@ func get(c *ops.Ctx, in GetIn) (EventItem, error) {
 
 // ---- timeline.event.list -------------------------------------------------------------------------------------
 
-// ListIn lists a Compendium's timeline.
+// ListIn lists a Canon's timeline.
 type ListIn struct {
-	ID      string `path:"id" json:"-" desc:"Compendium id."`
+	ID      string `path:"id" json:"-" desc:"Canon id."`
 	Entity  string `query:"entity" desc:"Only events this entity (an id, name or alias) took part in or happened at."`
 	From    string `query:"from" desc:"Only events that end on or after this date (a partial date: 1998, 1998-04, 1998-04-12)."`
 	To      string `query:"to" desc:"Only events that start on or before this date."`
@@ -230,8 +230,8 @@ type ListIn struct {
 	Offset  int    `query:"offset" desc:"Events to skip."`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in ListIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in ListIn) CanonRef() string { return in.ID }
 
 // Validate defaults and checks.
 func (in *ListIn) Validate() error {
@@ -326,7 +326,7 @@ func list(c *ops.Ctx, in ListIn) (ListOut, error) {
 func listWhere(in ListIn, entityID, lo, hi string) (string, []any) {
 	var b strings.Builder
 	args := []any{in.ID}
-	b.WriteString(`e.compendium_id = ?`)
+	b.WriteString(`e.canon_id = ?`)
 	if in.Trash {
 		b.WriteString(` AND e.trashed_at IS NOT NULL`)
 	} else {
@@ -401,7 +401,7 @@ func loadEventsIn(ctx context.Context, q vocab.Querier, ids []string) ([]*ev, er
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := q.QueryContext(ctx, `SELECT id, compendium_id, title, description, story_date, story_date_end, story_label, sort_start, sort_end,
+	rows, err := q.QueryContext(ctx, `SELECT id, canon_id, title, description, story_date, story_date_end, story_label, sort_start, sort_end,
 		COALESCE(location_entity_id,''), revision, updated_at, trashed_at IS NOT NULL FROM timeline_events WHERE id IN (`+placeholders(len(ids))+`)`, anys(ids)...)
 	if err != nil {
 		return nil, err
@@ -409,7 +409,7 @@ func loadEventsIn(ctx context.Context, q vocab.Querier, ids []string) ([]*ev, er
 	byID := map[string]*ev{}
 	for rows.Next() {
 		e := &ev{}
-		if err := rows.Scan(&e.ID, &e.Compendium, &e.Title, &e.Desc, &e.Date, &e.End, &e.Label, &e.Start, &e.Finish, &e.Loc, &e.Rev, &e.At, &e.Trashed); err != nil {
+		if err := rows.Scan(&e.ID, &e.Canon, &e.Title, &e.Desc, &e.Date, &e.End, &e.Label, &e.Start, &e.Finish, &e.Loc, &e.Rev, &e.At, &e.Trashed); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -554,7 +554,7 @@ func checkParticipants(ps []Participant) error {
 	return nil
 }
 
-// resolvePeople turns participants into entity ids of the Compendium, once
+// resolvePeople turns participants into entity ids of the Canon, once
 // each, in the order given.
 func resolvePeople(ctx context.Context, q vocab.Querier, cid string, ps []Participant) ([]person, error) {
 	out := make([]person, 0, len(ps))
@@ -565,7 +565,7 @@ func resolvePeople(ctx context.Context, q vocab.Querier, cid string, ps []Partic
 			return nil, err
 		}
 		if !ok {
-			return nil, ops.Invalid("participants", "No entity in this Compendium is called "+oneLine(p.Entity)+".")
+			return nil, ops.Invalid("participants", "No entity in this Canon is called "+oneLine(p.Entity)+".")
 		}
 		if seen[id] {
 			return nil, ops.Invalid("participants", "An entity can take part once.")
@@ -590,18 +590,18 @@ func replacePeople(tx *sql.Tx, eventID string, ps []person, now string) error {
 
 // CreateIn adds an event.
 type CreateIn struct {
-	ID           string        `path:"id" json:"-" desc:"Compendium id."`
+	ID           string        `path:"id" json:"-" desc:"Canon id."`
 	Title        string        `json:"title" desc:"Up to 200 characters."`
 	Description  string        `json:"description,omitempty" desc:"Markdown, up to 20,000 characters."`
 	StoryDate    string        `json:"story_date,omitempty" desc:"YYYY, YYYY-MM, YYYY-MM-DD or YYYY-MM-DDTHH:MM (a leading minus is before year 0). Empty for an event whose date is not known."`
 	StoryDateEnd string        `json:"story_date_end,omitempty" desc:"The same, when the event lasts. Not before the start."`
 	StoryLabel   string        `json:"story_label,omitempty" desc:"How the world's own calendar says it (\"Midsummer, Year 312\"). Shown, never used to order."`
-	Location     string        `json:"location,omitempty" desc:"An entity of this Compendium (usually a place): id, name or alias."`
+	Location     string        `json:"location,omitempty" desc:"An entity of this Canon (usually a place): id, name or alias."`
 	Participants []Participant `json:"participants,omitempty"`
 }
 
-// CompendiumRef lets the registry authorize by membership.
-func (in CreateIn) CompendiumRef() string { return in.ID }
+// CanonRef lets the registry authorize by membership.
+func (in CreateIn) CanonRef() string { return in.ID }
 
 // Validate checks what can be checked without the database.
 func (in *CreateIn) Validate() error {
@@ -628,7 +628,7 @@ func create(c *ops.Ctx, in CreateIn) (EventItem, error) {
 		}
 		now := db.Now()
 		id = db.NewID("tle")
-		if _, err := tx.Exec(`INSERT INTO timeline_events(id, compendium_id, title, description, story_date, story_date_end, story_label, sort_start, sort_end,
+		if _, err := tx.Exec(`INSERT INTO timeline_events(id, canon_id, title, description, story_date, story_date_end, story_label, sort_start, sort_end,
 			location_entity_id, revision, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`,
 			id, in.ID, f.title, f.desc, f.date, f.end, f.label, f.start, f.finish, loc, now, now); err != nil {
 			return err
@@ -636,7 +636,7 @@ func create(c *ops.Ctx, in CreateIn) (EventItem, error) {
 		if err := replacePeople(tx, id, people, now); err != nil {
 			return err
 		}
-		c.Emit(ops.Event{Type: "timeline.event.created", CompendiumID: in.ID, Payload: map[string]any{"event_id": id}})
+		c.Emit(ops.Event{Type: "timeline.event.created", CanonID: in.ID, Payload: map[string]any{"event_id": id}})
 		c.Audit(ops.AuditEntry{Action: "timeline.event.create", TargetType: "timeline_event", TargetID: id})
 		return c.FlushTo(tx)
 	})
@@ -655,7 +655,7 @@ func resolveLocation(ctx context.Context, q vocab.Querier, cid, ref string) (any
 		return nil, err
 	}
 	if !ok {
-		return nil, ops.Invalid("location", "No entity in this Compendium is called "+oneLine(ref)+".")
+		return nil, ops.Invalid("location", "No entity in this Canon is called "+oneLine(ref)+".")
 	}
 	return id, nil
 }
@@ -669,11 +669,11 @@ type UpdateIn struct {
 	StoryDate    *string        `json:"story_date,omitempty" desc:"Empty clears the date (and the end)."`
 	StoryDateEnd *string        `json:"story_date_end,omitempty" desc:"Empty clears the end."`
 	StoryLabel   *string        `json:"story_label,omitempty"`
-	Location     *string        `json:"location,omitempty" desc:"An entity of the Compendium; empty clears it."`
+	Location     *string        `json:"location,omitempty" desc:"An entity of the Canon; empty clears it."`
 	Participants *[]Participant `json:"participants,omitempty" desc:"Replaces the whole list; send [] to clear it."`
 }
 
-// EventID lets the registry find the owning Compendium.
+// EventID lets the registry find the owning Canon.
 func (in UpdateIn) EventID() string { return in.ID }
 
 // Validate checks what can be checked without the database.
@@ -688,8 +688,8 @@ func update(c *ops.Ctx, in UpdateIn) (EventItem, error) {
 	err := c.DB().WithTx(c, func(tx *sql.Tx) error {
 		var e ev
 		var loc sql.NullString
-		if err := tx.QueryRow(`SELECT compendium_id, title, description, story_date, story_date_end, story_label, COALESCE(location_entity_id,''), revision, trashed_at IS NOT NULL
-			FROM timeline_events WHERE id = ?`, in.ID).Scan(&e.Compendium, &e.Title, &e.Desc, &e.Date, &e.End, &e.Label, &loc.String, &e.Rev, &e.Trashed); err != nil {
+		if err := tx.QueryRow(`SELECT canon_id, title, description, story_date, story_date_end, story_label, COALESCE(location_entity_id,''), revision, trashed_at IS NOT NULL
+			FROM timeline_events WHERE id = ?`, in.ID).Scan(&e.Canon, &e.Title, &e.Desc, &e.Date, &e.End, &e.Label, &loc.String, &e.Rev, &e.Trashed); err != nil {
 			return ops.NotFound("event")
 		}
 		if e.Trashed {
@@ -726,14 +726,14 @@ func update(c *ops.Ctx, in UpdateIn) (EventItem, error) {
 			locID = loc.String
 		}
 		if in.Location != nil {
-			if locID, err = resolveLocation(c, tx, e.Compendium, *in.Location); err != nil {
+			if locID, err = resolveLocation(c, tx, e.Canon, *in.Location); err != nil {
 				return err
 			}
 		}
 		var people []person
 		peopleSame := true
 		if in.Participants != nil {
-			if people, err = resolvePeople(c, tx, e.Compendium, *in.Participants); err != nil {
+			if people, err = resolvePeople(c, tx, e.Canon, *in.Participants); err != nil {
 				return err
 			}
 			cur, err := loadOne(c, tx, in.ID)
@@ -765,7 +765,7 @@ func update(c *ops.Ctx, in UpdateIn) (EventItem, error) {
 				return err
 			}
 		}
-		c.Emit(ops.Event{Type: "timeline.event.updated", CompendiumID: e.Compendium, Payload: map[string]any{"event_id": in.ID}})
+		c.Emit(ops.Event{Type: "timeline.event.updated", CanonID: e.Canon, Payload: map[string]any{"event_id": in.ID}})
 		return c.FlushTo(tx)
 	})
 	if err != nil {
@@ -779,7 +779,7 @@ type StateIn struct {
 	ID string `path:"id" json:"-" desc:"Event id."`
 }
 
-// EventID lets the registry find the owning Compendium.
+// EventID lets the registry find the owning Canon.
 func (in StateIn) EventID() string { return in.ID }
 
 func trashEvent(c *ops.Ctx, in StateIn) (EventItem, error)   { return setTrashed(c, in, true) }
@@ -791,7 +791,7 @@ func setTrashed(c *ops.Ctx, in StateIn, on bool) (EventItem, error) {
 	err := c.DB().WithTx(c, func(tx *sql.Tx) error {
 		var cid string
 		var trashed bool
-		if err := tx.QueryRow(`SELECT compendium_id, trashed_at IS NOT NULL FROM timeline_events WHERE id = ?`, in.ID).Scan(&cid, &trashed); err != nil {
+		if err := tx.QueryRow(`SELECT canon_id, trashed_at IS NOT NULL FROM timeline_events WHERE id = ?`, in.ID).Scan(&cid, &trashed); err != nil {
 			return ops.NotFound("event")
 		}
 		if trashed == on {
@@ -809,7 +809,7 @@ func setTrashed(c *ops.Ctx, in StateIn, on bool) (EventItem, error) {
 		if err != nil {
 			return err
 		}
-		c.Emit(ops.Event{Type: typ, CompendiumID: cid, Payload: map[string]any{"event_id": in.ID}})
+		c.Emit(ops.Event{Type: typ, CanonID: cid, Payload: map[string]any{"event_id": in.ID}})
 		c.Audit(ops.AuditEntry{Action: action, TargetType: "timeline_event", TargetID: in.ID})
 		return c.FlushTo(tx)
 	})

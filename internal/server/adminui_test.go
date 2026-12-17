@@ -24,7 +24,7 @@ func adminWorld(t *testing.T) (*Server, caller, caller, caller) {
 	return s, s.newCaller(t, "ada", ops.RoleAdmin), s.newCaller(t, "wren", ops.RoleWriter), s.newCaller(t, "rory", ops.RoleReader)
 }
 
-var adminPages = []string{"/admin", "/admin/users", "/admin/quotas", "/admin/diagnostics", "/admin/diagnostics/download"}
+var adminPages = []string{"/admin", "/admin/users", "/admin/quotas", "/admin/diagnostics", "/admin/diagnostics/download", "/admin/backups"}
 
 func TestTheConsoleIsAnAdministratorsAndNobodyElseFindsIt(t *testing.T) {
 	s, ada, wren, rory := adminWorld(t)

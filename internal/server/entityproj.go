@@ -8,23 +8,23 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/ops"
 	"github.com/crueber/scriobh/internal/text"
 )
 
-// A project's view of the entity bible: the entities it can see (its primary Compendium, the Compendiums it
+// A project's view of the Canon: the entities it can see (its primary Canon, the Canons it
 // references, single linked entities) as the book reads them, with the book's own overrides. Setting or clearing an
-// override never changes the Compendium's record; the page says so. Being on a project is not being on the
-// Compendium: what the caller cannot read is counted as "hidden" and never named.
+// override never changes the Canon's record; the page says so. Being on a project is not being on the
+// Canon: what the caller cannot read is counted as "hidden" and never named.
 
-var viaLabels = map[string]string{"primary": "Primary Compendium", "reference": "Referenced Compendium", "link": "Linked entity"}
+var viaLabels = map[string]string{"primary": "Primary Canon", "reference": "Referenced Canon", "link": "Linked entity"}
 
 type projEntityRow struct {
 	ID, Kind, KindLabel, Name, Summary, Color string
-	Via, ViaLabel, Compendium                 string
+	Via, ViaLabel, Canon                      string
 	Overridden                                bool
 }
 
@@ -41,9 +41,10 @@ type projEntityListData struct {
 	Prev    string
 	Error   string
 	Live    bool
-	NoBible bool
+	NoCanon bool
 	Saved   string
 	Src     string
+	View    string // "tiles" or "list"
 }
 
 func (s *Server) projectEntitiesPage(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +56,10 @@ func (s *Server) projectEntitiesPage(w http.ResponseWriter, r *http.Request) {
 	d := projEntityListData{Project: proj, Slug: proj.Slug, CSRF: authFrom(r.Context()).CSRF, Kinds: entityKinds, Kind: q.Get("kind"), Q: strings.TrimSpace(q.Get("q")), Live: true, Saved: projSheetSaved[q.Get("saved")], Src: fragSrc(r, "/p/"+proj.Slug+"/entities")}
 	if !validKind(d.Kind) {
 		d.Kind = ""
+	}
+	d.View = "tiles"
+	if q.Get("view") == "list" {
+		d.View = "list"
 	}
 	off := 0
 	if n, err := strconv.Atoi(q.Get("offset")); err == nil && n > 0 {
@@ -73,7 +78,7 @@ func (s *Server) projectEntitiesPage(w http.ResponseWriter, r *http.Request) {
 		d.Total, d.Hidden = res.Total, res.Hidden
 		for _, e := range res.Items {
 			d.Rows = append(d.Rows, projEntityRow{ID: e.ID, Kind: e.Kind, KindLabel: kindSingular(e.Kind), Name: e.Name, Summary: e.Summary, Color: colorOK(e.Color),
-				Via: e.Via, ViaLabel: viaLabels[e.Via], Compendium: e.CompendiumName, Overridden: e.Overridden})
+				Via: e.Via, ViaLabel: viaLabels[e.Via], Canon: e.CanonName, Overridden: e.Overridden})
 		}
 		base := url.Values{}
 		if d.Kind != "" {
@@ -81,6 +86,9 @@ func (s *Server) projectEntitiesPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if d.Q != "" {
 			base.Set("q", d.Q)
+		}
+		if d.View == "list" {
+			base.Set("view", "list")
 		}
 		if res.NextOffset > 0 {
 			nv := cloneValues(base)
@@ -94,7 +102,7 @@ func (s *Server) projectEntitiesPage(w http.ResponseWriter, r *http.Request) {
 			}
 			d.Prev = "/p/" + proj.Slug + "/entities?" + pv.Encode()
 		}
-		d.NoBible = res.Total == 0 && !res.Hidden && d.Kind == "" && d.Q == ""
+		d.NoCanon = res.Total == 0 && !res.Hidden && d.Kind == "" && d.Q == ""
 	}
 	if q.Get("frag") == "1" {
 		w.Header().Set("Cache-Control", "private, no-cache")
@@ -124,13 +132,13 @@ type projSheetData struct {
 	BodyHTML    template.HTML
 	Fields      []projSheetField
 	Notes       string
-	CompSlug    string // the Compendium's own address, when the caller is on it
+	CanonSlug   string // the Canon's own address, when the caller is on it
 	Saved       string
 	Error       string
 	Scope       string
 	Values      map[string]string
 	OverrideSet bool
-	BaseName    string // the Compendium's own name and summary, whatever this book changes
+	BaseName    string // the Canon's own name and summary, whatever this book changes
 	BaseSummary string
 	OvName      string // what this book sets, empty when it does not
 	OvSummary   string
@@ -152,8 +160,8 @@ func (d projSheetData) GridRO() entryGrid { return d.Grid() }
 func (d projSheetData) Words() int        { return len(strings.Fields(d.E.Body)) }
 
 var projSheetSaved = map[string]string{
-	"override": "This book's override is saved. The Compendium's own entry is unchanged.",
-	"cleared":  "The override is cleared. This book reads the Compendium's entry again.",
+	"override": "This book's override is saved. The Canon's own entry is unchanged.",
+	"cleared":  "The override is cleared. This book reads the Canon's entry again.",
 	"unlinked": "The entity is no longer linked into this project.",
 }
 
@@ -178,15 +186,15 @@ func (s *Server) projectSheetView(r *http.Request, proj projects.Project, pe ent
 		}
 	}
 	d.Fields = s.projectSheetFields(r, pe)
-	if co, cerr := s.Reg.Call(r.Context(), s.principal(r), "compendium.get", compendiums.GetIn{ID: pe.CompendiumID}); cerr == nil {
-		d.CompSlug = s.addressed(r, co.(compendiums.DetailItem).Item.Compendium).Slug
+	if co, cerr := s.Reg.Call(r.Context(), s.principal(r), "canon.get", canons.GetIn{ID: pe.CanonID}); cerr == nil {
+		d.CanonSlug = s.addressed(r, co.(canons.DetailItem).Item.Canon).Slug
 	}
 	return d, nil
 }
 
-// projectSheetFields are the fields a kind defines, each with what this book reads, what the Compendium says and what the book changes.
+// projectSheetFields are the fields a kind defines, each with what this book reads, what the Canon says and what the book changes.
 func (s *Server) projectSheetFields(r *http.Request, pe entities.ProjectEntity) []projSheetField {
-	fo, err := s.Reg.Call(r.Context(), s.principal(r), "entity.field.list", entities.FieldListIn{ID: pe.CompendiumID, Kind: pe.Kind})
+	fo, err := s.Reg.Call(r.Context(), s.principal(r), "entity.field.list", entities.FieldListIn{ID: pe.CanonID, Kind: pe.Kind})
 	if err != nil {
 		return nil
 	}

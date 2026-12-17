@@ -1,12 +1,13 @@
 {{define "head"}}<link rel="stylesheet" href="{{asset "css/research.css"}}"><script src="{{asset "js/research.js"}}" defer></script>{{end}}
-{{define "crumb"}}{{template "res-crumb" (dict "O" .Data "Mid" "Research" "Here" "Board")}}{{end}}
-{{define "tab-write"}}{{template "res-tab" (dict "O" .Data "Active" "research")}}{{end}}
-{{define "ptabs"}}{{template "res-ptabs" (dict "O" .Data "Active" "research")}}{{end}}
-{{define "projmore"}}{{template "res-more" (dict "O" .Data "Active" "research" "Lang" $.Lang)}}{{end}}
+{{define "crumb"}}{{template "res-crumb" (dict "Pg" . "O" .Data "Mid" "Research" "Here" "Board")}}{{end}}
+{{define "tab-write"}}{{template "res-tab" (dict "Pg" . "O" .Data "Active" "research")}}{{end}}
+{{define "ptabs"}}{{template "res-ptabs" (dict "Pg" . "O" .Data "Active" "research")}}{{end}}
+{{define "projmore"}}{{template "res-more" (dict "Pg" . "O" .Data "Active" "research" "Lang" $.Lang)}}{{end}}
 {{define "content"}}
 {{with .Data}}
 <div class="research board-page" id="research" data-owner="{{.Kind}}" data-can-edit="{{.CanEdit}}">
   {{template "live-marker" (dict "Scope" .Scope "ID" .ID)}}
+  <span class="caps-line">{{.Name}}</span>
   <h1 id="r-title" tabindex="-1">Research board</h1>
   <p class="sub">Notes and clippings in columns. Move a card with the Move to box on it, or press the Left or Right arrow while its title is focused.{{if eq .By "tag"}} A note with several tags is in several columns; moving it swaps one tag for another.{{end}}</p>
   {{template "res-subnav" (dict "O" . "Active" "board")}}

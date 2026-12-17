@@ -139,8 +139,8 @@ func (c *collect) Delta(t string) error {
 
 func TestStreamingDeliversTextAsItArrivesAndRestoresNames(t *testing.T) {
 	e := newEnv(t, nil)
-	cid := e.compendium("Bible")
-	e.setCompendium(cid)
+	cid := e.canon("Bible")
+	e.setCanon(cid)
 	e.entity(cid, "Maire Nolan")
 	e.entity(cid, "Tomas Quill")
 	e.updateDoc(e.doc, "Maire Nolan met Tomas Quill at the quay.") // only placeholders that stand in the request are restored

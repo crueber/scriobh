@@ -59,7 +59,7 @@ const shot = async (name, page = pg) => {
   await page.setViewportSize(v);
 };
 const idle = async (page = pg) => { await sleep(150); await page.waitForFunction(() => !document.querySelector(".htmx-request, .htmx-swapping, .htmx-settling, .htmx-added")); await sleep(80); };
-const titles = (page = pg) => page.locator("#imp-review > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
+const titles = (page = pg) => page.locator("#imp-review .imp-main > .imp-tree > .imp-node > .imp-row .imp-title").allInnerTexts();
 const stage = async (f, page = pg) => {
   // five open imports are the most a person may hold: each walk starts with none
   for (const d of (await api(main, "GET", "/api/v1/imports/drafts")).json.items.filter((d) => d.status === "open")) await api(main, "DELETE", `/api/v1/imports/drafts/${d.id}`);
@@ -184,7 +184,7 @@ await kit.test("a change of rule keeps the edits of the chapters that remain and
   eq((await titles()).join("|"), "One|Chapter 2|Three", "a heading, a label and a heading");
   // rename the first and the second
   for (const [t, to] of [["One", "Opening"], ["Chapter 2", "Middle"]]) {
-    const r = pg.locator(`#imp-review > .imp-tree > .imp-node:has(> .imp-row > .imp-title:text-is("${t}"))`).first();
+    const r = pg.locator(`#imp-review .imp-main > .imp-tree > .imp-node:has(> .imp-row > .imp-title:text-is("${t}"))`).first();
     await r.locator("summary").first().focus();
     await pg.keyboard.press("Enter");
     await r.locator('input[data-act="title"]').waitFor();
@@ -244,7 +244,7 @@ await kit.test("the cut radios change nothing until Cut it this way; Top heading
   await sleep(300);
   eq((await titles()).join("|"), "The Beginning|The Middle", "ticking changes nothing yet");
   await press(pg.locator("#imp-cut-apply"));
-  ok((await pg.locator('#imp-review > .imp-tree > .imp-node[data-kind="part"]').count()) === 2, "two parts");
+  ok((await pg.locator('#imp-review .imp-main > .imp-tree > .imp-node[data-kind="part"]').count()) === 2, "two parts");
   ok((await pg.locator("#imp-tree .imp-node .imp-title").allInnerTexts()).includes("Ch C"), "with their chapters");
 });
 
@@ -293,7 +293,7 @@ await kit.test("from choosing the file to Import, with the keyboard alone, and n
 
 // ---- phase 3: the writer's own breaks ---------------------------------------------------------------------------------------------
 
-const row = (t, page = pg) => page.locator(`#imp-review > .imp-tree > .imp-node:has(> .imp-row > .imp-title:text-is("${t}"))`).first();
+const row = (t, page = pg) => page.locator(`#imp-review .imp-main > .imp-tree > .imp-node:has(> .imp-row > .imp-title:text-is("${t}"))`).first();
 // open a chapter's Edit panel with the keyboard, and wait for the server to draw it
 const openEdit = async (t, page = pg) => {
   const r = row(t, page);

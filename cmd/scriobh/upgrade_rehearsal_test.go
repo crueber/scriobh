@@ -242,15 +242,24 @@ func TestUpgradeRehearsal(t *testing.T) {
 		t.Errorf("changed by the upgrade: %s", l)
 	}
 	var richLost []string
+	// The Compendium is the Canon from v3.0 (docs/OPEN-QUESTIONS.md, "The Canon rename"): answers name their fields
+	// canon_id and the like, so an old answer is compared under the new names. From a release before it, the first
+	// start also moves the mirror's compendium/ folder to canon/, which a remote counts as a change it has not pushed
+	// until its next push (a push that makes no commit, since no Canon file is pushed), so in_sync is not compared.
+	_, preCanon := rr.ops["compendium.get"]
 	for k, v := range richBefore {
-		richLost = append(richLost, subset(k, v, richAfter[k])...)
+		want, got := canonKeys(v), richAfter[k]
+		if preCanon {
+			want, got = without(want, "in_sync"), without(got, "in_sync")
+		}
+		richLost = append(richLost, subset(k, want, got)...)
 	}
 	sort.Strings(richLost)
 	for _, l := range richLost {
 		t.Errorf("changed by the upgrade (rich data): %s", l)
 	}
 	if !rr.off {
-		report(t, "%s: %d rich answers (people and roles, parts, chapters, scenes, notes, revisions, comments, suggestions, shares, keys, webhooks, site, compendium, mentions, goals, providers, Git remote) carry every old field unchanged", tag, len(richBefore))
+		report(t, "%s: %d rich answers (people and roles, parts, chapters, scenes, notes, revisions, comments, suggestions, shares, keys, webhooks, site, canon, mentions, goals, providers, Git remote) carry every old field unchanged", tag, len(richBefore))
 	}
 	if pending {
 		report(t, "%s: %d migrations before, %d after (%d applied); pre-migration copy %s", tag, len(oldMigrations), len(upgraded), len(upgraded)-len(oldMigrations), filepath.Base(pre[0]))
@@ -343,6 +352,25 @@ func TestUpgradeRehearsal(t *testing.T) {
 // subset reports where want (an old answer) is not contained in got (the new
 // one): an object's fields must all be there with the same values (new fields
 // are fine); arrays must have the same length, compared item by item.
+// canonKeys is an answer with every object key that names the Compendium renamed for the Canon.
+func canonKeys(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[strings.NewReplacer("compendiums", "canons", "compendium", "canon").Replace(k)] = canonKeys(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = canonKeys(e)
+		}
+		return out
+	}
+	return v
+}
+
 func subset(at string, want, got any) []string {
 	switch w := want.(type) {
 	case map[string]any:
@@ -527,7 +555,7 @@ func checkFixture(t *testing.T, out string) {
 // sharing, the bible, goals, keys, webhooks, a site, an import, a compile, an export, a provider, a remote, idempotency.
 var fixtureTables = []string{"users", "projects", "project_members", "documents", "document_revisions", "comments", "suggestions", "share_links",
 	"entities", "entity_aliases", "entity_relations", "entity_mentions", "timeline_events", "goals", "writing_sessions", "daily_stats", "api_keys", "webhooks",
-	"site_options", "project_sources", "compile_presets", "exports", "ai_providers", "git_remotes", "git_pushes", "idempotency_keys", "compendiums"}
+	"site_options", "project_sources", "compile_presets", "exports", "ai_providers", "git_remotes", "git_pushes", "idempotency_keys", "compendiums"} // the old release's names: it is the old database that is read
 
 // without returns a copy of v with every field of the given name removed.
 func without(v any, name string) any {

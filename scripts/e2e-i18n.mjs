@@ -138,8 +138,19 @@ await kit.test("people, the reading toolbar and the margin of an Arabic comment:
   eq((await setLang("xx-rtl")).status, 200, "language");
   await page.goto(`${kit.base()}/p/${slug}/read/${first}`, { waitUntil: "load" });
   await page.waitForSelector(".rv-card");
-  const gap = await page.evaluate(() => { const w = document.querySelector(".wordmark").getBoundingClientRect(), c = document.querySelector(".crumb").getBoundingClientRect(); return w.left - c.right; });
-  ok(gap >= 8, "the wordmark and the breadcrumb are apart in a right-to-left page: " + gap);
+  // Inside a book the bar shows no wordmark (I4: the six section words need the room); the crumb leads, on the right in a
+  // right-to-left page, and no two of the bar's visible parts overlap. Outside a book the wordmark and the crumb keep 8 px apart.
+  const bar = await page.evaluate(() => {
+    const shown = [...document.querySelector(".topbar").children].filter((e) => getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0);
+    const rs = shown.map((e) => ({ c: e.className, l: e.getBoundingClientRect().left, r: e.getBoundingClientRect().right })).sort((a, b) => a.l - b.l);
+    const overlap = rs.slice(1).filter((x, i) => x.l < rs[i].r - 0.5).map((x) => x.c);
+    const w = document.querySelector(".wordmark"), c = document.querySelector(".crumb").getBoundingClientRect();
+    const wordmark = w && getComputedStyle(w).display !== "none" ? w.getBoundingClientRect().left - c.right : null;
+    return { overlap, wordmark, crumbRight: innerWidth - c.right };
+  });
+  eq(bar.overlap.length, 0, "the right-to-left bar's parts overlap: " + bar.overlap.join(", "));
+  if (bar.wordmark !== null) ok(bar.wordmark >= 8, "the wordmark and the breadcrumb are apart in a right-to-left page: " + bar.wordmark);
+  else ok(bar.crumbRight < 80, "the crumb leads, on the right, in a right-to-left page: " + bar.crumbRight + " px from the edge");
   eq(await page.locator(".rv-card .rv-body").first().evaluate((e) => getComputedStyle(e).unicodeBidi), "plaintext", "the comment keeps its own order in the margin");
   await setLang("en");
 });

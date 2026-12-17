@@ -83,7 +83,7 @@ const dash = async (ctx, q = "") => (await api(ctx, "GET", "/api/v1/me/studio" +
 
 await kit.test("a new person: the page is warm, says how it will fill, and shames nothing", async () => {
   await roryPg.goto(base() + "/studio");
-  await roryPg.getByRole("heading", { name: "Writing studio", level: 1 }).waitFor();
+  await roryPg.getByRole("heading", { name: "Today", level: 1 }).waitFor();
   const body = await roryPg.locator("main").innerText();
   noShame(body, "the empty dashboard");
   ok(body.includes("This page fills in as you write"), "no welcome line");
@@ -148,17 +148,22 @@ await kit.test("the dashboard: every number is the API's, and the hand count's",
   eq(d.series.figures.words, 1950, "the chart's 30 days");
   eq(await pg.locator("#words .st-table tbody tr").count(), 30, "thirty rows in the chart's table");
   ok((await pg.locator("#words .st-pace").innerText()).includes(`Pace: ${d.series.avg_per_day} words a day over the whole range`), "the pace");
+  noShame(await pg.locator("main").innerText(), "the dashboard");
+  await shot(pg, "streak-1280-light");
+  // when you write most and your words by book are on Data now, not on Today
+  eq(await pg.locator("#patterns, #projects, #trend").count(), 0, "Today holds only what is today's");
+  await pg.goto(base() + "/studio/data");
   ok((await pg.locator("#patterns").innerText()).includes("Most words on " + ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][d.series.best_weekday] + "s"), "the fullest weekday");
   const row = (await pg.locator("#projects tbody tr").first().innerText()).replace(/\s+/g, " ");
   const p0 = d.projects[0];
   eq(row, `The Salt Road ${num(p0.today)} words ${num(p0.week)} words ${num(p0.previous_week)} words`, "the project's row");
-  noShame(await pg.locator("main").innerText(), "the dashboard");
-  await shot(pg, "streak-1280-light");
+  noShame(await pg.locator("main").innerText(), "the data page");
 });
 
 function fmtDate(iso) { const d = new Date(iso + "T00:00:00Z"); return `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCFullYear()}`; }
 
 await kit.test("ranges are links: the chart to all time, the calendar to all time, a custom range, and a refused one keeps what was typed", async () => {
+  await pg.goto(base() + "/studio");
   await pg.getByRole("link", { name: "All time", exact: true }).nth(1).click();
   await pg.waitForURL(/range=all/);
   const d = await dash(wren, "?range=all");
@@ -293,7 +298,7 @@ await kit.test("nudges: at most the server's, dismissed for the day, and switche
   ok(!(await pg.locator(".st-nudges").innerText().catch(() => "")).includes(first), "a dismissed nudge is still shown");
   await pg.reload();
   ok(!(await pg.locator(".st-nudges").innerText().catch(() => "")).includes(first), "a dismissed nudge came back on a reload");
-  await pg.goto(base() + "/settings#studio");
+  await pg.goto(base() + "/settings/studio");
   await pg.locator("#st-nudges").uncheck();
   await pg.locator("#studio").getByRole("button", { name: "Save" }).click();
   await pg.getByText("Notes are off.").waitFor();
@@ -303,8 +308,10 @@ await kit.test("nudges: at most the server's, dismissed for the day, and switche
   await api(wren, "PUT", "/api/v1/me/prefs", { items: { "studio.nudges": "true" } });
 });
 
-await kit.test("a sprint from the dashboard opens the writing view with a quiet line; typing is not disturbed; it stops from the menu", async () => {
+await kit.test("a sprint from the Sprints page opens the writing view with a quiet line; typing is not disturbed; it stops from the menu", async () => {
   await pg.goto(base() + "/studio");
+  ok(!(await pg.locator("#sprint form").count()), "Today holds no start form; the Sprints page does");
+  await pg.goto(base() + "/studio/sprints");
   await pg.locator("#sprint").getByLabel("15 minutes").check();
   await pg.locator("#sprint").getByRole("button", { name: "Start the sprint" }).click();
   await pg.waitForURL(/\/p\/the-salt-road/);
@@ -455,6 +462,7 @@ await kit.test("the progress card: made, shown once with this server's address, 
   kit.watch(ap, "card");
   const resp = await ap.goto(link);
   eq(resp.status(), 200, "the card's page");
+
   ok(!(await resp.allHeaders())["set-cookie"], "the card's page set a cookie");
   eq((await anon.cookies()).length, 0, "a cookie after opening the card");
   const pub = await ap.content();
@@ -481,7 +489,7 @@ await kit.test("the progress card: made, shown once with this server's address, 
 });
 
 await kit.test("the progress email: off by default, said plainly when mail is off, turned on and off when it is on", async () => {
-  await pg.goto(base() + "/settings#progress");
+  await pg.goto(base() + "/settings/studio");
   const sec = pg.locator("#progress");
   ok((await sec.innerText()).includes("Mail is not switched on for this server"), "mail off: " + (await sec.innerText()).slice(0, 200));
   ok(!(await sec.locator("form").count()), "a switch with nothing behind it");
@@ -542,14 +550,14 @@ await kit.test("roles and a locked project: a reader starts no sprint, and a loc
   ok((await roryPg.locator("#sprint").innerText()).includes("A sprint runs on a project you can write in"), "the reader's line");
 });
 
-await kit.test("the outline and the tree show a document's word target in words", async () => {
+await kit.test("the outline and the tree's description give a document's word target in words", async () => {
   const r = await api(wren, "PATCH", `/api/v1/docs/${bookDoc}`, { base_revision: (await api(wren, "GET", `/api/v1/docs/${bookDoc}`)).json.item.revision, target_words: 2000 });
   ok(r.status === 200, "setting the target: " + r.status);
   const meta = (await api(wren, "GET", `/api/v1/projects/${book.id}/docs`)).json.items.find((m) => m.id === bookDoc);
   ok(meta.progress > 0 && meta.progress < 1, "the API's progress: " + meta.progress);
   await pg.goto(`${base()}/p/the-salt-road/d/${bookDoc}`);
   const rowEl = pg.locator(`#tr-${bookDoc}`);
-  ok((await rowEl.innerText()).replace(/\s+/g, "").includes("/2,000"), "the tree row: " + (await rowEl.innerText()));
+  // the row's visible count left the wide rail with Instrument I2 (F-051); its description still gives the target
   const desc = await rowEl.getAttribute("aria-describedby");
   ok((await pg.locator("#" + desc).innerText()).includes("target 2,000 words") || (await pg.locator("#" + desc).textContent()).includes("target 2,000 words"), "the tree row's description");
   await pg.goto(base() + "/p/the-salt-road/outline");
@@ -596,7 +604,7 @@ await kit.test("a phone has no status bar: the sprint is started and stopped fro
   await page.goto(`${base()}/p/the-salt-road/d/${bookDoc}`);
   await page.waitForSelector(".scriobh-prose");
   const url = page.url();
-  await page.locator('.tabbar button[popovertarget="account"]').tap();
+  await kit.more(page); // the strip's More (DESIGN.md "The phone")
   await page.locator("#sprint-open").tap();
   const small = await page.evaluate(() => [...document.querySelectorAll("#sprint-menu .menu-item, #sprint-menu .btn, #sprint-menu input[type=number]")].filter((e) => e.offsetParent !== null && e.getBoundingClientRect().height < 44).map((e) => e.textContent.trim() + ":" + Math.round(e.getBoundingClientRect().height)));
   ok(small.length === 0, "a control of the sprint menu is under 44 px: " + small.join(", "));
@@ -608,7 +616,7 @@ await kit.test("a phone has no status bar: the sprint is started and stopped fro
   ok(await page.evaluate(() => !document.activeElement.closest(".scriobh-prose")), "a touch screen was given the keyboard after a start from More");
   ok(await page.evaluate(() => document.activeElement !== document.body), "focus fell to the page after a start from More");
   await noSideScroll(page, "the writing view with a sprint at 390 px");
-  await page.locator('.tabbar button[popovertarget="account"]').tap();
+  await kit.more(page); // the strip's More (DESIGN.md "The phone")
   await page.locator("#sprint-open").tap();
   eq(await page.locator("#sprint-menu [data-sprint-line]").textContent(), "Sprint: 15 minutes left", "the minutes in the menu");
   await page.locator("#sprint-menu").getByRole("button", { name: "Set it aside" }).tap();
@@ -647,7 +655,7 @@ await kit.test("offline: a reload with the network cut says so, and comes back",
     ok(!/\d+ words/.test(t), "an offline page shows numbers it cannot have");
   } finally { await c.setOffline(false); }
   await page.reload({ waitUntil: "load" });
-  await page.getByRole("heading", { name: "Writing studio", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Today", level: 1 }).waitFor();
   await c.close();
 });
 
@@ -669,7 +677,7 @@ await kit.test("right to left, the dark themes and forced colours", async () => 
     await pg.goto(base() + "/studio");
     // the calendar's fullest square and the chart's line stand out from the surface in every theme
     const c = await pg.evaluate(() => { const lum = (s) => { const m = s.match(/[\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
-      const a = lum(getComputedStyle(document.querySelector(".st-legend .l4")).backgroundColor), b = lum(getComputedStyle(document.querySelector(".st-panel")).backgroundColor); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
+      const a = lum(getComputedStyle(document.querySelector(".st-legend .l4")).backgroundColor), b = lum(getComputedStyle(document.body).backgroundColor); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
     ok(c >= 3, `${name}: the accent on the panel is ${c.toFixed(2)}:1`);
     await shot(pg, `streak-1280-${name}`);
   }
@@ -684,12 +692,14 @@ await kit.test("right to left, the dark themes and forced colours", async () => 
   await pg.emulateMedia({ forcedColors: "none" });
 });
 
-await kit.test("the fix round: a sprint ended elsewhere is told as it ended, focus goes to the text, the bar's neighbours stay put at 1024 px", async () => {
+// Since Instrument I2 the status bar is gone: the sprint's line is on the top bar from 1280 px (below that it gives way to the
+// section tabs), and the day's figure is in the count's menu.
+await kit.test("the fix round: a sprint ended elsewhere is told as it ended, focus goes to the text, the bar's neighbours stay put at 1280 px", async () => {
   const page = pg;
-  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${base()}/p/the-salt-road/d/${bookDoc}`);
   await page.waitForSelector(".scriobh-prose");
-  // enough words today that the figure in the bar has four digits (the widest it gets at 1024)
+  // enough words today that the day's figure has four digits
   const cur = (await api(wren, "GET", `/api/v1/docs/${bookDoc}`)).json.item;
   const w1 = await api(wren, "PATCH", `/api/v1/docs/${bookDoc}`, { base_revision: cur.revision, content: text(2100, "fx") });
   ok(w1.status === 200, "writing the day's words: " + w1.status); rev = w1.json.item.revision;
@@ -697,7 +707,7 @@ await kit.test("the fix round: a sprint ended elsewhere is told as it ended, foc
   await page.waitForSelector(".scriobh-prose");
   await page.locator(".scriobh-prose").click();
   await page.keyboard.type(" ");
-  await waitFor(async () => (await page.locator("#st-today").isVisible()) && /Today [\d,]{5,} of/.test(await page.locator("#st-today").innerText()), "the day's figure in the status bar");
+  await waitFor(async () => /Today [\d,]{5,} of/.test(await page.locator("#st-today").textContent()), "the day's figure in the count's menu");
   // start a one-minute sprint from the account menu: focus lands in the text, not on the page
   await page.locator(".avatar-btn").click();
   await page.locator("#sprint-open").click();
@@ -706,15 +716,15 @@ await kit.test("the fix round: a sprint ended elsewhere is told as it ended, foc
   await waitFor(async () => /Sprint: 1 minute left/.test(await page.locator("#st-sprint").innerText()), "the sprint line");
   ok(await page.evaluate(() => document.activeElement && document.activeElement.closest(".scriobh-prose") !== null), "focus after starting from the menu is not in the text: " + (await page.evaluate(() => document.activeElement && document.activeElement.tagName + "#" + document.activeElement.id)));
   // the bar's neighbours do not move when the line says "Time is up" (and do not touch each other)
-  const rects = () => page.evaluate(() => Object.fromEntries(["st-pos", "st-counts", "st-sprint", "st-today", "st-source"].map((id) => { const e = document.getElementById(id); if (!e || e.hidden || !e.offsetParent) return [id, null]; const r = e.getBoundingClientRect(); return [id, [Math.round(r.left * 10) / 10, Math.round(r.right * 10) / 10]]; })));
+  const rects = () => page.evaluate(() => Object.fromEntries(["save-state", "st-sprint", "st-counts"].map((id) => { const e = document.getElementById(id); if (!e || e.hidden || !e.offsetParent) return [id, null]; const r = e.getBoundingClientRect(); return [id, [Math.round(r.left * 10) / 10, Math.round(r.right * 10) / 10]]; })));
   const before = await rects();
   await page.evaluate(() => { const n = Date.now; Date.now = () => n() + 62000; });
   await waitFor(async () => (await page.locator("#st-sprint").innerText()) === "Time is up. Finish your sentence", "the line at the end", 30000);
   const after = await rects();
-  for (const k of ["st-sprint", "st-today", "st-source"]) eq(JSON.stringify(after[k]), JSON.stringify(before[k]), `${k} moved when the sprint line changed`);
-  const seq = ["st-pos", "st-counts", "st-sprint", "st-today", "st-source"].map((k) => after[k]).filter(Boolean);
-  for (let i = 1; i < seq.length; i++) ok(seq[i][0] >= seq[i - 1][1] - 0.5, `the status bar's items overlap: ${JSON.stringify(after)}`);
-  await shot(page, "write-sprint-1024-over", { full: false });
+  for (const k of ["save-state", "st-sprint", "st-counts"]) { ok(after[k], `${k} is not on the bar`); eq(JSON.stringify(after[k]), JSON.stringify(before[k]), `${k} moved when the sprint line changed`); }
+  const seq = ["save-state", "st-sprint", "st-counts"].map((k) => after[k]).filter(Boolean).sort((a, b) => a[0] - b[0]); // as drawn: the dot's slot is moved by order (Instrument I2)
+  for (let i = 1; i < seq.length; i++) ok(seq[i][0] >= seq[i - 1][1] - 0.5, `the bar's items overlap: ${JSON.stringify(after)}`);
+  await shot(page, "write-sprint-1280-over", { full: false });
   if (SHOTS) await page.reload(); // a capture leaves style attributes on the page it was taken of; the page the kit watches is a fresh one
   // ended in another tab (stopped through the API): the toast names that sprint and says stopped, not finished
   await page.evaluate(() => document.querySelector("#toasts").replaceChildren());
@@ -765,11 +775,11 @@ await kit.test("the fix round: a day's figure by click and by key, the all-time 
   const heads = (await pg.locator("#st-compare thead th").allInnerTexts()).join(" | ");
   const cmpText = await pg.locator("#compare").innerText();
   if (wk.compared) {
-    ok(/, so far/.test(heads) && /, the same days/.test(heads), "the compare heads do not say what the sides are: " + heads);
+    ok(/, so far/i.test(heads) && /, the same days/i.test(heads), "the compare heads do not say what the sides are: " + heads);
     ok(/finished day/.test(cmpText), "no note that the sides are finished days");
   } else {
     eq(await pg.locator("#st-compare thead th").count(), 1, "a week with no finished day has more than one column: " + heads);
-    ok(cmpText.includes("The comparison starts tomorrow") && !/Difference/.test(cmpText) && !cmpText.includes("\u2212"), "a Monday's compare: " + cmpText);
+    ok(cmpText.includes("The comparison starts tomorrow") && !/difference/i.test(cmpText) && !cmpText.includes("\u2212"), "a Monday's compare: " + cmpText);
   }
   // the month, whichever day it is, is compared over finished days (or starts tomorrow on the 1st)
   await pg.goto(base() + "/studio/data?preset=this_month");
@@ -799,7 +809,7 @@ await kit.test("the fix round: a day's figure by click and by key, the all-time 
 
 if (SHOTS) {
   await kit.test("screenshots: goals, sprints, compare, the card page, settings, dark", async () => {
-    for (const [p, n] of [["/studio/goals", "goals"], ["/studio/sprints", "sprints"], ["/studio/data", "data"], ["/studio/card", "card"], ["/settings#progress", "settings"], [`/p/the-salt-road/goals`, "project-goals"]]) {
+    for (const [p, n] of [["/studio/goals", "goals"], ["/studio/sprints", "sprints"], ["/studio/data", "data"], ["/studio/card", "card"], ["/settings/studio", "settings"], [`/p/the-salt-road/goals`, "project-goals"]]) {
       await pg.goto(base() + p);
       await shot(pg, n + "-1280-light");
     }
@@ -815,6 +825,22 @@ if (SHOTS) {
     await np.page.goto(base() + "/studio");
     await shot(np.page, "new-390-light");
     await phone.ctx.close(); await np.ctx.close();
+  });
+  await kit.test("screenshots: every page, wide and narrow, light and dark, with a card made and the public page", async () => {
+    const wide = await kit.signedIn({ viewport: { width: 1440, height: 900 } });
+    const narrow = await kit.signedIn({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const goal = (await api(wren, "GET", "/api/v1/me/studio/goals")).json.items[0];
+    const pages = [["studio", "/studio"], ["goals", "/studio/goals"], ["goal", "/studio/goals/" + goal.id], ["sprints", "/studio/sprints"], ["data", "/studio/data"], ["card", "/studio/card"], ["book-goals", "/p/the-salt-road/goals"]];
+    for (const [n, p] of pages) {
+      await wide.page.goto(base() + p);
+      await shot(wide.page, `${n}-1440-light`);
+      await shot(wide.page, `${n}-1440-dark`, { media: { colorScheme: "dark" } });
+      await narrow.page.goto(base() + p);
+      await noSideScroll(narrow.page, p + " at 390 px, with sprints and cards made");
+      await shot(narrow.page, `${n}-390-light`);
+      await shot(narrow.page, `${n}-390-dark`, { media: { colorScheme: "dark" } });
+    }
+    await wide.ctx.close(); await narrow.ctx.close();
   });
 }
 

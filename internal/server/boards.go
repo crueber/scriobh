@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ func (s *Server) registerBoards(m *http.ServeMux) {
 	m.HandleFunc("GET /p/{slug}/read/{docid}", s.readPage)
 	m.HandleFunc("GET /ui/projects/{id}/cards", s.uiCards)
 	m.HandleFunc("GET /ui/projects/{id}/board", s.uiBoard)
+	m.HandleFunc("GET /ui/projects/{id}/cards/{docid}/first", s.uiFirstLine)
 	m.HandleFunc("GET /ui/projects/{id}/read/{docid}", s.uiRead)
 }
 
@@ -81,6 +83,11 @@ type cardsView struct {
 	Statuses    []statusOpt
 	FilterLabel string
 	TargetsJSON string
+	FilterKey   string // what the script reads: empty, or the filters on, so it knows the cards cannot be reordered
+	NoMatch     string // the sentence for a filter that shows no card
+	StatusHref  map[string]string
+	LabelsJSON  string
+	NowShowing  string // "status Draft", "label flashback" or both, for the count line
 }
 
 type boardCol struct {
@@ -95,6 +102,7 @@ type boardView struct {
 	Cols      []boardCol
 	Cards     int
 	StatusMap string // "idea:Idea,outline:Outline,..." for the script
+	Start     string // the status a phone shows first: the first with a card in it
 }
 
 var statusOrder3 = []statusOpt{{"idea", "Idea"}, {"outline", "Outline"}, {"draft", "Draft"}, {"revise", "Revise"}, {"done", "Done"}}
@@ -104,15 +112,60 @@ func (s *Server) cardsFor(r *http.Request, projectID string) (cardsView, error) 
 	if err != nil {
 		return cardsView{}, err
 	}
-	return buildCards(ov, r.URL.Query().Get("status")), nil
+	return buildCards(ov, r.URL.Query().Get("status"), r.URL.Query().Get("label")), nil
 }
 
-// buildCards groups the outline into lanes of cards; a filter that is not a status is ignored.
-func buildCards(ov outlineView, filter string) cardsView {
+// cardsHref is the corkboard's address for a status filter and a label filter.
+func cardsHref(slug, status, label string) string {
+	q := url.Values{}
+	if status != "" {
+		q.Set("status", status)
+	}
+	if label != "" {
+		q.Set("label", label)
+	}
+	if len(q) == 0 {
+		return "/p/" + slug + "/cards"
+	}
+	return "/p/" + slug + "/cards?" + q.Encode()
+}
+
+// buildCards groups the outline into lanes of cards; a status that is not one, or a label nobody uses, is ignored.
+func buildCards(ov outlineView, filter, label string) cardsView {
 	v := cardsView{outlineView: ov, Statuses: statusOrder3}
 	if statusLabels[filter] != "" {
 		v.Filter, v.FilterLabel = filter, statusLabels[filter]
 	}
+	v.Labels = labelsInUse(ov.Rows, "", func(l string) string { return cardsHref(ov.Slug, v.Filter, l) })
+	for i := range v.Labels {
+		if v.Labels[i].Label == label {
+			v.Label = label
+			v.Labels[i].On, v.Labels[i].Href = true, cardsHref(ov.Slug, v.Filter, "")
+		}
+	}
+	v.StatusHref = map[string]string{"": cardsHref(ov.Slug, "", v.Label)}
+	for _, o := range statusOrder3 {
+		v.StatusHref[o.Value] = cardsHref(ov.Slug, o.Value, v.Label)
+	}
+	var said []string
+	if v.Filter != "" {
+		v.FilterKey = v.Filter
+		said = append(said, "status "+v.FilterLabel)
+	}
+	if v.Label != "" {
+		v.FilterKey += "+" + v.Label
+		said = append(said, "label "+v.Label)
+	}
+	v.NowShowing = strings.Join(said, " and ")
+	switch {
+	case v.Filter != "" && v.Label != "":
+		v.NoMatch = "No card has the status " + v.FilterLabel + " and the label " + v.Label + "."
+	case v.Filter != "":
+		v.NoMatch = "No card has the status " + v.FilterLabel + "."
+	case v.Label != "":
+		v.NoMatch = "No card has the label " + v.Label + "."
+	}
+	filtering := v.FilterKey != ""
 	hasPart := false
 	prev, prev2 := map[string]string{}, map[string]string{}
 	next := map[string]string{}
@@ -130,7 +183,7 @@ func buildCards(ov outlineView, filter string) cardsView {
 	var targets []moveTarget
 	var lane *cardLane
 	flush := func() {
-		if lane != nil && (len(lane.Cards) > 0 || (lane.Part && v.Filter == "")) {
+		if lane != nil && (len(lane.Cards) > 0 || (lane.Part && !filtering)) {
 			v.Lanes = append(v.Lanes, *lane)
 		}
 		lane = nil
@@ -155,15 +208,45 @@ func buildCards(ov outlineView, filter string) cardsView {
 		}
 		v.Cards++
 		lane.Words += row.WordCount
-		if v.Filter != "" && row.Status != v.Filter {
+		if (v.Filter != "" && row.Status != v.Filter) || (v.Label != "" && row.Label != v.Label) {
 			continue
 		}
 		v.Shown++
 		lane.Cards = append(lane.Cards, cardRow{outlineRow: row, Prev: prev[row.ID], Prev2: prev2[row.ID], Next: next[row.ID]})
 	}
 	flush()
+	// Cards outside the parts are named by where they sit: before the first part, after the last, or between two.
+	for i := range v.Lanes {
+		l := &v.Lanes[i]
+		if l.Part || l.Title == "" {
+			continue
+		}
+		var partBefore, partAfter bool
+		for j, o := range v.Lanes {
+			if o.Part && j < i {
+				partBefore = true
+			} else if o.Part && j > i {
+				partAfter = true
+			}
+		}
+		switch {
+		case partAfter && !partBefore:
+			l.Title = "Before the parts"
+		case partBefore && !partAfter:
+			l.Title = "After the parts"
+		case partBefore && partAfter:
+			l.Title = "Between the parts"
+		}
+	}
 	if b, err := json.Marshal(targets); err == nil {
 		v.TargetsJSON = string(b)
+	}
+	names := make([]string, len(v.Labels))
+	for i, l := range v.Labels {
+		names[i] = l.Label
+	}
+	if b, err := json.Marshal(names); err == nil {
+		v.LabelsJSON = string(b)
 	}
 	return v
 }
@@ -199,6 +282,12 @@ func buildBoard(ov outlineView) boardView {
 		c.Cards = append(c.Cards, row)
 		c.Words += row.WordCount
 		v.Cards++
+	}
+	for _, c := range v.Cols {
+		if len(c.Cards) > 0 {
+			v.Start = c.Status
+			break
+		}
 	}
 	return v
 }
@@ -255,6 +344,62 @@ func (s *Server) uiBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.fragment(w, r, http.StatusOK, "boards", "board-body", v)
+}
+
+// firstLine is the first line of a document as the reading view would show it: the chosen wording (no alternatives comment, no
+// ghosted text), markup and private notes left out, and the line that only repeats the document's own title skipped. It is cut at a
+// word, with an ellipsis, so a card can turn over to it.
+func firstLine(title, content string) string {
+	body := text.SearchBody(text.StripGhosts(comanchor.Body(content), true))
+	var line, fallback string
+	for _, l := range strings.Split(body, "\n") {
+		if l = strings.TrimSpace(l); l == "" {
+			continue
+		}
+		if fallback == "" {
+			fallback = l
+		}
+		if !strings.EqualFold(l, strings.TrimSpace(title)) {
+			line = l
+			break
+		}
+	}
+	if line == "" {
+		line = fallback
+	}
+	const max = 240
+	if r := []rune(line); len(r) > max {
+		cut := string(r[:max])
+		if i := strings.LastIndex(cut, " "); i > max/2 {
+			cut = cut[:i]
+		}
+		line = strings.TrimRight(cut, " ,.;:") + "\u2026"
+	}
+	return line
+}
+
+// uiFirstLine answers one card's flip: the first line of the document, as plain text. It reads the document through doc.get, so the
+// caller's access decides (a stranger gets the same 404 as for a missing document), and a document of another project is not found
+// through this project's address.
+func (s *Server) uiFirstLine(w http.ResponseWriter, r *http.Request) {
+	p := s.principal(r)
+	if !p.Authenticated() {
+		s.fail(w, r, ops.Unauthenticated())
+		return
+	}
+	out, err := s.Reg.Call(r.Context(), p, "doc.get", docs.DocIn{ID: r.PathValue("docid")})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d := out.(docs.Item).Item
+	if d.ProjectID != r.PathValue("id") || d.Trashed {
+		s.fail(w, r, ops.NotFound("document"))
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(firstLine(d.Title, d.Content)))
 }
 
 // ---- reading mode -----------------------------------------------------------------------------------------

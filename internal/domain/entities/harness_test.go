@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/events"
@@ -24,7 +24,7 @@ type h struct {
 	reg      *ops.Registry
 	dir      string
 	ctx      context.Context
-	owner    ops.Principal // writer; owns the Compendiums and projects the tests create
+	owner    ops.Principal // writer; owns the Canons and projects the tests create
 	editor   ops.Principal // writer
 	reader   ops.Principal // instance reader
 	stranger ops.Principal // writer, on nothing
@@ -71,9 +71,9 @@ func (x *h) expect(p ops.Principal, op string, in any, code ops.Code) *ops.Error
 	return e
 }
 
-func (x *h) compendium(p ops.Principal, name string) string {
+func (x *h) canon(p ops.Principal, name string) string {
 	x.t.Helper()
-	return x.call(p, "compendium.create", compendiums.CreateIn{Name: name}).(compendiums.Item).Item.ID
+	return x.call(p, "canon.create", canons.CreateIn{Name: name}).(canons.Item).Item.ID
 }
 
 func (x *h) project(p ops.Principal, title string) string {
@@ -91,11 +91,11 @@ func (x *h) get(p ops.Principal, id string) entities.Detail {
 	return x.call(p, "entity.get", entities.GetIn{ID: id}).(entities.DetailItem).Item
 }
 
-// member inserts a Compendium membership directly (the ops are tested on their own).
+// member inserts a Canon membership directly (the ops are tested on their own).
 func (x *h) member(cid string, p ops.Principal, role string) {
 	x.t.Helper()
 	err := x.d.WithTx(x.ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO compendium_members(compendium_id, user_id, role, created_at) VALUES (?,?,?,?)`, cid, p.UserID, role, db.Now())
+		_, err := tx.Exec(`INSERT INTO canon_members(canon_id, user_id, role, created_at) VALUES (?,?,?,?)`, cid, p.UserID, role, db.Now())
 		return err
 	})
 	if err != nil {

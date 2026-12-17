@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in with your browser · Scríobh</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="entry">
+<header class="entrybar"><span class="word">Scr<i>í</i>obh</span><span><span class="w">On this computer</span></span></header>
+<main class="entrymain wide">
+ <span class="caps">External identity provider</span><h1>Sign in with your browser</h1>
+ <div class="pane" style="margin-top:34px"><span class="caps">The provider said yes</span>
+  <p class="line" role="status">You signed in at the provider as Ione Calderwick (ione@example.org).</p>
+  <p style="margin-top:14px"><a class="btn primary" href="#">Continue as Ione Calderwick</a> <a class="btn" href="#" style="margin-left:6px">Start again</a></p>
+  <p class="note-line" style="margin-top:12px">Not you? Start again, and sign in at the provider as yourself. Nothing is signed in until you continue.</p></div>
+ <div class="pane" style="border-top:3px solid var(--danger)"><span class="caps">It did not finish</span>
+  <p class="line bad" role="alert">The sign-in did not finish. It was not finished within five minutes.</p>
+  <p style="margin-top:14px"><a class="btn primary" href="#">Continue in your browser</a></p></div>
+ <div class="pane" style="border-top:3px solid var(--danger)"><span class="caps">The port was taken</span>
+  <p class="line bad" role="alert">The sign-in did not finish. Another program is using port 52710, which the identity provider’s settings name for signing in. Close that program and try again.</p>
+  <p style="margin-top:14px"><a class="btn primary" href="#">Continue in your browser</a></p></div>
+</main>
+<div class="stage" style="padding-top:0"><p class="mock-cap">The other moments of the same page: the provider said yes (nothing is signed in until you press Continue as), a sign-in that did not finish, and one that could not start because the fixed port is in use. All three keep the one button that starts it again.</p></div>
+</body>
+</html>

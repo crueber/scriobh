@@ -1,5 +1,5 @@
 /* Scríobh writing view: the manuscript tree (keyboard, drag, rename, trash, move),
-   the narrow-screen drawer, the chapter jump list. Loaded after doc.js; every change
+   the narrow-screen drawer, the chapters for the palette. Loaded after doc.js; every change
    goes through the server's UI routes and the tree is re-rendered from its fragment.
    Plain fetch, never htmx: a signed-out session must not navigate away from the text. */
 (function () {
@@ -45,12 +45,11 @@
     var num = $(".tree-num", r);
     r.setAttribute("aria-label", (num ? num.textContent + ", " : "") + title(r) + ", " + (n || 0).toLocaleString("en-US") + (n === 1 ? " word" : " words"));
   }
+  function setStatus(id, v) { var r = byId(id); if (r) r.dataset.status = v; } // from the Details tab; the quick switcher reads it
   function setWords(id, n) { var r = byId(id); if (r) { r.dataset.words = n; recount(); } }
   function setTitle(id, t) {
     var r = byId(id);
     if (r) { $(".tree-title", r).textContent = t || "Untitled"; relabel(r, +$(".tree-count", r).textContent.replace(/[^0-9]/g, "") || 0); }
-    var j = $("#j-" + id);
-    if (j) { j.dataset.label = t || "Untitled"; $(".j-title", j).textContent = t || "Untitled"; }
   }
 
   // ---- collapse state, filter -------------------------------------------------------------------
@@ -137,7 +136,7 @@
     }
     navAids();
   }
-  // The chapter jump list, the previous and next links and the position all come from the tree,
+  // The previous and next links and the position come from the tree,
   // so they are rebuilt from it after every change.
   function navAids() {
     var rs = rows(), i = -1;
@@ -163,22 +162,6 @@
         nav.appendChild(a);
       });
       paper.appendChild(nav);
-    }
-    if (jlist) {
-      var path = [];
-      jlist.replaceChildren.apply(jlist, rs.map(function (r) {
-        var l = level(r);
-        path.length = l - 1;
-        var li = el("li"), num = $(".tree-num", r);
-        li.id = "j-" + r.dataset.id; li.setAttribute("role", "option");
-        li.dataset.href = href(r.dataset.id); li.dataset.label = title(r);
-        if (r.dataset.id === current) li.dataset.current = "";
-        li.append(el("span", "j-num", num ? num.textContent : ""), el("span", "j-title", title(r)));
-        if (path.length) li.appendChild(el("span", "j-group", path.join(" \u203a ")));
-        path[l - 1] = title(r);
-        return li;
-      }));
-      jopts = $$("li", jlist);
     }
   }
   var queue = Promise.resolve();
@@ -474,70 +457,34 @@
   function closeRail(back) {
     if (!rail.classList.contains("is-open")) return;
     rail.classList.remove("is-open"); scrim.hidden = true; tog.setAttribute("aria-expanded", "false"); inert(false);
-    if (back !== false) tog.focus();
+    if (back !== false) (tog.checkVisibility() ? tog : $("#save-state")).focus(); // a phone's Chapters is in the strip, which has closed
   }
   tog.addEventListener("click", function () { if (rail.classList.contains("is-open")) closeRail(); else openRail(); });
   scrim.addEventListener("click", function () { closeRail(); });
   shut.addEventListener("click", function () { closeRail(); });
-  rail.addEventListener("keydown", function (e) { if (e.key === "Escape" && rail.classList.contains("is-open") && !e.target.closest(".is-renaming")) { e.preventDefault(); closeRail(); } });
   wide.addEventListener("change", function () { if (wide.matches) closeRail(false); });
   filter.addEventListener("input", function () { filterText = filter.value; layout(); });
 
-  // Mod+\ hides the tree for focus on a wide screen.
-  var hidden = keep("scriobh:tree") === "hidden";
-  doc.body.classList.toggle("tree-hidden", hidden);
-  doc.addEventListener("keydown", function (e) {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\" && wide.matches) {
-      e.preventDefault();
-      hidden = !hidden;
-      doc.body.classList.toggle("tree-hidden", hidden);
-      keep("scriobh:tree", hidden ? "hidden" : "shown");
-    }
-  });
+  rail.addEventListener("keydown", function (e) { if (e.key === "Escape" && rail.classList.contains("is-open") && !e.target.closest(".is-renaming")) { e.preventDefault(); closeRail(); } });
 
-  // ---- the chapter jump list (breadcrumb on a wide screen, bottom sheet on a narrow one) ------------------------------------------------------
-  var jump = $("#jump"), jin = $("#jump-input"), jlist = $("#jump-list"), jempty = $("#jump-empty"), jopen = $("#jump-open");
-  var jopts = $$("li", jlist), jshown = [], jactive = -1, jreturn = null;
-  function jselect(n) {
-    jactive = n;
-    jopts.forEach(function (o) { o.removeAttribute("aria-selected"); });
-    var o = jshown[n];
-    if (o) { o.setAttribute("aria-selected", "true"); jin.setAttribute("aria-activedescendant", o.id); o.scrollIntoView({ block: "nearest" }); }
-    else jin.removeAttribute("aria-activedescendant");
-  }
-  function jfilter() {
-    var q = jin.value.trim().toLowerCase();
-    jshown = jopts.filter(function (o) {
-      var hit = !q || (o.dataset.label + " " + ($(".j-group", o) || {}).textContent).toLowerCase().indexOf(q) >= 0;
-      o.hidden = !hit;
-      return hit;
+  // The chapters in reading order, with their parts, for the palette and Mod+O (js/palette.js): read from the rail each
+  // time, so a renamed or moved chapter is never stale. (The jump-to-chapter dialog went in Instrument I2.)
+  function chapters() {
+    var path = [];
+    return rows().map(function (r) {
+      var l = level(r), o;
+      path.length = l - 1;
+      o = { id: r.dataset.id, label: title(r), num: ($(".tree-num", r) || {}).textContent || "", sub: path.join(" \u203a "), status: r.dataset.status || "", href: href(r.dataset.id) };
+      path[l - 1] = o.label;
+      return o;
     });
-    jempty.hidden = jshown.length > 0;
-    var cur = jshown.filter(function (o) { return o.hasAttribute("data-current"); })[0];
-    jselect(jshown.length ? (q || !cur ? 0 : jshown.indexOf(cur)) : -1);
   }
-  function jgo(o) { if (!o) return; jump.close(); W.go(o.dataset.href); }
-  if (jump) {
-    jopen.addEventListener("click", function () { jreturn = jopen; jin.value = ""; jfilter(); jump.showModal(); jin.blur(); jin.focus({ focusVisible: false }); }); // calm: no focus ring on open (batch A, card 2)
-    jin.addEventListener("input", jfilter);
-    jin.addEventListener("keydown", function (e) {
-      var n = jshown.length;
-      if (e.key === "ArrowDown") { e.preventDefault(); if (n) jselect((jactive + 1) % n); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); if (n) jselect((jactive - 1 + n) % n); }
-      else if (e.key === "Home") { e.preventDefault(); jselect(0); }
-      else if (e.key === "End") { e.preventDefault(); jselect(n - 1); }
-      else if (e.key === "Enter") { e.preventDefault(); jgo(jshown[jactive]); }
-    });
-    jlist.addEventListener("click", function (e) { jgo(e.target.closest("li")); });
-    jump.addEventListener("click", function (e) { if (e.target === jump) jump.close(); });
-    jump.addEventListener("close", function () { if (jreturn && jreturn.isConnected) jreturn.focus({ preventScroll: true }); });
-  }
-
-  S.tree = { setWords: setWords, setTitle: setTitle, refresh: refresh };
+  S.tree = { setWords: setWords, setTitle: setTitle, setStatus: setStatus, refresh: refresh, chapters: chapters };
   reveal();
   layout();
   recount();
   stop();
   var cur = byId(current);
-  if (cur && !cur.hidden) { var t0 = tree(); if (t0 && cur.offsetTop > t0.clientHeight - 60) t0.scrollTop = cur.offsetTop - t0.clientHeight / 2; }
+  // the current row in the middle: down the rail, or along a phone's marks
+  if (cur && !cur.hidden) { var t0 = tree(); if (t0 && getComputedStyle(t0).display === "flex") t0.scrollLeft = cur.offsetLeft - t0.offsetLeft - t0.clientWidth / 2; else if (t0 && cur.offsetTop > t0.clientHeight - 60) t0.scrollTop = cur.offsetTop - t0.clientHeight / 2; }
 })();

@@ -20,7 +20,7 @@ func section(body, start, end string) string {
 	return rest
 }
 
-// Compile is found where an editor looks for it (U4): a Compile tab in the project's top tabs, the Library card's menu with
+// Compile is found where an editor looks for it (U4; its tab is the word Finish since Instrument I4): a Finish word in the project's top tabs, the Library card's menu with
 // Compile above the export item, and the writing view's own tabs. A reviewer and a reader are not offered it, as the
 // compile page is not theirs (compileui_test.go).
 func TestCompileIsOfferedInTheTabsAndTheCardToEditorsOnly(t *testing.T) {
@@ -38,12 +38,15 @@ func TestCompileIsOfferedInTheTabsAndTheCardToEditorsOnly(t *testing.T) {
 				t.Fatalf("%s opens %s: %d", c.who.name, page, rec.Code)
 			}
 			body := rec.Body.String()
-			tabs := section(body, `<nav class="ptabs"`, "</nav>")
+			tabs := section(body, `<nav class="ptabs`, "</nav>")
 			if tabs == "" {
 				t.Fatalf("%s: no project tabs on %s", c.who.name, page)
 			}
 			if got := strings.Contains(tabs, link); got != c.want {
 				t.Errorf("%s sees Compile in the top tabs of %s: %v, want %v", c.who.name, page, got, c.want)
+			}
+			if got := strings.Contains(tabs, ">Finish</a>"); got != c.want {
+				t.Errorf("%s sees the word Finish in the top tabs of %s: %v, want %v", c.who.name, page, got, c.want)
 			}
 			if got := strings.Contains(section(body, `id="account"`, `</div>`), link); got != c.want {
 				t.Errorf("%s sees Compile in the account menu of %s: %v, want %v", c.who.name, page, got, c.want)

@@ -10,7 +10,7 @@ import (
 
 // Summaries, entity extraction and chat. Like every recipe these return
 // suggestions: a summary is written into a synopsis, a proposed entity into a
-// Compendium and a chat answer into the text only when the writer accepts it.
+// Canon and a chat answer into the text only when the writer accepts it.
 
 // SummaryData is the parsed answer of a summary recipe.
 type SummaryData struct {
@@ -117,7 +117,7 @@ func init() {
 		v := v
 		RegisterRecipe(Recipe{
 			ID: v.id, Version: 1, Name: v.name, Action: ActionExtraction, Result: ResultJSON, Scope: v.scope,
-			Desc:         "Propose Compendium entities (characters, places, items, organisations, concepts) found in " + v.what + ", as draft sheets you accept or dismiss one by one. Nothing is created until you accept a sheet, and a sheet that matches an existing name or alias is refused.",
+			Desc:         "Propose Canon entities (characters, places, items, organisations, concepts) found in " + v.what + ", as draft sheets you accept or dismiss one by one. Nothing is created until you accept a sheet, and a sheet that matches an existing name or alias is refused.",
 			DefaultChips: v.chips, MaxOutputTokens: 2400, ExpectedOutputRatio: 25, Class: "cheap",
 			Build: func(b BuildContext) (Prompt, error) {
 				if v.scope == ScopeSelection {
@@ -128,7 +128,7 @@ func init() {
 					return Prompt{}, errors.New("the chapter's text is required")
 				}
 				return Prompt{
-					System: "You help an author build a story bible. List the named characters, places, items, organisations and concepts that appear in " + v.what + " and matter to the story. Do not list anything that is already described in the entity sheets of the material, by name or by alias. Use only what the text says; do not invent details.",
+					System: "You help an author keep track of their book's canon: the people, places and things in it. List the named characters, places, items, organisations and concepts that appear in " + v.what + " and matter to the story. Do not list anything that is already described in the entity sheets of the material, by name or by alias. Use only what the text says; do not invent details.",
 					Output: `A JSON object {"entities": [...]} with at most 30 entries. Each: {"name": "the name as the text writes it", "kind": "character, place, item, org or concept", "aliases": ["other names the text uses"], "summary": "one or two sentences from the text", "fields": {"key": "value"}} where fields is optional and uses short lower-case keys. No other commentary.`,
 					Task:   "List the entities in " + v.what + " that are not in the sheets already.",
 					Blocks: b.Blocks(),

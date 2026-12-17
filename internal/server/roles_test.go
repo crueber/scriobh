@@ -40,12 +40,12 @@ var roleExceptions = map[string]string{
 	"git.signing.get": "owner", "git.signing.generate": "owner",
 	"git.trigger.get": "owner", "git.trigger.set": "owner", "git.trigger.delete": "owner", "git.trigger.test": "owner",
 	"repo.list": "owner", "repo.plan": "owner", "repo.publish": "owner", "repo.release": "owner", "repo.release_get": "owner", "repo.release_list": "owner",
-	"mention.rebuild": "owner", "project.archive": "owner", "project.compendium.create": "owner", "project.compendium.ref.add": "owner",
-	"project.compendium.ref.remove": "owner", "project.compendium.set": "owner", "project.member.add": "owner", "project.member.remove": "owner",
+	"mention.rebuild": "owner", "project.archive": "owner", "project.canon.create": "owner", "project.canon.ref.add": "owner",
+	"project.canon.ref.remove": "owner", "project.canon.set": "owner", "project.member.add": "owner", "project.member.remove": "owner",
 	"project.member.update": "owner", "project.purge": "owner", "project.restore": "owner", "project.trash": "owner", "project.unarchive": "owner",
 	"project.update": "owner", "revision.prune": "owner", "scene.link_entities": "owner",
-	// the passphrase gate (F-252) and the primary Compendium: the owner's settings; unlocking and locking are a member's own session state
-	"project.passphrase.set": "owner", "project.passphrase.clear": "owner", "compendium.primary.preview": "owner", "compendium.primary.set": "owner",
+	// the passphrase gate (F-252) and the primary Canon: the owner's settings; unlocking and locking are a member's own session state
+	"project.passphrase.set": "owner", "project.passphrase.clear": "owner", "canon.primary.preview": "owner", "canon.primary.set": "owner",
 	"project.unlock": "reader", "project.lock": "reader",
 	// presence (F-244): a member's own session state, held in memory; what each role is told is decided inside the op, not by the role it needs
 	"presence.beat": "reader", "presence.leave": "reader",

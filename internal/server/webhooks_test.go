@@ -147,7 +147,7 @@ func (w *hookWorld) doThings(t *testing.T) {
 	w.rest(t, "PATCH", base, `{"title":"A Renamed Title"}`)
 	w.rest(t, "POST", base+"/docs", `{"title":"Another Chapter","content":"More."}`)
 	w.rest(t, "POST", base+"/shares", `{"label":"friends","scope":"comment"}`)
-	w.rest(t, "POST", "/api/v1/compendiums", `{"name":"A Private Bible"}`)
+	w.rest(t, "POST", "/api/v1/canons", `{"name":"A Private Bible"}`)
 }
 
 func TestWebhooksThroughTheRealServer(t *testing.T) {

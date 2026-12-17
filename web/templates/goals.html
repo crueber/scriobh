@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/goals.css"}}">{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/studio.css"}}">{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">Goals</span></nav>
 {{end}}
@@ -8,8 +8,10 @@
 {{define "content"}}
 {{with .Data}}
 <div class="settings goals">
+  <span class="caps-line"><bdi>{{.Project.Title}}</bdi></span>
   <h1>Goals</h1>
-  <p class="sub">{{.Project.Title}}. Words you add count toward your goals. Cutting is part of writing and never counts against you, and these numbers are yours alone.</p>
+  <p class="sub">Words you add count toward your goals. Cutting is part of writing and never counts against you, and these numbers are yours alone.</p>
+  {{template "book-side" (inLang $.Lang (ptabs .Slug "" "goals" .Project.Role))}}
   {{if .Error}}<p class="field-error" role="alert" id="goals-error">{{.Error}}</p>{{end}}
   {{if eq .Saved "daily"}}<p class="saved" role="status">Daily target saved.</p>
   {{else if eq .Saved "daily_remove"}}<p class="saved" role="status">Daily target removed. Days you already met stay met.</p>
@@ -19,14 +21,13 @@
 
   <section id="today" aria-labelledby="h-today">
     <h2 id="h-today">Today</h2>
-    <p class="sub">{{.TodayLabel}}{{if .Timezone}}. Days follow your time zone, {{.Timezone}}; <a href="/settings#profile">change it in Settings</a>{{end}}.</p>
+    <p class="sub">{{.TodayLabel}}{{if .Timezone}}. Days follow your time zone, {{.Timezone}}; <a href="/settings">change it in Settings</a>{{end}}.</p>
     <p class="figure"><strong>{{num .Today.WordsAdded}}</strong> {{plural .Today.WordsAdded "word added" "words added"}}</p>
     {{if .Today.HasGoal}}
     <progress class="meter" value="{{.TodayCap}}" max="{{.Today.Target}}" aria-label="Words added today, of your daily target of {{num .Today.Target}}">{{num .Today.WordsAdded}} of {{num .Today.Target}}</progress>
     <p class="fine">{{if .Today.Hit}}Daily target of {{num .Today.Target}} met.{{else}}{{num .Today.Remaining}} to go to reach {{num .Today.Target}}.{{end}}</p>
     {{else}}<p class="fine">No daily target yet. Set one below and the days you meet it become a streak.</p>{{end}}
-    {{if ne .Today.WordsNet .Today.WordsAdded}}<p class="fine">Net change today: {{num .Today.WordsNet}} {{plural .Today.WordsNet "word" "words"}}. Cutting is work, and it never counts against the day.</p>{{end}}
-    <dl class="facts">
+    <dl class="facts st-facts">
       <div><dt>Streak</dt><dd>{{if .Today.HasGoal}}{{if .Today.Streak}}{{.Today.Streak}} {{plural .Today.Streak "day" "days"}}{{else}}None yet{{end}}{{else}}Needs a daily target{{end}}</dd></div>
       <div><dt>Longest streak</dt><dd>{{if .Today.LongestStreak}}{{.Today.LongestStreak}} {{plural .Today.LongestStreak "day" "days"}}{{else}}None yet{{end}}</dd></div>
       <div><dt>Time writing today</dt><dd>{{.Today.Minutes}} {{plural .Today.Minutes "minute" "minutes"}}</dd></div>
@@ -68,7 +69,7 @@
     <form class="form" method="post" action="/ui/projects/{{.Project.ID}}/goals">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <h3>Your own target</h3>
-      <p class="hint">Only you see this one. When you set it, this page measures against it.</p>
+      <p class="fine">Only you see this one. When you set it, this page measures against it.</p>
       <div class="field-row">
         <div class="field">
           <label for="g-own">Total words</label>
@@ -121,15 +122,15 @@
       {{end}}
       </tbody>
     </table>
-    <p class="fine key">The bar grows with the words you added that day. A tick marks a day you met your daily target, and an outline marks today. A day with nothing is simply empty.</p>
+    <p class="fine key">The bar grows with the words you added that day. &ldquo;met&rdquo; marks a day you reached your daily target, and a dashed edge is today. A day with nothing is simply empty.</p>
     {{end}}
   </section>
 
   <section id="studio" aria-labelledby="h-studio">
     <h2 id="h-studio">{{$.T "studio.ui.pg.h"}}</h2>
     <p class="sub">{{$.T "studio.ui.pg.intro"}}</p>
-    {{if .OwnWeeks}}<table class="weeks"><thead><tr><th scope="col">{{$.T "studio.ui.pg.week"}}</th><th scope="col">{{$.T "studio.ui.pg.words"}}</th><th scope="col">{{$.T "studio.ui.pg.days"}}</th></tr></thead>
-      <tbody>{{range .OwnWeeks}}<tr><th scope="row">{{.Start}}</th><td>{{.Words}}</td><td>{{.Days}}</td></tr>{{end}}</tbody></table>
+    {{if .OwnWeeks}}<table class="tbl weeks"><thead><tr><th scope="col">{{$.T "studio.ui.pg.week"}}</th><th scope="col" class="num">{{$.T "studio.ui.pg.words"}}</th><th scope="col" class="num">{{$.T "studio.ui.pg.days"}}</th></tr></thead>
+      <tbody>{{range .OwnWeeks}}<tr><th scope="row">{{.Start}}</th><td class="num">{{.Words}}</td><td class="num">{{.Days}}</td></tr>{{end}}</tbody></table>
     {{else}}<p class="fine">{{$.T "studio.ui.pg.empty"}}</p>{{end}}
     <p class="form-actions"><a class="btn" href="/studio">{{$.T "studio.ui.pg.open"}}</a>{{if .CanEdit}}<a class="btn quiet" href="/studio/goals?project={{.Project.ID}}#new">{{$.T "studio.ui.pg.goal"}}</a>{{end}}</p>
   </section>

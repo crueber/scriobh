@@ -22,7 +22,7 @@ type MCP struct {
 	// PermanentTools lets the tools that destroy data beyond the trash be offered
 	// (SCRIOBH_MCP_PERMANENT_TOOLS=1), to a key that can write, on a connection that
 	// asks for them with ?permanent=1. Off by default. Purging a whole project or
-	// Compendium is never offered.
+	// Canon is never offered.
 	PermanentTools bool
 	// AllowedOrigins are the browser origins that may call /mcp, besides the
 	// instance's own (SCRIOBH_MCP_ALLOWED_ORIGINS, comma separated). A request

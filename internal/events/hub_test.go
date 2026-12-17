@@ -16,10 +16,10 @@ func newStore(t *testing.T) *events.Store {
 	return events.NewStore(testutil.DB(t), nil)
 }
 
-func emit(t *testing.T, s *events.Store, project, compendium string, n int) {
+func emit(t *testing.T, s *events.Store, project, canon string, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
-		if err := s.Flush(context.Background(), "", []ops.Event{{Type: "doc.updated", ProjectID: project, CompendiumID: compendium, Payload: map[string]any{"revision": i}}}, nil); err != nil {
+		if err := s.Flush(context.Background(), "", []ops.Event{{Type: "doc.updated", ProjectID: project, CanonID: canon, Payload: map[string]any{"revision": i}}}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -67,23 +67,23 @@ func TestSlowSubscriberIsDropped(t *testing.T) {
 }
 
 // Delivery follows the event's own ids: a project's events reach that project's
-// subscribers, a Compendium's reach that Compendium's, and an event with both
+// subscribers, a Canon's reach that Canon's, and an event with both
 // reaches both, never anyone else.
 func TestFanOutByScope(t *testing.T) {
 	s := newStore(t)
 	h := events.NewHub(s, events.HubOptions{})
 	pa := h.Subscribe(events.Scope{Kind: events.ScopeProject, ID: "prj_a"})
 	pb := h.Subscribe(events.Scope{Kind: events.ScopeProject, ID: "prj_b"})
-	ca := h.Subscribe(events.Scope{Kind: events.ScopeCompendium, ID: "cmp_a"})
+	ca := h.Subscribe(events.Scope{Kind: events.ScopeCanon, ID: "cmp_a"})
 	defer pa.Close()
 	defer pb.Close()
 	defer ca.Close()
 	emit(t, s, "prj_a", "cmp_a", 1)
-	if e, _ := recv(t, pa); e.CompendiumID != "cmp_a" {
+	if e, _ := recv(t, pa); e.CanonID != "cmp_a" {
 		t.Errorf("project subscriber: %+v", e)
 	}
 	if e, _ := recv(t, ca); e.ProjectID != "prj_a" {
-		t.Errorf("Compendium subscriber: %+v", e)
+		t.Errorf("Canon subscriber: %+v", e)
 	}
 	select {
 	case e := <-pb.C:

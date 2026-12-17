@@ -23,7 +23,7 @@ import (
 	"github.com/crueber/scriobh/internal/db"
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
 	"github.com/crueber/scriobh/internal/domain/aiwork"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/events"
@@ -304,14 +304,14 @@ func docsHash(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (e *env) compendium(name string) string {
+func (e *env) canon(name string) string {
 	e.t.Helper()
-	return e.call(e.owner, "compendium.create", compendiums.CreateIn{Name: name}).(compendiums.Item).Item.ID
+	return e.call(e.owner, "canon.create", canons.CreateIn{Name: name}).(canons.Item).Item.ID
 }
 
-func (e *env) setCompendium(cid string) {
+func (e *env) setCanon(cid string) {
 	e.t.Helper()
-	e.call(e.owner, "project.compendium.set", compendiums.SetIn{ID: e.project, CompendiumID: cid})
+	e.call(e.owner, "project.canon.set", canons.SetIn{ID: e.project, CanonID: cid})
 }
 
 // exec runs a statement against the database, for tests that plant or damage rows.

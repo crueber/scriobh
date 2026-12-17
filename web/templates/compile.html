@@ -1,4 +1,4 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/compile.css"}}"><script src="{{asset "js/compile.js"}}" defer></script><script src="{{asset "js/compile-print.js"}}" defer></script>{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/finish.css"}}"><script src="{{asset "js/compile.js"}}" defer></script><script src="{{asset "js/compile-print.js"}}" defer></script>{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Project.Title}}</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">{{$.T "cmp.title"}}</span></nav>
 {{end}}
@@ -7,9 +7,9 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug "" "compile" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="settings cmp" id="cmp" data-project="{{.ProjectID}}" data-presets="{{.Presets}}" data-options="{{.Options}}" data-dir="{{.Dir}}" data-lang="{{.Lang}}" data-csrf="{{.CSRF}}" data-pandoc="{{.Pandoc}}" data-pick="{{.Pick}}" data-chapters="{{.Chapters}}">
-  <h1>{{$.T "cmp.title"}}</h1>
-  <p class="sub">{{.Project.Title}}. {{$.T "cmp.intro"}}</p>
+<div class="settings fin cmp" id="cmp" data-project="{{.ProjectID}}" data-presets="{{.Presets}}" data-options="{{.Options}}" data-dir="{{.Dir}}" data-lang="{{.Lang}}" data-csrf="{{.CSRF}}" data-pandoc="{{.Pandoc}}" data-pick="{{.Pick}}" data-chapters="{{.Chapters}}">
+  <div class="fin-head"><div><span class="caps">{{$.T "fin.caps"}}</span><h1>{{$.T "fin.w.manuscript_h"}}</h1><p class="sub">{{.Project.Title}}. {{$.T "cmp.intro"}}</p></div></div>
+  {{template "finish-words" (dict "P" $ "Slug" .Slug "At" "manuscript" "Role" .Project.Role)}}
   {{if .Flash}}<p class="saved" role="status">{{.Flash}}</p>{{end}}
   {{if .Error}}<p class="field-error" role="alert">{{.Error}}</p>{{end}}
   <noscript><p class="field-error">{{$.T "cmp.noscript"}}</p></noscript>
@@ -79,7 +79,6 @@
       <div id="cv-out" hidden></div>
     </section>
 
-    {{template "compile-kindle" (dict "P" $ "K" .Kindle "ID" .ProjectID "Slug" .Slug "CSRF" .CSRF)}}
     <section id="contact" aria-labelledby="cmp-c-h">
       <h2 id="cmp-c-h">{{$.T "cmp.contact"}}</h2>
       <p class="notice-line">{{$.T "cmp.contact_note"}}</p>

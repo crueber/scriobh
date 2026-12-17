@@ -8,7 +8,7 @@ import (
 
 	aicore "github.com/crueber/scriobh/internal/domain/ai"
 	"github.com/crueber/scriobh/internal/domain/aiwork"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -224,9 +224,9 @@ func TestNoRemoteImagesLinksOrWikiLinksAreWritten(t *testing.T) {
 
 func TestNeverSendIsHonouredByTheContinuityChips(t *testing.T) {
 	e := newEnv(t)
-	comp := e.compendium("Bible")
-	e.setCompendium(comp)
-	e.call(e.owner, "compendium.member.add", compendiums.MemberAddIn{ID: comp, Email: "editor@test.local", Role: "editor"})
+	comp := e.canon("Bible")
+	e.setCanon(comp)
+	e.call(e.owner, "canon.member.add", canons.MemberAddIn{ID: comp, Email: "editor@test.local", Role: "editor"})
 	place := e.call(e.owner, "entity.create", entities.CreateIn{ID: comp, Kind: "place", Name: "Hidden Cove", Summary: "x"}).(entities.Item).Item.ID
 	person := e.call(e.owner, "entity.create", entities.CreateIn{ID: comp, Kind: "character", Name: "Nobody Special", Summary: "x"}).(entities.Item).Item.ID
 	e.call(e.owner, "entity.create", entities.CreateIn{ID: comp, Kind: "character", Name: "Open Person", Summary: "x"})
@@ -510,7 +510,7 @@ func TestWhatIsKeptGoesWhenTheAccessGoes(t *testing.T) {
 			t.Errorf("removed: %s still holds %d rows", tb, n)
 		}
 	}
-	// a person's Compendium access ending takes their continuity and extraction reviews, and only those
+	// a person's Canon access ending takes their continuity and extraction reviews, and only those
 	e.member(e.editor, ops.ProjectEditor)
 	comp, _, _ := e.bible()
 	e.say1(`{"findings": []}`)
@@ -520,7 +520,7 @@ func TestWhatIsKeptGoesWhenTheAccessGoes(t *testing.T) {
 	if e.count(`SELECT count(*) FROM ai_reviews WHERE user_id = ?`, e.editor.UserID) != 2 {
 		t.Fatal("setup")
 	}
-	e.call(e.owner, "compendium.member.remove", compendiums.MemberRemoveIn{ID: comp, UserID: e.editor.UserID})
+	e.call(e.owner, "canon.member.remove", canons.MemberRemoveIn{ID: comp, UserID: e.editor.UserID})
 	if got := e.count(`SELECT count(*) FROM ai_reviews WHERE user_id = ? AND kind = 'continuity'`, e.editor.UserID); got != 0 {
 		t.Fatalf("%d continuity reviews left", got)
 	}

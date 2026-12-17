@@ -117,17 +117,17 @@ func TestP7ReviewEditorKeyMadeEarlierDoesNotBypassTheirMissingPassphrase(t *test
 }
 
 // REVIEW p7-pass: the record of a merge or split holds the text that was merged away. The MCP catalogue excludes
-// compendium.change.get for that reason ("the owner reads it in the browser"), but the op declares no session-only auth
-// and no scope above read, so a read-scope API key pinned to the Compendium (or any unpinned key) fetches it over REST.
+// canon.change.get for that reason ("the owner reads it in the browser"), but the op declares no session-only auth
+// and no scope above read, so a read-scope API key pinned to the Canon (or any unpinned key) fetches it over REST.
 func TestP7ReviewChangeRecordIsNotForKeys(t *testing.T) {
 	s := newAuthzServer(t)
 	w := newGateWorld(t, s)
-	s.changeFixture(t, w.owner, w.compID)
+	s.changeFixture(t, w.owner, w.canonID)
 	ch := sweepChildren["change_id"]
-	key, _ := s.mintKey(t, w.owner, `{"name":"comp","scope":"read","compendium_id":"`+w.compID+`"}`)
-	rec := s.doKey(key, "GET", "/api/v1/compendiums/"+w.compID+"/changes/"+ch, "")
+	key, _ := s.mintKey(t, w.owner, `{"name":"comp","scope":"read","canon_id":"`+w.canonID+`"}`)
+	rec := s.doKey(key, "GET", "/api/v1/canons/"+w.canonID+"/changes/"+ch, "")
 	if rec.Code == 200 && strings.Contains(rec.Body.String(), "before_state") {
-		t.Errorf("a read-scope key pinned to the Compendium read the before-state of a merge or split: %d", rec.Code)
+		t.Errorf("a read-scope key pinned to the Canon read the before-state of a merge or split: %d", rec.Code)
 	}
 }
 

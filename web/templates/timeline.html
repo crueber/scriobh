@@ -2,14 +2,14 @@
 <link rel="stylesheet" href="{{asset "css/timeline.css"}}">
 <script src="{{asset "js/timeline.js"}}" defer></script>
 {{end}}
-{{define "crumb"}}{{template "ccrumb" (dict "C" .Data.C "Here" "Timeline")}}{{end}}
-{{define "tab-write"}}{{template "ctab-phone" ctabs .Data.Slug "timeline"}}{{end}}
-{{define "projmore"}}{{template "cmore" ctabs .Data.Slug "timeline"}}{{end}}
-{{define "ptabs"}}{{template "ctab-desktop" ctabs .Data.Slug "timeline"}}{{end}}
+{{define "crumb"}}{{template "cb-crumb" (dict "Pg" . "C" .Data.C "Here" "Timeline")}}{{end}}
+{{define "tab-write"}}{{template "cb-tab" (dict "Pg" . "Slug" .Data.Slug "Active" "timeline")}}{{end}}
+{{define "projmore"}}{{template "cb-more" (dict "Pg" . "Slug" .Data.Slug "Active" "timeline")}}{{end}}
+{{define "ptabs"}}{{template "cb-ptabs" (dict "Pg" . "Slug" .Data.Slug "Active" "timeline")}}{{end}}
 
 {{define "content"}}
 {{with .Data}}
-<section class="tl settings" id="tl" data-compendium="{{.C.ID}}" data-kind="compendium" data-movable="false">
+<section class="tl settings" id="tl" data-canon="{{.C.ID}}" data-kind="canon" data-movable="false">
   <h1 id="tl-h" tabindex="-1">Timeline</h1>
   <p class="sub">{{.C.Name}}. What happens in this story world and when, whichever book tells it. Dates can be partial, such as a year alone.</p>
   {{if .Saved}}<div class="tl-saved"><p class="saved" role="status">{{.Saved}}</p>
@@ -18,7 +18,7 @@
 
   <div class="tl-actions">
     {{if .CanEdit}}<a class="btn solid" href="/c/{{.Slug}}/timeline/events/new">Add an event</a>{{end}}
-    <a class="btn" href="?check=1#tl-check" hx-get="/ui/compendiums/{{.C.ID}}/timeline/check" hx-target="#tl-check-body" hx-swap="innerHTML" hx-push-url="false">Check timeline</a>
+    <a class="btn" href="?check=1#tl-check" hx-get="/ui/canons/{{.C.ID}}/timeline/check" hx-target="#tl-check-body" hx-swap="innerHTML" hx-push-url="false">Check timeline</a>
     {{if .Filter.Trash}}<a class="btn quiet" href="/c/{{.Slug}}/timeline#tl-events">Back to the events</a>{{else}}<a class="btn quiet" href="?trash=1#tl-events">Show the trash</a>{{end}}
   </div>
 

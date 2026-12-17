@@ -183,7 +183,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .scriobh-prose .wikilink-missing { text-decoration-style: dashed; text-decoration-color: var(--muted); }
 .scriobh-prose .wikilink-missing::after { content: "?"; margin-left: 1px; font-size: .68em; vertical-align: super; color: var(--muted); }
 
-/* A name from the bible: a thin solid underline in the quiet colour (a wiki link is dotted, a missing one dashed);
+/* A name from the Canon: a thin solid underline in the quiet colour (a wiki link is dotted, a missing one dashed);
    wavy when the same words could mean another entity. Line style carries the meaning, never colour alone. */
 .scriobh-prose .mention { text-decoration: underline solid; text-decoration-color: var(--muted); text-decoration-thickness: 1px; text-underline-offset: .22em; }
 .scriobh-prose .mention-amb { text-decoration-style: wavy; }

@@ -146,7 +146,7 @@ type PreviewOut struct {
 var rules = []string{
 	"Only the chosen wording of documents is sent: the text the search index holds.",
 	"Private notes (%%...%%), ghosted text, HTML comments, raw HTML, code blocks and the alternatives comment are never sent.",
-	"Comments, suggestions, stashes, research notes and the Compendium are never sent.",
+	"Comments, suggestions, stashes, research notes and the Canon are never sent.",
 	"Documents flagged never-send, marked do not compile (or inside one), kept in the trash, and notes are never sent.",
 	"A document's text is sent again only when it changes; the index holds vectors and offsets, not text.",
 }
@@ -172,7 +172,7 @@ func (s *Service) measure(ctx context.Context, projectID string) (plan, error) {
 	}
 	elig, skipped := eligible(docs)
 	p.skipped = skipped
-	rows, err := s.db().Read().QueryContext(ctx, `SELECT id, content FROM documents WHERE project_id = ? AND compendium_id IS NULL AND deleted_at IS NULL`, projectID)
+	rows, err := s.db().Read().QueryContext(ctx, `SELECT id, content FROM documents WHERE project_id = ? AND canon_id IS NULL AND deleted_at IS NULL`, projectID)
 	if err != nil {
 		return p, err
 	}

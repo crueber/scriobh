@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git: set up a remote</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar">
+  <a class="back" href="#">Library <b class="bk">The Long Slack<span class="chev">▾</span></b></a>
+  <nav><a href="#">Write</a><a href="#">Arrange</a><a href="#">Characters &amp; places</a><a href="#">Research</a><a href="#">Review</a><a href="#" aria-current="page">Finish</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="sep"></span><span class="num">71,240</span><span class="dot"></span><span class="acct">I</span></div>
+</header>
+<main class="stage mid"><div class="head"><div><span class="caps">Finish</span><h1>Git</h1><p class="sub">Backup exists but cannot push yet.</p></div></div><nav class="words"><a href="#">Manuscript</a><a href="#">Cover</a><a href="#">Editions</a><a href="#">Export &amp; backup</a><a href="#">Kindle &amp; mail</a><a href="#">Website</a><a href="#" aria-current="page">Git</a></nav><div class="seg" style="margin:0 0 26px"><span>Status</span><span class="on">Remotes</span><span>Release</span><span>Publish</span></div>
+<h2 class="h" style="margin-top:56px">Setup</h2>
+<p class="lede">The remote exists but cannot push yet. Three steps; each says when it is done.</p>
+<ol class="steps" style="max-width:640px"><li class="done">A deploy key for this book<small>done</small></li><li class="now">The host key, checked and accepted<small>still to do</small></li><li>Test the connection</li></ol>
+<div style="max-width:700px">
+<h3 style="font-weight:500;font-size:19px;margin:22px 0 8px">1. A deploy key for this book</h3>
+<p style="font-size:16px">Add this key to the repository at git.example.org as a deploy key with write access, and call it “Backup”.</p>
+<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap"><span class="code" style="flex:1 1 360px;margin:10px 0 0">ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq7Xn0w3Zf4Yk2uVd9sLpR8cTbHe1oJmAxN5vQyWzKi scriobh-backup</span><a class="btn sm" style="margin-top:10px" href="#">Copy the key</a></div>
+<p class="help" style="font-family:var(--sans);font-size:12px;color:var(--ink2);margin-top:8px">Fingerprint <span class="mono">SHA256:Kq8zT0pU5r2WfX1nVbYc7LhJdE3sAoG9mR4tNiQxZuw</span>. On a Forgejo host a link is made for you: <span class="mono wrap">https://git.example.org/ione/long-slack/settings/keys</span></p>
+<h3 style="font-weight:500;font-size:19px;margin:30px 0 8px">2. The host key, checked and accepted</h3>
+<p style="font-size:16px">git.example.org offers one key. Compare it with the one the host publishes before you accept it.</p>
+<span class="code" style="margin:10px 0">ssh-ed25519 SHA256:p8Jm2KfVx0LdQ7wRzYb1NhTcE5sUoGa3iXn9AqWvZt4</span>
+<div class="check"><span class="box on"></span><span>I compared this fingerprint with the one the host shows</span></div>
+<a class="btn primary" href="#">Accept this host key</a>
+<h3 style="font-weight:500;font-size:19px;margin:30px 0 8px">3. Test the connection</h3>
+<p style="font-size:16px;color:var(--ink2)">This only reads the repository’s branches, with the saved key or token. It changes nothing, and tells you if the repository is not empty.</p>
+<div class="status" style="margin:14px 0;border-top:1px solid var(--rule)"><span class="dot"></span><div class="say"><h2 style="font-size:22px">The connection works.</h2><p>The repository is empty, which is the best place to start.</p></div></div>
+<a class="btn" href="#">Test the connection</a></div></main>
+<p class="mock-cap" style="max-width:1080px;margin:0 auto 40px;padding:12px clamp(22px,4vw,56px) 0;border-top:0">Setup of a new remote (F-940): the deploy key, the host key compared and accepted, the test. Each step says when it is done. The keys and fingerprints wrap on a phone. The steps are today’s, with the words they already use.</p>
+</body>
+</html>

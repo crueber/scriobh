@@ -103,7 +103,7 @@ type docRow struct {
 func loadProject(ctx context.Context, q editions.Querier, projectID, sourceID string, mapped map[string]bool, lim Limits) (sideData, error) {
 	var n, size int64
 	if err := q.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(length(CAST(content AS BLOB))),0) FROM documents
-		WHERE project_id = ? AND deleted_at IS NULL AND compendium_id IS NULL AND kind IN (`+manuscriptKinds+`)`, projectID).Scan(&n, &size); err != nil {
+		WHERE project_id = ? AND deleted_at IS NULL AND canon_id IS NULL AND kind IN (`+manuscriptKinds+`)`, projectID).Scan(&n, &size); err != nil {
 		return sideData{}, err
 	}
 	if n > int64(lim.MaxUnits) || size > int64(lim.MaxTotalBytes) {
@@ -111,7 +111,7 @@ func loadProject(ctx context.Context, q editions.Querier, projectID, sourceID st
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.id, COALESCE(d.parent_id,''), d.kind, d.title, d.position, d.content, d.revision, COALESCE(s.source_path,''), COALESCE(s.source_id,'')
 		FROM documents d LEFT JOIN document_sources s ON s.document_id = d.id
-		WHERE d.project_id = ? AND d.deleted_at IS NULL AND d.compendium_id IS NULL AND d.kind IN (`+manuscriptKinds+`)`, projectID)
+		WHERE d.project_id = ? AND d.deleted_at IS NULL AND d.canon_id IS NULL AND d.kind IN (`+manuscriptKinds+`)`, projectID)
 	if err != nil {
 		return sideData{}, err
 	}

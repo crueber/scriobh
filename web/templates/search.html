@@ -1,16 +1,17 @@
-{{define "head"}}{{if .Data.Sem.Offered}}<link rel="stylesheet" href="{{asset "css/privacy.css"}}">{{end}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/shelf.css"}}">{{if .Data.Sem.Offered}}<link rel="stylesheet" href="{{asset "css/privacy.css"}}">{{end}}{{end}}
 {{define "crumb"}}
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a>{{with .Data.Project}}<span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Slug}}">{{.Title}}</a>{{end}}<span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-here" aria-current="page">Search</span></nav>
 {{end}}
 {{define "tab-write"}}{{with .Data.Project}}{{template "ptab-phone" ptabs .Slug "" "search" .Role}}{{end}}{{end}}
-{{define "ptabs"}}{{with .Data.Project}}{{template "ptab-desktop" ptabs .Slug "" "search" .Role}}{{end}}{{end}}
+{{define "ptabs"}}{{with .Data.Project}}{{template "ptab-desktop" ptabs .Slug "" "search" .Role}}{{else}}{{template "otabs" $}}{{end}}{{end}}
 {{define "projmore"}}{{with .Data.Project}}{{template "project-more" (inLang $.Lang (ptabs .Slug "" "search" .Role))}}{{end}}{{end}}
 {{define "content"}}
 {{with .Data}}
 <section class="search" aria-labelledby="search-title">
-  <h1 id="search-title">{{if .Project}}Search {{.Project.Title}}{{else}}Search every project{{end}}</h1>
-  {{if and .Project .Sem.Offered}}<nav class="sem-modes" aria-label="{{$.T "sem.modes"}}"><a href="/p/{{.Project.Slug}}/search{{if .Q}}?q={{urlquery .Q}}{{end}}"{{if ne .Sem.Mode "meaning"}} aria-current="page"{{end}}>{{$.T "sem.mode_words"}}</a><a href="/p/{{.Project.Slug}}/search?mode=meaning"{{if eq .Sem.Mode "meaning"}} aria-current="page"{{end}}>{{$.T "sem.mode_meaning"}}</a></nav>{{end}}
-  <form class="search-form" role="search" aria-label="{{if .Project}}Search this project{{else}}Search every project{{end}}" method="{{if eq .Sem.Mode "meaning"}}post{{else}}get{{end}}" action="{{if eq .Sem.Mode "meaning"}}/ui/projects/{{.Project.ID}}/search/meaning{{else if .Project}}/p/{{.Project.Slug}}/search{{else}}/search{{end}}">
+  <span class="caps-line">{{if .Project}}{{.Project.Title}}{{else}}Library{{end}}</span>
+  <h1 id="search-title">{{if .Project}}Search {{.Project.Title}}{{else}}Search every book{{end}}</h1>
+  {{if and .Project .Sem.Offered}}<nav class="modes sem-modes" aria-label="{{$.T "sem.modes"}}"><a href="/p/{{.Project.Slug}}/search{{if .Q}}?q={{urlquery .Q}}{{end}}"{{if ne .Sem.Mode "meaning"}} aria-current="page"{{end}}>{{$.T "sem.mode_words"}}</a><a href="/p/{{.Project.Slug}}/search?mode=meaning"{{if eq .Sem.Mode "meaning"}} aria-current="page"{{end}}>{{$.T "sem.mode_meaning"}}</a></nav>{{end}}
+  <form class="search-form" role="search" aria-label="{{if .Project}}Search this book{{else}}Search every book{{end}}" method="{{if eq .Sem.Mode "meaning"}}post{{else}}get{{end}}" action="{{if eq .Sem.Mode "meaning"}}/ui/projects/{{.Project.ID}}/search/meaning{{else if .Project}}/p/{{.Project.Slug}}/search{{else}}/search{{end}}">
     {{if eq .Sem.Mode "meaning"}}<input type="hidden" name="_csrf" value="{{.CSRF}}">
     <label class="sr-only" for="search-q">{{$.T "search.semantic.query"}}</label>
     <input id="search-q" type="search" name="q" value="{{.Q}}" placeholder="{{$.T "sem.placeholder"}}" autocomplete="off" spellcheck="false" autofocus aria-describedby="search-sent">
@@ -35,7 +36,7 @@
     <p class="fine search-count" role="status">{{num .Total}} {{plural .Total "document matches" "documents match"}}{{if .Project}}, showing {{num .From}} to {{num .To}}{{end}}.{{if .Degraded}} The search index could not be read, so a slower search answered. An administrator can rebuild it.{{end}}</p>
     {{range .Groups}}
     <section class="result-group"{{if not $.Data.Project}} aria-label="{{.Project.Title}}"{{end}}>
-      {{if not $.Data.Project}}<h2><a href="/p/{{.Project.Slug}}">{{.Project.Title}}</a><span class="fine"> &middot; {{num .Total}} {{plural .Total "match" "matches"}}</span></h2>{{end}}
+      {{if not $.Data.Project}}<h2><a href="/p/{{.Project.Slug}}">{{.Project.Title}}</a><span class="fine">{{num .Total}} {{plural .Total "match" "matches"}}</span></h2>{{end}}
       <ol class="results">
         {{range .Hits}}<li class="result">
           <a class="result-title" href="{{.URL}}">{{.Title}}</a>

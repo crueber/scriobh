@@ -1,6 +1,6 @@
 {{define "head"}}
-<link rel="stylesheet" href="{{asset "css/read.css"}}">
-<link rel="stylesheet" href="{{asset "css/share.css"}}">
+<link rel="stylesheet" href="{{asset "css/review.css"}}">
+<script src="{{asset "js/share-suggest.js"}}" defer></script>
 <script src="{{asset "js/share.js"}}" defer></script>
 {{end}}
 {{/* The page a share link opens. It holds nothing of the project: the script reads the link from the address and fetches
@@ -41,11 +41,11 @@
     <article class="paper reading-paper" id="sh-book" dir="auto" tabindex="-1"></article>
     <aside class="sh-margin" id="sh-comments" aria-labelledby="sh-c-h" hidden>
       <h2 id="sh-c-h">{{$.T "sh.comments"}}</h2>
-      <p class="fine">{{$.T "sh.how"}}</p>
+      <p class="fine">{{$.T "i5.sh.how"}}</p>
       <div id="sh-compose" hidden></div>
       <ol class="sh-threads" id="sh-threads"></ol>
     </aside>
-    <div class="sh-pop" id="sh-pop" hidden><button type="button" class="btn solid small" id="sh-pop-b">{{$.T "sh.comment"}}</button></div>
+    <div class="sh-pop" id="sh-pop" hidden><button type="button" class="btn solid small" id="sh-pop-b">{{$.T "sh.comment"}}</button> <button type="button" class="btn small" id="sh-pop-s">{{$.T "i5.sh.suggest"}}</button></div>
   </div>
   <div class="sr-only" id="sh-live" role="status" aria-live="polite" aria-atomic="true"></div>
   <div id="sh-msg" hidden data-msg="{{json ($.Msgs "share.js.")}}"></div>

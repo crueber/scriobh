@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/ops"
@@ -27,7 +27,7 @@ type mergeOverride struct {
 }
 
 type mergeData struct {
-	Compendium compendiums.Compendium
+	Canon      canons.Canon
 	Slug       string
 	CSRF       string
 	Source     entities.Detail
@@ -71,9 +71,9 @@ func mergeParams(r *http.Request) (into string, choices map[string]string, summa
 	return
 }
 
-func (s *Server) mergeView(r *http.Request, c compendiums.Compendium, src entities.Detail) (mergeData, error) {
+func (s *Server) mergeView(r *http.Request, c canons.Canon, src entities.Detail) (mergeData, error) {
 	into, choices, summary, body, noAlias := mergeParams(r)
-	d := mergeData{Compendium: c, Slug: c.Slug, CSRF: authFrom(r.Context()).CSRF, Source: src, Q: strings.TrimSpace(r.FormValue("q")), Into: into,
+	d := mergeData{Canon: c, Slug: c.Slug, CSRF: authFrom(r.Context()).CSRF, Source: src, Q: strings.TrimSpace(r.FormValue("q")), Into: into,
 		Choices: choices, Summary: summary, Body: body, NoAlias: noAlias}
 	p := s.principal(r)
 	if into == "" || !entityIDPattern.MatchString(into) {
@@ -124,17 +124,17 @@ func (s *Server) mergeView(r *http.Request, c compendiums.Compendium, src entiti
 	return d, nil
 }
 
-func (s *Server) mergeSource(w http.ResponseWriter, r *http.Request) (compendiums.Compendium, entities.Detail, bool) {
-	c, ok := s.compendiumBySlug(w, r)
+func (s *Server) mergeSource(w http.ResponseWriter, r *http.Request) (canons.Canon, entities.Detail, bool) {
+	c, ok := s.canonBySlug(w, r)
 	if !ok {
 		return c, entities.Detail{}, false
 	}
-	e, ok := s.entityInCompendium(w, r, c, r.PathValue("id"))
+	e, ok := s.entityInCanon(w, r, c, r.PathValue("id"))
 	if !ok {
 		return c, e, false
 	}
-	if !compEditable(c) {
-		s.fail(w, r, ops.Forbidden("Only an owner or an editor of the Compendium can merge entities."))
+	if !canonEditable(c) {
+		s.fail(w, r, ops.Forbidden("Only an owner or an editor of the Canon can merge entities."))
 		return c, e, false
 	}
 	return c, e, true
@@ -158,11 +158,11 @@ func (s *Server) entityMergePage(w http.ResponseWriter, r *http.Request) {
 // the same request.
 func (s *Server) uiEntityMerge(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	c, ok := s.entityCompendium(w, r, id)
+	c, ok := s.entityCanon(w, r, id)
 	if !ok {
 		return
 	}
-	src, ok := s.entityInCompendium(w, r, c, id)
+	src, ok := s.entityInCanon(w, r, c, id)
 	if !ok {
 		return
 	}
@@ -219,20 +219,20 @@ type fieldKindGroup struct {
 }
 
 type fieldsData struct {
-	Compendium compendiums.Compendium
-	Slug       string
-	CSRF       string
-	CanEdit    bool
-	Groups     []fieldKindGroup
-	Types      []string
-	Error      string
-	Scope      string // kind:key of the definition the error belongs to, or "new"
-	Values     map[string]string
-	Saved      string
+	Canon   canons.Canon
+	Slug    string
+	CSRF    string
+	CanEdit bool
+	Groups  []fieldKindGroup
+	Types   []string
+	Error   string
+	Scope   string // kind:key of the definition the error belongs to, or "new"
+	Values  map[string]string
+	Saved   string
 }
 
-func (s *Server) fieldsView(r *http.Request, c compendiums.Compendium) (fieldsData, error) {
-	d := fieldsData{Compendium: c, Slug: c.Slug, CSRF: authFrom(r.Context()).CSRF, CanEdit: compEditable(c), Types: []string{"text", "number", "date", "choice"}, Values: map[string]string{}}
+func (s *Server) fieldsView(r *http.Request, c canons.Canon) (fieldsData, error) {
+	d := fieldsData{Canon: c, Slug: c.Slug, CSRF: authFrom(r.Context()).CSRF, CanEdit: canonEditable(c), Types: []string{"text", "number", "date", "choice"}, Values: map[string]string{}}
 	out, err := s.Reg.Call(r.Context(), s.principal(r), "entity.field.list", entities.FieldListIn{ID: c.ID})
 	if err != nil {
 		return d, err
@@ -253,7 +253,7 @@ var fieldsSaved = map[string]string{
 }
 
 func (s *Server) fieldsPage(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumBySlug(w, r)
+	c, ok := s.canonBySlug(w, r)
 	if !ok {
 		return
 	}
@@ -267,7 +267,7 @@ func (s *Server) fieldsPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) uiFields(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.entCompByID(w, r, r.PathValue("id"))
+	c, ok := s.entCanonByID(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -319,14 +319,14 @@ func (s *Server) uiFields(w http.ResponseWriter, r *http.Request) {
 
 // ---- export -------------------------------------------------------------------------------------------------
 
-// uiCompendiumExport is POST /c/{slug}/export: compendium.export, answered with the zip itself. The bundle is
+// uiCanonExport is POST /c/{slug}/export: canon.export, answered with the zip itself. The bundle is
 // deterministic and recorded; the headers say what it held.
-func (s *Server) uiCompendiumExport(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.compendiumBySlug(w, r)
+func (s *Server) uiCanonExport(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.canonBySlug(w, r)
 	if !ok {
 		return
 	}
-	out, err := s.Reg.Call(r.Context(), s.principal(r), "compendium.export", entities.ExportIn{ID: c.ID})
+	out, err := s.Reg.Call(r.Context(), s.principal(r), "canon.export", entities.ExportIn{ID: c.ID})
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -338,15 +338,15 @@ func (s *Server) uiCompendiumExport(w http.ResponseWriter, r *http.Request) {
 	writeDownload(w, f)
 }
 
-// registerEntities adds the entity bible's pages and the routes behind their buttons.
+// registerEntities adds the Canon's pages and the routes behind their buttons.
 func (s *Server) registerEntities(m *http.ServeMux) {
 	m.HandleFunc("GET /c/{slug}/entities", s.entitiesPage)
 	m.HandleFunc("GET /c/{slug}/e/{id}", s.entitySheetPage)
 	m.HandleFunc("GET /c/{slug}/e/{id}/merge", s.entityMergePage)
 	m.HandleFunc("GET /c/{slug}/fields", s.fieldsPage)
-	s.uiRoute("POST /c/{slug}/export", s.uiCompendiumExport)
-	s.uiRoute("POST /ui/compendiums/{id}/entities", s.uiEntityCreate)
-	s.uiRoute("POST /ui/compendiums/{id}/fields/{action}", s.uiFields)
+	s.uiRoute("POST /c/{slug}/export", s.uiCanonExport)
+	s.uiRoute("POST /ui/canons/{id}/entities", s.uiEntityCreate)
+	s.uiRoute("POST /ui/canons/{id}/fields/{action}", s.uiFields)
 	s.uiRoute("POST /ui/entities/{id}/merge", s.uiEntityMerge)
 	s.uiRoute("POST /ui/entities/{id}/{action}", s.uiEntity)
 	s.uiRoute("POST /ui/md-preview", s.uiMarkdownPreview)

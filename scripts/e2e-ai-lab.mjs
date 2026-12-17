@@ -24,9 +24,10 @@ const LONG = "The harbour master, who had kept the same ledger since the winter 
 const TEXT = "The harbour was  very quiet.  Mara, perhaps, counted the boats twice.\n\n" + LONG + "\n\nThe tide turned .\n";
 const text = () => page.evaluate(() => { const d = window.scriobh.write.editor.view.state.doc; return d.textBetween(0, d.content.size, "\n").replace(/<!-- scriobh:alts[\s\S]*$/, "").trim(); });
 const open = async (pg = page) => { await pg.goto(`${base()}/p/${book.slug}/d/${doc}`); await pg.waitForSelector(".scriobh-prose"); await waitFor(() => pg.evaluate(() => !!(window.scriobh.alts && window.scriobh.write)), "the writing view", 10000); };
-const lab = async (pg = page) => { await pg.evaluate(() => window.scriobh.inspector.open("lab", true)); await pg.locator("#ipanel-lab .lab").waitFor(); };
+const lab = async (pg = page) => { await kit.revising(pg, "lab"); await pg.locator("#ipanel-lab .lab").waitFor(); };
 const stored = async () => (await api(wren.ctx, "GET", `/api/v1/docs/${doc}`)).json.item;
-const accepted = async () => JSON.stringify((await api(wren.ctx, "GET", `/api/v1/docs/${doc}/revisions`)).json).split("ai-accepted").length - 1;
+// History entries with the reason ai-accepted (the answer's cadence also names the newest one, so the items are counted, not the word)
+const accepted = async () => (await api(wren.ctx, "GET", `/api/v1/docs/${doc}/revisions`)).json.items.filter((r) => r.reason === "ai-accepted").length;
 const marks = () => page.locator("#ipanel-lab .ai-rv");
 
 await kit.test("setup: a chapter with things the local checks find; AI is off", async () => {
@@ -38,11 +39,11 @@ await kit.test("setup: a chapter with things the local checks find; AI is off", 
   eq(await page.evaluate(() => document.getElementById("write").dataset.ai), "off", "AI is off by default");
 });
 
-await kit.test("AI off: no AI control, no AI tab, no AI script; the Lab tab is there", async () => {
+await kit.test("AI off: no AI control, no AI tab, no AI script; the Lab is there", async () => {
   eq(await page.locator("#itab-ai").count(), 0, "no AI tab");
   eq(await page.locator('[data-cmd="ai"]').count(), 0, "no AI toolbar button");
   eq(await page.evaluate(() => typeof window.scriobh.aiLoad + typeof window.scriobh.ai), "undefinedundefined", "no AI code is loaded");
-  eq(await page.locator("#itab-lab").count(), 1, "the Lab tab");
+  eq(await page.locator("#rtab-lab").count(), 1, "the Checks word");
   ok(/AI off/.test(await page.locator(".ai-chip").innerText()), "the header says AI is off");
   eq(fake.count(), 0, "no provider was asked");
 });
@@ -86,6 +87,8 @@ await kit.test("Show puts the selection on the marked words, and the next/previo
 });
 
 await kit.test("Show and next/previous select the right words after text is typed in front of the marks", async () => {
+  await lab(); // the first Show shut the sheet; the words go in through the editor's own transaction, so the list is left as it was
+  eq(await page.locator("#revising[open]").count(), 1, "the Revising sheet is open on Checks");
   const li = page.locator('#ipanel-lab .ai-rv[data-kind="hedge_words"]').first();
   const quote = (await li.locator("q").first().innerText()).trim();
   // Words go in at the very start, and Show is pressed at once, before the marks have been asked for again.
@@ -103,6 +106,7 @@ await kit.test("Show and next/previous select the right words after text is type
 });
 
 await kit.test("dismissing a mark removes it, and it stays dismissed when the check is run again", async () => {
+  await lab();
   const li = page.locator('#ipanel-lab .ai-rv[data-kind="hedge_words"]').first();
   const quote = await li.locator("q").first().innerText();
   await li.getByRole("button", { name: "Dismiss" }).click();
@@ -114,6 +118,7 @@ await kit.test("dismissing a mark removes it, and it stays dismissed when the ch
 });
 
 await kit.test("accepting one mark with a fix writes through the accept op, as one history entry that earns no words", async () => {
+  await lab();
   const li = page.locator('#ipanel-lab .ai-rv[data-kind="punctuation_fix"]').first();
   const quote = await li.locator(".ai-quote").first().innerText();
   const n = await accepted();
@@ -155,6 +160,7 @@ await kit.test("marks stay on their words after a save when a paragraph ends in 
   await lab();
   await page.getByRole("button", { name: "Check this chapter" }).click();
   await waitFor(async () => (await page.locator(".scriobh-prose .lab-hedge_words").count()) === 3, "three hedge marks", 10000);
+  await kit.revisingClose(page); // the sheet is modal: the typing below goes into the page with it shut
   const words = () => page.evaluate(() => [...document.querySelectorAll(".scriobh-prose .lab-hedge_words")].map((e) => e.textContent.toLowerCase()));
   // Words and a trailing space go in at the very start, then Enter: the first paragraph now ends in a space.
   await page.evaluate(() => { const v = window.scriobh.write.editor.view; v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.create(v.state.doc, 1))); v.focus(); });
@@ -163,8 +169,10 @@ await kit.test("marks stay on their words after a save when a paragraph ends in 
   await waitFor(async () => !(await page.evaluate(() => window.scriobh.write.unsaved())), "saved", 15000);
   await page.waitForTimeout(3000); // the marks are asked for again after a save
   eq((await words()).join(","), "perhaps,perhaps,perhaps", "after the save and the refresh every mark is on its word");
+  await lab(); // opening it asks for the marks again, which is the refresh this step is about
   const li = page.locator('#ipanel-lab .ai-rv[data-kind="hedge_words"]').nth(1);
   await li.getByRole("button", { name: "Show" }).click();
+  await page.locator("#revising[open]").waitFor({ state: "detached", timeout: 5000 }); // Show leaves the sheet: the text is behind it
   eq((await page.evaluate(() => { const v = window.scriobh.write.editor.view; const s = v.state.selection; return v.state.doc.textBetween(s.from, s.to); })).toLowerCase(), "perhaps", "Show selects exactly the word");
   const selected = () => page.evaluate(() => { const v = window.scriobh.write.editor.view; const s = v.state.selection; return v.state.doc.textBetween(s.from, s.to); });
   await page.evaluate(() => window.scriobh.lab.step(1));
@@ -176,6 +184,7 @@ await kit.test("marks stay on their words after a save when a paragraph ends in 
   // No reflow: where the last line of the first paragraphs ends is the same with the marks showing and hidden.
   const where = () => page.evaluate(() => [...document.querySelectorAll(".scriobh-prose p")].map((p) => { const r = document.createRange(); r.selectNodeContents(p); r.collapse(false); const b = r.getBoundingClientRect(); return Math.round(b.left) + "," + Math.round(b.top); }).join(" "));
   const withMarks = await where();
+  await lab();
   await page.locator("#lab-vis").uncheck();
   await page.waitForTimeout(200);
   eq(await where(), withMarks, "hiding the marks moves nothing");

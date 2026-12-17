@@ -212,7 +212,7 @@ func (g *Service) status(c *ops.Ctx, in ProjectIn) (StatusOut, error) {
 		FROM api_keys k JOIN users u ON u.id = k.user_id
 		LEFT JOIN project_gate_key_use ku ON ku.key_id = k.id AND ku.project_id = ?1
 		LEFT JOIN project_gate_key_ok ok ON ok.key_id = k.id AND ok.project_id = ?1 AND ok.epoch = ?3
-		WHERE k.revoked_at IS NULL AND k.compendium_id IS NULL AND (k.project_id IS NULL OR k.project_id = ?1)
+		WHERE k.revoked_at IS NULL AND k.canon_id IS NULL AND (k.project_id IS NULL OR k.project_id = ?1)
 		  AND (ku.key_id IS NOT NULL OR (k.user_id = ?2 AND k.expires_at IS NULL OR k.user_id = ?2 AND k.expires_at > ?4))
 		ORDER BY COALESCE(ku.last_at, k.created_at) DESC, k.id LIMIT 100`, in.ID, c.P.UserID, r.epoch, db.Now())
 	if err != nil {
@@ -621,7 +621,7 @@ func (g *Service) set(c *ops.Ctx, in SetIn) (ChangeOut, error) {
 		for _, id := range in.ApproveKeys {
 			var n int
 			if err := tx.QueryRow(`SELECT count(*) FROM api_keys k JOIN project_members m ON m.project_id = ?1 AND m.user_id = k.user_id
-				WHERE k.id = ?2 AND k.revoked_at IS NULL AND k.compendium_id IS NULL AND (k.project_id IS NULL OR k.project_id = ?1)
+				WHERE k.id = ?2 AND k.revoked_at IS NULL AND k.canon_id IS NULL AND (k.project_id IS NULL OR k.project_id = ?1)
 				  AND (k.user_id = ?3 OR EXISTS (SELECT 1 FROM project_gate_key_use u WHERE u.project_id = ?1 AND u.key_id = k.id))`, in.ID, id, c.P.UserID).Scan(&n); err != nil {
 				return err
 			}

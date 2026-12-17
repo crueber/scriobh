@@ -1,0 +1,348 @@
+/* Family 9: editor mode (Edit). Loads after the kit, 1-write-page/family.css and 2-write-drawer/family.css. Tokens only.
+   The one rule for this file: it is a RENDERING of the same page. Everything here hangs from body.mode-edit, a left panel and
+   a margin that is laid out by margin.js. Nothing changes the column, the type or the line breaks of the text.
+   Kinds of marks are told apart by form (line style, where the line is, a letter key), never by a new colour. */
+
+/* ---------- one screen tall, when a file says so (a sheet or a frame over the page) ---------- */
+html:has(body.fit) { height: 100%; overflow: hidden; }
+body.write.fit { height: 100%; overflow: hidden; }
+body.mode-edit { position: relative; }
+
+/* ---------- the switch: two words in the top bar ---------- */
+.modesw { display: inline-flex; align-items: center; gap: 9px; padding: 3px 12px 4px; border: 1px solid var(--rule); border-radius: 3px; font-family: var(--sans); font-size: 12.5px; color: var(--ink2); white-space: nowrap; }
+.modesw a { color: var(--ink2); border-bottom: 1px solid transparent; padding: 0 0 1px; }
+.modesw a[aria-current] { color: var(--ink); border-bottom-color: var(--accent); }
+.modesw i { font-style: normal; color: var(--ink3); }
+.modesw .ring { outline-offset: 3px; }
+.bar .end .sv { font-family: var(--sans); font-size: 12px; color: var(--ink2); display: inline-flex; align-items: center; gap: 8px; }
+.mode-edit .bar.edge.show { position: fixed; }
+
+/* ---------- the left side: the binder and the cast ---------- */
+.left { position: absolute; top: 52px; left: 0; bottom: 0; width: 396px; z-index: 3; display: flex; flex-direction: column; background: var(--table); border-right: 1px solid var(--rule); font-family: var(--sans); color: var(--ink); overflow: hidden; }
+.left .sec { flex: none; }
+.left .sec.grow { flex: 1; min-height: 0; overflow: hidden; }
+.left .lh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 16px 22px 8px 26px; }
+.left .lh .caps { font-size: 10.5px; }
+.left .lh .r { font-size: 11.5px; color: var(--ink2); }
+.left .lh .r a { color: var(--ink2); border-bottom: 1px solid var(--ink3); }
+.left .lh.tight { padding-top: 12px; }
+.left .sfield { margin: 0 22px 8px 26px; font-size: 14px; padding: 4px 0 5px; }
+.left .rule { margin: 0; border-top: 1px solid var(--rule); }
+
+/* the binder: the same tree as the rail, with its titles in full, its status and its words */
+.bd li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 6px 20px 6px 26px; font-family: var(--serif); font-size: 16px; line-height: 1.25; color: var(--ink); }
+.bd li .mk { flex: none; width: 26px; height: 12px; position: relative; }
+.bd li .mk::before { content: ""; position: absolute; left: 0; top: 5px; height: 1px; width: 11px; background: var(--ink3); }
+.bd li.part .mk::before { width: 20px; height: 2px; }
+.bd li.plain .mk::before { width: 4px; height: 4px; border-radius: 50%; top: 4px; }
+.bd li.soft .mk::before { background: none; border-top: 1px dashed var(--ink3); }
+.bd li.faint .mk::before { background: none; border-top: 1px dotted var(--ink3); }
+.bd li.cur .mk::before { width: 26px; height: 2px; background: var(--accent); }
+.bd li .t { flex: 1; min-width: 0; }
+.bd li .t i { font-style: normal; font-family: var(--sans); font-size: 11px; letter-spacing: .1em; color: var(--ink2); margin-right: 10px; }
+.bd li .m { font-family: var(--sans); font-size: 12px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bd li .m b { font-weight: 500; color: var(--ink); }
+.bd li.part { min-height: 32px; padding-top: 12px; padding-bottom: 2px; }
+.bd li.part .t { font-family: var(--sans); font-size: 10.5px; font-weight: 500; letter-spacing: .13em; text-transform: uppercase; color: var(--ink2); }
+.bd li.part .m { font-size: 11.5px; }
+.bd li.cur { background: var(--accent-tint); box-shadow: inset 2px 0 0 var(--accent); }
+.bd li.cur .t { font-weight: 500; }
+.bd li.out { opacity: .6; }
+.bd .more { margin-left: 4px; color: var(--ink2); font-family: var(--sans); letter-spacing: .1em; }
+.bd.fold li:not(.cur):not(.part) , .bd.fold li.part { display: none; }
+.bdsec .ft { padding: 10px 22px 12px 26px; font-family: var(--sans); font-size: 12px; color: var(--ink2); display: flex; justify-content: space-between; margin: 0; }
+.bdsec .ft a { color: var(--ink2); border-bottom: 1px solid var(--ink3); }
+
+/* the cast of this chapter: a card each, opening in place */
+.cst .scene { display: grid; grid-template-columns: auto 1fr auto; column-gap: 12px; row-gap: 6px; align-items: center; padding: 2px 22px 12px 26px; font-size: 13px; }
+.cst .scene .caps { font-size: 10px; }
+.cst .scene b { font-family: var(--serif); font-weight: 500; font-size: 15px; color: var(--ink); }
+.cst .scene a { font-size: 12px; color: var(--ink2); border-bottom: 1px solid var(--ink3); }
+.ce { position: relative; padding: 13px 22px 13px 26px; border-top: 1px solid var(--rule); }
+.ce .h { display: flex; align-items: center; gap: 12px; }
+.ce .h .pt { width: 30px; height: 30px; font-size: 14px; }
+.ce .h .nm { flex: 1; min-width: 0; }
+.ce .h .nm b { display: block; font-family: var(--serif); font-weight: 500; font-size: 17px; line-height: 1.15; color: var(--ink); }
+.ce .h .nm .caps { display: block; margin-top: 2px; font-size: 10px; }
+.ce .h .n { font-size: 12px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ce p.s { margin-top: 8px; font-size: 14.5px; line-height: 1.4; color: var(--ink); }
+.ce p.r { margin-top: 5px; font-size: 12px; line-height: 1.5; color: var(--ink2); }
+.ce p.r a { color: var(--ink); border-bottom: 1px solid var(--ink3); }
+.ce .w { display: flex; align-items: center; gap: 12px; margin-top: 9px; font-size: 11.5px; color: var(--ink2); }
+.ce .w .map { position: relative; flex: none; width: 112px; height: 12px; }
+.ce .w .map::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 1px; background: var(--ink3); }
+.ce .w .map i { position: absolute; top: 1px; width: 1.5px; height: 10px; background: var(--ink); }
+.ce .w .open { margin-left: auto; color: var(--ink); border-bottom: 1px solid var(--ink3); }
+.ce.on { background: var(--card); box-shadow: inset 2px 0 0 var(--accent); }
+.ce.on .w .map i { background: var(--accent); }
+.ce.quiet .h .pt { background: none; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--ink3); }
+.ce.quiet p.s { color: var(--ink2); }
+
+/* an entry open in place: the same fragment as the drawer's, set in this column */
+.ce.open { padding-bottom: 16px; background: var(--card); box-shadow: inset 2px 0 0 var(--accent); }
+.ce.open .back { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 12px; color: var(--ink2); }
+.ce.open .back a { color: var(--ink2); border-bottom: 1px solid var(--ink3); }
+.ce.open .eh { display: flex; gap: 14px; align-items: center; }
+.ce.open .eh .pt { width: 52px; height: 52px; font-size: 24px; }
+.ce.open .eh h2 { font-weight: 500; font-size: 24px; line-height: 1.1; letter-spacing: -.01em; }
+.ce.open .caps.s { display: block; margin: 14px 0 6px; font-size: 10px; }
+.ce.open .aliases { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ce.open .aliases .add { font-size: 12px; color: var(--accent); border-bottom: 1px solid var(--accent); }
+.ce.open .in.area { min-height: 0; padding: 8px 11px; font-size: 15.5px; line-height: 1.5; }
+.ce.open .help { display: block; margin-top: 6px; font-size: 11.5px; color: var(--ink2); line-height: 1.45; }
+.ce.open .help a { color: var(--accent); border-bottom: 1px solid var(--accent); }
+.ce.open .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; margin-top: 12px; }
+.ce.open .two .in { font-size: 15.5px; }
+.ce.open ul.close { margin-top: 2px; }
+.ce.open ul.close li { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; border-bottom: 1px solid var(--rule); }
+.ce.open ul.close li small { margin-left: auto; font-size: 11.5px; color: var(--ink2); }
+.ce.open .pt.sm { width: 24px; height: 24px; font-size: 12px; }
+.ce.open .where { display: block; font-size: 14.5px; line-height: 1.5; padding: 0; border: 0; }
+.ce.open .where a { color: var(--ink); border-bottom: 1px solid var(--ink3); }
+.ce.open .kv { padding: 8px 0; }
+.ce.open .kv .l { width: 120px; }
+.ce.open .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.left .df2 { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 10px 22px 12px 26px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink2); background: var(--table); }
+.left .df2 .sv { display: inline-flex; gap: 8px; align-items: center; }
+
+/* ---------- the page in Edit: the same column, the same type. Only marks and margin are added ---------- */
+.mode-edit .page .glance { display: none; }
+.mode-edit .page .para { display: block; }
+.mode-edit .page p.first { text-indent: 0; }
+
+/* the margin: every mark is an anchor in the text and a note here. margin.js sets each note's top and --dy; with no script the
+   notes simply follow their paragraph, which is the phone's fold */
+.mn { position: absolute; left: calc(100% + 64px); width: 300px; --dy: 0px; text-indent: 0; font-family: var(--sans); font-size: 13px; line-height: 1.45; color: var(--ink); }
+.mn > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto auto minmax(0, 1fr) 12px; column-gap: 8px; align-items: center; min-height: 34px; padding: 6px 0; }
+.mn > summary::-webkit-details-marker { display: none; }
+.mn .kk { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--ink3); border-radius: 3px; font-size: 11px; font-weight: 600; color: var(--ink); background: var(--paper); font-variant-numeric: tabular-nums; }
+.mn .kl { font-size: 10.5px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); white-space: nowrap; }
+.mn .ks { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-size: 13px; }
+.mn .ks em { font-style: normal; color: var(--ink2); }
+.mn .kx { width: 7px; height: 7px; border-right: 1px solid var(--ink2); border-bottom: 1px solid var(--ink2); transform: rotate(-45deg); justify-self: end; }
+.mn[open] .kx { transform: rotate(45deg); }
+.mn .mact { grid-column: 3 / -1; display: flex; gap: 14px; font-size: 12px; margin-top: -2px; padding-bottom: 2px; }
+.mn .mact a { color: var(--ink2); border-bottom: 1px solid var(--ink3); }
+.mn .mact a.go { color: var(--accent); border-bottom-color: var(--accent); }
+.mn .mbody { padding: 2px 0 12px 0; }
+.page .mn .mbody p { font-size: 14.5px; line-height: 1.45; color: var(--ink); text-indent: 0; }
+.page .mn .mbody p + p { margin-top: 8px; }
+.page .mn .mbody p.q { color: var(--ink2); font-size: 13px; }
+.mn .mbody .na { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; font-size: 12px; }
+.mn .mbody .na a { color: var(--ink2); border-bottom: 1px solid var(--ink3); }
+.mn .mbody .na a.go { color: var(--accent); border-bottom-color: var(--accent); }
+.mn .mbody .nh { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink2); margin-bottom: 5px; }
+.mn .mbody .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.mn[open] { background: var(--card); border: 1px solid var(--ink3); border-radius: 3px; padding: 0 14px; }
+.mn[open] > summary { padding-top: 7px; }
+.mn[open] > summary .kk { background: var(--card); }
+.mn[open] .kx { margin-right: -2px; }
+/* the leader: a stub at the line, a rise in the gutter, a stub at the note. The accent only on the open note */
+.mn::before, .mn::after { content: ""; position: absolute; box-sizing: border-box; width: 32px; pointer-events: none; }
+.mn::before { right: calc(100% + 32px); top: calc(17px - var(--dy)); height: var(--dy); border-top: 1px solid var(--ink3); border-right: 1px solid var(--ink3); }
+.mn::after { right: 100%; top: 17px; height: 0; border-top: 1px solid var(--ink3); }
+.mn[open]::before, .mn[open]::after { margin-right: -1px; }
+.mn.now::before, .mn.now::after { border-color: var(--accent); }
+.mn[open]::after { width: 33px; }
+/* one letter a kind, so no kind rests on colour: E names, W other wordings, C comments, S suggestions, G greyed out, V since a version, D edition, L H P checks */
+.page .mn .ent-card { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.page .mn .ent-card .pt { width: 32px; height: 32px; font-size: 15px; }
+.mn .ent-card b { display: block; font-family: var(--serif); font-weight: 500; font-size: 17px; line-height: 1.15; }
+.mn .ent-card .caps { display: block; margin-top: 2px; font-size: 10px; }
+.mn .wl2 { display: block; margin-top: 2px; border-top: 1px solid var(--rule); }
+.mn .wl2 .i { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rule); font-family: var(--serif); font-size: 16px; }
+.mn .wl2 .i small { font-family: var(--sans); font-size: 11.5px; color: var(--ink2); }
+.mn .wl2 .i.sel { box-shadow: inset 2px 0 0 var(--accent); padding-left: 10px; background: var(--accent-tint); }
+.mn .quote { font-family: var(--serif); font-size: 15px; color: var(--ink2); border-left: 1px solid var(--ink3); padding-left: 10px; margin-bottom: 8px; }
+.mn .swap { font-family: var(--serif); font-size: 15.5px; line-height: 1.5; margin-top: 8px; padding: 8px 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 2px; }
+.mn .stale { font-size: 12px; color: var(--warn); }
+.mn .tag { height: 18px; font-size: 10.5px; padding: 0 7px; margin-left: auto; }
+
+/* ---------- the marks on the text, by form. Accent is reserved for the open note, the landing line and the change bar ---------- */
+/* the key: a letter and a number, set so that it takes no width. The lines of the page break exactly as they do in Write */
+.mode-edit .page [data-key]::after { content: attr(data-key); position: absolute; margin-left: 1px; transform: translateY(-.55em); font: 600 10px/1 var(--sans); letter-spacing: .02em; color: var(--ink2); text-indent: 0; text-decoration: none; }
+.mode-edit .page [data-key] { position: relative; }
+.mode-edit .page.hide-E [data-key^="E"]::after, .mode-edit .page.hide-W [data-key^="W"]::after, .mode-edit .page.hide-C [data-key^="C"]::after,
+.mode-edit .page.hide-S [data-key^="S"]::after, .mode-edit .page.hide-G [data-key^="G"]::after, .mode-edit .page.hide-V [data-key^="V"]::after,
+.mode-edit .page.hide-D [data-key^="D"]::after, .mode-edit .page.hide-L [data-key^="L"]::after, .mode-edit .page.hide-H [data-key^="H"]::after,
+.mode-edit .page.hide-P [data-key^="P"]::after { display: none; }
+.mode-edit .mn.hide, .mode-edit .page .mn.hide { display: none; }
+.mode-edit .page p[data-key][data-k="V"]::after, .mode-edit .page p[data-key][data-k="D"]::after { left: -32px; top: -4px; margin: 0; transform: none; }
+/* E: a name the cast knows. Solid, thin, under (ambiguous names wave) */
+.mode-edit :is(.page, .showm):not(.hide-E) [data-k="E"] { text-decoration: underline; text-decoration-style: solid; text-decoration-color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 4px; background: none; box-shadow: none; }
+.mode-edit :is(.page, .showm):not(.hide-E) [data-k="E"].amb { text-decoration-style: wavy; }
+.mode-edit :is(.page, .showm).hide-E [data-k="E"] { text-decoration: none; }
+.mode-edit .page:not(.hide-E) [data-k="E"].on { background: var(--accent-tint); box-shadow: 0 0 0 2px var(--accent-tint); border-radius: 1px; }
+/* W: another wording. Dotted, under, a little lower */
+.mode-edit :is(.page, .showm):not(.hide-W) [data-k="W"] { text-decoration: underline dotted; text-decoration-color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.mode-edit :is(.page, .showm).hide-W [data-k="W"] { text-decoration: none; }
+/* C: a comment. A flat wash behind the words, no line */
+.mode-edit :is(.page, .showm):not(.hide-C) [data-k="C"] { background: var(--table); box-shadow: inset 0 -1px 0 var(--ink3); }
+.mode-edit .page:not(.hide-C) [data-k="C"].hotmark { background: var(--accent-tint); box-shadow: inset 0 -1.5px 0 var(--accent); }
+.mode-edit :is(.page, .showm).hide-C [data-k="C"] { background: none; box-shadow: none; }
+/* S: a suggestion, drawn as a tracked change: what goes is struck through, what comes in is double underlined */
+.mode-edit :is(.page, .showm):not(.hide-S) .sg-ins { color: var(--ink); box-shadow: none; text-decoration: underline double; text-decoration-color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.mode-edit :is(.page, .showm):not(.hide-S) .sg-del { color: var(--ink2); text-decoration: line-through; text-decoration-thickness: 1px; }
+.mode-edit .page:not(.hide-S) .sg-ins.hotmark { background: var(--accent-tint); }
+.mode-edit .page.hide-S .sg-del { color: inherit; text-decoration: none; }
+.mode-edit .page.hide-S .sg-ins { display: none; }
+/* G: greyed out is the text itself in quiet ink; a block also has a dashed rule on its left, as in Write */
+.mode-edit .page .ghost.block::before { left: -22px; }
+/* V: changed since a version is a solid bar at the left of the paragraph. D: differs from an edition is a double bar */
+.mode-edit .page p.v::before, .mode-edit .page p.d::before { content: ""; position: absolute; left: -22px; top: .3em; bottom: .3em; width: 2px; background: var(--accent); }
+.mode-edit .page p.d::before { width: 5px; background: none; border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+.mode-edit .page.hide-V p.v::before, .mode-edit .page.hide-D p.d::before { display: none; }
+/* L H P: the checks, drawn ABOVE the words, so they stack with a name or a wording on the same word */
+.mode-edit :is(.page, .showm):not(.hide-L) [data-k="L"] { text-decoration: overline solid var(--ink2); text-decoration-thickness: 1.5px; }
+.mode-edit :is(.page, .showm):not(.hide-H) [data-k="H"] { text-decoration: overline dotted var(--ink2); text-decoration-thickness: 2px; }
+.mode-edit :is(.page, .showm):not(.hide-P) [data-k="P"] { text-decoration: overline dashed var(--ink2); text-decoration-thickness: 2px; }
+.mode-edit :is(.page, .showm).hide-L [data-k="L"], .mode-edit :is(.page, .showm).hide-H [data-k="H"], .mode-edit :is(.page, .showm).hide-P [data-k="P"] { text-decoration: none; }
+/* names, wordings and checks can sit on one word: the decorations of nested spans all draw */
+
+/* ---------- Show in the margin ---------- */
+.showm { position: absolute; left: calc(100% + 64px); width: 300px; top: 72px; font-family: var(--sans); font-size: 13px; color: var(--ink); text-indent: 0; }
+.showm > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.showm > summary::-webkit-details-marker { display: none; }
+.showm > summary .caps { font-size: 10.5px; }
+.showm > summary .n { color: var(--ink2); font-size: 12px; }
+.showm > summary .kx { margin-left: auto; width: 7px; height: 7px; border-right: 1px solid var(--ink2); border-bottom: 1px solid var(--ink2); transform: rotate(-45deg); }
+.showm[open] > summary .kx { transform: rotate(45deg); }
+.showm ul { margin-top: 6px; border-top: 1px solid var(--rule); }
+.showm li { display: flex; align-items: center; gap: 10px; height: 25px; border-bottom: 1px solid var(--rule); }
+.showm li .box { flex: none; position: relative; width: 15px; height: 15px; border: 1px solid var(--ink2); border-radius: 2px; }
+.showm li .box.on { background: var(--accent); border-color: var(--accent); }
+.showm li .box.on::after { content: ""; position: absolute; left: 4px; top: 0; width: 4px; height: 8px; border-right: 1.5px solid var(--paper); border-bottom: 1.5px solid var(--paper); transform: rotate(45deg); }
+.showm li .kind { flex: none; width: 20px; }
+.showm li .smp { flex: none; width: 46px; font-family: var(--serif); font-size: 15px; line-height: 1; text-indent: 0; color: var(--ink); }
+.showm li .lb { flex: 1; font-size: 13px; }
+.showm li .c { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.showm li.off .lb, .showm li.off .smp { color: var(--ink2); }
+.showm li.off .c::after { content: " · hidden"; }
+.showm .fine { margin-top: 8px; font-size: 11.5px; color: var(--ink2); line-height: 1.45; }
+.showm .kk { display: none; }
+.showm.chip { }
+
+/* ---------- a head card in the margin: for compare, suggestions, the chapter ---------- */
+.mhead { position: absolute; left: calc(100% + 64px); width: 300px; top: 72px; padding: 14px 16px 14px; background: var(--card); border: 1px solid var(--ink3); border-radius: 3px; font-family: var(--sans); font-size: 13px; text-indent: 0; color: var(--ink); }
+.mhead .caps { display: block; margin-bottom: 8px; font-size: 10.5px; }
+.mhead h3 { font-family: var(--serif); font-weight: 500; font-size: 20px; line-height: 1.15; margin-bottom: 4px; letter-spacing: -.005em; }
+.mhead p { font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+.mhead p.q { color: var(--ink2); font-size: 12px; margin-top: 4px; }
+.mhead .seg { margin: 10px 0 2px; }
+.mhead .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.mhead .step { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--ink2); }
+.mhead .step .btn { height: 26px; padding: 0 9px; font-size: 12px; }
+.mhead .filt { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.mhead .filt .tag.on { color: var(--ink); }
+.mhead .arm { margin-top: 10px; background: var(--paper); }
+.mhead .sublist { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 12.5px; color: var(--ink2); line-height: 1.5; }
+.mhead .sublist b { font-weight: 500; color: var(--ink); }
+.mn.after-head { }
+
+/* ---------- compare, drawn on the page ---------- */
+.mode-edit .page ins.d { text-decoration: none; background: var(--accent-tint); box-shadow: inset 0 -1.5px 0 var(--accent); }
+.mode-edit .page del.d { color: var(--ink2); text-decoration: line-through; text-decoration-thickness: 1px; }
+.mode-edit .page p.ch::before { content: ""; position: absolute; left: -22px; top: .3em; bottom: .3em; width: 2px; background: var(--accent); }
+.mode-edit .page p.ed::before { content: ""; position: absolute; left: -22px; top: .3em; bottom: .3em; width: 5px; border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+.mode-edit .page .hl { background: var(--accent-tint); }
+.mode-edit .page .readonly { cursor: default; }
+.mode-edit .toast { left: auto; right: 56px; bottom: 26px; }
+
+/* ---------- the phone: the margin folds under each paragraph, the binder and the cast are sheets ---------- */
+.pbar a.cur { color: var(--ink); }
+@media (max-width: 1279px) {
+  .mn, .showm, .mhead { position: static; width: auto; }
+  .mn::before, .mn::after { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1279px) {
+  /* a window between a tablet and a laptop: no room beside the page, so the margin is under each paragraph; the page itself keeps its column */
+  .left { display: none; }
+}
+@media (max-width: 760px) {
+  body.mode-edit .bar.edge.show { display: flex; position: static; }
+  .bar .end .num { display: inline; font-size: 14px; }
+  .bar .end .find, .bar .end .key, .bar .end .sv span.w { display: none; }
+  .bar .end { gap: 12px; }
+  .modesw { padding: 2px 9px 3px; font-size: 12px; gap: 7px; }
+  .mode-edit .page { padding-top: 26px; padding-bottom: 120px; }
+  .mn { margin: 0; padding: 0 0 0 14px; border-left: 1px solid var(--ink3); margin-top: 10px; }
+  .mn + .mn { margin-top: 8px; }
+  .mn[open] { border: 1px solid var(--ink3); border-left: 1px solid var(--ink3); padding: 0 14px; }
+  .mn.now { border-left-color: var(--accent); }
+  .mn.now[open] { border-color: var(--accent); }
+  .mn > summary { grid-template-columns: auto auto minmax(0, 1fr) 12px; }
+  .mn .ks { white-space: normal; }
+  .showm { margin: 0 0 24px; padding: 12px 14px 8px; background: var(--card); border: 1px solid var(--rule); border-radius: 3px; text-indent: 0; }
+  .showm li { height: 32px; }
+  .mhead { margin: 0 0 26px; }
+  .left { display: none; }
+  .left.up { display: flex; position: fixed; left: 0; right: 0; top: auto; bottom: 56px; width: auto; height: auto; max-height: 72vh; border-right: 0; border-top: 1px solid var(--ink3); border-radius: 8px 8px 0 0; z-index: 8; }
+  .left.up::before { content: ""; flex: none; align-self: center; width: 36px; height: 3px; border-radius: 2px; background: var(--ink3); margin: 9px 0 0; }
+  .left[data-sheet="binder"] .cst, .left[data-sheet="cast"] .bdsec { display: none; }
+  .left .ce.open .two { grid-template-columns: 1fr; }
+  body.mode-edit .pbar { position: static; }
+  body.sheetup .pbar { position: fixed; }
+  html:has(body.sheetup) { height: 100%; overflow: hidden; }
+  body.sheetup { height: 100%; overflow: hidden; }
+  .mode-edit .toast { left: 12px; right: 12px; bottom: 70px; }
+  .left .df2 { padding-left: 22px; }
+  .bd li, .left .lh, .ce, .cst .scene, .bdsec .ft { padding-left: 22px; }
+}
+@media (min-width: 761px) { .mode-edit .pbar { display: none; } }
+
+/* ---------- the two frames of edit-switch ---------- */
+.sw { max-width: none; }
+.sw .swh { padding: 30px 56px 6px; }
+.sw .swh h1 { font-weight: 400; font-size: 30px; letter-spacing: -.012em; }
+.sw .swh .sub { margin-top: 6px; color: var(--ink2); font-size: 16px; max-width: 46em; }
+.sw .fr { margin-top: 22px; }
+.sw .fr .cap { display: flex; align-items: baseline; gap: 16px; padding: 9px 56px; font-family: var(--sans); font-size: 12.5px; color: var(--ink2); background: var(--table); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.sw .fr .cap b { font-weight: 600; color: var(--ink); letter-spacing: .02em; }
+.sw iframe { display: block; width: 100%; height: 820px; border: 0; background: var(--paper); }
+.sw .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; padding: 34px 56px 60px; max-width: 1360px; }
+.sw .two h2 { font-weight: 400; font-size: 22px; letter-spacing: -.01em; margin-bottom: 10px; }
+.sw .two li { padding: 9px 0; border-bottom: 1px solid var(--rule); font-size: 15.5px; line-height: 1.45; display: flex; gap: 12px; }
+.sw .two li:first-child { border-top: 1px solid var(--ink3); }
+.sw .two li b { flex: none; width: 128px; font-family: var(--sans); font-weight: 500; font-size: 12.5px; color: var(--ink); padding-top: 2px; }
+.sw .two li span { color: var(--ink2); }
+.sw .demo-palette { position: relative; margin: 26px 56px 0; max-width: 560px; }
+.sw .demo-palette .palette { position: static; transform: none; width: 100%; }
+@media (max-width: 760px) {
+  .sw .swh { padding: 22px 22px 4px; }
+  .sw .fr .cap { padding: 9px 22px; flex-wrap: wrap; gap: 4px 12px; }
+  .sw iframe { height: 700px; }
+  .sw .two { grid-template-columns: 1fr; gap: 26px; padding: 26px 22px 50px; }
+  .sw .two li { flex-direction: column; gap: 2px; }
+  .sw .demo-palette { margin: 22px 22px 0; }
+}
+.mock-cap { margin: 40px 0 0; }
+.mode-edit .page .mock-cap { margin-top: 56px; }
+
+/* ---------- Write shows the same notes, but only the open one, and without the key ---------- */
+body:not(.mode-edit) .mn:not([open]) { display: none; }
+body:not(.mode-edit) .showm, body:not(.mode-edit) .mhead { display: none; }
+body:not(.mode-edit) .mn .kk { display: none; }
+body:not(.mode-edit) .mn > summary { grid-template-columns: auto minmax(0, 1fr) 12px; }
+body:not(.mode-edit) .mn .mact { grid-column: 2 / -1; }
+body:not(.mode-edit) .page [data-key]::after { display: none; }
+
+.mode-edit .page .k2[data-key]::after { transform: translateY(-1.55em); }
+.showm .fine { display: none; }
+@media (max-width: 760px) { .showm li { height: 32px; } .showm .fine { display: block; } }
+
+.page .mhead p, .page .showm p { text-indent: 0; }
+.page .mhead .step, .page .mhead .btns, .page .mhead .seg { text-indent: 0; }
+
+/* a notice under the top bar: the left panel and the head card start below it */
+.mode-edit .notice.top { margin: 0; }
+.mode-edit.has-notice .left { top: 94px; }
+.mode-edit.has-notice .mhead, .mode-edit.has-notice .showm { top: 120px; }
+@media (max-width: 760px) { .mode-edit.has-notice .mhead { top: auto; } .mode-edit .notice.top.under { position: static; } }
+.mhead .seg { display: flex; flex-wrap: wrap; max-width: 100%; }
+.mhead .seg span { padding: 6px 10px; }
+@media (max-width: 760px) {
+  .mode-edit .notice.top { height: auto; min-height: 0; padding-right: 20px; }
+  .mode-edit .notice .acts { width: 100%; margin-left: 22px; }
+  .mode-edit .page p.v::before, .mode-edit .page p.d::before, .mode-edit .page p.ch::before, .mode-edit .page p.ed::before, .mode-edit .page .ghost.block::before { left: -13px; }
+  .mode-edit .page p[data-key][data-k="V"]::after, .mode-edit .page p[data-key][data-k="D"]::after { left: -19px; }
+}

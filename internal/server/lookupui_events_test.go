@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/domain/projects"
@@ -15,7 +15,7 @@ import (
 	"github.com/crueber/scriobh/internal/domain/timeline"
 )
 
-// The Compendium tab's other two views: the events a scene tells and a quick note (F-1262, F-1263).
+// The Canon tab's other two views: the events a scene tells and a quick note (F-1262, F-1263).
 
 func (e lkEnv) doc(t *testing.T, title string) string {
 	t.Helper()
@@ -60,7 +60,7 @@ func TestSceneEventsListsTheEventsThisDocumentTellsAndNoOthers(t *testing.T) {
 	}
 }
 
-func TestSceneEventsReadsAllTheEventsOfABusyCompendium(t *testing.T) {
+func TestSceneEventsReadsAllTheEventsOfABusyCanon(t *testing.T) {
 	e := newLkEnv(t)
 	d := e.doc(t, "The arrival")
 	// More events told than one page of the op holds: none may be missed.
@@ -73,14 +73,14 @@ func TestSceneEventsReadsAllTheEventsOfABusyCompendium(t *testing.T) {
 	}
 }
 
-// A search for an event to link names only events of Compendiums the caller can read. A Compendium the book references and the caller is not
+// A search for an event to link names only events of Canons the caller can read. A Canon the book references and the caller is not
 // on has a matching event; the owner is offered it, and the caller is not, though it matches every word.
-func TestSceneEventsSearchNeverNamesAnUnreadableCompendium(t *testing.T) {
+func TestSceneEventsSearchNeverNamesAnUnreadableCanon(t *testing.T) {
 	e := newLkEnv(t)
 	d := e.doc(t, "The arrival")
 	e.event(t, "The wedding at the quay", "1998-04-12")
-	other := e.call(t, "compendium.create", compendiums.CreateIn{Name: "Other Bible"}).(compendiums.Item).Item.ID
-	e.call(t, "project.compendium.ref.add", compendiums.RefAddIn{ID: e.pid, CompendiumID: other})
+	other := e.call(t, "canon.create", canons.CreateIn{Name: "Other Bible"}).(canons.Item).Item.ID
+	e.call(t, "project.canon.ref.add", canons.RefAddIn{ID: e.pid, CanonID: other})
 	e.call(t, "timeline.event.create", timeline.CreateIn{ID: other, Title: "The wedding abroad", StoryDate: "1999"})
 	_, hits := e.scene(e.owner, d, "&part=hits&eq=wedding")
 	if !strings.Contains(hits, "The wedding abroad") || !strings.Contains(hits, "The wedding at the quay") {
@@ -88,10 +88,10 @@ func TestSceneEventsSearchNeverNamesAnUnreadableCompendium(t *testing.T) {
 	}
 	_, hits = e.scene(e.peReader, d, "&part=hits&eq=wedding")
 	if strings.Contains(hits, "The wedding abroad") {
-		t.Errorf("an event of a Compendium the caller cannot read is named: %.700s", hits)
+		t.Errorf("an event of a Canon the caller cannot read is named: %.700s", hits)
 	}
 	if !strings.Contains(hits, "The wedding at the quay") {
-		t.Errorf("the caller's own Compendium is not searched: %.700s", hits)
+		t.Errorf("the caller's own Canon is not searched: %.700s", hits)
 	}
 }
 
@@ -118,7 +118,7 @@ func TestSceneEventsLinkSearchUnlinkAndNew(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "Unlinked.") || strings.Contains(body, `class="lk-ev"`) {
 		t.Fatalf("unlink: %d %.600s", code, body)
 	}
-	// New: the event is the Compendium's and the scene tells it.
+	// New: the event is the Canon's and the scene tells it.
 	code, body, _ = e.postFrag(t, e.owner, "event-new", url.Values{"doc": {d}, "title": {"The ferry sinks"}, "date": {"1998-06-01"}})
 	if code != 200 || !strings.Contains(body, "The ferry sinks") || !strings.Contains(body, "1998-06-01") || !strings.Contains(body, "Added to Salt Bible and linked.") {
 		t.Fatalf("new: %d %.700s", code, body)
@@ -131,7 +131,7 @@ func TestSceneEventsLinkSearchUnlinkAndNew(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("the new event is in the Compendium and told by the scene: %+v", list.Items)
+		t.Errorf("the new event is in the Canon and told by the scene: %+v", list.Items)
 	}
 	// A date the timeline cannot read is said in words, and nothing is added.
 	code, body, h := e.postFrag(t, e.owner, "event-new", url.Values{"doc": {d}, "title": {"Bad date"}, "date": {"last spring"}})
@@ -141,21 +141,21 @@ func TestSceneEventsLinkSearchUnlinkAndNew(t *testing.T) {
 	}
 }
 
-func TestSceneEventsPermissionsFollowTheBookAndTheCompendium(t *testing.T) {
+func TestSceneEventsPermissionsFollowTheBookAndTheCanon(t *testing.T) {
 	e := newLkEnv(t)
 	d := e.doc(t, "The arrival")
 	ev := e.event(t, "The wedding", "1998")
 	e.link(t, d, ev)
-	// A project editor who only reads the Compendium: may link and unlink, may not add an event to it.
+	// A project editor who only reads the Canon: may link and unlink, may not add an event to it.
 	_, body := e.scene(e.peReader, d, "")
-	if !strings.Contains(body, "The wedding") || !strings.Contains(body, "/event-unlink") || strings.Contains(body, "/event-new") || !strings.Contains(body, "Only editors of this book&#39;s Compendium can add an event") {
-		t.Errorf("a reader of the Compendium who edits the book: %.1200s", between(body, `id="lk-view"`, "</div>\n</div>"))
+	if !strings.Contains(body, "The wedding") || !strings.Contains(body, "/event-unlink") || strings.Contains(body, "/event-new") || !strings.Contains(body, "Only editors of this book&#39;s Canon can add an event") {
+		t.Errorf("a reader of the Canon who edits the book: %.1200s", between(body, `id="lk-view"`, "</div>\n</div>"))
 	}
 	code, _, _ := e.postFrag(t, e.peReader, "event-new", url.Values{"doc": {d}, "title": {"Mine"}})
 	if code == 200 {
-		t.Errorf("a reader of the Compendium added an event")
+		t.Errorf("a reader of the Canon added an event")
 	}
-	// A project reader who edits the Compendium: reads the list as text, with the reason, and every change is refused.
+	// A project reader who edits the Canon: reads the list as text, with the reason, and every change is refused.
 	_, body = e.scene(e.ceProjReader, d, "")
 	if !strings.Contains(body, "The wedding") || strings.Contains(body, "/event-unlink") || strings.Contains(body, "/event-link") || strings.Contains(body, "/event-new") || !strings.Contains(body, "Only editors of this book can change the events") {
 		t.Errorf("a reader of the book: %.1200s", between(body, `id="lk-view"`, "</div>\n</div>"))
@@ -206,11 +206,11 @@ func TestSceneEventsNeedALiveDocumentOfThisBook(t *testing.T) {
 func TestSceneEventsEmptyStatesAreTheEntriesOwn(t *testing.T) {
 	e := newLkEnv(t)
 	d := e.doc(t, "The arrival")
-	// A book with no Compendium: the same state as the entries view, and its owner's button.
-	e.call(t, "project.compendium.set", compendiums.SetIn{ID: e.pid, CompendiumID: ""})
+	// A book with no Canon: the same state as the entries view, and its owner's button.
+	e.call(t, "project.canon.set", canons.SetIn{ID: e.pid, CanonID: ""})
 	_, body := e.scene(e.owner, d, "")
-	if !strings.Contains(body, "This book has no Compendium yet.") || !strings.Contains(body, "/make") {
-		t.Errorf("no Compendium: %.600s", body)
+	if !strings.Contains(body, "This book has no Canon yet.") || !strings.Contains(body, "/make") {
+		t.Errorf("no Canon: %.600s", body)
 	}
 }
 
@@ -338,7 +338,7 @@ func TestNotesOpenedNoteIsRenderedSafelyForAReader(t *testing.T) {
 	}
 }
 
-// A search that comes back as another view (a Compendium that is gone, a note asked for) replaces the whole view and is never nested in the
+// A search that comes back as another view (a Canon that is gone, a note asked for) replaces the whole view and is never nested in the
 // list it was asked for.
 func TestSceneAndNotesPartsThatChangedViewRetargetTheWholePanel(t *testing.T) {
 	e := newLkEnv(t)
@@ -360,9 +360,9 @@ func TestSceneAndNotesPartsThatChangedViewRetargetTheWholePanel(t *testing.T) {
 	if _, rt, _ := get("?view=notes&part=nrows&new=1"); rt != "#lk-main" {
 		t.Errorf("a new note asked for in the rows' request: %q", rt)
 	}
-	e.call(t, "project.compendium.set", compendiums.SetIn{ID: e.pid, CompendiumID: ""})
-	if body, rt, _ := get("?view=events&doc=" + d + "&part=hits&eq=a"); rt != "#lk-main" || !strings.Contains(body, "no Compendium") {
-		t.Errorf("the Compendium is gone: retarget %q, %.200s", rt, body)
+	e.call(t, "project.canon.set", canons.SetIn{ID: e.pid, CanonID: ""})
+	if body, rt, _ := get("?view=events&doc=" + d + "&part=hits&eq=a"); rt != "#lk-main" || !strings.Contains(body, "no Canon") {
+		t.Errorf("the Canon is gone: retarget %q, %.200s", rt, body)
 	}
 }
 

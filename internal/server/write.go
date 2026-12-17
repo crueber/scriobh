@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/crueber/scriobh/internal/domain/account"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/projects"
 	"github.com/crueber/scriobh/internal/domain/review"
@@ -23,6 +24,7 @@ import (
 // treeRow is one document in the manuscript tree, flattened in reading order.
 type treeRow struct {
 	ID, ParentID, Kind, Title string
+	Status                    string // idea, outline, draft, revise or done: the quick switcher (Mod+O) shows it beside the title
 	Level                     int
 	Guides                    []int // one hairline per ancestor level
 	Number                    string
@@ -121,8 +123,8 @@ type writeData struct {
 	AI        aiState // whether the writing partner is available here; nothing of it is drawn unless it is on
 	Similar   bool    // the project's semantic index is running: the inspector lists scenes like this one
 	Find      string  // a passage a search by meaning found: the page scrolls to it and selects it
+	Edit      bool    // this person's view of this book is Edit (the pref view.mode.<projectID>): the body carries mode-edit, and nothing else of the page differs (F-1369)
 	Focus     bool    // focus mode (the cookie scriobh_focus is "1"): drawn on the body before the first paint, so a chapter opened from it stays in it
-	Inspector string  // the tab the sidebar starts on ("details" unless the cookie names another); drawn open on every chapter (a phone's script closes it)
 	// Sprint is the status bar's sprint line, for a person who may write here: what is running on this project, if
 	// anything, as the server saw it when the page was made (js/sprint.js takes over from its times).
 	Sprint *writeSprint
@@ -200,7 +202,7 @@ func buildTree(items []docs.Meta, order []string, p projects.Project, current st
 			level++
 			a = parentOf(byID[a])
 		}
-		row := treeRow{ID: m.ID, ParentID: par, Kind: m.Kind, Title: displayTitle(m.Title), Level: level, Words: m.WordCount, Target: m.TargetWords,
+		row := treeRow{ID: m.ID, ParentID: par, Kind: m.Kind, Title: displayTitle(m.Title), Status: m.Status, Level: level, Words: m.WordCount, Target: m.TargetWords,
 			Count: m.WordCount, HasChildren: kids[m.ID], Current: m.ID == current, PosInSet: pos[par], SetSize: size[par]}
 		if row.HasChildren {
 			row.Count = total[m.ID]
@@ -241,6 +243,28 @@ func (s *Server) writeDoc(w http.ResponseWriter, r *http.Request) {
 	s.writePage(w, r, r.PathValue("docid"))
 }
 
+// openingDoc is the document a project opens on: where this person left off, when that document is still in the tree; for a project
+// never opened, the first one a writer writes in. Front matter, parts and back matter are passed over, so a new book opens on its first
+// chapter and not on its dedication; a project that is nothing but those opens on the first of them.
+func openingDoc(list docs.ListOut, last string) string {
+	kind := map[string]string{}
+	for _, m := range list.Items {
+		kind[m.ID] = m.Kind
+	}
+	pick := list.Order[0]
+	for _, id := range list.Order {
+		if id == last {
+			return id
+		}
+	}
+	for _, id := range list.Order {
+		if k := kind[id]; k != "front_matter" && k != "part" && k != "back_matter" {
+			return id
+		}
+	}
+	return pick
+}
+
 func (s *Server) writePage(w http.ResponseWriter, r *http.Request, docID string) {
 	p := s.principal(r)
 	if !p.Authenticated() {
@@ -270,30 +294,20 @@ func (s *Server) writePage(w http.ResponseWriter, r *http.Request, docID string)
 	}
 	list := lo.(docs.ListOut)
 	if docID == "" && len(list.Order) > 0 {
-		docID = list.Order[0]
-		// Resume where this person left off, when that document is still in the tree.
-		for _, id := range list.Order {
-			if id == proj.LastDocumentID {
-				docID = id
-			}
-		}
-	}
-	insp := "details" // the sidebar starts open on every chapter; the cookie holds only the tab last used, never whether it was closed
-	if c, err := r.Cookie("scriobh_insp"); err == nil && (c.Value == "details" || c.Value == "versions" || c.Value == "scene" || c.Value == "compendium" || c.Value == "alts" || c.Value == "stash" || c.Value == "lab" || c.Value == "ai" || c.Value == "comments") {
-		insp = c.Value
+		docID = openingDoc(list, proj.LastDocumentID)
 	}
 	focus := false
 	if c, err := r.Cookie("scriobh_focus"); err == nil && c.Value == "1" {
 		focus = true
 	}
 	pv := s.userPrefs(r)
-	d := writeData{Focus: focus, Inspector: insp, Project: proj, Slug: proj.Slug, ProjectID: pid, Prefs: s.withTypography(r.Context(), p.UserID, pid, pv, editorPrefsFrom(pv)), Count: len(list.Order),
+	d := writeData{Focus: focus, Project: proj, Slug: proj.Slug, ProjectID: pid, Prefs: s.withTypography(r.Context(), p.UserID, pid, pv, editorPrefsFrom(pv)), Count: len(list.Order),
 		CanEdit: proj.Role == ops.ProjectOwner || proj.Role == ops.ProjectEditor}
 	d.AI = s.aiStateOf(r.Context(), p, pid)
 	if docID != "" {
 		// "Scenes like this one" is offered where the project's index is running; it asks nothing of any endpoint.
 		d.Similar = s.lookup(r.Context(), `SELECT 'y' FROM embed_projects WHERE project_id = ? AND enabled = 1 AND paused_reason = ''`, pid) == "y"
-		// A passage to scroll to, from a search by meaning (js/jump.js).
+		// A passage to scroll to, from a search by meaning (js/passage.js).
 		if f := strings.Join(strings.Fields(r.URL.Query().Get("find")), " "); f != "" && utf8.RuneCountInString(f) <= 80 {
 			d.Find = f
 		}
@@ -343,6 +357,7 @@ func (s *Server) writePage(w http.ResponseWriter, r *http.Request, docID string)
 	cur := ""
 	if d.Doc != nil {
 		cur = d.Doc.ID
+		d.Edit = pv[account.ModePrefix+pid] == "edit"
 	}
 	d.Tree = buildTree(list.Items, list.Order, proj, cur, d.CanEdit, authFrom(r.Context()).CSRF)
 	d.Tree.Lang = s.lang(r)

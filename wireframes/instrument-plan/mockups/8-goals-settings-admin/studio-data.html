@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio: Data</title>
+<link rel="stylesheet" href="../../kit/instrument.css">
+<link rel="stylesheet" href="family.css">
+</head>
+<body class="section">
+<header class="bar lib">
+  <a class="back" href="#"><span class="wm">Scríobh</span></a>
+  <nav><a href="#">Library</a><a href="#" aria-current="page">Studio</a><a href="#">Canons</a><a href="#">Search</a><a href="#">Settings</a></nav>
+  <div class="end"><span class="find">Find</span><span class="key">⌘K</span><span class="acct">I</span></div>
+</header>
+<main class="stage mid">
+  <div class="head"><div><span class="caps">Writing studio</span><h1>Data</h1><p class="sub">Two periods side by side, when you write, and your numbers as files.</p></div></div>
+  <nav class="words" aria-label="Studio"><a href="#">Today</a><a href="#">Goals</a><a href="#">Sprints</a><a href="#" aria-current="page">Data</a><a href="#">Card</a></nav>
+  <div class="cols-2 wide1">
+  <div>
+    <section>
+      <h2 class="h">Compare</h2>
+      <div class="seg" style="margin:10px 0 18px;flex-wrap:wrap"><span>This week and last</span><span>This month and last</span><span class="on">Last 30 days and the 30 before</span></div>
+      <table class="tbl"><thead><tr><th></th><th class="num">Last 30 days</th><th class="num">The 30 before</th></tr></thead><tbody>
+        <tr><td>Words added</td><td class="num">9,755</td><td class="num">4,384</td></tr>
+        <tr><td class="dim">Net words, for the record</td><td class="num dim">8,953</td><td class="num dim">4,010</td></tr>
+        <tr><td>Minutes</td><td class="num">1,310</td><td class="num">640</td></tr>
+        <tr><td>Sessions</td><td class="num">61</td><td class="num">29</td></tr>
+        <tr><td>Writing days</td><td class="num">25</td><td class="num">17</td></tr></tbody></table>
+      <p class="line big" style="margin-top:14px">The last three weeks are ahead of the three before: 8,081 words, against 4,124.</p>
+      <details class="more"><summary>Compare other dates, or two books</summary></details>
+    </section>
+    <section style="margin-top:48px">
+      <h2 class="h">When you write most</h2>
+      <p class="line big" style="margin-bottom:6px">Most words on Sundays.</p>
+      <ul class="bars"><li><span>Monday</span><div class="prog t"><i style="width:62%"></i></div><span class="v">1,315 words</span></li><li><span>Tuesday</span><div class="prog t"><i style="width:52%"></i></div><span class="v">1,109 words</span></li><li><span>Wednesday</span><div class="prog t"><i style="width:76%"></i></div><span class="v">1,603 words</span></li><li><span>Thursday</span><div class="prog t"><i style="width:66%"></i></div><span class="v">1,385 words</span></li><li><span>Friday</span><div class="prog t"><i style="width:50%"></i></div><span class="v">1,068 words</span></li><li><span>Saturday</span><div class="prog t"><i style="width:55%"></i></div><span class="v">1,172 words</span></li><li class=best><span>Sunday</span><div class="prog t"><i style="width:100%"></i></div><span class="v">2,103 words</span></li></ul>
+      <p class="line big" style="margin-top:16px">Most words in sessions begun between 21:00 and 22:00.</p>
+      <ul class="bars"><li><span>Night</span><div class="prog t"><i style="width:0%"></i></div><span class="v">0 words</span></li><li><span>Morning</span><div class="prog t"><i style="width:88%"></i></div><span class="v">3,961 words</span></li><li><span>Afternoon</span><div class="prog t"><i style="width:30%"></i></div><span class="v">1,335 words</span></li><li class=best><span>Evening</span><div class="prog t"><i style="width:100%"></i></div><span class="v">4,459 words</span></li></ul>
+      <p class="line">Times are read from the hour a session began, in your time zone.</p>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2 class="h">Your words by book</h2>
+      <table class="tbl"><thead><tr><th>Book</th><th class="num">Today</th><th class="num">This week</th><th class="num">Last week</th></tr></thead><tbody><tr><td>Notes from the Tidal Flats</td><td class="num">83</td><td class="num">83</td><td class="num">0</td></tr><tr><td>Hedgerow</td><td class="num">52</td><td class="num">52</td><td class="num">0</td></tr><tr><td>The Winter Ledger</td><td class="num">29</td><td class="num">29</td><td class="num">0</td></tr><tr><td>Field Notes</td><td class="num">26</td><td class="num">26</td><td class="num">0</td></tr><tr><td>The Long Slack</td><td class="num">7</td><td class="num">7</td><td class="num">3,999</td></tr></tbody></table>
+      <p class="line">Your own words. Nobody else’s numbers are shown here, and yours are shown to nobody.</p>
+    </section>
+    <section style="margin-top:48px">
+      <h2 class="h">Export</h2>
+      <p class="lede" style="margin-bottom:18px">Your numbers as a file you keep, made on this server from your own data.</p>
+      <label class="f "><span class="caps">Range</span><span class="select"><span class="in mid">All time</span></span></label>
+      <label class="f "><span class="caps">Table, for the spreadsheet</span><span class="select"><span class="in mid">Days</span></span><span class="help">The Markdown file holds everything and ignores this choice.</span></label>
+      <div class="acts-row" style="margin-top:0"><a class="btn primary" href="#">Download the spreadsheet</a><a class="btn" href="#">Download Markdown</a></div>
+      <p class="line">Books locked in this session are not in a file, as they are not on this page.</p>
+    </section>
+  </div></div>
+  <p class="mock-cap">Studio, Data. Now also holds three panels moved off Today: when you write most, words by book, the three-weeks line. Net words are only a quiet row here.</p>
+</main>
+</body>
+</html>

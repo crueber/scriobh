@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/crueber/scriobh/internal/db"
-	"github.com/crueber/scriobh/internal/domain/compendiums"
+	"github.com/crueber/scriobh/internal/domain/canons"
 	"github.com/crueber/scriobh/internal/domain/docs"
 	"github.com/crueber/scriobh/internal/domain/entities"
 	"github.com/crueber/scriobh/internal/ops"
@@ -64,7 +64,7 @@ type mergeWorld struct {
 // world builds a merge with every kind of collision in it.
 func (x *h) world() mergeWorld {
 	w := mergeWorld{}
-	w.cid = x.compendium(x.owner, "World")
+	w.cid = x.canon(x.owner, "World")
 	src := x.call(x.owner, "entity.create", entities.CreateIn{ID: w.cid, Kind: "character", Name: "Ellie", Summary: "From the source.", Body: "Source body.",
 		Aliases: []string{"El"}, Fields: map[string]any{"age": "12", "voice": "quiet", "wants": "to leave", "role": "friend"}}).(entities.Item).Item
 	dst := x.call(x.owner, "entity.create", entities.CreateIn{ID: w.cid, Kind: "character", Name: "Eleanor", Summary: "", Body: "Target body.",
@@ -84,10 +84,10 @@ func (x *h) world() mergeWorld {
 	w.srcRel = x.call(x.owner, "entity.relation.add", entities.RelationAddIn{ID: src.ID, ToEntityID: third.ID, Kind: "family", Label: "child of"}).(entities.RelationItem).Item.ID
 	w.dupRel = x.call(x.owner, "entity.relation.add", entities.RelationAddIn{ID: dst.ID, ToEntityID: third.ID, Kind: "family", Label: "child of"}).(entities.RelationItem).Item.ID
 	x.call(x.owner, "entity.relation.add", entities.RelationAddIn{ID: other.ID, ToEntityID: src.ID, Kind: "custom", Label: "home of"})
-	// Projects: one overrides only the source, one overrides both; one links the source from another Compendium's project.
+	// Projects: one overrides only the source, one overrides both; one links the source from another Canon's project.
 	w.pOne, w.pTwo = x.project(x.owner, "One"), x.project(x.owner, "Two")
 	for _, p := range []string{w.pOne, w.pTwo} {
-		x.call(x.owner, "project.compendium.set", compendiums.SetIn{ID: p, CompendiumID: w.cid})
+		x.call(x.owner, "project.canon.set", canons.SetIn{ID: p, CanonID: w.cid})
 	}
 	x.call(x.owner, "project.entity.override.set", entities.OverrideSetIn{ID: w.pOne, EntityID: src.ID, Name: str("Ellie Prime"), Notes: str("one's notes")})
 	x.call(x.owner, "project.entity.override.set", entities.OverrideSetIn{ID: w.pTwo, EntityID: src.ID, Summary: str("two on src")})
@@ -253,10 +253,10 @@ func TestMergeDryRunEqualsTheRealMerge(t *testing.T) {
 
 func TestMergeRules(t *testing.T) {
 	x := newH(t)
-	cid := x.compendium(x.owner, "World")
+	cid := x.canon(x.owner, "World")
 	a, b, c := x.ent(x.owner, cid, "character", "A"), x.ent(x.owner, cid, "character", "B"), x.ent(x.owner, cid, "character", "C")
 	place := x.ent(x.owner, cid, "place", "P")
-	other := x.compendium(x.owner, "Other")
+	other := x.canon(x.owner, "Other")
 	z := x.ent(x.owner, other, "character", "Z")
 	x.expect(x.owner, "entity.merge", entities.MergeIn{ID: a.ID, IntoID: a.ID}, ops.CodeInvalid)
 	x.expect(x.owner, "entity.merge", entities.MergeIn{ID: a.ID, IntoID: place.ID}, ops.CodeInvalid)
@@ -310,7 +310,7 @@ func TestMergeRules(t *testing.T) {
 	}
 }
 
-// A Compendium editor who cannot open a project must not learn, from a merge
+// A Canon editor who cannot open a project must not learn, from a merge
 // plan, that the project exists or overrode both entities: the plan names only
 // projects the caller can open and counts the rest. A conflict they cannot see
 // is settled in favour of the target's override, and the plan says how many.

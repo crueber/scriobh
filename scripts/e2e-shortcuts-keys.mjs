@@ -35,7 +35,7 @@ const TEXT = "The harbour was very quiet. Mara counted the boats twice.\n\nThe t
 let B, ids = {}, T, C, tev = {}, tdoc = {};
 
 // ---- the keys as the window prints them, as Playwright's names -----------------------------------------------------------------
-const CAP = { Ctrl: "ControlOrMeta", Shift: "Shift", Alt: "Alt", "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight", "Page Up": "PageUp", "Page Down": "PageDown", Esc: "Escape", Menu: "ContextMenu", "/": "Slash", "\\": "Backslash", "[": "BracketLeft", "]": "BracketRight", "?": "Shift+Slash", "A to Z": "h" };
+const CAP = { Ctrl: "ControlOrMeta", Shift: "Shift", Alt: "Alt", "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight", "Page Up": "PageUp", "Page Down": "PageDown", Esc: "Escape", Space: "Space", Menu: "ContextMenu", "/": "Slash", "\\": "Backslash", "[": "BracketLeft", "]": "BracketRight", "?": "Shift+Slash", "A to Z": "h" };
 const chordOf = (caps) => {
   const alt = caps.includes("Alt") && caps.includes("Shift");
   return caps.map((c) => CAP[c] || (c.length === 1 && /[A-Z]/.test(c) ? (alt ? "Key" + c : c.toLowerCase()) : c)).join("+");
@@ -93,6 +93,7 @@ const openDoc = async (page, id) => {
     ? Promise.race([window.scriobh.write.flushAll().then(() => 1, () => 0), new Promise((r) => setTimeout(() => r(0), 5000))])
     : 0).catch(() => 0);
   if (id === ids.main) await reset(id, TEXT); // the probes change the chapter: each starts from the same words
+  await api(page.context(), "PUT", "/api/v1/me/prefs", { items: { [`view.mode.${B.id}`]: "write" } }); // the view of the book is the person's: the key that turns Edit on must not leave the next probe in it
   await page.goto(`${base()}/p/${B.slug}/d/${id}`);
   await page.evaluate(() => { try { localStorage.removeItem("scriobh:tree"); } catch (e) { /* none */ } document.body.classList.remove("tree-hidden"); }); // Mod+\\ was the last probe's
   await page.waitForSelector(".scriobh-prose");
@@ -152,14 +153,23 @@ const SPEC = {
     await page.locator("#aic-msg").waitFor();
     await page.locator("#aic-msg").fill("Is the opening too slow?");
   },
-  // the Compendium tab: the chord opens it on the selected words, Enter opens the first result of the search, Esc goes back to the caret
-  compendium_panel: ed(),
+  // the Canon tab: the chord opens it on the selected words, Enter opens the first result of the search, Esc goes back to the caret
+  canon_panel: ed(),
   // the Comments tab: the chord opens it on the selected words, with the composer for them
   comments_panel: ed(),
   // focus mode: the text is open and focused, and the chord turns the chrome off (js/focus.js)
   focus_mode: ed(),
-  compendium_open: async (page) => { await compendiumSearch(page, "Captain"); },
-  compendium_esc: async (page) => { await compendiumSearch(page, ""); },
+  // the view of the book: Write and Edit swap on the chord (js/mode.js)
+  mode_edit: ed(),
+  // the dot: a tap on it brings the bar in (a tap on a phone brings the strip; e2e-saves and the phone's own steps press that)
+  dot: async (page) => { await openDoc(page, ids.main); await page.evaluate(() => { window.__atRest = true; window.scriobh.edges.hide(); }); await page.locator(".scriobh-prose p").first().click(); },
+  edges: async (page) => { // Esc shows the bars: this page lets go of the kit's pinned bar (pinEdges) and puts the caret in the text
+    await openDoc(page, ids.main);
+    await page.evaluate(() => { window.__atRest = true; window.scriobh.edges.hide(); });
+    await page.locator(".scriobh-prose p").first().click();
+  },
+  canon_open: async (page) => { await canonSearch(page, "Captain"); },
+  canon_esc: async (page) => { await canonSearch(page, ""); },
   // chapters
   split: async (page) => { await ed()(page); await page.keyboard.press("ArrowRight"); },
   chapter_prev: async (page) => { await openDoc(page, ids.mid); await page.locator(".scriobh-prose").click(); },
@@ -191,15 +201,30 @@ const SPEC = {
     await page.locator(".ccard form textarea, .ccard form input").first().waitFor();
     await page.locator(".ccard form textarea").first().fill("A new synopsis.");
   },
+  cards_pick: async (page) => { await page.goto(`${base()}/p/${B.slug}/cards`); await page.waitForFunction(() => window.__boardsReady === true); await page.locator(".ccard").nth(1).focus(); },
+  cards_flip: async (page) => { await page.goto(`${base()}/p/${B.slug}/cards`); await page.waitForFunction(() => window.__boardsReady === true); await page.locator(".ccard").nth(1).focus(); },
+  cards_choose: async (page) => { await page.goto(`${base()}/p/${B.slug}/cards`); await page.waitForFunction(() => window.__boardsReady === true); await page.locator(".ccard").nth(1).focus(); },
+  cards_all: async (page) => { await page.goto(`${base()}/p/${B.slug}/cards`); await page.waitForFunction(() => window.__boardsReady === true); await page.locator(".ccard").nth(1).focus(); },
+  cards_cancel: async (page) => { // a card in the hand: Esc puts it back
+    await page.goto(`${base()}/p/${B.slug}/cards`); await page.waitForFunction(() => window.__boardsReady === true);
+    await page.locator(".ccard").nth(1).focus(); await page.keyboard.press("Space");
+    await page.waitForSelector(".held");
+  },
   // the status board
   status_move: async (page) => { await page.goto(`${base()}/p/${B.slug}/board`); await page.locator(".bcard").nth(1).focus(); },
+  status_pick: async (page) => { await page.goto(`${base()}/p/${B.slug}/board`); await page.waitForFunction(() => window.__boardsReady === true); await page.locator(".bcard").nth(1).focus(); },
   status_column: async (page) => { await page.goto(`${base()}/p/${B.slug}/board`); await page.locator(".bcard").nth(1).focus(); },
   // the research board
   research_column: async (page) => {
     await post(`/api/v1/projects/${B.id}/research`, { kind: "note", title: `Card ${Date.now()}`, body: "x", status: "reading" });
     await page.goto(`${base()}/p/${B.slug}/research/board`); await page.locator('.r-col[data-key="reading"] .r-name').first().focus(); },
-  // the timeline of a book that has a Compendium
+  // the timeline of a book that has a Canon
   event_move: async (page) => { await page.goto(`${base()}/p/${T.slug}/timeline?order=narrative`); await page.waitForSelector("tr[data-event]"); await page.locator("tr[data-event] a").nth(1).focus(); },
+  // the braid: the same page drawn
+  braid_walk: async (page) => { await openBraid(page); await page.locator('#braid a.bm[data-line="lived"]').nth(1).focus(); },
+  braid_pick: async (page) => { await openBraid(page); await page.locator('#braid a.bm[data-line="lived"]').nth(1).focus(); },
+  braid_line: async (page) => { await openBraid(page); await page.locator('#braid a.bm[data-line="lived"]').nth(1).focus(); await page.keyboard.press("Space"); await page.waitForFunction(() => window.__arrHeld === true); },
+  braid_cancel: async (page) => { await openBraid(page); await page.locator('#braid a.bm[data-line="lived"]').nth(1).focus(); await page.keyboard.press("Space"); await page.waitForFunction(() => window.__arrHeld === true); },
   // reading and review
   read_next: async (page) => { await page.goto(`${base()}/p/${B.slug}/read/${ids.main}`); await page.waitForSelector("#reader"); await page.locator("body").click({ position: { x: 3, y: 300 } }); },
   read_prev: async (page) => { await page.goto(`${base()}/p/${B.slug}/read/${ids.main}`); await page.waitForSelector("#reader"); await page.locator("body").click({ position: { x: 3, y: 300 } }); },
@@ -229,8 +254,8 @@ const SPEC = {
   help: async (page) => { await openDoc(page, ids.main); await unfocus(page); },
   esc: async (page) => { await openDoc(page, ids.main); await unfocus(page); await page.keyboard.press("Shift+Slash"); await page.locator("#dialog[open] .kb").waitFor(); },
 };
-// The Compendium tab open with its search focused (the chord with nothing selected), and a word typed in it.
-const compendiumSearch = async (page, word) => {
+// The Canon tab open with its search focused (the chord with nothing selected), and a word typed in it.
+const canonSearch = async (page, word) => {
   await openDoc(page, ids.main);
   await page.locator(".scriobh-prose").click();
   await page.keyboard.press("Alt+Shift+KeyC");
@@ -264,6 +289,7 @@ const windowRows = async (page, only) => {
   await page.locator("#dialog[open] .kb").waitFor();
   const rows = await page.evaluate((onlyHere) => [...document.querySelectorAll("#dialog .kb-group")].filter((g) => !onlyHere || g.classList.contains("is-here") || g.getAttribute("aria-labelledby") === "kb-g-app").flatMap((g) => [...g.querySelectorAll(".kb-row")].map((r) => ({
     group: g.getAttribute("aria-labelledby").slice(5), id: r.dataset.row,
+    tap: !r.querySelector("kbd"), // the dot: a tap, with no key
     chords: [...r.querySelectorAll(".kb-alt:not([hidden])")].map((a) => [...a.querySelectorAll("kbd")].map((k) => (k.querySelector("[aria-hidden]") || k).textContent)),
   }))), only);
   await page.keyboard.press("Escape");
@@ -281,6 +307,7 @@ const platform = async (opts = {}) => {
 };
 
 // One kind of page, for one kind of person: read the window, then press every key it lists.
+const openBraid = async (page) => { await page.goto(`${base()}/p/${T.slug}/timeline`); await page.waitForSelector("#braid a.bm"); await sleep(200); };
 const walk = async (page, name, url, expectHere, opts = {}) => {
   await page.goto(url);
   await settleAny(page);
@@ -295,6 +322,19 @@ const walk = async (page, name, url, expectHere, opts = {}) => {
   for (const r of rows) {
     if ((opts.skip || []).includes(r.id) || (onlyRows && !onlyRows.includes(r.id))) continue;
     let first = true;
+    if (r.tap) { // a row with no key: tap it
+      n++;
+      try {
+        await page.evaluate(() => { if (document.body.classList.contains("focus-mode")) document.getElementById("focus-leave").click(); }); // focus mode hides the dot
+        await SPEC[r.id](page);
+        await sleep(150);
+        await page.locator("#save-state").click({ timeout: 5000 });
+        await sleep(250);
+        if (!(await page.evaluate(() => document.body.classList.contains("edges")))) failed.push(`${r.id}: a tap on the dot did not bring the bar in`);
+      } catch (e) {
+        failed.push(`${r.id} (a tap): ${e.message.split("\n")[0].slice(0, 160)}`);
+      }
+    }
     for (const caps of r.chords) {
       const key = r.id === "tree_jump" ? "h" : chordOf(caps); // a letter: High Water starts with it, and the row in focus does not
       n++;
@@ -346,19 +386,19 @@ await kit.test("setup: a book with parts and chapters and AI on, a reader, a com
   reader = { ctx: rctx, page: rp };
   const m = await api(main, "POST", `/api/v1/projects/${B.id}/members`, { email: "reader@dev.scriobh", role: "reader" });
   ok(m.status < 300, "reader: " + m.status + JSON.stringify(m.json));
-  // the book's own Compendium, with one entry the chapter does not name, for the Compendium tab's keys (the reader is on it)
-  const bc = (await post("/api/v1/compendiums", { name: "Keys book Bible", project_id: B.id })).item;
-  await post(`/api/v1/compendiums/${bc.id}/entities`, { kind: "character", name: "Captain Vell", summary: "Keeps the lamp." });
-  ok((await api(main, "POST", `/api/v1/compendiums/${bc.id}/members`, { email: "reader@dev.scriobh", role: "reader" })).status < 300, "the reader joins the Compendium");
+  // the book's own Canon, with one entry the chapter does not name, for the Canon tab's keys (the reader is on it)
+  const bc = (await post("/api/v1/canons", { name: "Keys book Bible", project_id: B.id })).item;
+  await post(`/api/v1/canons/${bc.id}/entities`, { kind: "character", name: "Captain Vell", summary: "Keeps the lamp." });
+  ok((await api(main, "POST", `/api/v1/canons/${bc.id}/members`, { email: "reader@dev.scriobh", role: "reader" })).status < 300, "the reader joins the Canon");
   const cm = await api(main, "POST", `/api/v1/projects/${B.id}/comments`, { document_id: ids.main, quote: "The tide turned", plain: true, body: "A comment to walk along." });
   ok(cm.status < 300, "comment: " + cm.status + JSON.stringify(cm.json));
   // research notes in two columns, for the research board
   for (const [title, status] of [["Tides", "inbox"], ["Boats", "reading"], ["Reeds", "useful"]]) await api(main, "POST", `/api/v1/projects/${B.id}/research`, { kind: "note", title, body: "x", status });
-  // a book with a Compendium, events and dated chapters, for the timeline
-  C = (await post("/api/v1/compendiums", { name: "Keys Bible" })).item;
+  // a book with a Canon, events and dated chapters, for the timeline
+  C = (await post("/api/v1/canons", { name: "Keys Bible" })).item;
   T = (await post("/api/v1/projects", { title: "Keys timeline", kind: "novel" })).item;
-  ok((await api(main, "PUT", `/api/v1/projects/${T.id}/compendium`, { compendium_id: C.id })).status === 200, "compendium");
-  for (const [k, title, date] of [["a", "First", "1990"], ["b", "Second", "1991"], ["c", "Third", "1992"]]) tev[k] = (await post(`/api/v1/compendiums/${C.id}/timeline/events`, { title, story_date: date })).item.id;
+  ok((await api(main, "PUT", `/api/v1/projects/${T.id}/canon`, { canon_id: C.id })).status === 200, "canon");
+  for (const [k, title, date] of [["a", "First", "1990"], ["b", "Second", "1991"], ["c", "Third", "1992"]]) tev[k] = (await post(`/api/v1/canons/${C.id}/timeline/events`, { title, story_date: date })).item.id;
   const tseed = (await api(main, "GET", `/api/v1/projects/${T.id}/docs`)).json.order[0];
   for (const [k, title, date, e] of [["a", "Arrival", "1990", "a"], ["b", "Departure", "1991", "b"], ["c", "Homecoming", "1992", "c"]]) {
     const d = (await post(`/api/v1/projects/${T.id}/docs`, { title, kind: "chapter", content: "Words." })).item;
@@ -373,9 +413,9 @@ await kit.test("setup: a book with parts and chapters and AI on, a reader, a com
 
 kit.only = wanted;
 
-const WRITE = ["write", "undo", "alts", "chapters", "compendium", "comments", "tree"];
+const WRITE = ["write", "edges", "undo", "alts", "chapters", "canon", "comments", "tree"];
 const WRITE_AI = [...WRITE, "ai"];
-const R_NOEDIT = ["write", "chapters", "compendium", "tree"]; // write: the Markdown source, which a reader can look at
+const R_NOEDIT = ["write", "edges", "chapters", "canon", "tree"]; // write: the Markdown source, which a reader can look at; edges: Esc, the rail, focus and the dot (views, open to everyone)
 
 await kit.test("the writing view, for an editor: every key it lists does something", async () => {
   kit.allowed.push(/422/); // Split chapter here at a place that cannot be cut answers 422, and says so
@@ -389,7 +429,8 @@ await kit.test("the writing view, for a reader: what it lists works, and the key
   const { c, page } = await platform({ label: "write reader", from: reader.ctx });
   const { rows } = await walk(page, "write (reader)", `${base()}/p/${B.slug}/d/${ids.main}`, R_NOEDIT, {});
   eq(rows.some((r) => ["bold", "tree_rename", "tree_trash", "split", "undo", "ai_menu"].includes(r.id)), false, "no key for editing is listed to a reader");
-  eq(rows.filter((r) => r.group === "write").map((r) => r.id).join(","), "source,focus_mode", "of the writing keys a reader has the Markdown source and focus mode (a view, open to everyone), and nothing else");
+  eq(rows.filter((r) => r.group === "write").map((r) => r.id).join(","), "source", "of the writing keys a reader has the Markdown source, and nothing else");
+  eq(rows.filter((r) => r.group === "edges").map((r) => r.id).join(","), "edges,manuscript,focus_mode,mode_edit,dot", "the edges (Esc, the rail, focus, the view of the book, the dot) are views, open to everyone");
   await c.close();
 });
 
@@ -417,22 +458,28 @@ for (const [name, path, here, spec] of [
 
 await kit.test("the timeline: the keys it lists work where the buttons are, and a reader is not offered them", async () => {
   const { c, page } = await platform({ label: "timeline" });
-  // the keys are for the book's own order: in story order, or filtered, there are no buttons to move with, and no keys listed
-  await page.goto(`${base()}/p/${T.slug}/timeline`);
+  // the keys are for what can be moved: in the table in story order, or filtered, there are no buttons to move with, and no keys listed
+  await page.goto(`${base()}/p/${T.slug}/timeline?view=table`);
   await settleAny(page);
-  eq((await windowRows(page, true)).filter((r) => r.group === "timeline").length, 0, "in story order the timeline lists no move key");
+  eq((await windowRows(page, true)).filter((r) => r.group === "timeline").length, 0, "in story order the table lists no move key");
   const { rows, n } = await walk(page, "timeline", `${base()}/p/${T.slug}/timeline?order=narrative`, ["timeline"], {});
   console.log(`      ${rows.length} rows, ${n} keys pressed`);
+  // the drawn page lists the same section and every key in it works there too
+  const dw = await walk(page, "braid", `${base()}/p/${T.slug}/timeline`, ["timeline"], {});
+  console.log(`      the braid: ${dw.rows.length} rows, ${dw.n} keys pressed`);
   const rp = await platform({ label: "timeline reader", from: reader.ctx });
+  await rp.page.goto(`${base()}/p/${T.slug}/timeline`);
+  await settleAny(rp.page);
+  eq((await windowRows(rp.page, true)).filter((r) => r.group === "timeline").length, 0, "a reader of the drawn page is shown no timeline keys");
   await rp.page.goto(`${base()}/p/${T.slug}/timeline?order=narrative`);
   await settleAny(rp.page);
   eq((await windowRows(rp.page, true)).filter((r) => r.group === "timeline").length, 0, "a reader is shown the timeline keys");
   await rp.c.close();
-  // the Compendium's own timeline cannot be moved, so it lists none
-  const cp = await platform({ label: "compendium timeline" });
+  // the Canon's own timeline cannot be moved, so it lists none
+  const cp = await platform({ label: "canon timeline" });
   await cp.page.goto(`${base()}/c/${C.slug}/timeline`);
   await settleAny(cp.page);
-  eq((await windowRows(cp.page, true)).filter((r) => r.group === "timeline").length, 0, "the Compendium's timeline lists no move key");
+  eq((await windowRows(cp.page, true)).filter((r) => r.group === "timeline").length, 0, "the Canon's timeline lists no move key");
   await cp.c.close();
   await c.close();
 });

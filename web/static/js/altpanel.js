@@ -1,4 +1,4 @@
-/* Scríobh writing view: the Alternatives tab of the inspector. Every alternative of the open chapter with its wordings
+/* Scríobh writing view: Other wordings, the first word of the Revising sheet (js/revising.js). Every alternative of the open chapter with its wordings
    (use, edit, move, remove, add), the original always one button away, the lost anchors (an alternative whose text is
    gone) with a way to attach them to a new selection, and the ghosted text with Revive. It is a list over window.scriobh.alts
    (js/alts.js), which does the work and keeps the text and the server in step. */
@@ -75,7 +75,11 @@
       f.append(t, s); li.append(f);
     }
     var row = el("div", "ap-row");
-    if (a.status === "active") row.append(btn("Show in the text", function () { A().show(a.id); }, "quiet small"));
+    if (a.status === "active") row.append(btn("Show in the text", function () { S.revising.close(); A().show(a.id); }, "quiet small"));
+    if (a.status === "active" && A().can) { // the wordings side by side, on the Lab's screen (the text is saved first)
+      var tr = el("a", "btn quiet small", "Try side by side"), cf = S.write.cfg; tr.href = "/p/" + cf.slug + "/d/" + cf.id + "/lab/wordings/" + a.id;
+      tr.addEventListener("click", function (e) { e.preventDefault(); S.revising.go(tr.href); }); row.append(tr);
+    }
     var orig = a.variants.filter(function (x) { return x.original; })[0];
     if (A().can && orig && orig.id !== a.chosen_variant_id) { var o = btn("Show original", function () { again(function () { return A().choose(a.id, orig.id); }); }, "small"); o.dataset.k = "orig" + a.id; row.append(o); }
     if (A().can) row.append(btn("Resolve", function (e) { win.scriobh.confirm(li, { msg: "Keep the wording now in the text and remove the other wordings?", ok: "Resolve", from: e.currentTarget, onOk: function () { again(function () { return A().del(a.id); }); } }); }, "quiet small", "Resolve: keep the wording in the text, drop the others"));
@@ -96,9 +100,9 @@
   function draw() {
     if (!root || !S.alts) return;
     var items = A().items, act = items.filter(function (a) { return a.status === "active"; }), orph = items.filter(function (a) { return a.status !== "active"; });
-    var kids = [el("h2", "ver-h", "Alternatives")];
+    var kids = [el("h2", "ver-h", "Other wordings in this chapter")];
     kids.push(el("p", "fine", A().can ? "Select a word, a sentence or a paragraph, then Add alternative (" + A().hint("KeyA") + "). Cycle the wordings in the text with " + A().hint("KeyN") + " and " + A().hint("KeyP") + "; " + A().hint("KeyO") + " brings the original back. The keys are by position: on another keyboard layout they sit under other letters, and every command is in the palette. A change made here (a choice, a ghost, the stash) takes the saved text back whole, so the editor's Undo cannot step back across it; the chapter's history can." : "The wordings kept for this chapter. You can read them but not change them."));
-    if (A().can) kids.push(btn("Add alternative for the selection", function () { A().add(); }, "small"));
+    if (A().can) kids.push(btn("Add alternative for the selection", function () { S.revising.close(); A().add(); }, "small"));
     if (undo) {
       var u = el("p", "ap-undo", "A wording was removed. "), b = btn("Undo", function () { var x = undo; undo = null; again(function () { return A().addVariant(x.aid, x.text, x.after); }); }, "small");
       b.dataset.k = "undo"; u.append(b); u.setAttribute("role", "status"); kids.push(u);

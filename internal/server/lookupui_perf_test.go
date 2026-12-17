@@ -14,7 +14,7 @@ import (
 	"github.com/crueber/scriobh/internal/testutil"
 )
 
-// The Compendium tab's server budgets (docs/ARCHITECTURE.md): at 5,000 entries the list and a search answer in at most 150 ms (p95), an
+// The Canon tab's server budgets (docs/ARCHITECTURE.md): at 5,000 entries the list and a search answer in at most 150 ms (p95), an
 // entry in 50 ms, and a save in 100 ms.
 func TestLookupBudgetsAt5000Entries(t *testing.T) {
 	testutil.Timing(t)

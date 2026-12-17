@@ -17,12 +17,15 @@ func TestSettingsKeysSection(t *testing.T) {
 	w := s.newCaller(t, "writer", ops.RoleWriter)
 	reader := s.newCaller(t, "reader", ops.RoleReader)
 
-	rec := s.do(w, "GET", "/settings", "")
+	rec := s.do(w, "GET", "/settings/agents", "")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `id="keys"`) || !strings.Contains(rec.Body.String(), "You have no keys") {
 		t.Fatalf("settings: %d", rec.Code)
 	}
-	if rec := s.do(reader, "GET", "/settings", ""); strings.Contains(rec.Body.String(), `id="keys"`) {
-		t.Error("an instance reader should not see the API keys section")
+	if rec := s.do(reader, "GET", "/settings/agents", ""); strings.Contains(rec.Body.String(), `action="/ui/keys"`) {
+		t.Error("an instance reader should not be offered the form that makes an API key")
+	}
+	if rec := s.do(w, "GET", "/settings", ""); strings.Contains(rec.Body.String(), `id="keys"`) {
+		t.Error("the keys are on their own page, not on Account")
 	}
 	rec = s.post(t, w, "/ui/keys", url.Values{"name": {"Claude <salt road>"}, "scope": {"write"}, "expires_in_days": {"30"}}, "", false)
 	body := rec.Body.String()
@@ -40,7 +43,7 @@ func TestSettingsKeysSection(t *testing.T) {
 		t.Errorf("the key shown does not work: %d", rec.Code)
 	}
 	// The next visit shows the key, but never its secret.
-	again := s.do(w, "GET", "/settings", "").Body.String()
+	again := s.do(w, "GET", "/settings/agents", "").Body.String()
 	if strings.Contains(again, m) || !strings.Contains(again, "Claude &lt;salt road&gt;") {
 		t.Errorf("settings after create: the secret leaked or the key is missing")
 	}

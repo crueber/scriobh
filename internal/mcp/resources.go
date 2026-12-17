@@ -17,15 +17,15 @@ import (
 //
 //	scriobh://project/{id}/outline              the document tree, each line a link to the document
 //	scriobh://project/{id}/doc/{docId}          one document's Markdown
-//	scriobh://project/{id}/entities             the entities the project sees (its Compendium, overrides applied)
+//	scriobh://project/{id}/entities             the entities the project sees (its Canon, overrides applied)
 //	scriobh://project/{id}/entity/{entityId}    one of them
-//	scriobh://compendium/{id}/entities          a Compendium's entities
-//	scriobh://compendium/{id}/entity/{entityId} one entity with its relations
+//	scriobh://canon/{id}/entities          a Canon's entities
+//	scriobh://canon/{id}/entity/{entityId} one entity with its relations
 
 const (
-	uriProject    = "scriobh://project/"
-	uriCompendium = "scriobh://compendium/"
-	// listCap bounds how many projects and Compendiums resources/list names.
+	uriProject = "scriobh://project/"
+	uriCanon   = "scriobh://canon/"
+	// listCap bounds how many projects and Canons resources/list names.
 	listCap = 100
 	// entityCap bounds the entities an entities resource lists.
 	entityCap = 200
@@ -52,8 +52,8 @@ var resourceTemplates = []templateDesc{
 	{"scriobh://project/{projectId}/outline", "outline", "A project's outline", "The document tree of a project, one line per document with its words, status and a link.", "text/markdown"},
 	{"scriobh://project/{projectId}/entities", "project-entities", "The entities of a project", "The characters, places and things a project sees, with the project's own overrides applied.", "text/markdown"},
 	{"scriobh://project/{projectId}/entity/{entityId}", "project-entity", "One entity of a project", "One entity as the project sees it.", "text/markdown"},
-	{"scriobh://compendium/{compendiumId}/entities", "compendium-entities", "A Compendium's entities", "The entities of one Compendium.", "text/markdown"},
-	{"scriobh://compendium/{compendiumId}/entity/{entityId}", "compendium-entity", "One entity of a Compendium", "One entity with its fields, body and relations.", "text/markdown"},
+	{"scriobh://canon/{canonId}/entities", "canon-entities", "A Canon's entities", "The entities of one Canon.", "text/markdown"},
+	{"scriobh://canon/{canonId}/entity/{entityId}", "canon-entity", "One entity of a Canon", "One entity with its fields, body and relations.", "text/markdown"},
 }
 
 // failCode is the answer for a read that did not succeed: too large is its own answer,
@@ -103,14 +103,14 @@ func (s *Server) resourcesList(ctx context.Context, in Input, templates bool, pa
 	}
 	var all []resourceDesc
 	// What the key may reach: its pin, or everything its owner can open.
-	projects, compendiums := s.reachable(ctx, in)
+	projects, canons := s.reachable(ctx, in)
 	for _, p := range projects {
 		all = append(all,
 			resourceDesc{URI: uriProject + p.id + "/outline", Name: "outline-" + p.id, Title: "Outline of " + p.title, Description: "The document tree of the project, with links to each document.", MimeType: "text/markdown"},
 			resourceDesc{URI: uriProject + p.id + "/entities", Name: "entities-" + p.id, Title: "Entities of " + p.title, Description: "The characters, places and things the project sees.", MimeType: "text/markdown"})
 	}
-	for _, c := range compendiums {
-		all = append(all, resourceDesc{URI: uriCompendium + c.id + "/entities", Name: "compendium-" + c.id, Title: "Compendium: " + c.title, Description: "The entities of the Compendium.", MimeType: "text/markdown"})
+	for _, c := range canons {
+		all = append(all, resourceDesc{URI: uriCanon + c.id + "/entities", Name: "canon-" + c.id, Title: "Canon: " + c.title, Description: "The entities of the Canon.", MimeType: "text/markdown"})
 	}
 	key := cursorKey(s, in, "resources")
 	start, end, next, e := paginate(key, len(all), cursor)
@@ -129,10 +129,10 @@ func (s *Server) resourcesList(ctx context.Context, in Input, templates bool, pa
 
 type named struct{ id, title string }
 
-// reachable lists the projects and Compendiums the caller can open, starting
+// reachable lists the projects and Canons the caller can open, starting
 // from the key's pin: a pinned key never calls the instance-wide list ops (the
 // registry would refuse them).
-func (s *Server) reachable(ctx context.Context, in Input) (projects, compendiums []named) {
+func (s *Server) reachable(ctx context.Context, in Input) (projects, canons []named) {
 	switch {
 	case in.ID.ProjectID != "":
 		var out struct {
@@ -144,15 +144,15 @@ func (s *Server) reachable(ctx context.Context, in Input) (projects, compendiums
 			projects = append(projects, named{in.ID.ProjectID, out.Item.Title})
 		}
 		return
-	case in.ID.CompendiumID != "":
+	case in.ID.CanonID != "":
 		var out struct {
 			Item struct {
 				ID   string
 				Name string
 			} `json:"item"`
 		}
-		if st, _ := s.get(ctx, in, "compendium.get", "/api/v1/compendiums/"+in.ID.CompendiumID, nil, &out); st == 200 {
-			compendiums = append(compendiums, named{in.ID.CompendiumID, out.Item.Name})
+		if st, _ := s.get(ctx, in, "canon.get", "/api/v1/canons/"+in.ID.CanonID, nil, &out); st == 200 {
+			canons = append(canons, named{in.ID.CanonID, out.Item.Name})
 		}
 		return
 	}
@@ -176,12 +176,12 @@ func (s *Server) reachable(ctx context.Context, in Input) (projects, compendiums
 			Name string `json:"name"`
 		} `json:"items"`
 	}
-	if st, _ := s.get(ctx, in, "compendium.list", "/api/v1/compendiums", nil, &cl); st == 200 {
+	if st, _ := s.get(ctx, in, "canon.list", "/api/v1/canons", nil, &cl); st == 200 {
 		for i, c := range cl.Items {
 			if i >= listCap {
 				break
 			}
-			compendiums = append(compendiums, named{c.ID, c.Name})
+			canons = append(canons, named{c.ID, c.Name})
 		}
 	}
 	return
@@ -220,8 +220,8 @@ func (s *Server) readResource(ctx context.Context, in Input, uri string) (string
 	switch {
 	case strings.HasPrefix(uri, uriProject):
 		kind, rest = "project", uri[len(uriProject):]
-	case strings.HasPrefix(uri, uriCompendium):
-		kind, rest = "compendium", uri[len(uriCompendium):]
+	case strings.HasPrefix(uri, uriCanon):
+		kind, rest = "canon", uri[len(uriCanon):]
 	default:
 		return "", http.StatusNotFound
 	}
@@ -240,10 +240,10 @@ func (s *Server) readResource(ctx context.Context, in Input, uri string) (string
 		return s.entitiesText(ctx, in, "project.entity.list", "/api/v1/projects/"+seg[0]+"/entities")
 	case kind == "project" && len(seg) == 3 && seg[1] == "entity":
 		return s.projectEntityText(ctx, in, seg[0], seg[2])
-	case kind == "compendium" && len(seg) == 2 && seg[1] == "entities":
-		return s.entitiesText(ctx, in, "entity.list", "/api/v1/compendiums/"+seg[0]+"/entities")
-	case kind == "compendium" && len(seg) == 3 && seg[1] == "entity":
-		return s.compendiumEntityText(ctx, in, seg[0], seg[2])
+	case kind == "canon" && len(seg) == 2 && seg[1] == "entities":
+		return s.entitiesText(ctx, in, "entity.list", "/api/v1/canons/"+seg[0]+"/entities")
+	case kind == "canon" && len(seg) == 3 && seg[1] == "entity":
+		return s.canonEntityText(ctx, in, seg[0], seg[2])
 	}
 	return "", http.StatusNotFound
 }
@@ -401,12 +401,12 @@ func (s *Server) projectEntityText(ctx context.Context, in Input, pid, eid strin
 	return entityMarkdown(o.Item.entityLite, o.Item.Fields), http.StatusOK
 }
 
-func (s *Server) compendiumEntityText(ctx context.Context, in Input, cid, eid string) (string, int) {
+func (s *Server) canonEntityText(ctx context.Context, in Input, cid, eid string) (string, int) {
 	var o struct {
 		Item struct {
 			entityLite
-			CompendiumID string         `json:"compendium_id"`
-			Fields       map[string]any `json:"fields"`
+			CanonID string         `json:"canon_id"`
+			Fields  map[string]any `json:"fields"`
 		} `json:"item"`
 		Relations []struct {
 			Direction string `json:"direction"`
@@ -418,7 +418,7 @@ func (s *Server) compendiumEntityText(ctx context.Context, in Input, cid, eid st
 	if st, _ := s.get(ctx, in, "entity.get", "/api/v1/entities/"+eid, nil, &o); st != 200 {
 		return "", failCode(st)
 	}
-	if o.Item.CompendiumID != cid {
+	if o.Item.CanonID != cid {
 		return "", http.StatusNotFound
 	}
 	text := entityMarkdown(o.Item.entityLite, o.Item.Fields)

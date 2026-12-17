@@ -2,16 +2,16 @@
 // notes, clippings, folders to keep them in, a board to sort them on, tags, and
 // a private scratchpad.
 //
-// A note belongs to a project (project-local research) or to a Compendium
+// A note belongs to a project (project-local research) or to a Canon
 // (shared research). Every op is registered twice, project.research.* and
-// compendium.research.*, over one set of handlers, because an op declares one
+// canon.research.*, over one set of handlers, because an op declares one
 // kind of authorization; the handlers scope every query by the owner the
 // registry has already authorized, so an id from another owner is not found.
-// Being on a project grants nothing in its Compendium: a project reader who is
-// not a Compendium member cannot read, list, search or hear about the
-// Compendium's notes.
+// Being on a project grants nothing in its Canon: a project reader who is
+// not a Canon member cannot read, list, search or hear about the
+// Canon's notes.
 //
-// Notes are not documents. They live in their own table so that a Compendium
+// Notes are not documents. They live in their own table so that a Canon
 // with no project can hold them, and so that they can never reach the
 // manuscript tree, the outline, the word counts, the goals or the compile. They
 // have a tree (folders, positions), a trash, a revision counter for safe saves,
@@ -38,8 +38,8 @@ import (
 
 // Owner kinds, as in attachments.
 const (
-	OwnerProject    = attachments.OwnerProject
-	OwnerCompendium = attachments.OwnerCompendium
+	OwnerProject = attachments.OwnerProject
+	OwnerCanon   = attachments.OwnerCanon
 )
 
 // Kinds and statuses.
@@ -64,7 +64,7 @@ const (
 // Note is a full research note.
 type Note struct {
 	ID          string   `json:"id"`
-	OwnerKind   string   `json:"owner_kind" enum:"project,compendium"`
+	OwnerKind   string   `json:"owner_kind" enum:"project,canon"`
 	OwnerID     string   `json:"owner_id"`
 	ParentID    string   `json:"parent_id" desc:"The folder it is in; empty at the top."`
 	Kind        string   `json:"kind" enum:"note,clipping,folder"`
@@ -108,8 +108,8 @@ type Item struct {
 type owner struct{ kind, id string }
 
 func (o owner) col() string {
-	if o.kind == OwnerCompendium {
-		return "compendium_id"
+	if o.kind == OwnerCanon {
+		return "canon_id"
 	}
 	return "project_id"
 }
@@ -119,7 +119,7 @@ func (o owner) event(typ string, payload map[string]any) ops.Event {
 	if o.kind == OwnerProject {
 		e.ProjectID = o.id
 	} else {
-		e.CompendiumID = o.id
+		e.CanonID = o.id
 	}
 	return e
 }
@@ -239,15 +239,15 @@ func writeText(tx *sql.Tx, o owner, id, title, source, body, quote string) error
 	if quote != "" {
 		plain += "\n" + text.SearchBody(quote)
 	}
-	var project, compendium any
+	var project, canon any
 	if o.kind == OwnerProject {
 		project = o.id
 	} else {
-		compendium = o.id
+		canon = o.id
 	}
-	_, err := tx.Exec(`INSERT INTO research_text(note_id, project_id, compendium_id, title, source, body) VALUES (?,?,?,?,?,?)
+	_, err := tx.Exec(`INSERT INTO research_text(note_id, project_id, canon_id, title, source, body) VALUES (?,?,?,?,?,?)
 		ON CONFLICT(note_id) DO UPDATE SET title = excluded.title, source = excluded.source, body = excluded.body`,
-		id, project, compendium, title, source, plain)
+		id, project, canon, title, source, plain)
 	return err
 }
 
@@ -391,13 +391,13 @@ func tagID(tx *sql.Tx, o owner, name, key, now string) (string, error) {
 		return "", err
 	}
 	id = db.NewID("tag")
-	var project, compendium any
+	var project, canon any
 	if o.kind == OwnerProject {
 		project = o.id
 	} else {
-		compendium = o.id
+		canon = o.id
 	}
-	_, err = tx.Exec(`INSERT INTO tags(id, project_id, compendium_id, name, name_key, color, created_at) VALUES (?,?,?,?,?,?,?)`,
-		id, project, compendium, name, key, "slate", now)
+	_, err = tx.Exec(`INSERT INTO tags(id, project_id, canon_id, name, name_key, color, created_at) VALUES (?,?,?,?,?,?,?)`,
+		id, project, canon, name, key, "slate", now)
 	return id, err
 }

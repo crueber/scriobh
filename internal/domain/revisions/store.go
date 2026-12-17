@@ -41,6 +41,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/crueber/scriobh/internal/db"
@@ -147,6 +148,46 @@ func Record(tx *sql.Tx, in RecordIn) (string, error) {
 		VALUES (?,?,?,?,?,(SELECT id FROM users WHERE id = ?),?,?,?,?,?)`,
 		id, in.DocumentID, in.Revision, hash, in.Words, in.AuthorID, in.Reason, in.Label, in.Note, at, now)
 	return id, err
+}
+
+// RecordRun is Record for a version that a run of small steps keeps rewriting (cycling through the wordings of an alternative):
+// when the newest row is the previous step of the same run, it is replaced by this one, so a run leaves one version, holding
+// the text the writer settled on, instead of one per click.
+//
+// The newest row is the previous step when it has the reason and the author of in, no label, a note that starts with notePrefix
+// (so an edit or a resolve that shares the reason is never swallowed), and it holds exactly the text the document had before this
+// step (was: its revision and hash), written less than AutosaveInterval ago. Anything else (a pause, typing in between, a named
+// version) starts a new version. The replaced row's text goes too, unless another row holds it.
+func RecordRun(tx *sql.Tx, in RecordIn, was HeadState, notePrefix string) (string, error) {
+	now := in.Now
+	if now == "" {
+		now = db.Now()
+	}
+	var (
+		id, hash, reason, label, note, at string
+		rev                               int
+		author                            sql.NullString
+	)
+	err := tx.QueryRow(`SELECT id, revision, content_hash, reason, label, note, recorded_at, author_id FROM document_revisions
+		WHERE document_id = ? ORDER BY recorded_at DESC, id DESC LIMIT 1`, in.DocumentID).Scan(&id, &rev, &hash, &reason, &label, &note, &at, &author)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if err == nil && reason == in.Reason && label == "" && strings.HasPrefix(note, notePrefix) && rev == was.Revision && hash == was.hash() &&
+		author.String == in.AuthorID {
+		t, e1 := db.Parse(at)
+		n, e2 := db.Parse(now)
+		if e1 == nil && e2 == nil && n.Sub(t) < AutosaveInterval {
+			if _, err := tx.Exec(`DELETE FROM document_revisions WHERE id = ?`, id); err != nil {
+				return "", err
+			}
+			if _, err := tx.Exec(`DELETE FROM revision_blobs WHERE document_id = ? AND content_hash = ?
+				AND NOT EXISTS (SELECT 1 FROM document_revisions WHERE document_id = ? AND content_hash = ?)`, in.DocumentID, hash, in.DocumentID, hash); err != nil {
+				return "", err
+			}
+		}
+	}
+	return Record(tx, in)
 }
 
 // encode compresses content above CompressAbove when that makes it smaller.

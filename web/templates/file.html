@@ -1,13 +1,14 @@
-{{define "head"}}<link rel="stylesheet" href="{{asset "css/attach.css"}}"><script src="{{asset "js/attach.js"}}" defer></script>{{end}}
-{{define "crumb"}}{{if .Data.Owner.Compend}}{{template "ccrumb" (dict "C" .Data.Compend "Here" "Attachments")}}{{else}}
-<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Owner.Name}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/files">Attachments</a></nav>
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/research.css"}}"><script src="{{asset "js/attach.js"}}" defer></script>{{end}}
+{{define "crumb"}}{{if .Data.Owner.Canon}}{{template "cb-crumb" (dict "Pg" . "C" .Data.Canon "Here" "Files")}}{{else}}
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">{{template "icon" "chevron-left"}}<span>Library</span></a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}">{{.Data.Owner.Name}}</a><span class="crumb-sep" aria-hidden="true">/</span><a href="/p/{{.Data.Slug}}/files">Files</a></nav>
 {{end}}{{end}}
-{{define "tab-write"}}{{if .Data.Owner.Compend}}{{template "ctab-phone" ctabs .Data.Slug "files"}}{{else}}{{template "ptab-phone" ptabs .Data.Slug "" "files" .Data.Project.Role}}{{end}}{{end}}
-{{define "projmore"}}{{if .Data.Owner.Compend}}{{template "cmore" ctabs .Data.Slug "files"}}{{else}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug "" "files" .Data.Project.Role))}}{{end}}{{end}}
-{{define "ptabs"}}{{if .Data.Owner.Compend}}{{template "ctab-desktop" ctabs .Data.Slug "files"}}{{else}}{{template "ptab-desktop" ptabs .Data.Slug "" "files" .Data.Project.Role}}{{end}}{{end}}
+{{define "tab-write"}}{{if .Data.Owner.Canon}}{{template "cb-tab" (dict "Pg" . "Slug" .Data.Slug "Active" "files")}}{{else}}{{template "ptab-phone" ptabs .Data.Slug "" "files" .Data.Project.Role}}{{end}}{{end}}
+{{define "projmore"}}{{if .Data.Owner.Canon}}{{template "cb-more" (dict "Pg" . "Slug" .Data.Slug "Active" "files")}}{{else}}{{template "project-more" (inLang $.Lang (ptabs .Data.Slug "" "files" .Data.Project.Role))}}{{end}}{{end}}
+{{define "ptabs"}}{{if .Data.Owner.Canon}}{{template "cb-ptabs" (dict "Pg" . "Slug" .Data.Slug "Active" "files")}}{{else}}{{template "ptab-desktop" ptabs .Data.Slug "" "files" .Data.Project.Role}}{{end}}{{end}}
 {{define "content"}}
 {{with .Data}}{{$a := .Att}}
-<div class="settings attach attach-one" id="attach" data-can-edit="{{.Owner.CanEdit}}">
+<div class="research attach attach-one" id="attach" data-can-edit="{{.Owner.CanEdit}}">
+  <span class="caps-line">{{.Owner.Name}}</span>
   <h1 class="wrap">{{$a.Filename}}</h1>
   <p class="sub">{{$a.KindLabel}}, {{$a.Size}}{{if $a.Width}}, {{$a.Width}} by {{$a.Height}} pixels{{end}}{{if $a.When}}. Added {{$a.When}}{{end}}.</p>
   <p class="sr-only" id="att-live" role="status" aria-live="polite"></p>
