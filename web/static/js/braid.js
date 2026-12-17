@@ -1,11 +1,4 @@
-/* Scríobh braid: a book's two orders drawn as two lines (F-093, F-1407). Loaded on the drawn timeline /p/{slug}/timeline only.
-
-   The page reads without it: every mark is a link, the two orders are lists, and the table is one word away. This adds what
-   a drawing needs: a mark opens as a glance, an event's form opens as a sheet, and a mark can be picked up and put down on
-   either line, by pointer or by keyboard (Space picks up, arrows move, Space or Enter puts down, Escape puts it back), as a
-   card is on the table. Nothing changes until it is put down. On the lived line that sets a story date (doc.update for a
-   scene, timeline.event.update for an event); on the told line a scene moves with doc.move and an event takes another
-   event's place in the book's order (timeline.order.set). Each answer redraws the page from the server. */
+/* Scríobh braid: timeline lived/told orders (F-093, F-1407). */
 (function () {
   "use strict";
   var doc = document, win = window, svg = doc.getElementById("braid");
@@ -14,7 +7,10 @@
   var moves = svg.dataset.moves === "true", LY = +svg.dataset.ly, TY = +svg.dataset.ty, csrf = root.dataset.csrf || "";
   var $ = function (s, r) { return (r || doc).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); };
-  var hold = null, pending = null, pop = null, lastDrag = 0, queue = Promise.resolve();
+  var hold = null, pending = null, pop = null, lastDrag = 0, queue = Promise.resolve(), sheet = null, rules = {};
+  try { sheet = new win.CSSStyleSheet(); doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat([sheet]); } catch (e) {}
+  function css(k, r) { if (r) rules[k] = r; else delete rules[k]; if (sheet) sheet.replaceSync(Object.keys(rules).map(function (x) { return rules[x]; }).join("\n")); }
+  function enqueue(fn) { queue = queue.then(fn, fn); return queue; }
   function el(tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function say(m) { if (!live) return; live.textContent = ""; win.setTimeout(function () { live.textContent = m; }, 40); }
   function fail(m) { say(m); if (win.scriobh && win.scriobh.toast) win.scriobh.toast(m); }
@@ -39,7 +35,7 @@
   function closePop(back) {
     if (!pop) return;
     var m = pop.from;
-    pop.node.remove(); pop = null;
+    pop.node.remove(); pop = null; css("pop");
     if (back && m) m.focus();
   }
   function glance(m) {
@@ -51,8 +47,7 @@
     n.appendChild(h); n.appendChild(src.cloneNode(true));
     wrap.appendChild(n);
     var w = n.offsetWidth, left = Math.max(8, Math.min(x + 26, wrap.scrollWidth - w - 8));
-    n.style.left = left + "px";
-    n.style.top = (m.dataset.line === "lived" ? y + 34 : Math.max(8, y - n.offsetHeight - 34)) + "px";
+    css("pop", ".bpop{left:" + left + "px;top:" + (m.dataset.line === "lived" ? y + 34 : Math.max(8, y - n.offsetHeight - 34)) + "px}");
     pop = { node: n, from: m };
     var f = $("a, button", n);
     if (f) f.focus();
@@ -168,7 +163,7 @@
     g.appendChild(el("span", "", m.dataset.kind === "event" ? "Event" : "Scene"));
     doc.body.appendChild(g);
     hold.ghost = g; hold.dx = 14; hold.dy = 10;
-    g.style.left = r.left + "px"; g.style.top = (r.top - 10) + "px";
+    css("held", ".bheld{left:" + r.left + "px;top:" + (r.top - 10) + "px}");
     m.classList.add("is-held");
     wrap.classList.add("is-holding");
     if (ev) { hold.x = ev.clientX; hold.y = ev.clientY; }
@@ -183,9 +178,9 @@
     var s = scale(), v = hold.land;
     if (v) v.remove();
     hold.land = null;
-    if (!p) return;
+    if (!p) { css("land"); return; }
     v = el("div", "vland"); v.setAttribute("aria-hidden", "true");
-    v.style.left = p.x * s + "px"; v.style.top = ((ln === "lived" ? LY : TY) * s - 34) + "px"; v.style.height = "68px";
+    css("land", ".vland{left:" + (p.x * s) + "px;top:" + ((ln === "lived" ? LY : TY) * s - 34) + "px;height:68px}");
     v.appendChild(el("span", "bland", p.home ? "where it was" : p.text));
     wrap.appendChild(v);
     hold.land = v;
@@ -200,8 +195,7 @@
       var left = r.left + p.x * s - 60;
       if (left < 0 || left > win.innerWidth - 80) wrap.scrollLeft += left - win.innerWidth / 2;
       r = svg.getBoundingClientRect();
-      hold.ghost.style.left = Math.max(8, r.left + p.x * s - 50) + "px";
-      hold.ghost.style.top = (r.top + y - 70) + "px";
+      css("held", ".bheld{left:" + Math.max(8, r.left + p.x * s - 50) + "px;top:" + (r.top + y - 70) + "px}");
     }
   }
   function nearest(px, py) {
@@ -223,7 +217,7 @@
   }
   function over(px, py) {
     if (!hold) return;
-    hold.ghost.style.left = (px - hold.dx) + "px"; hold.ghost.style.top = (py - hold.dy) + "px";
+    css("held", ".bheld{left:" + (px - hold.dx) + "px;top:" + (py - hold.dy) + "px}");
     var i = nearest(px, py);
     if (i !== hold.cur) toPlace(i, true);
   }
@@ -232,6 +226,7 @@
     if (!h) return;
     if (h.land) h.land.remove();
     h.ghost.remove();
+    css("held"); css("land");
     h.m.classList.remove("is-held");
     wrap.classList.remove("is-holding");
     doc.removeEventListener("pointermove", onMove); doc.removeEventListener("pointerup", onUp); doc.removeEventListener("pointercancel", onCancel);
@@ -257,23 +252,27 @@
     if (!p || p.home) { cancel("Put back where it was. Nothing moved."); return; }
     var m = h.m, k = m.dataset, name = h.name, key = k.key, ln = h.line, rev = parseInt(k.rev, 10), id = k.id;
     end();
-    var job;
+    var run;
     if (ln === "lived") {
       var path = k.kind === "event" ? "/api/v1/timeline/events/" + id : "/api/v1/docs/" + id;
-      job = api("PATCH", path, { base_revision: rev, story_date: p.g.dataset.d, story_date_end: "" }).then(function (r) {
-        return r.ok ? "Put down. " + name + " is now on " + p.text + (p.g.dataset.tie ? " They are shown in title order." : ".") : r;
-      });
+      run = function () {
+        return api("PATCH", path, { base_revision: rev, story_date: p.g.dataset.d, story_date_end: "" }).then(function (r) {
+          return r.ok ? "Put down. " + name + " is now on " + p.text + (p.g.dataset.tie ? " They are shown in title order." : ".") : r;
+        });
+      };
     } else if (k.kind === "event") {
-      job = order(id, p.ev).then(function (r) { return r === true ? "Put down. " + name + " is now told " + p.text + "." : r; });
+      run = function () { return order(id, p.ev).then(function (r) { return r === true ? "Put down. " + name + " is now told " + p.text + "." : r; }); };
     } else {
       var s = p.spec.split("|");
-      job = api("POST", "/api/v1/docs/" + id + "/move", { parent_id: s[0], after: s[1] }).then(function (r) { return r.ok ? "Put down. Moved " + name + " " + p.text + "." : r; });
+      run = function () { return api("POST", "/api/v1/docs/" + id + "/move", { parent_id: s[0], after: s[1] }).then(function (r) { return r.ok ? "Put down. Moved " + name + " " + p.text + "." : r; }); };
     }
-    queue = queue.then(function () { return job; }).then(function (r) {
-      if (typeof r === "string") { say(r); return refresh(key, ln); }
-      fail((r.err && r.err.message) || "Could not move that. Nothing was changed.");
-      return refresh(key, ln);
-    }, function () { fail("Could not reach the server. Nothing was changed."); });
+    enqueue(function () {
+      return run().then(function (r) {
+        if (typeof r === "string") { say(r); return refresh(key, ln); }
+        fail((r.err && r.err.message) || "Could not move that. Nothing was changed.");
+        return refresh(key, ln);
+      }, function () { fail("Could not reach the server. Nothing was changed."); });
+    });
   }
 
   // ---- by pointer
@@ -320,8 +319,10 @@
         e.preventDefault(); e.stopImmediatePropagation();
         if (want === hold.line) return;
         if (hold.lines.indexOf(want) < 0) { say(want === "lived" ? "This one has its day from its event, so it stays off the lived line." : "It cannot go on the told line."); return; }
-        var x = hold.places[i].x;
-        hold.line = want; hold.places = placesOn(want, hold.m);
+        var np = placesOn(want, hold.m);
+        if (!np.length) { say("There is nowhere to put this one on that line."); return; }
+        var x = hold.places[i] ? hold.places[i].x : 0;
+        hold.line = want; hold.places = np;
         var b = 0; hold.places.forEach(function (p, q) { if (Math.abs(p.x - x) < Math.abs(hold.places[b].x - x)) b = q; });
         toPlace(b, false);
         return;

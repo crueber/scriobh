@@ -1,10 +1,4 @@
-/* Scríobh cards and board: picking a card up and putting it down, by pointer and by keyboard (F-091, F-1405, F-1406).
-   Loaded on /p/{slug}/cards and /p/{slug}/board for people who can edit, after js/boards.js, whose small API it uses.
-
-   Nothing changes order until the card is put down. A card in the hand leaves its empty place behind and a landing line
-   shows where it will go, in a gap the cards on either side stand back from. On Cards the put-down is doc.move, as the
-   Earlier and Later buttons are; on the board it is the same status change as the arrow keys (doc.update). A part can be
-   squared into a pile and spread again, and a card turns over to its first line. Esc puts the card back where it was. */
+/* Scríobh cards and board: picking a card up and putting it down (F-091, F-1405, F-1406). */
 (function () {
   "use strict";
   var doc = document, win = window, B = win.scriobhBoards;
@@ -13,7 +7,9 @@
   var CARD = cardsView ? ".ccard" : ".bcard";
   var $ = function (s, r) { return (r || doc).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); };
-  var hold = null, pending = null, lastDrag = 0, flipped = {}, firsts = {}, NS = "http://www.w3.org/2000/svg";
+  var hold = null, pending = null, lastDrag = 0, flipped = {}, firsts = {}, NS = "http://www.w3.org/2000/svg", sheet = null, rules = {};
+  try { sheet = new win.CSSStyleSheet(); doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat([sheet]); } catch (e) {}
+  function css(k, r) { if (r) rules[k] = r; else delete rules[k]; if (sheet) sheet.replaceSync(Object.keys(rules).map(function (x) { return rules[x]; }).join("\n")); }
   var filtered = function () { return !!root.dataset.filter; };
   var title = B.title;
 
@@ -96,6 +92,7 @@
     if (!hold) return;
     if (hold.line) hold.line.remove();
     hold.line = null;
+    css("land");
     $$(".is-apart-l, .is-apart-r", body).forEach(function (x) { x.classList.remove("is-apart-l", "is-apart-r"); });
     $$(".bcol.into", body).forEach(function (x) { x.classList.remove("into"); });
   }
@@ -112,8 +109,7 @@
       prev = cs[p - 1]; next = cs[p];
       line = el("div", "hland"); host = list; r = list.getBoundingClientRect();
       var pr = prev && prev.getBoundingClientRect(), nr = next && next.getBoundingClientRect();
-      line.style.left = "0px"; line.style.width = r.width + "px";
-      line.style.top = ((pr && nr ? (pr.bottom + nr.top) / 2 : pr ? pr.bottom + 6 : nr ? nr.top - 6 : r.top + 6) - r.top) + "px";
+      css("land", ".hland{left:0;width:" + r.width + "px;top:" + ((pr && nr ? (pr.bottom + nr.top) / 2 : pr ? pr.bottom + 6 : nr ? nr.top - 6 : r.top + 6) - r.top) + "px}");
       line.setAttribute("aria-hidden", "true");
       host.appendChild(line); hold.line = line;
       return;
@@ -121,8 +117,7 @@
     m = m || marks(o)[0];
     host = o.list; r = host.getBoundingClientRect();
     line = el("div", m.v ? "vland" : "hland"); line.setAttribute("aria-hidden", "true");
-    line.style.left = (m.x - r.left) + "px"; line.style.top = (m.y - r.top) + "px";
-    line.style[m.v ? "height" : "width"] = m.n + "px";
+    css("land", (m.v ? ".vland" : ".hland") + "{left:" + (m.x - r.left) + "px;top:" + (m.y - r.top) + "px;" + (m.v ? "height:" : "width:") + m.n + "px}");
     host.appendChild(line); hold.line = line;
     if (m.v && !o.pile) {
       var a = o.cs[o.p - 1], b = o.cs[o.p];
@@ -148,7 +143,8 @@
     $$("[id], .ctools, form, .cgrip, .cflip, .pick", g).forEach(function (x) { if (x.id) x.removeAttribute("id"); else x.remove(); });
     g.classList.remove("is-active", "is-slot", "is-chosen");
     g.classList.add("held");
-    g.style.width = r.width + "px"; g.style.left = r.left + "px"; g.style.top = r.top + "px";
+    hold.w = r.width;
+    css("held", ".held{width:" + r.width + "px;left:" + r.left + "px;top:" + r.top + "px}");
     doc.body.appendChild(g);
     hold.ghost = g;
     if (ev) { hold.dx = ev.clientX - r.left; hold.dy = ev.clientY - r.top; hold.x = ev.clientX; hold.y = ev.clientY; }
@@ -167,8 +163,7 @@
   }
   function over(px, py) {
     if (!hold) return;
-    var g = hold.ghost;
-    g.style.left = (px - (hold.dx || 0)) + "px"; g.style.top = (py - (hold.dy || 0)) + "px";
+    css("held", ".held{width:" + hold.w + "px;left:" + (px - (hold.dx || 0)) + "px;top:" + (py - (hold.dy || 0)) + "px}");
     var n = nearest(px, py), key = n.i + ":" + (n.m ? Math.round(n.m.x) + ":" + Math.round(n.m.y) : "");
     if (key !== hold.key) { hold.key = key; drawLine(n.i, n.m); }
   }
@@ -178,8 +173,7 @@
     var at = hold.line || hold.card;
     at.scrollIntoView({ block: "nearest" });
     var r = at.getBoundingClientRect(), g = hold.ghost, gr = g.getBoundingClientRect();
-    g.style.left = Math.max(8, Math.min(win.innerWidth - gr.width - 8, r.left - gr.width / 2)) + "px";
-    g.style.top = Math.max(60, r.top - gr.height * .55) + "px";
+    css("held", ".held{width:" + hold.w + "px;left:" + Math.max(8, Math.min(win.innerWidth - gr.width - 8, r.left - gr.width / 2)) + "px;top:" + Math.max(60, r.top - gr.height * .55) + "px}");
     if (!quiet) B.say((i === hold.home ? "Back where it started: " : "Landing ") + where(o, true) + ".");
   }
   function end() {
@@ -188,6 +182,7 @@
     win.clearInterval(h.timer);
     clearLine();
     h.ghost.remove();
+    css("held");
     Object.keys(h.set).forEach(function (k) { h.set[k].classList.remove("is-slot", "is-ghost"); });
     root.classList.remove("is-holding");
     doc.removeEventListener("pointermove", onMove);

@@ -124,9 +124,13 @@ func addSuggestion(ctx context.Context, env *ops.Env, sink GuestSink, l Link, in
 	if !res.Duplicate {
 		sink.Wake()
 	}
-	var created string
-	_ = d.Read().QueryRowContext(ctx, `SELECT created_at FROM suggestions WHERE id = ?`, id).Scan(&created)
+	var created, note string
+	_ = d.Read().QueryRowContext(ctx, `SELECT created_at, note FROM suggestions WHERE id = ?`, id).Scan(&created, &note)
 	name, _ := review.CleanGuestName(in.Name)
-	res.Suggestion = SuggestionOut{ID: id, DocumentID: in.DocumentID, Selection: in.Selection, Where: in.Where, Text: in.Text, Note: in.Note, Name: name, CreatedAt: created}
+	text := in.Text
+	if in.Where == "delete" {
+		text = ""
+	}
+	res.Suggestion = SuggestionOut{ID: id, DocumentID: in.DocumentID, Selection: in.Selection, Where: in.Where, Text: text, Note: note, Name: name, CreatedAt: created}
 	return res, nil
 }

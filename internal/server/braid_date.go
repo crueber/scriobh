@@ -44,19 +44,27 @@ func civilFrom(z int) (y, m, d int) {
 	return
 }
 
+func floorDiv64(a, b int64) int64 {
+	q := a / b
+	if a%b != 0 && (a < 0) != (b < 0) {
+		q--
+	}
+	return q
+}
+
 // minutes is the first minute a date can mean, on one line for every year.
-func brMinutes(d storydate.Date) int {
+func brMinutes(d storydate.Date) int64 {
 	m, dd := max(d.Month, 1), max(d.Day, 1)
-	n := civilDays(d.Year, m, dd) * 1440
+	n := int64(civilDays(d.Year, m, dd)) * 1440
 	if d.Prec == storydate.Minute {
-		n += d.Min
+		n += int64(d.Min)
 	}
 	return n
 }
 
-func brFromMinutes(n int, p storydate.Precision) storydate.Date {
-	days := floorDiv(n, 1440)
-	y, m, d := civilFrom(days)
+func brFromMinutes(n int64, p storydate.Precision) storydate.Date {
+	days := floorDiv64(n, 1440)
+	y, m, d := civilFrom(int(days))
 	switch p {
 	case storydate.Year:
 		return storydate.Date{Year: y, Prec: p}
@@ -65,7 +73,7 @@ func brFromMinutes(n int, p storydate.Precision) storydate.Date {
 	case storydate.Day:
 		return storydate.Date{Year: y, Month: m, Day: d, Prec: p}
 	}
-	return storydate.Date{Year: y, Month: m, Day: d, Min: n - days*1440, Prec: storydate.Minute}
+	return storydate.Date{Year: y, Month: m, Day: d, Min: int(n - days*1440), Prec: storydate.Minute}
 }
 
 // brShift moves a date one unit of its own precision (a time moves by a day), so a mark put before the first of a line
@@ -79,7 +87,7 @@ func brShift(d storydate.Date, by int) storydate.Date {
 		y := floorDiv(n, 12)
 		return storydate.Date{Year: y, Month: n - y*12 + 1, Prec: storydate.Month}
 	}
-	return brFromMinutes((civilDays(d.Year, d.Month, d.Day)+by)*1440, storydate.Day)
+	return brFromMinutes(int64(civilDays(d.Year, d.Month, d.Day)+by)*1440, storydate.Day)
 }
 
 // brBetween says what a scene or event put down between two dated marks is dated. a and b are the marks on either side (nil at an

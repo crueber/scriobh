@@ -29,7 +29,7 @@
     if (!w) { try { w = win.localStorage.getItem("scriobh:rev"); } catch (e) { /* none */ } }
     w = PANEL[w] && panel(w) ? w : "alts";
     if (S.alts) S.alts.sync(); // the writer's selection, as the page holds it, for what is done "for the selection"
-    css = css || new Promise(function (res) { var l = doc.createElement("link"); l.rel = "stylesheet"; l.href = dlg.dataset.css; l.onload = l.onerror = res; doc.head.appendChild(l); });
+    css = css || new Promise(function (res) { var l = doc.createElement("link"); l.rel = "stylesheet"; l.href = dlg.dataset.css; l.onload = res; l.onerror = function () { css = null; l.remove(); res(); }; doc.head.appendChild(l); });
     return css.then(function () {
       if (!dlg.open) {
         dlg.showModal();
@@ -56,6 +56,6 @@
   var mark = /[?&]lab=(\w+)/.exec(win.location.search);
   if (mark && box.dataset.labSrc) {
     win.history.replaceState(null, "", win.location.pathname + win.location.hash);
-    S.loadScript(box.dataset.labSrc).then(function () { S.lab.go(mark[1]); });
+    S.loadScript(box.dataset.labSrc).then(function () { S.lab.go(mark[1]); }).catch(function () { if (S.toast) S.toast("That could not be loaded. Your text is unchanged."); });
   }
 })();

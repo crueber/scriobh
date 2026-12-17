@@ -1,10 +1,4 @@
 // Edit mode: the margin of every mark (I6, part B).
-/* Scríobh writing view, Edit: every mark of the chapter in the margin at once (docs/plans/INSTRUMENT.md, section 5 and the I6 bullet).
-   Fetched by Edit's loader only when the body has mode-edit; nothing here runs in Write. The text's own marks (names, wordings, comments, greyed-out
-   words) are decorations other scripts draw; this one reads where they are, gives each a key (a letter and a number, drawn from data-key, no width),
-   and sets one note beside it: a keyed widget after its paragraph, under the paragraph by default and beside the line from 1280 px up, where the layout
-   below writes only the notes' places (an adopted sheet, as js/margin.js does, so no style attribute is left in the page). Checks and suggestions are
-   placed from the server's offsets as the Lab and the comments do. A mark never enters the saved text, and no word moves: a note takes no room in the line. */
 (function () {
   "use strict";
   var doc = document, win = window, S = win.scriobh, W = S && S.write, E = win.scriobhEditor, body = doc.body, box = doc.getElementById("write"), paper = doc.getElementById("paper");
@@ -12,7 +6,7 @@
   var ed = W.editor, view = ed.view, prose = view.dom, api = W.api, P = W.cfg.project, DOC = W.cfg.id, SLUG = W.cfg.slug, proj = "/api/v1/projects/" + P;
   var GAP = 10, LEAD = 17, M = {};
   try { M = JSON.parse((doc.getElementById("editm-msg") || { dataset: {} }).dataset.msg || "{}"); } catch (e) { M = {}; }
-  function T(k, d, v) { var s = M[k] || d; if (v) for (var n in v) s = s.split("{" + n + "}").join(v[n]); return s; }
+  function T(k, d, v) { var s = M[k] || d; return v ? s.replace(/\{([a-zA-Z0-9_]+)\}/g, function (m, p) { return p in v ? String(v[p]) : m; }) : s; }
   function el(tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function words(s) { return (String(s).match(/[^\s]+/g) || []).length; }
   function say(m) { var l = doc.getElementById("live"); if (l) { l.textContent = ""; win.setTimeout(function () { l.textContent = m; }, 40); } }
@@ -110,6 +104,8 @@
   function live(key) { var s = current(), f = s && s.find().filter(function (d) { return d.spec && d.spec.id === key; })[0]; return f ? { from: f.from, to: f.to } : null; }
   function selectKey(key) { var r = live(key); if (r) { ed.alts.select(r.from, r.to); view.focus(); } return r; }
   function short(t) { return t.length > 28 ? t.slice(0, 27) + "…" : t; }
+  function whoOf(a) { return !a || !a.name ? "" : a.kind === "link" ? T("link_name", "{name} (from a link)", { name: a.name }) : a.kind === "label" ? T("word_name", "{name} (from a Word file)", { name: a.name }) : a.name; }
+  function altRun(fn) { if (S.alts && S.alts.run) return S.alts.run(fn); note(T("could_not", "That did not work. Nothing was changed.")); return Promise.resolve(null); }
   function describe(a) {
     var m, t = textOf(a.from, a.to);
     if (a.g === "E") {
@@ -124,7 +120,7 @@
         vs: vs.map(function (v) { return { t: v.text, on: v.id === cur, id: v.id }; }), x: a.id, acts: [{ t: T("all_wordings", "All wordings…"), a: "revising", x: "alts" }] };
     }
     if (a.g === "C") {
-      var th = data.cm[a.id], first = th ? th.body : "", who = th && th.author ? th.author.name : "";
+      var th = data.cm[a.id], first = th ? th.body : "", who = whoOf(th && th.author);
       return { kl: T("k_comment", "Comment"), ks: who ? who + " · " + first : T("comment_wait", "Open the thread"), p: th ? [first] : [], h: who, q: th && th.replies && th.replies.length ? T("replies_n", "{n} replies.", { n: th.replies.length }) : "",
         acts: [{ t: T("reply", "Reply"), a: "thread", x: a.id, go: 1 }].concat(th && th.can_resolve ? [{ t: T("dealt", "Dealt with"), a: "resolve", x: a.id }] : [], [{ t: T("show_text", "Show in the text"), a: "select", x: a.key }]) };
     }
@@ -134,7 +130,7 @@
         acts: W.cfg.canEdit ? [{ t: T("bring_back", "Bring back"), a: "revive", x: a.key, go: 1 }, { t: T("put_aside", "Put aside"), a: "stash", x: a.key }] : [] };
     }
     if (a.g === "S") {
-      var sg = a.d.sg, who = sg.author ? sg.author.name : "", c0 = sg.changes[0], when = new Date(sg.created_at).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+      var sg = a.d.sg, who = whoOf(sg.author), c0 = sg.changes[0], when = new Date(sg.created_at).toLocaleDateString(undefined, { day: "numeric", month: "long" });
       var sum = sg.changes.length > 1 ? T("changes_n", "{n} changes", { n: sg.changes.length }) : !c0.text ? T("cut", "cut “{t}”", { t: short(plainish(c0.original)) }) : c0.start === c0.end ? T("adds", "adds “{t}”", { t: short(plainish(c0.text)) }) : T("swaps", "“{o}” → “{t}”", { o: short(plainish(c0.original)), t: short(plainish(c0.text)) });
       return { kl: T("k_suggestion", "Suggestion"), ks: who + " · " + sum, h: who + " · " + when, sw: a.d.rs.map(function (x) { return { o: plainish(x.c.original), i: plainish(x.c.text) }; }), p: [sg.note || ""],
         acts: W.cfg.canEdit ? [{ t: T("accept", "Accept"), a: "sug", x: sg.id, btn: 1, go: 1 }, { t: T("dismiss", "Dismiss"), a: "sugno", x: sg.id, btn: 1 }] : [] };
@@ -153,9 +149,9 @@
     if (a.a === "revive") { if (selectKey(x) && S.alts) S.alts.reviveSelection(); return; }
     if (a.a === "stash") { if (selectKey(x) && S.alts) S.alts.cmd("stash"); return; }
     if (a.a === "choose") { if (S.alts) S.alts.choose(n.x, x).then(function () { win.setTimeout(refreshSoon, 400); }); return; }
-    if (a.a === "lab") { S.alts.run(function (rev, tab) { return api("POST", base + "/ai/lab/accept", { document_id: DOC, mark_id: x, base_revision: rev, tab_id: tab }); }).then(function (r) { if (r && r.ok) saved(); }); return; }
+    if (a.a === "lab") { altRun(function (rev, tab) { return api("POST", base + "/ai/lab/accept", { document_id: DOC, mark_id: x, base_revision: rev, tab_id: tab }); }).then(function (r) { if (r && r.ok) saved(); }); return; }
     if (a.a === "labdismiss") { api("POST", base + "/ai/lab/dismiss", { document_id: DOC, mark_ids: [x] }).then(function (r) { if (r.ok) { delete data.lab[x]; sig = ""; scan(); saved(); } else note(T("could_not", "That did not work. Nothing was changed.")); }); return; }
-    if (a.a === "sug") { S.alts.run(function (rev, tab) { return api("POST", base + "/suggestions/" + x + "/accept", { base_revision: rev, tab_id: tab }); }).then(function (r) { if (r && r.ok) { say(T("accepted", "Accepted. It is one step in the chapter’s versions.")); saved(); } }); return; }
+    if (a.a === "sug") { altRun(function (rev, tab) { return api("POST", base + "/suggestions/" + x + "/accept", { base_revision: rev, tab_id: tab }); }).then(function (r) { if (r && r.ok) { say(T("accepted", "Accepted. It is one step in the chapter’s versions.")); saved(); } }); return; }
     if (a.a === "sugno") { api("POST", base + "/suggestions/" + x + "/reject", {}).then(function (r) { if (r.ok) { data.sug = data.sug.filter(function (q) { return q.id !== x; }); sig = ""; scan(); say(T("dismissed", "Dismissed. The text was not changed.")); } else note(T("could_not", "That did not work. Nothing was changed.")); }); return; }
     if (S.editmAct) S.editmAct(a, n);
   }
@@ -232,7 +228,7 @@
       api("GET", "/api/v1/docs/" + DOC + "/mentions?spans=true").then(function (r) { if (r.ok && r.json) data.ment = r.json.items || []; })
     ];
     if (W.cfg.canEdit) jobs.push(api("GET", proj + "/comments?document_id=" + encodeURIComponent(DOC) + "&plain=true&status=open&limit=200").then(function (r) { if (r.ok && r.json) { data.cm = {}; (r.json.items || []).forEach(function (t) { data.cm[t.thread_id] = t; }); } }));
-    if (W.cfg.canEdit) jobs.push(api("GET", proj + "/suggestions?document_id=" + encodeURIComponent(DOC) + "&status=open&limit=200").then(function (r) { if (r.ok && r.json) data.sug = (r.json.items || []).filter(function (q) { return q.status === "open"; }); }));
+    if (W.cfg.canReview) jobs.push(api("GET", proj + "/suggestions?document_id=" + encodeURIComponent(DOC) + "&status=open&limit=200").then(function (r) { if (r.ok && r.json) data.sug = (r.json.items || []).filter(function (q) { return q.status === "open"; }); }));
     if (W.cfg.canEdit) jobs.push(api("GET", proj + "/ai/lab/marks?document_id=" + encodeURIComponent(DOC) + "&status=open").then(function (r) { if (r.ok && r.json) { data.lab = {}; (r.json.marks || []).forEach(function (m) { if (m.status === "open") data.lab[m.id] = m; }); } }));
     return Promise.all(jobs.map(function (j) { return j.catch(function () { /* a kind that cannot be read has no notes */ }); })).then(function () { loaded = true; if (on) scan(); });
   }
@@ -257,6 +253,7 @@
     var g = geo(), host = g.host, col = g.col, beside = g.beside, w = g.w, rules = [], rows = [], pr = paper.getBoundingClientRect(), floor = -Infinity;
     paper.classList.toggle("em-beside", beside);
     if (!beside) { var nt = doc.querySelector(".notices > *"), nr = nt && nt.getBoundingClientRect(); sheet.replaceSync(nr && nr.height && nr.top > win.innerHeight / 2 ? "#em-top{bottom:" + Math.round(win.innerHeight - nr.top + 8) + "px}" : ""); near(); return; } // the head card stands clear of a notice
+    if (S.margin && S.margin.clear) S.margin.clear("em-n");
     if (top) { rules.push("#em-top{left:" + Math.round(col.right + 64 - pr.left) + "px;top:" + Math.round(col.top - pr.top) + "px;width:" + w + "px}"); floor = col.top + top.offsetHeight + GAP; }
     [].forEach.call(host.querySelectorAll(".mn"), function (n) {
       var a = host.querySelector('[data-key="' + n.dataset.key + '"]:not(.mn)');
@@ -316,14 +313,14 @@
     sugSig = sg;
     if (!sugEl) { sugEl = el("div", "mhead"); sugEl.id = "em-sug"; top.prepend(sugEl); }
     var by = {}, kids = [], bt = el("div", "btns");
-    data.sug.forEach(function (q) { var w = q.author ? q.author.name : "?"; by[w] = (by[w] || 0) + 1; });
+    data.sug.forEach(function (q) { var w = whoOf(q.author) || "?"; by[w] = (by[w] || 0) + 1; });
     kids.push(el("span", "eyebrow", T("k_suggestions", "Suggestions")), el("h3", "", T("waiting_n", "{n} waiting", { n: n })),
       el("p", "", T("from_line", "From {l}.", { l: Object.keys(by).map(function (w) { return w + " " + by[w]; }).join(", ") }) + (data.nofit ? " " + (data.nofit === 1 ? T("nofit_1", "1 no longer fits the text.") : T("nofit", "{n} no longer fit the text.", { n: data.nofit })) : "")));
     if (W.cfg.canEdit) {
       if (askAll) kids.push(el("p", "q", T("accept_all_ask", "Accept the {n} as one change? It is one step in the chapter’s versions.", { n: n })));
       var go = el("button", "btn small solid", askAll ? T("accept_all_do", "Accept all") : T("accept_all", "Accept all…")), no = el("button", "btn small", T("cancel", "Cancel"));
       go.type = no.type = "button";
-      go.addEventListener("click", function () { if (!askAll) { askAll = true; sugSig = ""; card(listed || []); sugEl.querySelector(".btn").focus(); return; } askAll = false; sugSig = ""; var ids = data.sug.map(function (q) { return q.id; }); S.alts.run(function (rev, tab) { return api("POST", proj + "/suggestions/accept_all", { document_id: DOC, suggestion_ids: ids, base_revision: rev, tab_id: tab }); }).then(function (r) { if (r && r.ok) { var sk = (r.res.skipped || []).length; note(sk ? T("accepted_some", "Accepted {n}. {k} could not be applied: they no longer fit the text.", { n: (r.res.applied || []).length, k: sk }) : T("accepted", "Accepted. It is one step in the chapter’s versions.")); saved(); } }); });
+      go.addEventListener("click", function () { if (!askAll) { askAll = true; sugSig = ""; card(listed || []); sugEl.querySelector(".btn").focus(); return; } askAll = false; sugSig = ""; var ids = data.sug.map(function (q) { return q.id; }); altRun(function (rev, tab) { return api("POST", proj + "/suggestions/accept_all", { document_id: DOC, suggestion_ids: ids, base_revision: rev, tab_id: tab }); }).then(function (r) { if (r && r.ok) { var sk = (r.res.skipped || []).length; note(sk ? T("accepted_some", "Accepted {n}. {k} could not be applied: they no longer fit the text.", { n: (r.res.applied || []).length, k: sk }) : T("accepted", "Accepted. It is one step in the chapter’s versions.")); saved(); } }); });
       no.addEventListener("click", function () { askAll = false; sugSig = ""; card(listed || []); });
       bt.append(go); if (askAll) bt.append(no);
       kids.push(bt);
@@ -333,7 +330,8 @@
   // One note open at a time.
   paper.addEventListener("toggle", function (e) {
     var d = e.target; if (!d.classList || !d.classList.contains("mn")) return;
-    if (d.open) { openKey = d.dataset.id; [].forEach.call(d.parentNode.closest("#cmp-page, .scriobh-prose").querySelectorAll(".mn[open]"), function (o) { if (o !== d) o.open = false; }); } else if (openKey === d.dataset.id) openKey = "";
+    if (d.open) { openKey = d.dataset.id; [].forEach.call(d.parentNode.closest("#cmp-page, .scriobh-prose").querySelectorAll(".mn[open]"), function (o) { if (o !== d) o.open = false; }); }
+    else { if (openKey === d.dataset.id) openKey = ""; if (S.margin && S.margin.clear && d.id) S.margin.clear(d.id); }
     win.requestAnimationFrame(lay);
   }, true);
   // A click on a changed paragraph of a read comparison opens its note.
@@ -364,7 +362,7 @@
   // ---- a version or an edition, read on the page ---------------------------------------------------------------------------
   // The page's own read-only comparison (js/compare.js: the editor hidden and held, a notice line with Back to my text, Esc) with Edit's head card in the margin
   // and a key and a note for each changed paragraph: a bar for a change since a version (V), a double bar for a difference from an edition (D).
-  var cmp = null, head = null, ver = "/api/v1/docs/" + DOC;
+  var cmp = null, head = null, ver = "/api/v1/docs/" + DOC, cmpSeq = 0, cmpBusy = 0;
   function fail(r) { var e = (r && r.json && r.json.error) || {}; return r && r.status === 409 ? T("conflict", "This chapter changed somewhere else. Reload the page, then try again.") : e.message || T("could_not", "That did not work. Nothing was changed."); }
   function ago(iso) {
     var d = new Date(iso), t = new Date(), n, hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -413,8 +411,8 @@
   function short2(t) { t = t.trim(); return t.length > 90 ? t.slice(0, 89) + "…" : t; }
   function seg(label, on, fn) { var b = el("button", "btn small", label); b.type = "button"; b.setAttribute("aria-pressed", String(!!on)); b.addEventListener("click", fn); return b; }
   function btn(label, fn, cls, off) { var b = el("button", "btn small" + (cls ? " " + cls : ""), label); b.type = "button"; if (off) b.disabled = true; else b.addEventListener("click", fn); return b; }
-  function leaveCmp() { if (S.compare && S.compare.leave) S.compare.leave(true); }
-  function back() { cmp = null; if (head) { head.remove(); head = null; } if (top) top.classList.remove("em-cmpon"); sig = ""; soon(150); }
+  function leaveCmp() { cmpSeq++; cmpBusy = 0; if (S.compare && S.compare.leave) S.compare.leave(true); }
+  function back() { cmpSeq++; cmpBusy = 0; cmp = null; if (head) { head.remove(); head = null; } if (top) top.classList.remove("em-cmpon"); sig = ""; soon(150); }
   function drawHead() {
     var c = cmp, v = c.kind === "v" ? c.items[c.i] : null, h = el("div", "mhead em-cmphead"), kids = [], bt = el("div", "btns"), r = c.r || {};
     h.id = "em-cmp";
@@ -424,7 +422,8 @@
     else kids.push(el("p", "q", T("d_meta", "An edition, imported {d}", { d: new Date(c.eds[c.e].imported_at).toLocaleDateString(undefined, { day: "numeric", month: "long" }) })));
     var s1 = el("div", "seg");
     s1.setAttribute("role", "group"); s1.setAttribute("aria-label", T("compare_with", "Compare with"));
-    s1.append(seg(T("a_version", "A version"), c.kind === "v", function () { if (c.kind !== "v") { leaveCmp(); startV(); } }), seg(T("an_edition", "An edition"), c.kind === "d", function () { if (c.kind !== "d") { leaveCmp(); startD(); } }));
+    s1.append(seg(T("a_version", "A version"), c.kind === "v", function () { if (c.kind !== "v") { leaveCmp(); startV(); } }));
+    if (W.cfg.canEdit) s1.append(seg(T("an_edition", "An edition"), c.kind === "d", function () { if (c.kind !== "d") { leaveCmp(); startD(); } }));
     kids.push(s1);
     if (v) {
       var s2 = el("div", "seg");
@@ -457,7 +456,7 @@
       kids.push(bt);
       if (W.cfg.canEdit && c.step && c.step.offer && c.step.offer.take) {
         if (c.ask) { kids.push(el("p", "q", T("d_take_ask", "Put this chapter back as the edition had it? Your text is saved as a version first, and the history undoes it."))); var b2 = el("div", "btns"); b2.append(btn(T("d_take_do", "Put it back"), takeD, "solid"), btn(T("cancel", "Cancel"), function () { c.ask = false; drawHead(); })); kids.push(b2); }
-        else { var q = el("p", "q"), lk = el("button", "link", T("d_take", "Put this chapter back as the edition had it…")); lk.type = "button"; lk.addEventListener("click", function () { c.ask = true; drawHead(); h.querySelector(".solid") && h.querySelector(".solid").focus(); }); q.append(lk); kids.push(q); }
+        else { var q = el("p", "q"), lk = el("button", "link", T("d_take", "Put this chapter back as the edition had it…")); lk.type = "button"; lk.addEventListener("click", function () { c.ask = true; drawHead(); var s = head && head.querySelector(".solid"); if (s) s.focus(); }); q.append(lk); kids.push(q); }
       }
     }
     h.append.apply(h, kids);
@@ -478,64 +477,85 @@
     }, function () { note(T("offline", "Could not reach the server. Nothing was changed.")); return false; });
   }
   function startV() {
-    if (cmp) return;
+    if (cmp || cmpBusy) return;
+    var b = cmpBusy = ++cmpSeq;
     prepare().then(function (ok) {
-      if (!ok) return;
+      if (!ok || !on || cmpSeq !== b) return;
       return api("GET", ver + "/revisions?limit=100").then(function (r) {
+        if (!on || cmpSeq !== b) return;
         var items = ((r.json && r.json.items) || []).filter(function (v) { return !v.current; });
         if (!r.ok || !items.length) { note(r.ok ? T("v_none", "There is no earlier version to compare with yet.") : fail(r)); return; }
         cmp = { kind: "v", items: items, i: 0, mode: "word" };
         return vgo();
       });
-    });
+    }).catch(function () {
+      if (on && cmpBusy === b) note(T("offline", "Could not reach the server. Nothing was changed."));
+    }).then(function () { if (cmpBusy === b) cmpBusy = 0; });
   }
   function vgo() {
-    var c = cmp, v = c.items[c.i], read = c.mode === "read", q = read ? "/revision?revision_id=" + encodeURIComponent(v.id) : "/revisions/diff?from=" + encodeURIComponent(v.id) + "&to=current&unit=" + c.mode;
+    var c = cmp, v = c && c.items && c.items[c.i];
+    if (!c || !v) return Promise.resolve();
+    var read = c.mode === "read", q = read ? "/revision?revision_id=" + encodeURIComponent(v.id) : "/revisions/diff?from=" + encodeURIComponent(v.id) + "&to=current&unit=" + c.mode, seq = ++cmpSeq;
     return api("GET", ver + q).then(function (r) {
-      if (!r.ok || !r.json) { note(fail(r)); return; }
+      if (seq !== cmpSeq || cmp !== c || !on) return;
+      if (!r.ok || !r.json) { note(fail(r)); if (!c.page) cmp = null; return; }
       c.r = r.json;
       var w = ago(v.created_at);
       shown({ segments: read ? [{ op: "equal", text: r.json.content }] : r.json.segments || [], name: (read ? T("v_name_read", "The version from {w}, read only", { w: w }) : T("v_name", "Comparison with the version from {w}, read only", { w: w })),
         notice: (read ? T("v_notice_read", "Reading the version from {w}. The page is read only until you go back to your text.", { w: w }) : T("v_notice", "Comparing with {w}. The page is read only until you go back to your text.", { w: w })) });
       drawHead(); annotate();
+    }, function () {
+      if (seq === cmpSeq && on) { note(T("offline", "Could not reach the server. Nothing was changed.")); if (cmp === c && !c.page) cmp = null; }
     });
   }
   function goBack(v) {
+    var c = cmp, seq = cmpSeq;
     W.flushAll().then(function (ok) {
+      if (seq !== cmpSeq || cmp !== c || !on) return;
       if (!ok) { note(T("not_saved_back", "Your text is not saved yet, so nothing was restored. It is safe in the editor.")); return; }
       return api("POST", ver + "/revisions/restore", { revision_id: v.id, base_revision: W.rev, tab_id: W.tab }).then(function (r) {
+        if (seq !== cmpSeq || cmp !== c || !on) return;
         if (!r.ok || !r.json) { note(fail(r)); return; }
         if (r.json.unchanged) { note(T("same", "That is already the text on the page.")); return; }
         W.adopt(r.json.item); leaveCmp(); note(T("restored", "Went back to the version from {w}. The text it replaced is kept in the history.", { w: ago(v.created_at) }));
       });
+    }).catch(function () {
+      if (seq === cmpSeq && on) note(T("offline", "Could not reach the server. Nothing was changed."));
     });
   }
   function startD() {
-    if (cmp) return;
+    if (cmp || cmpBusy) return;
+    var b = cmpBusy = ++cmpSeq;
     prepare().then(function (ok) {
-      if (!ok) return;
+      if (!ok || !on || cmpSeq !== b) return;
       return api("GET", proj + "/editions").then(function (r) {
+        if (!on || cmpSeq !== b) return;
         var eds = (r.json && r.json.items) || [];
         if (!r.ok || !eds.length) { note(r.ok ? T("d_no_editions", "This book has no edition to compare with.") : fail(r)); return; }
         cmp = { kind: "d", eds: eds, e: 0, done: {} };
         return dload();
       });
-    });
+    }).catch(function () {
+      if (on && cmpBusy === b) note(T("offline", "Could not reach the server. Nothing was changed."));
+    }).then(function () { if (cmpBusy === b) cmpBusy = 0; });
   }
   function dload() {
-    var c = cmp, e = c.eds[c.e], base = proj + "/editions/" + e.id + "/diff";
+    var c = cmp, e = c && c.eds && c.eds[c.e];
+    if (!c || !e) return Promise.resolve();
+    var base = proj + "/editions/" + e.id + "/diff", seq = ++cmpSeq;
     return api("GET", base).then(function (r) {
-      if (!r.ok || !r.json) { note(fail(r)); cmp = null; return; }
+      if (seq !== cmpSeq || cmp !== c || !on) return;
+      if (!r.ok || !r.json) { note(fail(r)); if (!c.page) cmp = null; return; }
       var st = (r.json.steps || []).filter(function (s) { return (s.head || []).some(function (x) { return x.document_id === DOC; }); })[0];
       c.step = st || null; c.hunks = [];
       if (!st) { shown({ segments: [{ op: "equal", text: bodyOf(W.serverMd) }], name: T("d_name", "Comparison with {e}, read only", { e: e.label }), notice: T("d_notice", "Comparing with {e}. The page is read only until you go back to your text.", { e: e.label }) }); drawHead(); return; }
       return api("GET", base + "?chapter=" + encodeURIComponent(st.key)).then(function (r2) {
+        if (seq !== cmpSeq || cmp !== c || !on) return;
         var s2 = r2.ok && r2.json && (r2.json.steps || []).filter(function (x) { return x.key === st.key; })[0];
-        if (!s2) { note(r2.status === 403 || r2.status === 404 ? T("d_editor", "Only an editor can read an edition’s text.") : fail(r2)); cmp = null; return; }
+        if (!s2) { note(r2.status === 403 || r2.status === 404 ? T("d_editor", "Only an editor can read an edition’s text.") : fail(r2)); if (!c.page) cmp = null; return; }
         c.step = s2;
         var md = bodyOf(W.serverMd), segs = [], at = 0, hs = s2.hunks || [], ne = 0, total = 0;
         c.lost = 0;
-        // how many <ins> or <del> the page draws for a segment: one for each run of text between line breaks (js/compare.js)
         var pieces = function (t) { return t.split(/(\n+)/).filter(function (x) { return x && x.charAt(0) !== "\n"; }).length; };
         var add = function (g, x) { segs.push(g); if (g.op !== "equal") { if (x) x.n += pieces(g.text); total += pieces(g.text); } };
         hs.forEach(function (h) {
@@ -549,27 +569,29 @@
         });
         if (at < md.length) add({ op: "equal", text: md.slice(at) });
         shown({ segments: segs, name: T("d_name", "Comparison with {e}, read only", { e: e.label }), notice: T("d_notice", "Comparing with {e}. The page is read only until you go back to your text.", { e: e.label }) });
-        // each difference sits in the paragraph that holds its first changed words, found by counting the changes the page drew
         var pg = doc.getElementById("cmp-page"), els = pg.querySelectorAll("ins, del"), ps = [].slice.call(pg.querySelectorAll("p.chg"));
         c.hunks.forEach(function (x) { var e1 = els[x.first], pp = e1 && e1.closest("p.chg"); x.p = pp ? ps.indexOf(pp) : -1; });
-        if (els.length !== total) c.hunks.forEach(function (x) { // a paragraph the page left out (an empty one): fall back to the words
+        if (els.length !== total) c.hunks.forEach(function (x) {
           var first = x.h.kind === "replace" ? ((x.h.segments || []).filter(function (g) { return g.op !== "equal"; })[0] || {}).text : x.h.kind === "added" ? x.h.head : x.h.base, nd = plainish(String(first || "").trim()).slice(0, 30);
           x.p = ps.findIndex(function (p) { return p.textContent.indexOf(nd) >= 0; });
         });
         c.hunks = c.hunks.filter(function (x) { if (x.p >= 0) return true; c.lost++; return false; });
         c.k = 0; drawHead(); annotate();
       });
+    }).catch(function () {
+      if (seq === cmpSeq && on) { note(T("offline", "Could not reach the server. Nothing was changed.")); if (cmp === c && !c.page) cmp = null; }
     });
   }
   function suggestD(ids) {
-    var c = cmp;
+    var c = cmp, seq = cmpSeq;
     W.flushAll().then(function (ok) {
+      if (seq !== cmpSeq || cmp !== c || !on) return;
       if (!ok) { note(T("not_saved", "Your text is not saved yet, so nothing was compared. It is safe in the editor.")); return; }
       var made = 0, skipped = 0, err = null, chunks = [];
       for (var q = 0; q < ids.length; q += 20) chunks.push(ids.slice(q, q + 20));
       return chunks.reduce(function (pr, ch) {
         return pr.then(function () {
-          if (err) return;
+          if (err || seq !== cmpSeq || cmp !== c || !on) return;
           return api("POST", proj + "/editions/" + c.eds[c.e].id + "/suggest", { chapter: c.step.key, base_revision: W.rev, hunks: ch }).then(function (r) {
             if (!r.ok || !r.json) { err = r; return; }
             (r.json.created || []).forEach(function (x) { c.done[x.hunk] = true; made++; });
@@ -577,21 +599,28 @@
           });
         });
       }, Promise.resolve()).then(function () {
+        if (seq !== cmpSeq || !on) return;
         if (err && !made) { note(fail(err)); return; }
         note((made === 1 ? T("d_made_1", "Made 1 suggestion. It waits in Review.") : T("d_made", "Made {n} suggestions. They wait in Review.", { n: made })) + (skipped ? " " + T("d_skipped", "{n} could not be offered.", { n: skipped }) : "") + (err ? " " + fail(err) : ""));
         if (cmp === c) { drawHead(); annotate(); }
         refreshSoon();
       });
+    }).catch(function () {
+      if (seq === cmpSeq && on) note(T("offline", "Could not reach the server. Nothing was changed."));
     });
   }
   function takeD() {
-    var c = cmp;
+    var c = cmp, seq = cmpSeq;
     W.flushAll().then(function (ok) {
+      if (seq !== cmpSeq || cmp !== c || !on) return;
       if (!ok) return;
       return api("POST", proj + "/editions/" + c.eds[c.e].id + "/take", { chapter: c.step.key, base_revision: W.rev, confirm_guess: !!(c.step.offer && c.step.offer.confirm) }).then(function (r) {
+        if (seq !== cmpSeq || cmp !== c || !on) return;
         if (!r.ok || !r.json) { note(fail(r)); return; }
-        return api("GET", ver).then(function (d) { if (d.ok && d.json) W.adopt(d.json.item); leaveCmp(); note(r.json.unchanged ? T("same", "That is already the text on the page.") : T("d_taken", "The chapter is as the edition had it. Your text before it is kept in the history.")); });
+        return api("GET", ver).then(function (d) { if (seq !== cmpSeq || cmp !== c || !on) return; if (d.ok && d.json) W.adopt(d.json.item); leaveCmp(); note(r.json.unchanged ? T("same", "That is already the text on the page.") : T("d_taken", "The chapter is as the edition had it. Your text before it is kept in the history.")); });
       });
+    }).catch(function () {
+      if (seq === cmpSeq && on) note(T("offline", "Could not reach the server. Nothing was changed."));
     });
   }
   // The page's compare is shared: History's drawer draws into it too. This watches it, so the keys and notes follow whoever drew it, and Edit's own state
@@ -632,6 +661,7 @@
   function saved2() { win.clearTimeout(saved2.t); saved2.t = win.setTimeout(load, 2600); }
   function evt(e) { var t = (e.detail && e.detail.type) || ""; if (/^(comment|suggestion|edition)\./.test(t)) refreshSoon(); }
   function stop() {
+    cmpSeq++; cmpBusy = 0;
     if (cmp && !cmp.foreign && S.compare && S.compare.active && S.compare.active()) S.compare.leave(false);
     cmp = null; head = null; sugEl = null; sugSig = ""; askAll = false;
     [].forEach.call(doc.querySelectorAll("#cmp-page .mn"), function (x) { x.remove(); });
@@ -642,6 +672,7 @@
     win.removeEventListener("resize", lay); win.removeEventListener("scroll", scrolled); doc.removeEventListener("scriobh:saved", saved2); doc.removeEventListener("scriobh:event", evt);
     doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(function (s) { return s !== sheet; });
     sheet.replaceSync("");
+    if (S.margin && S.margin.clear) S.margin.clear("em-n");
     S.decorate(ed, "editm", decorFn);
     set = null; sig = ""; if (top) { top.remove(); top = null; } listed = null;
     paper.className = paper.className.replace(/\bem-\S+/g, "").trim();

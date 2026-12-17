@@ -4,6 +4,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -112,5 +113,45 @@ func TestLockedPageChecksAboutAsOftenAsTheLeaseIsRenewed(t *testing.T) {
 	ms, _ := strconv.Atoi(string(m[1]))
 	if d := time.Duration(ms) * time.Millisecond; d > pageRenewal(t) {
 		t.Fatalf("the locked page checks every %v, slower than the %v a live page renews at", d, pageRenewal(t))
+	}
+}
+
+func TestLeaseExactExpiryBoundaryAndConcurrency(t *testing.T) {
+	l := newLeases()
+	start := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	clock := start
+	l.now = func() time.Time { return clock }
+	if held, _ := l.acquire("doc", "tabA", false); !held {
+		t.Fatal("tabA failed initial acquire")
+	}
+	// At exact expiration (now == cur.expires), heldByOther and acquire must agree: expired.
+	clock = start.Add(leaseTTL)
+	if l.heldByOther("doc", "tabB") {
+		t.Fatal("heldByOther must be false at exact expiry")
+	}
+	if held, _ := l.acquire("doc", "tabB", false); !held {
+		t.Fatal("acquire must succeed at exact expiry")
+	}
+
+	// Concurrent acquire race: only one of two competing tabs wins.
+	l2 := newLeases()
+	var wg sync.WaitGroup
+	startCh := make(chan struct{})
+	wins := make(chan string, 2)
+	for _, tab := range []string{"tab1", "tab2"} {
+		wg.Add(1)
+		go func(tab string) {
+			defer wg.Done()
+			<-startCh
+			if held, _ := l2.acquire("doc", tab, false); held {
+				wins <- tab
+			}
+		}(tab)
+	}
+	close(startCh)
+	wg.Wait()
+	close(wins)
+	if len(wins) != 1 {
+		t.Fatalf("expected exactly 1 concurrent winner, got %d", len(wins))
 	}
 }

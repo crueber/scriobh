@@ -3,6 +3,8 @@ package docs
 import (
 	"sync"
 	"time"
+
+	"github.com/crueber/scriobh/internal/ops"
 )
 
 // leaseTTL is how long a tab keeps the right to write a document without
@@ -36,7 +38,7 @@ func (l *leases) acquire(doc, tab string, take bool) (held bool, expires time.Ti
 	defer l.mu.Unlock()
 	now := l.now()
 	cur, ok := l.m[doc]
-	if ok && now.After(cur.expires) {
+	if ok && !now.Before(cur.expires) {
 		ok = false
 	}
 	if ok && cur.tab != tab && !take {
@@ -46,7 +48,7 @@ func (l *leases) acquire(doc, tab string, take bool) (held bool, expires time.Ti
 	l.m[doc] = lease{tab: tab, expires: e}
 	if len(l.m) > 4096 { // sweep
 		for k, v := range l.m {
-			if now.After(v.expires) {
+			if !now.Before(v.expires) {
 				delete(l.m, k)
 			}
 		}
@@ -69,4 +71,34 @@ func (l *leases) release(doc, tab string) {
 	if cur, ok := l.m[doc]; ok && cur.tab == tab {
 		delete(l.m, doc)
 	}
+}
+
+// guardRevAndAcquire enforces active-lease ownership, optimistic revision match
+// (without acquiring or renewing the lease on a stale revision), and atomic acquisition.
+func (l *leases) guardRevAndAcquire(c *ops.Ctx, doc, tab string, base, rev int) error {
+	if tab != "" && l.heldByOther(doc, tab) {
+		return ops.ConflictWith("This document is open for writing in another tab.", map[string]any{"reason": "lease", "current_revision": rev})
+	}
+	if base != rev {
+		return ops.ConflictWith("This document changed since you opened it.", map[string]any{"reason": "revision", "current_revision": rev})
+	}
+	return l.checkOrAcquire(c, doc, tab, rev)
+}
+
+// checkOrAcquire enforces the single-writer lease for doc. A dry run checks
+// without taking or extending the lease; a real write atomically acquires it.
+func (l *leases) checkOrAcquire(c *ops.Ctx, doc, tab string, rev int) error {
+	if tab == "" {
+		return nil
+	}
+	if c.DryRun() {
+		if l.heldByOther(doc, tab) {
+			return ops.ConflictWith("This document is open for writing in another tab.", map[string]any{"reason": "lease", "current_revision": rev})
+		}
+		return nil
+	}
+	if held, _ := l.acquire(doc, tab, false); !held {
+		return ops.ConflictWith("This document is open for writing in another tab.", map[string]any{"reason": "lease", "current_revision": rev})
+	}
+	return nil
 }

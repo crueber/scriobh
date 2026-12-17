@@ -99,6 +99,31 @@ func CleanBody(s string, max int) (string, *ops.Error) {
 	return s, nil
 }
 
+// CleanNote validates and normalises an optional suggestion note: empty or
+// whitespace-only returns "", nil; otherwise valid UTF-8, LF line endings, no
+// invisible or direction-overriding characters, trimmed, no C0/C1 control
+// characters other than \n and \t, and within max runes.
+func CleanNote(s string, max int) (string, error) {
+	if strings.TrimSpace(s) == "" {
+		return "", nil
+	}
+	if !utf8.ValidString(s) {
+		return "", ops.Invalid("note", "That text is not valid UTF-8.")
+	}
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	s = text.StripInvisible(s)
+	s = strings.TrimSpace(s)
+	for _, r := range s {
+		if (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return "", ops.Invalid("note", "A note cannot hold control characters.")
+		}
+	}
+	if utf8.RuneCountInString(s) > max {
+		return "", ops.Invalid("note", "A note is limited to "+itoa(max)+" characters.")
+	}
+	return s, nil
+}
+
 // CleanGuestName validates the name a guest of a share link gives.
 func CleanGuestName(s string) (string, *ops.Error) {
 	s = strings.Join(strings.Fields(text.StripInvisible(s)), " ")
@@ -271,6 +296,32 @@ func notifyGuest(tx *sql.Tx, userID, projectID, shareID, threadID, documentID, n
 	}
 	if _, err := tx.Exec(`INSERT INTO notifications(id, user_id, project_id, kind, comment_id, document_id, share_id, count, created_at) VALUES (?,?,?,'comment',?,?,?,1,?)`,
 		db.NewID("ntf"), userID, projectID, threadID, nullStr(documentID), shareID, now); err != nil {
+		return err
+	}
+	_, err = tx.Exec(`DELETE FROM notifications WHERE user_id = ? AND share_id IS NOT NULL AND id IN (SELECT id FROM notifications WHERE user_id = ? AND share_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)`,
+		userID, userID, maxGuestNotifications)
+	return err
+}
+
+// notifyGuestSuggestion records that a guest suggested a change on a document:
+// one unread row per (user, project, link, document) within an hour, with a count;
+// a new one when the last was read or is older than an hour. Guest rows are capped
+// separately from member notifications.
+func notifyGuestSuggestion(tx *sql.Tx, userID, projectID, shareID, suggestionID, documentID, now string) error {
+	if userID == "" {
+		return nil
+	}
+	hour := db.Format(db.NowTime().Add(-time.Hour))
+	res, err := tx.Exec(`UPDATE notifications SET count = count + 1, suggestion_id = ?, created_at = ? WHERE user_id = ? AND project_id = ? AND share_id = ? AND COALESCE(document_id,'') = ? AND kind = 'suggestion' AND read_at IS NULL AND created_at > ?`,
+		suggestionID, now, userID, projectID, shareID, documentID, hour)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	if _, err := tx.Exec(`INSERT INTO notifications(id, user_id, project_id, kind, suggestion_id, document_id, share_id, count, created_at) VALUES (?,?,?,'suggestion',?,?,?,1,?)`,
+		db.NewID("ntf"), userID, projectID, suggestionID, nullStr(documentID), shareID, now); err != nil {
 		return err
 	}
 	_, err = tx.Exec(`DELETE FROM notifications WHERE user_id = ? AND share_id IS NOT NULL AND id IN (SELECT id FROM notifications WHERE user_id = ? AND share_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)`,

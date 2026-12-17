@@ -4774,6 +4774,8 @@
   "editm.nofit_1": "1 no longer fits the text.",
   "editm.d_lost": "{n} could not be placed on the page and is left out.",
   "editm.d_made_1": "Made 1 suggestion. It waits in Review.",
+  "editm.word_name": "{name} (from a Word file)",
+  "editm.link_name": "{name} (from a link)",
   "kb.mode_edit": "Switch between the Write and Edit views of this chapter. The page, the type and the caret stay where they are",
   "edit.group": "View of this book",
   "edit.write": "Write",

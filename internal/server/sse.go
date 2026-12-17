@@ -157,7 +157,13 @@ func shape(e events.Event, sc events.Scope, user string, anonymous bool) streamE
 		out.DocumentID = ""
 		// The Canon a reference points at is another Canon's id: a
 		// reader of this one is not thereby a member of that one.
-		out.Payload = events.Clean(e.Payload, "project_id", "target_canon_id", "previous", "canon_id")
+		if e.Type == "canon.merged" || e.Type == "canon.split" {
+			// A merge or split spans two Canons and writes an owner-only
+			// change record; never leak the other Canon's id or change_id.
+			out.Payload = events.Clean(e.Payload, "project_id", "target_canon_id", "previous", "canon_id", "source_id", "target_id", "change_id")
+		} else {
+			out.Payload = events.Clean(e.Payload, "project_id", "target_canon_id", "previous", "canon_id")
+		}
 	}
 	return out
 }

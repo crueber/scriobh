@@ -63,9 +63,9 @@ func InsertGuestSuggestion(c *ops.Ctx, tx *sql.Tx, g GuestSuggestion) (string, [
 	if ge != nil {
 		return "", nil, ge
 	}
-	note := strings.TrimSpace(g.Note)
-	if utf8.RuneCountInString(note) > MaxGuestBody {
-		return "", nil, ops.Invalid("note", "A note is limited to "+itoa(MaxGuestBody)+" characters.")
+	note, err := CleanNote(g.Note, MaxGuestBody)
+	if err != nil {
+		return "", nil, err
 	}
 	ch, e := g.change()
 	if e != nil {
@@ -90,7 +90,7 @@ func InsertGuestSuggestion(c *ops.Ctx, tx *sql.Tx, g GuestSuggestion) (string, [
 		// Why a selection cannot be placed is told to a member, who can read the notes and the ghosted text; to a reader of a link
 		// every reason is the same words, or the reasons would tell them whether text they guess at is in a private note.
 		var oe *ops.Error
-		if errors.As(err, &oe) && oe.Code == ops.CodeInvalid {
+		if errors.As(err, &oe) && (oe.Code == ops.CodeInvalid || oe.Code == ops.CodeConflict) {
 			return "", nil, ops.Invalid("selection", "That change could not be placed. Select a stretch of ordinary text inside one paragraph, and suggest different words.")
 		}
 		return "", nil, err
@@ -121,7 +121,7 @@ func InsertGuestSuggestion(c *ops.Ctx, tx *sql.Tx, g GuestSuggestion) (string, [
 	}
 	rows.Close()
 	for _, u := range who {
-		if err := notify(tx, u, g.ProjectID, "suggestion", "", id, g.DocumentID, "", now); err != nil {
+		if err := notifyGuestSuggestion(tx, u, g.ProjectID, g.ShareID, id, g.DocumentID, now); err != nil {
 			return "", nil, err
 		}
 	}

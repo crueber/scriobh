@@ -182,7 +182,7 @@ func TestCanonStatesAndTypedDelete(t *testing.T) {
 	if rec := post("purge", url.Values{}); rec.Code != 422 {
 		t.Errorf("no name: %d", rec.Code)
 	}
-	if rec := post("purge", url.Values{"confirm_name": {"The Salt Road Bible"}}); rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "saved=purged") {
+	if rec := post("purge", url.Values{"confirm_name": {"The Salt Road Bible"}, "detach_projects": {proj.ID, other.ID}, "hidden_projects": {"0"}}); rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "saved=purged") {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
 	if rec := e.s.do(e.owner, "GET", "/c/"+e.slug, ""); rec.Code != 404 {

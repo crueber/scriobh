@@ -289,9 +289,31 @@ func (r *Registry) authorizeInput(ctx context.Context, p Principal, a Auth, in a
 	case p.ProjectID != "":
 		// A key pinned to a project reaches that project's primary Canon
 		// (and only that one), so one scoped key can fill a book's Canon and
-		// draft its chapters.
-		if r.env == nil || r.env.ProjectPrimary == nil || r.env.ProjectPrimary(ctx, p.ProjectID) != id {
+		// draft its chapters, only while the caller still has access to that project.
+		if r.env == nil || r.env.ProjectPrimary == nil {
 			return NotFound(what)
+		}
+		member := r.env.ProjectMember
+		if member == nil {
+			member = r.env.ProjectRole
+		}
+		if member == nil {
+			return NotFound(what)
+		}
+		if _, ok := member(ctx, p.UserID, p.ProjectID); !ok {
+			return NotFound(what)
+		}
+		if r.env.ProjectPrimary(ctx, p.ProjectID) != id {
+			return NotFound(what)
+		}
+		if !a.GateExempt && r.env.ProjectGate != nil {
+			gctx := ctx
+			if a.Passive && p.KeyID == "" {
+				gctx = Passive(ctx)
+			}
+			if err := r.env.ProjectGate(gctx, p, p.ProjectID); err != nil {
+				return err
+			}
 		}
 	}
 	if r.env == nil || r.env.CanonRole == nil {

@@ -7,7 +7,7 @@
 {{define "ptabs"}}{{template "ptab-desktop" ptabs .Data.Slug (docID .Data.Doc) "write" .Data.Project.Role}}{{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="labscreen" id="labscreen" data-project="{{.Project.ID}}" data-slug="{{.Slug}}" data-doc="{{.Doc.ID}}" data-alt="{{.AltID}}">
+<div class="labscreen" id="labscreen" data-project="{{.Project.ID}}" data-slug="{{.Slug}}" data-doc="{{.Doc.ID}}" data-rev="{{.Doc.Revision}}" data-alt="{{.AltID}}">
   <header class="ls-head">
     <div>
       <p class="eyebrow">The Lab &middot; {{.Title}}</p>

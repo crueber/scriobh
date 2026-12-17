@@ -52,7 +52,11 @@
     if (back && S.write && S.write.editor) S.write.editor.view.focus(); // focus inside would keep them in
   }, true);
   doc.addEventListener("keydown", function (e) {
-    if (by && !inBars(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === "Enter" || e.key === "Backspace")) away();
+    if (!by || inBars(e.target) || (e.target.closest && e.target.closest("dialog[open], #inspector"))) return;
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === "Enter" || e.key === "Backspace" || e.isComposing || e.keyCode === 229)) away();
+  });
+  doc.addEventListener("compositionstart", function (e) {
+    if (by && !inBars(e.target) && !(e.target.closest && e.target.closest("dialog[open], #inspector"))) away();
   });
   // The rail: Mod+\ opens it in the current row; it or Esc gives the text the keyboard back (the pointer and Tab need no script).
   var rail = doc.getElementById("rail");

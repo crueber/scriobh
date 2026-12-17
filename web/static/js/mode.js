@@ -1,13 +1,9 @@
-/* Scríobh writing page: Write · Edit (Instrument I6, F-1369). The mode is one class on the body, mode-edit: the server draws it from the person's
-   preference for this book (view.mode.<projectID>), this script changes it, and the page's text, caret and scroll are never touched. Edit's
-   own sheets and scripts are fetched only once the class is set (data-edit on #write), so a page that stays in Write loads none of them.
-   The Write · Edit buttons, the account menu's item, Alt+Shift+E and the palette all come here (S.mode). Nothing of the book is kept in this
-   browser: the class is drawn by the server from the preference, and a change the network did not take is sent again when it is back. */
+/* Scríobh writing page: Write · Edit (Instrument I6, F-1369). */
 (function () {
   "use strict";
   var doc = document, win = window, S = win.scriobh || (win.scriobh = {}), body = doc.body, wr = doc.getElementById("write");
   if (!wr || !wr.dataset.edit || !body.classList.contains("write")) return;
-  var pid = wr.dataset.project, files = wr.dataset.edit.split(" "), loaded = false, owed = null;
+  var pid = wr.dataset.project, files = wr.dataset.edit.split(" "), loaded = {}, owed = null;
   function on() { return body.classList.contains("mode-edit"); }
   function paint() {
     var edit = on();
@@ -17,15 +13,15 @@
       else b.setAttribute("aria-pressed", String(m === "edit" === edit));
     });
   }
-  // Edit's four files, once, only when the mode is on. A failed fetch leaves Write as it was; the class stays and the next switch tries again.
   function load() {
-    if (loaded) return;
-    loaded = true;
     files.forEach(function (f) {
+      if (!f || loaded[f]) return;
+      loaded[f] = 1;
       var e;
       if (/\.css$/.test(f)) { e = doc.createElement("link"); e.rel = "stylesheet"; e.href = f; }
-      else { e = doc.createElement("script"); e.src = f; e.defer = true; }
-      e.onerror = function () { loaded = false; e.remove(); };
+      else { e = doc.createElement("script"); e.src = f; e.async = false; }
+      e.onload = function () { loaded[f] = 2; };
+      e.onerror = function () { delete loaded[f]; e.remove(); };
       doc.head.appendChild(e);
     });
   }
@@ -34,7 +30,7 @@
     items[k] = v;
     owed = v;
     return win.fetch("/api/v1/me/prefs", { method: "PUT", credentials: "same-origin", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ items: items }) })
-      .then(function (r) { if (r.ok) owed = null; }, function () { /* offline: sent again when the window is back */ });
+      .then(function (r) { if (r.ok && owed === v) owed = null; }, function () { /* offline: sent again when the window is back */ });
   }
   win.addEventListener("online", function () { if (owed) send(owed); });
   function set(edit) {

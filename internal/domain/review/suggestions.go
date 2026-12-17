@@ -153,9 +153,11 @@ func (in *SuggestionCreateIn) Validate() error {
 	if len(in.Changes) == 0 || len(in.Changes) > MaxChangesPerSuggestion {
 		return ops.Invalid("changes", fmt.Sprintf("Send between 1 and %d changes.", MaxChangesPerSuggestion))
 	}
-	if utf8.RuneCountInString(in.Note) > MaxSuggestionNote {
-		return ops.Invalid("note", "A note is limited to 2,000 characters.")
+	note, err := CleanNote(in.Note, MaxSuggestionNote)
+	if err != nil {
+		return err
 	}
+	in.Note = note
 	return nil
 }
 
@@ -228,9 +230,12 @@ func suggestCreate(c *ops.Ctx, in SuggestionCreateIn) (SuggestionItem, error) {
 }
 
 func suggestCreateOpt(c *ops.Ctx, in SuggestionCreateIn, tell bool) (SuggestionItem, error) {
-	note := strings.TrimSpace(in.Note)
+	note, err := CleanNote(in.Note, MaxSuggestionNote)
+	if err != nil {
+		return SuggestionItem{}, err
+	}
 	var id string
-	err := c.DB().WithTx(c, func(tx *sql.Tx) error {
+	err = c.DB().WithTx(c, func(tx *sql.Tx) error {
 		h, err := loadDocHead(c, tx, in.ProjectID, in.DocumentID)
 		if err != nil {
 			return err

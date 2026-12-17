@@ -193,8 +193,12 @@ func (s *Server) bodyLimit(r *http.Request) int64 {
 		// the import chooser's form carries one file (or a folder's files), read a part at a time and streamed to disk
 		return importBodyLimit
 	}
+	p := r.URL.Path
+	if alt, ok := legacyCanonPath(p); ok {
+		p = alt
+	}
 	for _, e := range s.bigBody {
-		if e.Op.Method == r.Method && pathMatches(e.Op.Path, r.URL.Path) {
+		if e.Op.Method == r.Method && pathMatches(e.Op.Path, p) {
 			return e.Op.MaxBody
 		}
 	}
@@ -413,7 +417,11 @@ func isMultipart(r *http.Request) bool {
 func (s *Server) canonAliases(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		legacyQuery := strings.Contains(r.URL.RawQuery, "compendium")
+		unsafePath := strings.HasPrefix(r.URL.Path, "//") || strings.Contains(r.URL.Path, "\\")
 		np, legacyPath := legacyCanonPath(r.URL.Path)
+		if unsafePath {
+			legacyPath = false
+		}
 		if legacyPath && !strings.HasPrefix(r.URL.Path, "/static/") { // no static file has the old name any more
 			if _, pat := s.mux.Handler(r); pat != "" && pat != "/" && pat != "/api/" {
 				legacyPath = false
@@ -439,8 +447,11 @@ func (s *Server) canonAliases(next http.Handler) http.Handler {
 		if legacyPath {
 			u.Path, u.RawPath = np, ""
 			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/") {
-				http.Redirect(w, r, u.RequestURI(), http.StatusMovedPermanently)
-				return
+				dest := u.RequestURI()
+				if strings.HasPrefix(dest, "/") && !strings.HasPrefix(dest, "//") && !strings.Contains(dest, "\\") && auth.SafeNext(dest) == dest {
+					http.Redirect(w, r, dest, http.StatusMovedPermanently)
+					return
+				}
 			}
 		}
 		r2 := r.Clone(r.Context())
@@ -452,7 +463,7 @@ func (s *Server) canonAliases(next http.Handler) http.Handler {
 
 // legacyCanonPath renames the path segments that are the Compendium's old name.
 func legacyCanonPath(p string) (string, bool) {
-	if !strings.Contains(p, "compendium") {
+	if strings.HasPrefix(p, "//") || strings.Contains(p, "\\") || !strings.Contains(p, "compendium") {
 		return p, false
 	}
 	segs := strings.Split(p, "/")

@@ -87,12 +87,13 @@ func notificationList(c *ops.Ctx, in NotificationListIn) (NotificationListOut, e
 		args = append(args, in.ProjectID)
 	}
 	rows, err := c.DB().Read().QueryContext(c, `SELECT n.id, n.kind, n.project_id, p.title, COALESCE(n.document_id,''), COALESCE(d.title,''), COALESCE(n.comment_id,''), COALESCE(root.id, ''),
-		COALESCE(n.suggestion_id,''), COALESCE(n.actor_id,''), n.count, n.read_at IS NOT NULL, n.created_at, COALESCE(cm.body,''), COALESCE(cm.share_id,''), COALESCE(cm.guest_name,''), COALESCE(NULLIF(au.display_name,''), CASE WHEN au.id IS NULL THEN '' ELSE 'Member' END),
+		COALESCE(n.suggestion_id,''), COALESCE(n.actor_id,''), n.count, n.read_at IS NOT NULL, n.created_at, COALESCE(cm.body,''), COALESCE(cm.share_id, sg.share_id, ''), COALESCE(cm.guest_name, sg.author_label, ''), COALESCE(NULLIF(au.display_name,''), CASE WHEN au.id IS NULL THEN '' ELSE 'Member' END),
 		COALESCE(m.role, '')
 		FROM notifications n JOIN projects p ON p.id = n.project_id
 		LEFT JOIN documents d ON d.id = n.document_id
 		LEFT JOIN comments cm ON cm.id = n.comment_id AND cm.deleted_at IS NULL AND (cm.visibility = 'shared' OR cm.author_id = n.user_id)
 		LEFT JOIN comments root ON root.id = COALESCE(cm.parent_id, cm.id) AND (root.visibility = 'shared' OR root.author_id = n.user_id)
+		LEFT JOIN suggestions sg ON sg.id = n.suggestion_id
 		LEFT JOIN users au ON au.id = n.actor_id AND au.deleted_at IS NULL
 		LEFT JOIN project_members m ON m.project_id = n.project_id AND m.user_id = n.user_id
 		`+where+` ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)

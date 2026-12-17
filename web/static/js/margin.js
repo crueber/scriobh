@@ -10,11 +10,12 @@
   if (!W || !W.editor || S.margin) return;
   var sheet = null, rules = {};
   try { sheet = new win.CSSStyleSheet(); doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat([sheet]); } catch (e) { return; }
+  function sync() { sheet.replaceSync(Object.keys(rules).map(function (k) { return rules[k]; }).join("\n")); }
   S.margin = function (node, a, max) {
     var dom = W.editor.view.dom, col = dom.getBoundingClientRect(), dr = doc.querySelector("#inspector.is-open"), vv = win.visualViewport, foot = (vv ? vv.offsetTop + vv.height : win.innerHeight) - 8;
     [].forEach.call(doc.querySelectorAll(".fmtbar, .tabbar"), function (b) { var r = b.getBoundingClientRect(); if (r.height && r.bottom >= foot) foot = Math.min(foot, r.top - 8); }); // a bar at the foot of what shows (a phone's, over the keyboard)
     var room = (dr ? dr.getBoundingClientRect().left : win.innerWidth) - col.right - 72, beside = room >= 240, w = Math.round(beside ? Math.min(284, room) : Math.min(col.width, max || 340, win.innerWidth - 16));
-    var set = function (l, t) { rules[node.id] = "#" + node.id + "{left:" + Math.round(l) + "px;top:" + Math.round(t) + "px;width:" + w + "px;max-width:none}"; sheet.replaceSync(Object.keys(rules).map(function (k) { return rules[k]; }).join("\n")); };
+    var set = function (l, t) { rules[node.id] = "#" + node.id + "{left:" + Math.round(l) + "px;top:" + Math.round(t) + "px;width:" + w + "px;max-width:none}"; sync(); };
     set(-9999, 0);
     var h = node.offsetHeight, left = beside ? col.right + 64 : Math.max(8, Math.min(col.left, win.innerWidth - w - 8)), top;
     if (beside) top = Math.max(8, Math.min(a.top, foot - h));
@@ -27,5 +28,11 @@
       if (r && r.width && left < r.right && r.left < left + w && top < r.bottom && r.top < top + h) top = r.bottom + 8;
     });
     set(left, top);
+  };
+  S.margin.clear = function (p) {
+    if (!p) rules = {};
+    else if (p in rules) delete rules[p];
+    else Object.keys(rules).forEach(function (k) { if (k.indexOf(p) === 0) delete rules[k]; });
+    sync();
   };
 })();

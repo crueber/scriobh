@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -105,7 +106,9 @@ func (s *Server) lkFillCast(w http.ResponseWriter, r *http.Request, c lkCtx, v *
 				li.Rels = append(li.Rels, rel.Label+" "+rel.OtherName)
 			}
 		}
-		li.Names = strings.Join(names, "|")
+		if b, err := json.Marshal(names); err == nil {
+			li.Names = string(b)
+		}
 		switch {
 		case it.Count == 1:
 			li.CountText = v.T("edit.named_once")

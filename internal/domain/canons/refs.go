@@ -415,6 +415,9 @@ type RefRemoveOut struct {
 }
 
 func projectRefRemove(c *ops.Ctx, in RefRemoveIn) (RefRemoveOut, error) {
+	if c.P.Pinned() {
+		return RefRemoveOut{}, ops.Forbidden("a key restricted to one project or canon cannot change which Canons a project uses")
+	}
 	return removeRef(c, "project", in.ID, in.CanonID)
 }
 
@@ -485,5 +488,8 @@ func (in *CanonRefRemoveIn) Validate() error {
 }
 
 func canonRefRemove(c *ops.Ctx, in CanonRefRemoveIn) (RefRemoveOut, error) {
+	if c.P.Pinned() {
+		return RefRemoveOut{}, ops.Forbidden("a key restricted to one project or canon cannot change which Canons this Canon references")
+	}
 	return removeRef(c, "canon", in.ID, in.TargetID)
 }

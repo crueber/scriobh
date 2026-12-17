@@ -99,11 +99,12 @@ func (c *fakeClock) Advance(d time.Duration) {
 // countFS counts writes and can be told to fail them.
 type countFS struct {
 	mirror.OSFS
-	mu       sync.Mutex
-	renames  []string // destination of every rename
-	temps    int
-	failTemp func(n int) (partial int, err error) // called per WriteTemp; partial bytes to leave behind
-	failMove func(dst string) error
+	mu         sync.Mutex
+	renames    []string // destination of every rename
+	temps      int
+	failTemp   func(n int) (partial int, err error) // called per WriteTemp; partial bytes to leave behind
+	failMove   func(dst string) error
+	failRemove func(path string) error
 }
 
 func (f *countFS) WriteTemp(dir string, data []byte) (string, error) {
@@ -139,6 +140,18 @@ func (f *countFS) Rename(oldpath, newpath string) error {
 	f.renames = append(f.renames, newpath)
 	f.mu.Unlock()
 	return f.OSFS.Rename(oldpath, newpath)
+}
+
+func (f *countFS) Remove(path string) error {
+	f.mu.Lock()
+	fail := f.failRemove
+	f.mu.Unlock()
+	if fail != nil {
+		if err := fail(path); err != nil {
+			return err
+		}
+	}
+	return f.OSFS.Remove(path)
 }
 
 // writes counts files written into project folders (the state record is not one).
@@ -1580,5 +1593,168 @@ func TestPurgeHookRefusesIdsThatAreNotIds(t *testing.T) {
 			}
 			t.Errorf("%s was removed by a purge of a bad id: %v", p, err)
 		}
+	}
+}
+
+// C10: Partial write failures retain unreached stale/attachment state; Remove failures
+// retain remaining stale entries; lost state cleans orphaned pre-v3.0 compendium/ trees
+// on projects and leftover compendium.json on standalone Canons.
+func TestPartialErrorStateRetentionAndLostStateCompendiumCleanup(t *testing.T) {
+	e := newEnv(t)
+	e.start()
+	pid := e.project("Book")
+	d1 := e.doc(pid, "Alpha", "chapter", "Alpha body.")
+	d2 := e.doc(pid, "Zulu", "chapter", "Zulu body.")
+	e.settle(pid)
+
+	root := e.root(pid)
+	m := manifestOf(t, root)
+	var zuluPath string
+	for _, d := range m.Documents {
+		if d.ID == d2.ID {
+			zuluPath = d.Path
+		}
+	}
+	if zuluPath == "" {
+		t.Fatal("missing Zulu path in manifest")
+	}
+
+	waitErr := func(what, substr string) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			e.clk.Advance(time.Minute)
+			time.Sleep(5 * time.Millisecond)
+			if st := e.m.Status(pid); st.LastError != "" && (substr == "" || strings.Contains(st.LastError, substr)) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s: %+v", what, e.m.Status(pid))
+			}
+		}
+	}
+	waitSync := func(what string) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			e.clk.Advance(time.Minute)
+			time.Sleep(5 * time.Millisecond)
+			if st := e.m.Status(pid); st.InSync && st.LastError == "" {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s: %+v", what, e.m.Status(pid))
+			}
+		}
+	}
+
+	// 1. Delete Zulu and edit Alpha, then fail WriteTemp on project.json (after Alpha, before stale removal).
+	e.call(e.owner, "doc.trash", docs.DocIn{ID: d2.ID})
+	e.setContent(d1, "Alpha body v2.")
+	e.caughtUp()
+	e.fs.mu.Lock()
+	baseTemps := e.fs.temps
+	e.fs.failTemp = func(n int) (int, error) {
+		if n == baseTemps+2 {
+			return 0, errors.New("partial write failure")
+		}
+		return 0, nil
+	}
+	e.fs.mu.Unlock()
+	waitErr("partial write failure", "partial write failure")
+
+	// State must still retain Zulu so the next flush removes it.
+	statePath := filepath.Join(e.dir, "mirror", ".state", pid+".json")
+	var st struct {
+		Files map[string]string `json:"files"`
+	}
+	if err := json.Unmarshal([]byte(read(t, statePath)), &st); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.Files[zuluPath]; !ok {
+		t.Fatalf("partial write error dropped stale entry %q from state: %v", zuluPath, st.Files)
+	}
+
+	// Recover from write failure and verify Zulu is now removed.
+	e.fs.mu.Lock()
+	e.fs.failTemp = nil
+	e.fs.mu.Unlock()
+	waitSync("write recovery")
+	if _, err := os.Stat(filepath.Join(root, zuluPath)); !os.IsNotExist(err) {
+		t.Fatalf("stale file %q survived recovery: %v", zuluPath, err)
+	}
+
+	// 2. Delete two docs, fail Remove on the first, verify remaining stale entries stay in state.
+	d3 := e.doc(pid, "One", "chapter", "One body.")
+	d4 := e.doc(pid, "Two", "chapter", "Two body.")
+	e.settle(pid)
+	m = manifestOf(t, root)
+	var onePath, twoPath string
+	for _, d := range m.Documents {
+		if d.ID == d3.ID {
+			onePath = d.Path
+		}
+		if d.ID == d4.ID {
+			twoPath = d.Path
+		}
+	}
+	e.call(e.owner, "doc.trash", docs.DocIn{ID: d3.ID})
+	e.call(e.owner, "doc.trash", docs.DocIn{ID: d4.ID})
+	e.caughtUp()
+	e.fs.mu.Lock()
+	e.fs.failRemove = func(p string) error {
+		if strings.HasSuffix(p, filepath.FromSlash(onePath)) || strings.HasSuffix(p, filepath.FromSlash(twoPath)) {
+			return errors.New("remove denied")
+		}
+		return nil
+	}
+	e.fs.mu.Unlock()
+	waitErr("remove failure", "remove denied")
+
+	if err := json.Unmarshal([]byte(read(t, statePath)), &st); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok1 := st.Files[onePath]; !ok1 {
+		t.Errorf("remove error dropped %q from state", onePath)
+	}
+	if _, ok2 := st.Files[twoPath]; !ok2 {
+		t.Errorf("remove error dropped %q from state", twoPath)
+	}
+	e.fs.mu.Lock()
+	e.fs.failRemove = nil
+	e.fs.mu.Unlock()
+	waitSync("remove recovery")
+	for _, p := range []string{onePath, twoPath} {
+		if _, err := os.Stat(filepath.Join(root, p)); !os.IsNotExist(err) {
+			t.Errorf("stale file %q survived after remove recovery: %v", p, err)
+		}
+	}
+
+	// 3. Lost state on a project removes orphaned pre-v3.0 compendium/ tree;
+	// lost state on a standalone Canon removes leftover compendium.json.
+	cid := e.canon("Solo")
+	e.settleAll()
+	canonRoot := e.cmpRoot(cid)
+
+	if err := os.MkdirAll(filepath.Join(root, "compendium", "entities"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "compendium", "entities", "old.md"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(canonRoot, "compendium.json"), []byte(`{"old":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(statePath)
+	_ = os.Remove(filepath.Join(e.dir, "mirror", ".state", cid+".json"))
+
+	m2, stop := e.bootMirror(&countFS{})
+	defer stop()
+	_ = m2
+	if _, err := os.Stat(filepath.Join(root, "compendium")); !os.IsNotExist(err) {
+		t.Errorf("orphaned project compendium/ survived lost-state startup: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(canonRoot, "compendium.json")); !os.IsNotExist(err) {
+		t.Errorf("leftover compendium.json survived lost-state startup: %v", err)
 	}
 }

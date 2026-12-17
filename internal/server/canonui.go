@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/crueber/scriobh/internal/domain/canons"
@@ -381,22 +382,27 @@ func (s *Server) canonPurgeForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) uiCanonPurge(w http.ResponseWriter, r *http.Request) {
-	d, err := s.canonPurgeData(r, r.PathValue("id"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	id := r.PathValue("id")
+	ids := r.PostForm["detach_projects"]
+	hidden := 0
+	if raw := r.PostFormValue("hidden_projects"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			hidden = -1
+		} else {
+			hidden = n
+		}
 	}
-	// Every project that uses it is named in the request exactly as the page listed it; the op refuses a list that
-	// no longer matches, and nothing is deleted then.
-	var ids []string
-	for _, u := range d.Detail.Projects {
-		ids = append(ids, u.ID)
-	}
-	_, err = s.Reg.Call(r.Context(), s.principal(r), "canon.purge", canons.PurgeIn{ID: d.C.ID, ConfirmName: r.PostFormValue("confirm_name"), DetachProjects: ids, HiddenProjects: d.Detail.HiddenProjects})
+	_, err := s.Reg.Call(r.Context(), s.principal(r), "canon.purge", canons.PurgeIn{ID: id, ConfirmName: r.PostFormValue("confirm_name"), DetachProjects: ids, HiddenProjects: hidden})
 	if err != nil {
 		e := ops.AsError(err)
 		if e.Code != ops.CodeInvalid && e.Code != ops.CodeConflict {
 			s.fail(w, r, err)
+			return
+		}
+		d, derr := s.canonPurgeData(r, id)
+		if derr != nil {
+			s.fail(w, r, derr)
 			return
 		}
 		d.Error, d.Typed = e.Message, r.PostFormValue("confirm_name")

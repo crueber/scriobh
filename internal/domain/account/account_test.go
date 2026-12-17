@@ -323,6 +323,19 @@ func TestPrefsValidationTable(t *testing.T) {
 	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_01J8Z": "read"}}); code(err) != ops.CodeInvalid {
 		t.Errorf("a mode that is neither write nor edit: %v", err)
 	}
+	seedProj := func(id, ownerID string) {
+		now := db.Now()
+		if _, err := f.d.Writer().Exec(`INSERT INTO projects(id, owner_id, title, slug, created_at, updated_at) VALUES (?,?,?,?,?,?)`,
+			id, ownerID, id, id, now, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.d.Writer().Exec(`INSERT INTO project_members(project_id, user_id, role, created_at) VALUES (?,?,?,?)`,
+			id, ownerID, ops.ProjectOwner, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedProj("prj_01J8Z", f.a.UserID)
+	seedProj("prj_02", f.a.UserID)
 	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_01J8Z": "edit", "view.mode.prj_02": "write"}})
 	if got := account.Prefs(f.ctx, f.d, f.a.UserID); got["view.mode.prj_01J8Z"] != "edit" || got["view.mode.prj_02"] != "write" {
 		t.Errorf("view modes after set: %v", got)
@@ -644,4 +657,84 @@ func TestExistingAccountsKeepTheirZoneOnlyWhenItIsNotTheDefault(t *testing.T) {
 	if out.Timezone != "Europe/Paris" {
 		t.Fatalf("an existing account's chosen zone was overwritten: %q", out.Timezone)
 	}
+}
+
+func TestPrefsModeBoundsAndProjectMembership(t *testing.T) {
+	f := newFx(t)
+	now := db.Now()
+	seedProj := func(id, ownerID string) {
+		t.Helper()
+		if _, err := f.d.Writer().Exec(`INSERT INTO projects(id, owner_id, title, slug, created_at, updated_at) VALUES (?,?,?,?,?,?)`,
+			id, ownerID, id, id, now, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.d.Writer().Exec(`INSERT INTO project_members(project_id, user_id, role, created_at) VALUES (?,?,?,?)`,
+			id, ownerID, ops.ProjectOwner, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedProj("prj_member1", f.a.UserID)
+
+	// 1. Batch size > 50 is rejected.
+	big := make(map[string]string, 51)
+	for i := 0; i < 51; i++ {
+		big[account.ModePrefix+formatProjectNum(i)] = "edit"
+	}
+	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: big}); code(err) != ops.CodeInvalid || field(err) != "items" {
+		t.Fatalf("batch > 50: got %v, want invalid on items", err)
+	}
+
+	// 2. With Env.ProjectRole set, view.mode.* requires membership on the named project.
+	if _, err := f.call(f.b, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_member1": "edit"}}); code(err) != ops.CodeInvalid || field(err) != "view.mode.prj_member1" {
+		t.Fatalf("non-member view.mode: got %v, want invalid on view.mode.prj_member1", err)
+	}
+	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_unknown": "edit"}}); code(err) != ops.CodeInvalid || field(err) != "view.mode.prj_unknown" {
+		t.Fatalf("unknown project view.mode: got %v, want invalid on view.mode.prj_unknown", err)
+	}
+
+	// 3. When Env.ProjectRole is nil (e.g. isolated unit registry), valid view.mode.* keys still work.
+	bare := ops.NewRegistry(&ops.Env{DB: f.d})
+	account.Register(bare)
+	if _, err := bare.Call(f.ctx, f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_bare01": "edit"}}); err != nil {
+		t.Fatalf("nil ProjectRole: %v", err)
+	}
+
+	// 4. Per-user cap of 200 view.mode.* keys is enforced atomically inside the transaction.
+	// Note f.a already has 1 row from nil-ProjectRole test (view.mode.prj_bare01). Seed 198 more -> 199 total.
+	if err := f.d.WithTx(f.ctx, func(tx *sql.Tx) error {
+		for i := 0; i < 198; i++ {
+			if _, err := tx.Exec(`INSERT INTO user_prefs(user_id, key, value) VALUES (?,?,?)`, f.a.UserID, account.ModePrefix+formatProjectNum(i), "write"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seedProj("prj_cap200", f.a.UserID)
+	seedProj("prj_cap201", f.a.UserID)
+	// Trying to add 2 keys (199 -> 201) fails and rolls back both.
+	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{
+		"view.mode.prj_cap200": "edit",
+		"view.mode.prj_cap201": "edit",
+	}}); code(err) != ops.CodeInvalid || field(err) != "items" {
+		t.Fatalf("over 200 view.mode keys: got %v, want invalid on items", err)
+	}
+	got := account.Prefs(f.ctx, f.d, f.a.UserID)
+	if got["view.mode.prj_cap200"] != "" || got["view.mode.prj_cap201"] != "" {
+		t.Fatalf("failed >200 write was not rolled back: %q %q", got["view.mode.prj_cap200"], got["view.mode.prj_cap201"])
+	}
+	// Adding 1 key (199 -> 200) succeeds.
+	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_cap200": "edit"}})
+	if got := account.Prefs(f.ctx, f.d, f.a.UserID); got["view.mode.prj_cap200"] != "edit" {
+		t.Fatalf("200th view.mode key was not saved: %v", got["view.mode.prj_cap200"])
+	}
+}
+
+func formatProjectNum(i int) string {
+	return "prj_" + string([]byte{
+		byte('0' + (i/100)%10),
+		byte('0' + (i/10)%10),
+		byte('0' + i%10),
+	})
 }

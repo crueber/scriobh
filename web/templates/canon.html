@@ -20,7 +20,7 @@
     <a href="#projects">Books that use it</a>
     <a href="#people">People</a>
     <a href="#refs">Other Canons it reads</a>
-    {{if and .IsOwner (not .Canon.Trashed)}}<a href="#settings">Name and description</a><a href="#state">Archive or delete</a>{{end}}
+    {{if .IsOwner}}{{if not .Canon.Trashed}}<a href="#settings">Name and description</a>{{end}}<a href="#state">Archive or delete</a>{{end}}
     <span class="caps">Also in the Canon</span>
     <a href="/c/{{.Slug}}/entities">Everyone</a>
     <a href="/c/{{.Slug}}/fields">Custom fields</a>
@@ -29,7 +29,7 @@
     <a href="/c/{{.Slug}}/files">Files</a>
     <a href="/c/{{.Slug}}/scratch">Scratchpad</a>
     {{if and .IsOwner (not .Canon.Trashed)}}<a href="/c/{{.Slug}}/manage">{{$.T "cmg.title"}}</a>{{end}}
-    {{if .CanEdit}}<a href="/c/{{.Slug}}/export">Export as a zip</a>{{end}}
+    {{if .CanEdit}}<form method="post" action="/c/{{.Slug}}/export"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="btn">Export as a zip</button></form>{{end}}
   </nav>
   <div class="cbody">
   {{if .Canon.Description}}<p class="canon-desc">{{.Canon.Description}}</p>{{end}}
@@ -85,7 +85,7 @@
   </section>
   </div>
 
-  {{if and .IsOwner (not .Canon.Trashed)}}<section id="settings" aria-labelledby="h-edit">
+  {{if .IsOwner}}{{if not .Canon.Trashed}}<section id="settings" aria-labelledby="h-edit">
     <h2 id="h-edit">Name and description</h2>
     <form class="form" method="post" action="/ui/canons/{{.Canon.ID}}/update">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
@@ -94,7 +94,7 @@
       <div class="field"><label for="ce-desc">Description</label><textarea id="ce-desc" name="description" rows="4" maxlength="5000"{{if eq .Field "description"}} aria-invalid="true" aria-describedby="canon-error"{{end}}>{{if index .Values "description"}}{{index .Values "description"}}{{else}}{{.Canon.Description}}{{end}}</textarea></div>
       <div class="form-actions"><button class="btn solid" type="submit">Save</button></div>
     </form>
-  </section>
+  </section>{{end}}
   <section id="state" aria-labelledby="h-state">
     <h2 id="h-state">Archive or delete</h2>
     <div class="row-actions">

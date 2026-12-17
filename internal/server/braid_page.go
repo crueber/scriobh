@@ -35,11 +35,65 @@ func tlDrawn(q url.Values) bool {
 // when it is asked for. A drawing with more marks than can be read is not made; the table is shown with a line that says so.
 func (s *Server) tlBraid(r *http.Request, proj projects.Project, d *tlProjData, out timeline.ViewOut, f tlFilter, lo, hi string, check bool) error {
 	ctx, p := r.Context(), s.principal(r)
-	ov, err := s.outlineFor(r, proj.ID)
+	ov, err := s.outlineFor(r, proj.ID, "")
 	if err != nil {
 		return err
 	}
 	in := brIn{Slug: proj.Slug, ProjectID: proj.ID, Rows: ov.Rows, View: out, Filter: f, Lo: lo, Hi: hi, CanEdit: d.CanEdit}
+	var newHref string
+	if d.CanEdit {
+		if wo, err := s.Reg.Call(ctx, p, "project.canon.get", canons.ProjectIn{ID: proj.ID}); err == nil {
+			wiring := wo.(canons.WiringItem).Item
+			editable := map[string]bool{}
+			eventCanons := map[string]string{}
+			var canonIDs []string
+			if wiring.Primary != nil {
+				canonIDs = append(canonIDs, wiring.Primary.CanonID)
+			}
+			for _, ref := range wiring.References {
+				canonIDs = append(canonIDs, ref.CanonID)
+			}
+			hasEvents := false
+			for _, it := range out.Items {
+				if it.Kind == "event" {
+					hasEvents = true
+					break
+				}
+			}
+			for _, cid := range canonIDs {
+				co, err := s.Reg.Call(ctx, p, "canon.get", canons.GetIn{ID: cid})
+				if err != nil {
+					continue
+				}
+				c := co.(canons.DetailItem).Item.Canon
+				if !canonEditable(c) {
+					continue
+				}
+				editable[c.ID] = true
+				if wiring.Primary != nil && c.ID == wiring.Primary.CanonID {
+					newHref = tlEventURL(s.addressed(r, c).Slug, "new")
+				}
+				if hasEvents {
+					for off := 0; ; {
+						eo, err := s.Reg.Call(ctx, p, "timeline.event.list", timeline.ListIn{ID: c.ID, Limit: timeline.ListMax, Offset: off})
+						if err != nil {
+							break
+						}
+						lout := eo.(timeline.ListOut)
+						for _, ev := range lout.Items {
+							eventCanons[ev.ID] = c.ID
+						}
+						if lout.NextOffset == 0 || len(lout.Items) == 0 {
+							break
+						}
+						off = lout.NextOffset
+					}
+				}
+			}
+			in.EditableCanons = editable
+			in.EventCanons = eventCanons
+		}
+	}
 	if check {
 		co, err := s.Reg.Call(ctx, p, "timeline.check", timeline.CheckIn{ID: proj.ID})
 		if err != nil {
@@ -69,14 +123,8 @@ func (s *Server) tlBraid(r *http.Request, proj projects.Project, d *tlProjData, 
 		q.Set("check", "1")
 		d.CheckHref = "?" + q.Encode()
 	}
-	if d.CanEdit {
-		if wo, err := s.Reg.Call(ctx, p, "project.canon.get", canons.ProjectIn{ID: proj.ID}); err == nil && wo.(canons.WiringItem).Item.Primary != nil {
-			d.NewSheet, d.NewHref = brSheet(proj.ID, ""), "/p/"+url.PathEscape(proj.Slug)+"/canon/open"
-			// Without script the link goes to the Canon's own form for a new event.
-			if co, err := s.Reg.Call(ctx, p, "canon.get", canons.GetIn{ID: wo.(canons.WiringItem).Item.Primary.CanonID}); err == nil {
-				d.NewHref = tlEventURL(co.(canons.DetailItem).Item.Canon.Slug, "new")
-			}
-		}
+	if newHref != "" {
+		d.NewSheet, d.NewHref = brSheet(proj.ID, ""), newHref
 	}
 	return nil
 }

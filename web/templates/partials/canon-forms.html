@@ -37,6 +37,8 @@
 {{define "canon-purge"}}
 <form id="canon-purge-form" class="form" method="post" action="/ui/canons/{{.C.ID}}/purge" hx-post="/ui/canons/{{.C.ID}}/purge" hx-target="#canon-purge-form" hx-swap="outerHTML">
   <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  {{range .Detail.Projects}}<input type="hidden" name="detach_projects" value="{{.ID}}">{{end}}
+  <input type="hidden" name="hidden_projects" value="{{.Detail.HiddenProjects}}">
   <div class="dialog-head">
     <h2 id="dialog-title">Delete &ldquo;{{.C.Name}}&rdquo; for good</h2>
     <button type="button" class="icon-btn dialog-close" data-dialog-close aria-label="Close">{{template "icon" "close"}}</button>

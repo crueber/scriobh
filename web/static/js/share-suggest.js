@@ -45,9 +45,9 @@
       var li = el("li", "sh-thread sh-sent"), w = g.where, q = g.sel, p = el("p", "sh-quote"), ni = g.text ? el("ins", "rv-ins", g.text) : null;
       li.appendChild(el("p", "sh-where", H.T("your_sug", "Your suggestion") + (g.title ? " · " + g.title : "")));
       if (w === "replace" || w === "delete") p.appendChild(el("del", "rv-del", q));
-      else if (w === "before") { p.appendChild(ni); p.appendChild(document.createTextNode(" " + q)); }
-      else { p.appendChild(document.createTextNode(q + " ")); p.appendChild(ni); }
-      if (w === "replace") p.appendChild(ni);
+      else if (w === "before") { if (ni) p.appendChild(ni); p.appendChild(document.createTextNode(" " + q)); }
+      else { p.appendChild(document.createTextNode(q + " ")); if (ni) p.appendChild(ni); }
+      if (w === "replace" && ni) p.appendChild(ni);
       p.dir = "auto"; li.appendChild(p);
       if (g.note) li.appendChild(el("p", "sh-c", g.note));
       li.appendChild(el("p", "sh-where", H.T("waiting", "Waiting for the writer.")));

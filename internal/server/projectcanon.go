@@ -97,7 +97,7 @@ func (s *Server) projectCanonOpen(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: bookCookie, Value: proj.Address, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+	http.SetCookie(w, &http.Cookie{Name: bookCookie, Value: proj.Address, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.Cfg.Secure()})
 	if pr := out.(canons.WiringItem).Item.Primary; pr != nil {
 		if a := s.canonAddresses(r)[pr.CanonID]; a != "" {
 			http.Redirect(w, r, "/c/"+a+"/entities", http.StatusSeeOther) // the tab opens the entries, the first thing in a Canon

@@ -131,7 +131,16 @@ type brIn struct {
 	Filter          tlFilter
 	Lo, Hi          string
 	CanEdit         bool
+	EditableCanons  map[string]bool
+	EventCanons     map[string]string
 	Check           *tlCheck
+}
+
+func (in brIn) canEditEvent(id string) bool {
+	if !in.CanEdit {
+		return false
+	}
+	return in.EditableCanons[in.EventCanons[id]]
 }
 
 // brFilterOn is true when any filter hides part of the drawing.
@@ -312,7 +321,11 @@ func buildBraid(in brIn) braid {
 			b.Breaks = append(b.Breaks, brBreak{X: x - brStep/2 + 18})
 			x += 36
 		}
-		m := brLive(it, rowByID, x, in.Slug, in.CanEdit && !filtered && !covered[it.ID])
+		can := in.CanEdit && !filtered && !covered[it.ID]
+		if it.Kind == "event" {
+			can = can && in.canEditEvent(it.ID)
+		}
+		m := brLive(it, rowByID, x, in.Slug, can)
 		m.Idx = i
 		lived = append(lived, m)
 		livedX[it.Key] = m
@@ -324,7 +337,7 @@ func buildBraid(in brIn) braid {
 			x += 36
 		}
 		for _, it := range undated {
-			m := brLive(it, rowByID, x, in.Slug, in.CanEdit && !filtered)
+			m := brLive(it, rowByID, x, in.Slug, !filtered && in.canEditEvent(it.ID))
 			m.Idx = len(lived)
 			m.Sub, m.Und = "no date", true
 			m.Style = "hol dsh"
@@ -582,7 +595,7 @@ func buildBraid(in brIn) braid {
 	for _, m := range append(append([]*brMark(nil), lived...), told...) {
 		if m.Kind == "event" {
 			m.G.Edit = m.Href
-			if in.CanEdit {
+			if in.canEditEvent(m.ID) {
 				m.G.Sheet = brSheet(in.ProjectID, m.ID)
 			}
 		}

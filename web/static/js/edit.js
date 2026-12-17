@@ -1,12 +1,12 @@
-/* Scríobh Edit mode, the left side (Instrument I6 part A, F-1369). Fetched by js/mode.js only when the book is in Edit. From 1280 px, when the page
-   leaves room, the rail is held open as one column of at most 396 px (css/edit.css): the binder over the chapter's cast, which is the Characters & places
-   panel (js/lookup.js, one view that moves between hosts) asked for its scene view. Where the page leaves less than 264 px, or the window is narrower,
-   the rail and the drawer are the sheets they always were, with the binder's rows in the rail and the cast as the Characters & places word. The page column never moves: the column is fixed at the left. */
+/* Scríobh Edit mode, the left side (Instrument I6 part A, F-1369). */
 (function () {
   "use strict";
   var doc = document, win = window, S = win.scriobh, W = S && S.write, H = win.htmx, wr = doc.getElementById("write"), rail = doc.getElementById("rail");
-  if (!W || !wr || !rail || !wr.dataset.edit) return;
+  if (!W || !wr || !rail || !wr.dataset.edit || S.edit) return;
   var body = doc.body, MIN = 264, MAX = 396, GAP = 16, M = {}, host = null, wide = false, tm = 0, tk = 0, ix = 0, wait = 0, labels = {};
+  var sheet = null, editRule = "", tickRules = "";
+  try { sheet = new win.CSSStyleSheet(); doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat([sheet]); } catch (e) {}
+  function syncSheet() { if (sheet) sheet.replaceSync(editRule + (tickRules ? "\n" + tickRules : "")); }
   try { M = JSON.parse(wr.dataset.editMsg || "{}"); } catch (e) { M = {}; }
   var bar = doc.createElement("button");
   bar.type = "button"; bar.className = "edit-back"; bar.hidden = true;
@@ -16,18 +16,20 @@
   function $(s, r) { return (r || doc).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); }
 
-  // ---- the room: the column's width is what the page leaves, at most 396 px ----
+  // Left column width from available page margin
   function left() {
     var v = W.editor && W.editor.view, e = v && v.dom.isConnected ? v.dom : $(".doc-title");
     return e ? Math.min(MAX, Math.floor(e.getBoundingClientRect().left - GAP)) : 0;
   }
   function apply() {
     var w = body.classList.contains("mode-edit") && win.innerWidth >= 1280 ? left() : 0, on = w >= MIN;
-    if (on) body.style.setProperty("--edit-left", w + "px");
+    editRule = on ? "body{--edit-left:" + w + "px}" : "";
+    if (!inEdit()) tickRules = "";
+    syncSheet();
     if (on !== wide) {
       wide = on;
       body.classList.toggle("edit-wide", on);
-      if (on) { rail.classList.add("rail-on"); mount(); } else { rail.classList.remove("rail-on"); if (!body.classList.contains("mode-edit")) body.style.removeProperty("--edit-left"); }
+      if (on) { rail.classList.add("rail-on"); mount(); } else rail.classList.remove("rail-on");
     }
     if (!inEdit() && $("#cast-body")) { bar.hidden = true; ask(); }
     hook();
@@ -78,9 +80,10 @@
   // The cast is what the panel's own address answers inside this column: its way back from an entry, its first view, and a refresh.
   function inEdit() { return body.classList.contains("mode-edit"); }
   doc.addEventListener("htmx:configRequest", function (e) {
-    var d = e.detail, el = d.elt;
+    var d = e.detail, el = d.elt, p = d.parameters;
     if (!el || !inEdit() || !/\/lookup$/.test(d.path) || !(el.closest && el.closest("#edit-cast, #ipanel-canon"))) return;
-    d.parameters.view = "cast"; d.parameters.doc = W.cfg.id;
+    if (el.closest(".lk-search") || p.view || p.part || p.q || p.sel || p.alias) return;
+    p.view = "cast"; p.doc = W.cfg.id;
   });
   // With the network cut there is nothing to ask: the cast stays as it is, and the question is asked once the window is back online.
   var owed = false;
@@ -112,14 +115,23 @@
   function ticks() {
     var v = W.editor && W.editor.view;
     if (!v) return;
-    var t = v.state.doc.textBetween(0, v.state.doc.content.size, "\n"), n = t.length || 1;
-    $$(".ce[data-names]").forEach(function (c) {
-      var m = $(".map", c), names = c.dataset.names.split("|").filter(Boolean), re, x, i = 0;
+    var t = v.state.doc.textBetween(0, v.state.doc.content.size, "\n"), n = t.length || 1, rules = [];
+    $$(".ce[data-names]").forEach(function (c, ci) {
+      var m = $(".map", c), names = [], re, x, i = 0;
+      try { names = JSON.parse(c.dataset.names || "[]"); } catch (e) { names = []; }
+      if (!Array.isArray(names)) names = [];
+      names = names.filter(Boolean);
       if (!m || !names.length) return;
       m.replaceChildren();
+      m.dataset.tk = ci;
       re = new RegExp("(^|[^\\p{L}\\p{N}])(" + names.map(esc).join("|") + ")(?![\\p{L}\\p{N}])", "gu");
-      while ((x = re.exec(t)) && i++ < 60) { var k = doc.createElement("i"); k.style.left = ((x.index + x[1].length) / n * 100).toFixed(1) + "%"; m.append(k); }
+      while ((x = re.exec(t)) && i++ < 60) {
+        m.append(doc.createElement("i"));
+        rules.push('.map[data-tk="' + ci + '"] i:nth-child(' + i + '){left:' + ((x.index + x[1].length) / n * 100).toFixed(1) + '%}');
+      }
     });
+    tickRules = rules.join("\n");
+    syncSheet();
   }
   // What was written since: the cast asks again when the writing has been still for a while, and never while an entry is open in it.
   doc.addEventListener("scriobh:saved", function () {

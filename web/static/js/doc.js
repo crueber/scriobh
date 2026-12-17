@@ -1,15 +1,4 @@
-/* Scríobh writing view: the editor host, the save loop, the tab lease, local
-   drafts, notices, the formatting bar and the status bar. Vanilla, no dependencies.
-
-   Saves use plain fetch on purpose. htmx follows an HX-Redirect to the sign-in page,
-   which would throw the buffer away the moment a session expires. Here a failed save
-   never navigates: the text stays in the editor, in a local draft, and is retried.
-
-   The rules this file keeps (docs/ARCHITECTURE.md, "Autosave and conflicts"):
-   - the editor buffer is the truth until the server confirms a save;
-   - one save in flight per document, always the newest text;
-   - a local draft is written before every network save and cleared only on confirmation;
-   - a conflict never discards text: a copy is stored before either side is chosen. */
+/* Scríobh writing view: editor host, autosave loop, tab lease, local drafts, notices. */
 (function () {
   "use strict";
   var doc = document, win = window;
@@ -19,7 +8,7 @@
   if (!root || !root.dataset.doc || !win.scriobhEditor) return;
 
   var D = root.dataset;
-  var cfg = { id: D.doc, project: D.project, slug: D.slug, canEdit: D.canEdit === "true", readonly: D.readonly || "", guard: D.guard || "", updated: D.updated || "" };
+  var cfg = { id: D.doc, project: D.project, slug: D.slug, canEdit: D.canEdit === "true", canReview: D.canReview === "true", readonly: D.readonly || "", guard: D.guard || "", updated: D.updated || "" };
   var csrf = S.getCsrf();
   var isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   var markdown = win.scriobhEditor.markdown;
@@ -305,6 +294,7 @@
     var d = readDraft();
     if (d && (!want || d.md === want.md || d.md === snap.md)) clearDraft();
     if (!halted) setState("saved");
+    if (writable && !locked) leaseReady();
     settle(true);
   }
   // An alternatives op answered (it saved the document itself). `md` is the stored text, which alts.js worked out from the
@@ -509,6 +499,7 @@
         if (!mine) { st.serverTitle = cur.title; setTitle(cur.title); }
         if (!want) want = { md: md, version: null };
         resolved(); pump();
+        leaseReady();
       });
     });
   }
@@ -516,7 +507,10 @@
     resolveWith(function () {
       return fetchDoc().then(function (cur) {
         adopt(cur); resolved();
-        return takeLease(false).then(function (held) { if (held === false) lockUI(); });
+        return takeLease(false).then(function (held) {
+          if (held === false) { lockUI(); return; }
+          leaseReady();
+        });
       });
     });
   }
@@ -539,7 +533,7 @@
   }
 
   // ---- the tab lease ---------------------------------------------------------------------------
-  var leaseTimer = 0;
+  var leaseTimer = 0, renewed = false, draftOffered = false;
   // js/lock.js (the locked page) is fetched when the page locks.
   function lockUI() {
     // Text typed before the lease answer arrived is never stranded behind a lock: the save
@@ -563,7 +557,8 @@
       if (needs() || inflight) { want = want || { md: localMd(), version: null }; pump(); } else lockUI();
     });
   }
-  function startRenewal() { clearInterval(leaseTimer); leaseTimer = setInterval(renew, 10000); }
+  function startRenewal() { renewed = true; clearInterval(leaseTimer); leaseTimer = setInterval(renew, 10000); }
+  function leaseReady() { if (!renewed) startRenewal(); if (!draftOffered) offerDraft(); }
 
   // ---- editor change, counts ---------------------------------------------------------------------
   function onChange(md, info) {
@@ -665,6 +660,7 @@
   }
   doc.addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); flushAll(); }
+    else if (doc.querySelector("dialog[open], :popover-open")) return;
     else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "PageUp" || e.key === "PageDown")) chapter(e, e.key === "PageUp" ? "prev" : "next");
     else if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key === "ArrowUp") chapter(e, "prev");
     else if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key === "ArrowDown") chapter(e, "next");
@@ -754,15 +750,12 @@
       return takeLease(false);
     }).then(function (held) {
       if (held === false) { lockUI(); return; }
-      startRenewal();
-      offerDraft();
+      leaseReady();
     });
   }
 
-  // Runs once the lease is taken, which is a round trip after the page loads. Typing in that time has already moved an earlier
-  // session's draft aside and begun this session's own (writeDraft sets heldMoved), and that one is not an earlier session's:
-  // holding it too would offer, on the next visit, text that is saved (or was split off) as if it were lost.
   function offerDraft() {
+    draftOffered = true;
     if (!heldMoved) { heldMoved = true; holdOnLoad(); }
     showHeld();
   }

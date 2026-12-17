@@ -376,6 +376,7 @@
   }
   input.addEventListener("input", function () { askEntries(input.value.trim().toLowerCase()); render(); });
   input.addEventListener("keydown", function (e) {
+    if (e.isComposing || e.keyCode === 229) return;
     var n = shown.length;
     if (e.key === "ArrowDown") { e.preventDefault(); if (n) select((active + 1) % n); }
     else if (e.key === "ArrowUp") { e.preventDefault(); if (n) select((active - 1 + n) % n); }

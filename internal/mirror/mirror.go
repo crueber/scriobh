@@ -829,12 +829,11 @@ func (m *Mirror) apply(id string, st *diskState, dir string, files map[string][]
 			continue
 		}
 		if err := writeFileAtomic(m.fs, m.tmpDir, full, data); err != nil {
-			// Keep what is known to be right for the files not reached yet.
+			// Keep what is known to be right for the files not reached yet (including
+			// attachments and stale entries we have not removed yet).
 			for n, v := range st.Files {
 				if _, done := next.Files[n]; !done {
-					if _, want := files[n]; want {
-						next.Files[n] = v
-					}
+					next.Files[n] = v
 				}
 			}
 			delete(next.Files, name)
@@ -901,11 +900,21 @@ func (m *Mirror) apply(id string, st *diskState, dir string, files map[string][]
 				stale = append(stale, n)
 			}
 		}
+		if isCanonID(id) {
+			if _, ok := want["compendium.json"]; !ok && !recorded["compendium.json"] && m.exists(filepath.Join(base, "compendium.json")) {
+				stale = append(stale, "compendium.json")
+			}
+		}
 	}
 	sort.Strings(stale)
-	for _, n := range stale {
+	for i, n := range stale {
 		full := filepath.Join(base, filepath.FromSlash(n))
 		if err := m.fs.Remove(full); err != nil && !os.IsNotExist(err) {
+			for _, rem := range stale[i:] {
+				if v, ok := st.Files[rem]; ok {
+					next.Files[rem] = v
+				}
+			}
 			return next, changed, fmt.Errorf("removing %s: %s", n, cause(err))
 		}
 		changed = append(changed, n)
@@ -976,7 +985,7 @@ func staleRoots(id string, carry bool) []string {
 	if carry {
 		return []string{"manuscript", "notes", researchDir, stashDir, attachmentsDir, coverDir, strings.TrimSuffix(projectResearch, "/")}
 	}
-	return []string{"manuscript", "notes", researchDir, stashDir, attachmentsDir, coverDir, "canon"}
+	return []string{"manuscript", "notes", researchDir, stashDir, attachmentsDir, coverDir, "canon", "compendium"}
 }
 
 // pruneEmpty removes dir and its parents up to base while they are empty.

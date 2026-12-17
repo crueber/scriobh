@@ -1,10 +1,4 @@
-/* Scríobh: the page a share link opens, for a person with no account. It reads the link from the address, asks /s/{token}/api for
-   the contents and each chapter as it is reached, and for a comment link takes a name and comments or suggests on a selection.
-   No cookie is read or written and nothing goes anywhere but this address: the passphrase's proof (a header, since a navigated
-   page cannot send one) and the name are kept in this tab's session storage. Chapter text arrives as a fragment from the
-   server's whitelist renderer and is the only markup inserted; everything a person wrote is set as text. Strings come from the
-   page (data-msg). Requests send no cookie, except on a desktop instance (data-desktop), whose window port answers only a
-   request with the launch cookie; the server ignores every cookie on /s/ either way. */
+/* Scríobh: the share page for a reader without an account. */
 (function () {
   "use strict";
   var doc = document, win = window, root = doc.getElementById("sh");
@@ -285,7 +279,7 @@
   }
   doc.addEventListener("selectionchange", function () { win.clearTimeout(st); st = win.setTimeout(popUpdate, 120); });
   $("#sh-pop").addEventListener("mousedown", function (e) { e.preventDefault(); });
-  $("#sh-pop").addEventListener("click", function (e) { if (popCap && e.target.id) (e.target.id === "sh-pop-s" ? suggest : compose)(popCap); });
+  $("#sh-pop").addEventListener("click", function (e) { var btn = e.target.closest("button"); if (!btn) return; if (popCap) (btn.id === "sh-pop-s" ? suggest : compose)(popCap); });
 
   // a keyboard can place a cursor in the text and select from it, as the reading view does
   var GRAN = { ArrowLeft: ["backward", "character", "word"], ArrowRight: ["forward", "character", "word"], ArrowUp: ["backward", "line", "line"], ArrowDown: ["forward", "line", "line"] };

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"unicode/utf16"
 
@@ -494,5 +495,64 @@ func TestSplitRightAfterASourceBlock(t *testing.T) {
 				t.Errorf("%q at %d: err %v, want ok=%v", text, off, err, ok)
 			}
 		}
+	}
+}
+
+func TestStaleRevisionDoesNotAcquireLeaseAndConcurrentSavesRaceSafely(t *testing.T) {
+	f := newFx(t)
+	d := f.doc(f.ownA, f.pidA, docs.CreateIn{Title: "One", Content: "First paragraph.\n\nSecond paragraph.\n"})
+	body2 := "Updated first paragraph.\n\nSecond paragraph.\n"
+	if _, err := f.call(f.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: 1, Content: &body2}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stale callers on doc.update, doc.split, and alternative.create must fail with revision
+	// conflict and must NOT acquire the lease for tabB.
+	staleBody := "Stale write."
+	if _, err := f.call(f.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: 1, TabID: "tabB", Content: &staleBody}); ops.AsError(err).Data["reason"] != "revision" {
+		t.Fatalf("stale update: %v", err)
+	}
+	if _, err := f.call(f.ownA, "doc.split", docs.SplitIn{ID: d.ID, BaseRevision: 1, TabID: "tabB", Offset: 26, Title: "Tail"}); ops.AsError(err).Data["reason"] != "revision" {
+		t.Fatalf("stale split: %v", err)
+	}
+	if _, err := f.call(f.ownA, "alternative.create", docs.AltCreateIn{ID: d.ID, BaseRevision: 1, TabID: "tabB", Scope: "word", Quote: "Updated", Variants: []string{"Changed"}}); ops.AsError(err).Data["reason"] != "revision" {
+		t.Fatalf("stale alt create: %v", err)
+	}
+
+	// tabA can acquire and write without a lease conflict because tabB never acquired on failure.
+	body3 := "Tab A write.\n\nSecond paragraph.\n"
+	if _, err := f.call(f.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: 2, TabID: "tabA", Content: &body3}); err != nil {
+		t.Fatalf("tabA should not be blocked by stale tabB calls: %v", err)
+	}
+	// When tabA actively holds the lease, a stale-revision save from tabB still reports the lease conflict.
+	if _, err := f.call(f.ownA, "doc.update", docs.UpdateIn{ID: d.ID, BaseRevision: 1, TabID: "tabB", Content: &staleBody}); ops.AsError(err).Data["reason"] != "lease" {
+		t.Fatalf("stale update while another tab holds lease: %v", err)
+	}
+
+	// Concurrent updates with distinct tab IDs: at most one succeeds.
+	d2 := f.doc(f.ownA, f.pidA, docs.CreateIn{Title: "Race", Content: "Start."})
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	for _, tc := range []struct{ tab, text string }{{"tabX", "X text"}, {"tabY", "Y text"}} {
+		wg.Add(1)
+		go func(tab, text string) {
+			defer wg.Done()
+			<-start
+			_, err := f.call(f.ownA, "doc.update", docs.UpdateIn{ID: d2.ID, BaseRevision: 1, TabID: tab, Content: &text})
+			errs <- err
+		}(tc.tab, tc.text)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	okCount := 0
+	for err := range errs {
+		if err == nil {
+			okCount++
+		}
+	}
+	if okCount != 1 {
+		t.Fatalf("concurrent saves with distinct tabs: %d succeeded, want 1", okCount)
 	}
 }

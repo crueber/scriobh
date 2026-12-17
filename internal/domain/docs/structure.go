@@ -153,16 +153,8 @@ func replaceBody(c *ops.Ctx, tx *sql.Tx, l *leases, docID, tabID string, base in
 		if deleted.Valid {
 			return out, ops.Conflict("This document is in the trash. Restore it before restoring a version.")
 		}
-		if tabID != "" {
-			if l.heldByOther(docID, tabID) {
-				return out, ops.ConflictWith("This document is open for writing in another tab.", map[string]any{"reason": "lease", "current_revision": rev})
-			}
-			if !c.DryRun() { // a preview must not take the lease
-				l.acquire(docID, tabID, false)
-			}
-		}
-		if base != rev {
-			return out, ops.ConflictWith("This document changed since you opened it.", map[string]any{"reason": "revision", "current_revision": rev})
+		if err := l.guardRevAndAcquire(c, docID, tabID, base, rev); err != nil {
+			return out, err
 		}
 		restored, note, from, err := load()
 		if err != nil {

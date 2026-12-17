@@ -186,7 +186,7 @@
   // unsaved text. They carry the person's id now. The old keys are not deleted: they may hold text the server never had, so the
   // chapter's own page takes over what is kept for it (doc.js), and sign-out asks about them like any other draft.
   function draftKeys() {
-    try { return Object.keys(localStorage).filter(function (k) { return /^scriobh:(draft|held|scratch|research|read|fields):/.test(k); }); } catch (e) { return []; }
+    try { return Object.keys(localStorage).filter(function (k) { return /^scriobh:(draft|held|scratch|research|read|fields|lkdraft):/.test(k); }); } catch (e) { return []; }
   }
   // A scratchpad or research note keeps its unsaved text under scriobh:{scratch|research}:{person}:{p|c}:{id}[:{note}]:
   // the text it holds is compared with what the server has, as a chapter's is.
@@ -196,37 +196,39 @@
   }
   // How many chapters have a draft that differs from the saved text; and whether any could not be checked.
   function checkDrafts() {
-    var bad = 0, unknown = false, locked = 0;
+    var bad = 0, unknown = 0, locked = 0;
     return Promise.all(draftKeys().map(function (k) {
       var v = null;
       try { v = JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { /* unreadable: ignore */ }
       if (/^scriobh:fields:/.test(k)) { if (v && v.f && v.f.length) bad++; return null; } // changes to a field of a form: there is nothing to compare them with
+      if (/^scriobh:lkdraft:/.test(k)) { if (v && (typeof v !== "object" || Object.keys(v).length)) bad++; return null; }
       if (/^scriobh:(scratch|research):/.test(k)) {
         var u = padUrl(k), a = v && v.v;
         if (!u || !a) return null;
         return fetch(u, { credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) {
           if (r.status === 404) { bad++; return; }
-          if (!r.ok) { unknown = true; return; }
+          if (!r.ok) { unknown++; return; }
           return r.json().then(function (j) {
             var it = j.item || {};
             if (["content", "body", "title"].some(function (f) { return typeof a[f] === "string" && a[f] !== it[f]; })) bad++;
           });
-        }, function () { unknown = true; });
+        }, function () { unknown++; });
       }
       var list = (Array.isArray(v) ? v : v ? [v] : []).filter(function (x) { return x && typeof x.md === "string"; });
       if (!list.length) return null;
       return fetch("/api/v1/docs/" + encodeURIComponent(k.split(":").pop()), { credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) {
         if (r.status === 404) { bad++; return; }
         if (r.status === 403) { locked++; return; } // a project with a passphrase this session has not unlocked: it cannot be compared, and it is not left behind unasked
-        if (!r.ok) { unknown = true; return; }
+        if (!r.ok) { unknown++; return; }
         return r.json().then(function (j) {
           if (list.some(function (x) { return x.md !== j.item.content || (typeof x.title === "string" && x.title !== j.item.title); })) bad++;
         });
-      }, function () { unknown = true; });
+      }, function () { unknown++; });
     })).then(function () { return { bad: bad, unknown: unknown, locked: locked }; });
   }
   function purge() {
     draftKeys().forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
+    try { Object.keys(localStorage).filter(function (k) { return /^scriobh:(piles|collapsed|lkdraft):/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* ignore */ }
     try { Object.keys(sessionStorage).filter(function (k) { return /^scriobh:lk:/.test(k); }).forEach(function (k) { sessionStorage.removeItem(k); }); } catch (e) { /* ignore */ } // the Canon tab's place in this tab
     try { localStorage.removeItem("scriobh:purge"); } catch (e) { /* ignore */ }
   }
@@ -255,7 +257,9 @@
     }
     checkDrafts().then(function (d) {
       var locked = function () { if (d.locked) ask(word("mLocked"), d.locked, go); else go(); };
-      if (d.bad) ask(word("mUnsaved"), d.bad, locked); else locked();
+      if (d.bad) ask(word("mUnsaved"), d.bad, locked);
+      else if (d.unknown > 0) ask("Some local drafts could not be checked against the server. Sign out and discard the text this browser holds?", d.unknown, locked);
+      else locked();
     });
   }
   doc.addEventListener("submit", function (e) {

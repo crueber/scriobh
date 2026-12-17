@@ -110,22 +110,25 @@ func (s *Server) whoami(w http.ResponseWriter, r *http.Request) {
 		Version    string `json:"version"`
 	}{Via: p.Via, Agent: p.IsAgent, Scope: p.Scope, CanonID: p.CanonID, SchemaHash: s.schema.Hash, Version: s.Cfg.Version}
 	out.User.ID, out.User.Email, out.User.Name, out.User.Role = p.UserID, p.Email, p.Name, p.Role
+	ctx := ops.WithPrincipal(r.Context(), p)
+	projectOK := false
 	if p.ProjectID != "" {
 		pr := project{ID: p.ProjectID}
 		// The title and slug only while the key's owner can still open the project:
 		// a person removed from it keeps a key pinned to it.
-		if _, ok := s.Reg.Env().ProjectRole(r.Context(), p.UserID, p.ProjectID); ok {
-			_ = s.DB.Read().QueryRowContext(r.Context(), `SELECT title, slug FROM projects WHERE id = ? AND deleted_at IS NULL`, p.ProjectID).Scan(&pr.Title, &pr.Slug)
+		if _, ok := s.Reg.Env().ProjectRole(ctx, p.UserID, p.ProjectID); ok {
+			projectOK = true
+			_ = s.DB.Read().QueryRowContext(ctx, `SELECT title, slug FROM projects WHERE id = ? AND deleted_at IS NULL`, p.ProjectID).Scan(&pr.Title, &pr.Slug)
 		}
 		out.Project = &pr
 	}
 	cid := p.CanonID
-	if cid == "" && p.ProjectID != "" && s.Reg.Env().ProjectPrimary != nil {
-		cid = s.Reg.Env().ProjectPrimary(r.Context(), p.ProjectID)
+	if cid == "" && projectOK && s.Reg.Env().ProjectPrimary != nil {
+		cid = s.Reg.Env().ProjectPrimary(ctx, p.ProjectID)
 	}
-	if _, member := s.Reg.Env().CanonRole(r.Context(), p.UserID, cid); cid != "" && member {
+	if _, member := s.Reg.Env().CanonRole(ctx, p.UserID, cid); cid != "" && member {
 		cm := canon{ID: cid}
-		if err := s.DB.Read().QueryRowContext(r.Context(), `SELECT name FROM canons WHERE id = ? AND deleted_at IS NULL`, cid).Scan(&cm.Name); err == nil {
+		if err := s.DB.Read().QueryRowContext(ctx, `SELECT name FROM canons WHERE id = ? AND deleted_at IS NULL`, cid).Scan(&cm.Name); err == nil {
 			out.Canon = &cm
 		}
 	}

@@ -281,7 +281,7 @@ func (v *outlineView) filterLabel(label string) {
 }
 
 // outlineFor loads the outline of a project the caller can open.
-func (s *Server) outlineFor(r *http.Request, projectID string) (outlineView, error) {
+func (s *Server) outlineFor(r *http.Request, projectID, sortBy string) (outlineView, error) {
 	p := s.principal(r)
 	po, err := s.Reg.Call(r.Context(), p, "project.get", projects.GetIn{ID: projectID})
 	if err != nil {
@@ -291,11 +291,10 @@ func (s *Server) outlineFor(r *http.Request, projectID string) (outlineView, err
 	if proj.Trashed {
 		return outlineView{}, ops.NotFound("project")
 	}
-	sort := r.URL.Query().Get("sort")
-	if sort != "timeline" && sort != "pov" {
-		sort = ""
+	if sortBy != "timeline" && sortBy != "pov" {
+		sortBy = ""
 	}
-	oo, err := s.Reg.Call(r.Context(), p, "outline.get", docs.OutlineIn{ProjectID: projectID, Sort: sort})
+	oo, err := s.Reg.Call(r.Context(), p, "outline.get", docs.OutlineIn{ProjectID: projectID, Sort: sortBy})
 	if err != nil {
 		return outlineView{}, err
 	}
@@ -305,7 +304,7 @@ func (s *Server) outlineFor(r *http.Request, projectID string) (outlineView, err
 
 // outlineListFor is outlineFor for the list's own page and fragment, which a label can filter.
 func (s *Server) outlineListFor(r *http.Request, projectID string) (outlineView, error) {
-	v, err := s.outlineFor(r, projectID)
+	v, err := s.outlineFor(r, projectID, r.URL.Query().Get("sort"))
 	if err == nil {
 		v.filterLabel(r.URL.Query().Get("label"))
 	}

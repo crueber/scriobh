@@ -106,6 +106,7 @@ type writeData struct {
 	Project   projects.Project
 	Slug      string
 	CanEdit   bool
+	CanReview bool
 	Doc       *docs.Doc
 	Tree      treeView
 	Jump      []jumpItem
@@ -302,7 +303,8 @@ func (s *Server) writePage(w http.ResponseWriter, r *http.Request, docID string)
 	}
 	pv := s.userPrefs(r)
 	d := writeData{Focus: focus, Project: proj, Slug: proj.Slug, ProjectID: pid, Prefs: s.withTypography(r.Context(), p.UserID, pid, pv, editorPrefsFrom(pv)), Count: len(list.Order),
-		CanEdit: proj.Role == ops.ProjectOwner || proj.Role == ops.ProjectEditor}
+		CanEdit:   proj.Role == ops.ProjectOwner || proj.Role == ops.ProjectEditor,
+		CanReview: proj.Role == ops.ProjectOwner || proj.Role == ops.ProjectEditor || proj.Role == ops.ProjectReviewer}
 	d.AI = s.aiStateOf(r.Context(), p, pid)
 	if docID != "" {
 		// "Scenes like this one" is offered where the project's index is running; it asks nothing of any endpoint.

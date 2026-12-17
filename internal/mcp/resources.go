@@ -23,8 +23,9 @@ import (
 //	scriobh://canon/{id}/entity/{entityId} one entity with its relations
 
 const (
-	uriProject = "scriobh://project/"
-	uriCanon   = "scriobh://canon/"
+	uriProject     = "scriobh://project/"
+	uriCanon       = "scriobh://canon/"
+	uriCanonLegacy = "scriobh://compendium/"
 	// listCap bounds how many projects and Canons resources/list names.
 	listCap = 100
 	// entityCap bounds the entities an entities resource lists.
@@ -222,6 +223,8 @@ func (s *Server) readResource(ctx context.Context, in Input, uri string) (string
 		kind, rest = "project", uri[len(uriProject):]
 	case strings.HasPrefix(uri, uriCanon):
 		kind, rest = "canon", uri[len(uriCanon):]
+	case strings.HasPrefix(uri, uriCanonLegacy):
+		kind, rest = "canon", uri[len(uriCanonLegacy):]
 	default:
 		return "", http.StatusNotFound
 	}

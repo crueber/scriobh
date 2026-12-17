@@ -108,7 +108,7 @@ type boardView struct {
 var statusOrder3 = []statusOpt{{"idea", "Idea"}, {"outline", "Outline"}, {"draft", "Draft"}, {"revise", "Revise"}, {"done", "Done"}}
 
 func (s *Server) cardsFor(r *http.Request, projectID string) (cardsView, error) {
-	ov, err := s.outlineFor(r, projectID)
+	ov, err := s.outlineFor(r, projectID, "")
 	if err != nil {
 		return cardsView{}, err
 	}
@@ -252,7 +252,7 @@ func buildCards(ov outlineView, filter, label string) cardsView {
 }
 
 func (s *Server) boardFor(r *http.Request, projectID string) (boardView, error) {
-	ov, err := s.outlineFor(r, projectID)
+	ov, err := s.outlineFor(r, projectID, "")
 	if err != nil {
 		return boardView{}, err
 	}
@@ -695,9 +695,22 @@ func (s *Server) readPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.Unit == nil { // a scene inside a chapter: the chapter's page, at the scene
-		out, _ := s.Reg.Call(r.Context(), s.principal(r), "doc.list", docs.ListIn{ProjectID: pid})
-		units, _ := readUnits(out.(docs.ListOut).Items, out.(docs.ListOut).Order)
-		http.Redirect(w, r, "/p/"+d.Slug+"/read/"+units[idx].ID+"#d-"+r.PathValue("docid"), http.StatusSeeOther)
+		out, err := s.Reg.Call(r.Context(), s.principal(r), "doc.list", docs.ListIn{ProjectID: pid})
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		list := out.(docs.ListOut)
+		units, byMember := readUnits(list.Items, list.Order)
+		docID := r.PathValue("docid")
+		if i, ok := byMember[docID]; ok && i >= 0 && i < len(units) {
+			idx = i
+		}
+		if idx < 0 || idx >= len(units) {
+			s.fail(w, r, ops.NotFound("document"))
+			return
+		}
+		http.Redirect(w, r, "/p/"+d.Slug+"/read/"+units[idx].ID+"#d-"+docID, http.StatusSeeOther)
 		return
 	}
 	s.Log.Debug("reading page", "page", idx+1, "build", time.Since(start))

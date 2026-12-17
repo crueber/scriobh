@@ -1,7 +1,4 @@
 /* Edit mode: the margin of every mark (I6, part B). */
-/* Kinds are told apart by form, never by colour: a thin line under a name, dots under another wording, a wash behind a comment, struck and double-underlined words for a
-   suggestion, quiet ink for greyed-out words, a line above a check, a bar at the left for a change. Moss only marks the note that is open. Keys (a letter and a number) are
-   drawn from data-key and take no width. Notes sit under their paragraph, and beside the line from 1280 px (script: .em-beside). Everything is under .mode-edit. */
 .mode-edit .paper { position: relative; }
 .mode-edit .em-key { position: relative; }
 .mode-edit .em-key::after, .mode-edit .em-bar::after { content: attr(data-key); position: absolute; left: 0; bottom: calc(100% + 1px); font: 600 10px/1 var(--font-ui); letter-spacing: .02em; color: var(--fg-2); text-indent: 0; text-decoration: none; white-space: nowrap; }
@@ -30,7 +27,7 @@
 .mode-edit .showm .scriobh-ghost { color: var(--muted); }
 .mode-edit .showm s { color: var(--fg-2); }
 .mode-edit .showm u { text-decoration: underline double; text-underline-offset: 3px; }
-/* a kind that is off: its notes and its marks go, the words stay where they are */
+/* hidden kinds: notes and marks go, words stay */
 .mode-edit .paper.em-hide-E .mention, .mode-edit .paper.em-hide-W .scriobh-alt, .mode-edit .paper.em-hide-L .em-lab, .mode-edit .paper.em-hide-S .em-sd { text-decoration: none; }
 .mode-edit .paper.em-hide-C .cm-mark, .mode-edit .paper.em-hide-C [data-k="C"] { background: none; border-block-end-color: transparent; box-shadow: none; }
 .mode-edit .paper.em-hide-G .scriobh-ghost { color: inherit; }
@@ -38,7 +35,7 @@
 .mode-edit .paper.em-hide-E .em-key[data-k="E"], .mode-edit .paper.em-hide-W .em-key[data-k="W"], .mode-edit .paper.em-hide-C .em-key[data-k="C"], .mode-edit .paper.em-hide-S .em-key[data-k="S"], .mode-edit .paper.em-hide-L .em-key[data-k="L"] { display: none; }
 .mode-edit .paper.em-hide-E .mn[data-k="E"], .mode-edit .paper.em-hide-W .mn[data-k="W"], .mode-edit .paper.em-hide-C .mn[data-k="C"], .mode-edit .paper.em-hide-S .mn[data-k="S"], .mode-edit .paper.em-hide-G .mn[data-k="G"],
 .mode-edit .paper.em-hide-L .mn[data-k="L"], .mode-edit .paper.em-hide-V .mn[data-k="V"], .mode-edit .paper.em-hide-D .mn[data-k="D"] { display: none; }
-/* a note: one line (the key, its kind, what it says, a chevron); open, a card with the same buttons Write has */
+/* a note */
 .mode-edit .mn { display: block; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 1px solid var(--muted); font: 13px/1.45 var(--font-ui); letter-spacing: 0; text-indent: 0; color: var(--fg); user-select: none; }
 .mode-edit .mn > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto auto minmax(0, 1fr) 12px; column-gap: 8px; align-items: center; min-height: 34px; padding: 6px 0; }
 .mode-edit .mn > summary::-webkit-details-marker { display: none; }
@@ -61,7 +58,7 @@
 .mode-edit .mn .na button, .mode-edit .mn .na a, .mode-edit .mn .wl button { padding: 0; border: 0; border-bottom: 1px solid var(--muted); background: none; color: var(--fg-2); font: inherit; cursor: pointer; }
 .mode-edit .mn .na .go { color: var(--accent); border-bottom-color: var(--accent); }
 .mode-edit .mn .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-/* the card at the top of the margin: Show in the margin, and (while a version or an edition is read) the head card */
+/* top margin card */
 .mode-edit .em-top { margin: 0 0 24px; }
 .mode-edit .showm, .mode-edit .mhead { padding: 12px 14px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 3px; font: 13px/1.45 var(--font-ui); letter-spacing: 0; text-indent: 0; color: var(--fg); }
 .mode-edit .showm > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 28px; }
@@ -90,7 +87,7 @@
 .mode-edit .mhead .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .mode-edit .mhead .btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
 .mode-edit .mhead .q { color: var(--fg-2); font-size: 12px; }
-/* beside the line: from 1280 px, when the script says there is room right of the column */
+/* beside the line from 1280 px */
 .mode-edit .paper.em-beside .em-top { position: absolute; margin: 0; }
 .mode-edit .paper.em-beside .mn { position: absolute; margin: 0; padding: 0; border: 0; --dy: 0px; }
 .mode-edit .paper.em-beside .mn[open] { padding: 0 14px; border: 1px solid var(--accent); }
@@ -99,21 +96,21 @@
 .mode-edit .paper.em-beside .mn::after { right: 100%; top: 17px; border-top: 1px solid var(--muted); }
 .mode-edit .paper.em-beside .mn[open]::before, .mode-edit .paper.em-beside .mn[open]::after { margin-right: -1px; border-color: var(--accent); }
 .mode-edit .paper.em-beside .mn[open]::after { width: 33px; }
-@media (max-width: 760px) { .mode-edit .showm label { min-height: 40px; } }
+.mode-edit .cmp-page .em-bar::before { left: -22px; }
+@media (max-width: 760px) { .mode-edit .showm label { min-height: 40px; } .mode-edit .em-bar::before, .mode-edit .cmp-page .em-bar::before { left: -12px; } .mode-edit .em-bar::after { left: -14px; top: -13px; } }
 .mode-edit .em-enter { display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 2px 0; font: 12px/1.4 var(--font-ui); }
 .mode-edit .em-top.em-cmpon > :not(.em-cmphead) { display: none; }
 .mode-edit .mhead select { margin-top: 8px; max-width: 100%; }
-.mode-edit .cmp-page .em-bar::before { left: -22px; }
 .mode-edit .cmp-page .mn p { margin: 6px 0 0; white-space: normal; position: static; }
 .mode-edit .em-enter .link, .mode-edit .mhead .link { padding: 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--fg-2); font: inherit; cursor: pointer; }
 .mode-edit .em-enter .link:hover, .mode-edit .mhead .link:hover { color: var(--fg); border-bottom-color: var(--accent); }
 .mode-edit:has(.notice-bar) .mn > summary { scroll-margin-bottom: 8rem; } /* a note opened by the keyboard lands clear of a notice, as a control does (write.css) */
 @media (max-width: 760px), (pointer: coarse) { .mode-edit .showm > summary { min-height: 44px; } .mode-edit .em-enter .link, .mode-edit .mhead .link { min-height: 44px; border-bottom: 0; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; } }
-/* under 1280 px nothing is in the text's flow: the notes are closed to the eye, the open one is an overlay placed by script, and the head card is a control at the foot of the window */
+/* under 1280 px: notes as overlays, head card at foot */
 .mode-edit .paper:not(.em-beside) .scriobh-prose .mn { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
 .mode-edit .paper:not(.em-beside) .scriobh-prose .mn[open] { position: fixed; z-index: 13; left: -9999px; top: 0; width: auto; height: auto; max-height: 50vh; overflow: auto; clip-path: none; padding: 0 14px; border: 1px solid var(--accent); }
-.mode-edit .paper:not(.em-beside) .em-top { position: fixed; z-index: 12; right: 8px; bottom: calc(var(--safe-b, 0px) + 8px); width: max-content; max-width: calc(100vw - 16px); max-height: 60vh; margin: 0; overflow: auto; }
+.mode-edit .paper:not(.em-beside) .em-top { position: fixed; z-index: 12; right: 8px; bottom: calc(var(--safe-b, 0px) + 8px); width: max-content; max-width: calc(100vw - 16px); max-height: 60vh; margin: 0; overflow: auto; box-sizing: border-box; }
 .mode-edit .paper:not(.em-beside) .em-top:is(.em-cmpon, :has(.showm[open])) { width: min(340px, calc(100vw - 16px)); }
 .mode-edit .paper:not(.em-beside) .em-top:not(.em-cmpon, :has(.showm[open])) > :not(.showm) { display: none; }
-@media (max-width: 760px) { .mode-edit .paper:not(.em-beside) .em-top { bottom: calc(var(--fmt-h) + var(--safe-b, 0px) + 8px); } html.kb .mode-edit .paper:not(.em-beside) .em-top { bottom: calc(var(--kb, 0px) + var(--fmt-h) + 8px); } }
-@media (max-width: 1279px) { html:has(.mode-edit) { scroll-padding-bottom: calc(var(--safe-b, 0px) + 140px); } } /* a focused link lands clear of the head card at the window's foot and the bar */
+@media (max-width: 1023px) { .mode-edit .paper:not(.em-beside) .em-top { bottom: calc(var(--fmt-h) + var(--safe-b, 0px) + 8px); } html.kb .mode-edit .paper:not(.em-beside) .em-top { bottom: calc(var(--kb, 0px) + var(--fmt-h) + 8px); } }
+@media (max-width: 1279px) { html:has(.mode-edit) { scroll-padding-bottom: calc(var(--safe-b, 0px) + 140px); } }

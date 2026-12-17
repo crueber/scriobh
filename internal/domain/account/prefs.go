@@ -187,6 +187,9 @@ func (in *SetPrefsIn) Validate() error {
 	if len(in.Items) == 0 {
 		return ops.Invalid("items", "Send at least one preference.")
 	}
+	if len(in.Items) > 50 {
+		return ops.Invalid("items", "Too many preferences in one request.")
+	}
 	keys := make([]string, 0, len(in.Items))
 	for k := range in.Items {
 		keys = append(keys, k)
@@ -229,12 +232,34 @@ func prefsSet(c *ops.Ctx, in SetPrefsIn) (PrefsOut, error) {
 			}
 		}
 	}
+	if c.Env != nil && c.Env.ProjectRole != nil {
+		keys := make([]string, 0, len(in.Items))
+		for k := range in.Items {
+			if strings.HasPrefix(k, ModePrefix) {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if role, ok := c.Env.ProjectRole(c, c.P.UserID, strings.TrimPrefix(k, ModePrefix)); !ok || role == "" {
+				return PrefsOut{}, ops.Invalid(k, "Unknown preference.")
+			}
+		}
+	}
+	const maxModePrefs = 200
 	err := c.DB().WithTx(c, func(tx *sql.Tx) error {
 		for k, v := range in.Items {
 			if _, err := tx.Exec(`INSERT INTO user_prefs(user_id, key, value) VALUES (?,?,?)
 				ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value`, c.P.UserID, k, v); err != nil {
 				return err
 			}
+		}
+		var modeCount int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM user_prefs WHERE user_id = ? AND key LIKE 'view.mode.%'`, c.P.UserID).Scan(&modeCount); err != nil {
+			return err
+		}
+		if modeCount > maxModePrefs {
+			return ops.Invalid("items", "Too many book view preferences.")
 		}
 		return nil
 	})

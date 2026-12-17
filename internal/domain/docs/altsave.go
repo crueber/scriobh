@@ -56,18 +56,7 @@ func (h head) guard(c *ops.Ctx, l *leases, id, tabID string, base int) error {
 	if h.Deleted {
 		return ops.Conflict("This document is in the trash. Restore it before editing.")
 	}
-	if tabID != "" {
-		if l.heldByOther(id, tabID) {
-			return ops.ConflictWith("This document is open for writing in another tab.", map[string]any{"reason": "lease", "current_revision": h.Revision})
-		}
-		if !c.DryRun() { // a preview must not take the lease
-			l.acquire(id, tabID, false)
-		}
-	}
-	if base != h.Revision {
-		return ops.ConflictWith("This document changed since you opened it.", map[string]any{"reason": "revision", "current_revision": h.Revision})
-	}
-	return nil
+	return l.guardRevAndAcquire(c, id, tabID, base, h.Revision)
 }
 
 // commitOpts say how a content write is recorded.
