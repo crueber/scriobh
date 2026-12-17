@@ -258,7 +258,7 @@
     checkDrafts().then(function (d) {
       var locked = function () { if (d.locked) ask(word("mLocked"), d.locked, go); else go(); };
       if (d.bad) ask(word("mUnsaved"), d.bad, locked);
-      else if (d.unknown > 0) ask("Some local drafts could not be checked against the server. Sign out and discard the text this browser holds?", d.unknown, locked);
+      else if (d.unknown) ask(word("mUnknown"), d.unknown, locked);
       else locked();
     });
   }

@@ -37,7 +37,7 @@
     <ul class="rows sessions">
       {{range .Sessions}}<li class="r{{if .Current}} cur{{end}}">
         <span class="t">{{.Agent}}{{if .Current}} <span class="tag this-device">This device</span>{{end}}<small>{{.When}}</small></span>
-        <form class="acts" method="post" action="/ui/sessions/{{.ID}}/revoke"{{if .Current}} data-signs-out data-m-unsaved="{{$.T "confirm.signout_unsaved"}}" data-m-locked="{{$.T "confirm.signout_locked"}}" data-m-ok="{{$.T "confirm.signout_ok"}}" data-m-cancel="{{$.T "confirm.cancel"}}"{{end}}><input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><button class="btn quiet sm" type="submit">{{if .Current}}Sign out here{{else}}Sign out{{end}}</button></form>
+        <form class="acts" method="post" action="/ui/sessions/{{.ID}}/revoke"{{if .Current}} data-signs-out data-m-unsaved="{{$.T "confirm.signout_unsaved"}}" data-m-locked="{{$.T "confirm.signout_locked"}}" data-m-unknown="{{$.T "confirm.signout_unknown"}}" data-m-ok="{{$.T "confirm.signout_ok"}}" data-m-cancel="{{$.T "confirm.cancel"}}"{{end}}><input type="hidden" name="_csrf" value="{{$.Data.CSRF}}"><button class="btn quiet sm" type="submit">{{if .Current}}Sign out here{{else}}Sign out{{end}}</button></form>
       </li>{{end}}
     </ul>
     {{if .Others}}<form class="acts-row" method="post" action="/ui/sessions/revoke-others"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn" type="submit">Sign out the other {{.Others}} {{plural .Others "device" "devices"}}</button></form>{{end}}

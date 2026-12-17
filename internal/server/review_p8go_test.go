@@ -33,7 +33,7 @@ func TestRevP8EverySignOutFormCarriesItsQuestion(t *testing.T) {
 		t.Fatalf("expected the account menu's form and the current session's form on /settings, found %d: %v", len(forms), forms)
 	}
 	for _, f := range forms {
-		for _, attr := range []string{"data-m-unsaved", "data-m-locked", "data-m-ok", "data-m-cancel"} {
+		for _, attr := range []string{"data-m-unsaved", "data-m-locked", "data-m-unknown", "data-m-ok", "data-m-cancel"} {
 			if !strings.Contains(f, attr) {
 				t.Errorf("a sign-out form lacks %s, so the question it asks is empty: %.160s", attr, f)
 			}

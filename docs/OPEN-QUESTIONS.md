@@ -2862,8 +2862,48 @@ Not verified: that the desktop app's window passes `⌘N` and `⌘⇧N` to the p
 
 ## Release notes for v3.0.2
 
-- **Security and privacy hardening:** blocked protocol-relative redirects on the legacy Compendium paths; masked private alternatives and hidden text on guest suggestion conflicts; added `(from a link)` and `(from a Word file)` qualifiers in Edit mode; capped stored view-mode preferences and enforced project membership; routed guest suggestions through the capped guest notification pool with guest author labels; tightened project-pinned API key access, `_whoami` disclosure, and Canon reference removal guards; redacted cross-Canon and owner change IDs from Canon live streams; sanitized suggestion notes; preserved Canon purge confirmation checks on the server form; matched `scriobh_book` cookie security to TLS configuration; and cleared board piles, tree folders, and drawer note drafts across sign-out while warning when unsaved drawer notes exist or the draft check fails.
+Fixes from a review of the 3.0 code. Nothing new to learn.
 
-- **Editor, Edit mode, Braid, Canon, and mirror fixes:** fixed Edit mode drawer search, async compare races and focus handling, stale margin overlay overrides after resize, reviewer suggestion loading, edition comparison visibility for non-editors, narrow-screen card spacing and 390 px clipping, entity names containing `|`, and script retry ordering; ensured early typing before tab negotiation still starts lease renewal and recovers held drafts while ordering lease and revision checks safely; fixed the Canon page's zip export button and trashed-Canon banner; kept Outline `?sort=` from reordering Braid, Corkboard, or Status Board; enforced Canon edit rights, addressed slugs, sequential saves, empty-line keyboard steps, and 64-bit timeline dates in Braid; cleaned orphaned pre-3.0 `compendium/` mirror folders on lost state or partial errors; added legacy `/api/v1/compendiums/{id}/attachments` upload limit and `scriobh://compendium/` MCP alias; and fixed Lab screen optimistic revisions, Palette IME composition, reading redirect bounds, and bar/share edge cases.
+**Privacy and security**
+
+- An old Compendium address that started with `//` could send you to another site. It can't now.
+- A key that works on one book stops reaching that book's Canon, and `whoami` stops naming it, once the key's owner is taken off the book. Such a key also can't change which Canons a book or a Canon uses.
+- People reading one Canon no longer see the id of the other Canon when two are merged or split.
+- When a reader of a share link suggests a change that can't be placed, the message no longer hints at private notes or greyed-out text.
+- Notes on suggestions are cleaned like comments: no hidden or control characters.
+- A reader's suggestions now count toward the same small pile of notices as their comments, and the notice names them.
+- In Edit, a comment or suggestion from a share link or a Word file says so after the name.
+- Signing out also clears card piles, folded folders and unsent Canon notes from the browser. If the server can't be reached to check your unsaved text, you're asked before anything is thrown away. Before, it was thrown away without asking.
+- Deleting a Canon for good checks that the books it detaches are still the ones you were shown.
+- The cookie that remembers your book is marked secure whenever the server runs on https.
+
+**Writing and saving**
+
+- Typing before the page has finished opening still keeps the chapter's lease and still offers a draft left from last time.
+- A save on an out-of-date version never takes the chapter from another tab.
+- The Lab saves against the version you opened, so it notices when someone else changed the chapter.
+- The palette and the bar ignore the Enter that finishes an accented character.
+
+**Edit mode**
+
+- Searching in the drawer works.
+- Comparing versions can't get mixed up when you switch quickly or the network is slow.
+- Notes in the margin land in the right place after the window is resized.
+- Reviewers see open suggestions. Only editors are offered to compare against an edition.
+- A character name with `|` in it is found in the text.
+- Its scripts always load in the right order. The notes fit at 390 px.
+
+**Braid, Canon, Outline and the mirror**
+
+- The braid only lets you move an event if you can edit the Canon it's in. Dates far in the past or future are handled.
+- The Canon page's "Export as a zip" button works again, and a Canon in the trash shows its owner how to restore it.
+- Sorting the outline no longer reorders the braid, the corkboard or the status board.
+- The folder mirror removes a leftover `compendium/` folder from before 3.0, and keeps track of files it couldn't remove.
+- Old `compendium` addresses for uploads and for `scriobh://compendium/` in MCP still work.
 
 Not verified: real phone hardware; that the desktop app's window passes `⌘N` and `⌘⇧N` to the page on each system (they were tested in a browser set up as the desktop app); the app on Windows run by a person; the Linux app on a real desktop or under Wayland.
+
+## Release notes for v3.0.3
+
+- **Edit is remembered for up to 1,000 books**, up from 200 in 3.0.2. Choosing Write for a book forgets it, and a book you leave is forgotten too, so only books you still open in Edit count. Other settings always save, whatever the count.
+- The question at sign-out about text that couldn't be checked is now in the translation file like the others.

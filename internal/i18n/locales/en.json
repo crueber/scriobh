@@ -2882,6 +2882,7 @@
   "desktop.signin_over_p": "It finished, failed or took more than five minutes. Go back to Scríobh and start again there.",
   "confirm.signout_unsaved": "This browser holds unsaved text that was never saved to the server (chapters or notes: {n}). Sign out and discard it?",
   "confirm.signout_locked": "This browser holds text of projects that have a passphrase and are locked (projects: {n}), so it cannot be checked against the saved text. Unlock them to save the text first, or sign out and discard it.",
+  "confirm.signout_unknown": "This browser holds text that could not be checked against the saved text, because the server did not answer (chapters or notes: {n}). Sign out and discard it?",
   "confirm.signout_ok": "Sign out and discard",
   "confirm.cancel": "Stay signed in",
   "desktop.id_browser_p": "The provider's sign-in page is another site, which this application's window does not open. Your web browser opens it instead, and this page shows the result when you have signed in there.",

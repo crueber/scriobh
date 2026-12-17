@@ -101,6 +101,10 @@ const ModePrefix = "view.mode."
 
 var modePref = pref{"write", oneOf("write", "edit")}
 
+// MaxModePrefs is how many books one person can have remembered in Edit. Write is the default and keeps no row, and a
+// book the person has left loses its row, so only books they still belong to and opened in Edit count.
+const MaxModePrefs = 1000
+
 // specOf is the rule for a key: a listed preference, or a book's view mode.
 func specOf(k string) (pref, bool) {
 	if spec, ok := prefSpecs[k]; ok {
@@ -246,20 +250,37 @@ func prefsSet(c *ops.Ctx, in SetPrefsIn) (PrefsOut, error) {
 			}
 		}
 	}
-	const maxModePrefs = 200
+	pruneMode, edits := c.Env != nil && c.Env.ProjectRole != nil, false
 	err := c.DB().WithTx(c, func(tx *sql.Tx) error {
 		for k, v := range in.Items {
+			if strings.HasPrefix(k, ModePrefix) && v == modePref.def {
+				// Write is every book's default: choosing it removes the book's row, so only books opened in Edit keep one.
+				if _, err := tx.Exec(`DELETE FROM user_prefs WHERE user_id = ? AND key = ?`, c.P.UserID, k); err != nil {
+					return err
+				}
+				continue
+			}
+			edits = edits || strings.HasPrefix(k, ModePrefix)
 			if _, err := tx.Exec(`INSERT INTO user_prefs(user_id, key, value) VALUES (?,?,?)
 				ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value`, c.P.UserID, k, v); err != nil {
 				return err
 			}
 		}
-		var modeCount int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM user_prefs WHERE user_id = ? AND key LIKE 'view.mode.%'`, c.P.UserID).Scan(&modeCount); err != nil {
+		if !edits {
+			return nil
+		}
+		if pruneMode { // a book the person has left, or that was purged, keeps no row
+			if _, err := tx.Exec(`DELETE FROM user_prefs WHERE user_id = ? AND key LIKE 'view.mode.%'
+				AND substr(key, 11) NOT IN (SELECT project_id FROM project_members WHERE user_id = ?)`, c.P.UserID, c.P.UserID); err != nil {
+				return err
+			}
+		}
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM user_prefs WHERE user_id = ? AND key LIKE 'view.mode.%'`, c.P.UserID).Scan(&n); err != nil {
 			return err
 		}
-		if modeCount > maxModePrefs {
-			return ops.Invalid("items", "Too many book view preferences.")
+		if n > MaxModePrefs {
+			return ops.Invalid("items", "Edit is remembered for at most "+strconv.Itoa(MaxModePrefs)+" books. Switch a book you no longer use back to Write.")
 		}
 		return nil
 	})

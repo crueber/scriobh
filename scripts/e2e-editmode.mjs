@@ -199,7 +199,7 @@ await kit.test("the choice is the person's and the book's: it survives a reload,
   eq(prefs[`view.mode.${book2.id}`], undefined, "the other book has no mode kept");
   // And back to Write: kept too.
   await press(pg, "write");
-  await waitFor(async () => ((await api(main, "GET", "/api/v1/me/prefs")).json.items || {})[`view.mode.${book.id}`] === "write", "Write kept");
+  await waitFor(async () => ((await api(main, "GET", "/api/v1/me/prefs")).json.items || {})[`view.mode.${book.id}`] === undefined, "Write kept (the default: the book's row is gone)");
   await ctx.close();
 });
 

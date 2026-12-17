@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -337,7 +338,7 @@ func TestPrefsValidationTable(t *testing.T) {
 	seedProj("prj_01J8Z", f.a.UserID)
 	seedProj("prj_02", f.a.UserID)
 	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_01J8Z": "edit", "view.mode.prj_02": "write"}})
-	if got := account.Prefs(f.ctx, f.d, f.a.UserID); got["view.mode.prj_01J8Z"] != "edit" || got["view.mode.prj_02"] != "write" {
+	if got := account.Prefs(f.ctx, f.d, f.a.UserID); got["view.mode.prj_01J8Z"] != "edit" || got["view.mode.prj_02"] != "" { // write is the default and keeps no row
 		t.Errorf("view modes after set: %v", got)
 	}
 	if got := account.Prefs(f.ctx, f.d, f.b.UserID); got["view.mode.prj_01J8Z"] != "" {
@@ -699,11 +700,32 @@ func TestPrefsModeBoundsAndProjectMembership(t *testing.T) {
 		t.Fatalf("nil ProjectRole: %v", err)
 	}
 
-	// 4. Per-user cap of 200 view.mode.* keys is enforced atomically inside the transaction.
-	// Note f.a already has 1 row from nil-ProjectRole test (view.mode.prj_bare01). Seed 198 more -> 199 total.
+	// 4. Write is the default and keeps no row.
+	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_member1": "edit"}})
+	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_member1": "write"}})
+	var rows int
+	if err := f.d.Read().QueryRow(`SELECT COUNT(*) FROM user_prefs WHERE user_id = ? AND key = 'view.mode.prj_member1'`, f.a.UserID).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("write kept a row: %d %v", rows, err)
+	}
+
+	// 5. A book the person no longer belongs to loses its row at the next Edit, and does not count towards the cap.
+	// f.a still has view.mode.prj_bare01 from the bare registry above, with no membership behind it.
+	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_member1": "edit"}})
+	if err := f.d.Read().QueryRow(`SELECT COUNT(*) FROM user_prefs WHERE user_id = ? AND key = 'view.mode.prj_bare01'`, f.a.UserID).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("a left book's row was kept: %d %v", rows, err)
+	}
+
+	// 6. At most MaxModePrefs books in Edit, checked inside the transaction: a call that would pass it changes nothing.
 	if err := f.d.WithTx(f.ctx, func(tx *sql.Tx) error {
-		for i := 0; i < 198; i++ {
-			if _, err := tx.Exec(`INSERT INTO user_prefs(user_id, key, value) VALUES (?,?,?)`, f.a.UserID, account.ModePrefix+formatProjectNum(i), "write"); err != nil {
+		for i := 1; i < account.MaxModePrefs; i++ { // prj_member1 is already one
+			id := fmt.Sprintf("prj_cap%04d", i)
+			if _, err := tx.Exec(`INSERT INTO projects(id, owner_id, title, slug, created_at, updated_at) VALUES (?,?,?,?,?,?)`, id, f.a.UserID, id, id, now, now); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT INTO project_members(project_id, user_id, role, created_at) VALUES (?,?,?,?)`, id, f.a.UserID, ops.ProjectOwner, now); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT INTO user_prefs(user_id, key, value) VALUES (?,?,'edit')`, f.a.UserID, account.ModePrefix+id); err != nil {
 				return err
 			}
 		}
@@ -711,23 +733,20 @@ func TestPrefsModeBoundsAndProjectMembership(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	seedProj("prj_cap200", f.a.UserID)
-	seedProj("prj_cap201", f.a.UserID)
-	// Trying to add 2 keys (199 -> 201) fails and rolls back both.
-	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{
-		"view.mode.prj_cap200": "edit",
-		"view.mode.prj_cap201": "edit",
-	}}); code(err) != ops.CodeInvalid || field(err) != "items" {
-		t.Fatalf("over 200 view.mode keys: got %v, want invalid on items", err)
+	seedProj("prj_over01", f.a.UserID)
+	if _, err := f.call(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_over01": "edit", "theme": "dark"}}); code(err) != ops.CodeInvalid || field(err) != "items" {
+		t.Fatalf("over the cap: got %v, want invalid on items", err)
 	}
 	got := account.Prefs(f.ctx, f.d, f.a.UserID)
-	if got["view.mode.prj_cap200"] != "" || got["view.mode.prj_cap201"] != "" {
-		t.Fatalf("failed >200 write was not rolled back: %q %q", got["view.mode.prj_cap200"], got["view.mode.prj_cap201"])
+	if got["view.mode.prj_over01"] != "" || got["theme"] == "dark" {
+		t.Fatalf("a refused call was not rolled back: %q %q", got["view.mode.prj_over01"], got["theme"])
 	}
-	// Adding 1 key (199 -> 200) succeeds.
-	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_cap200": "edit"}})
-	if got := account.Prefs(f.ctx, f.d, f.a.UserID); got["view.mode.prj_cap200"] != "edit" {
-		t.Fatalf("200th view.mode key was not saved: %v", got["view.mode.prj_cap200"])
+	// Other preferences are never held up by the cap.
+	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"theme": "dark"}})
+	// Switching one book back to Write makes room in the same call.
+	f.must(f.a, "prefs.set", account.SetPrefsIn{Items: map[string]string{"view.mode.prj_cap0001": "write", "view.mode.prj_over01": "edit"}})
+	if got := account.Prefs(f.ctx, f.d, f.a.UserID); got["view.mode.prj_over01"] != "edit" {
+		t.Fatalf("the book was not saved after room was made: %q", got["view.mode.prj_over01"])
 	}
 }
 

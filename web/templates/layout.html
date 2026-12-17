@@ -63,7 +63,7 @@
   {{if .User.IsWriter}}<a class="menu-item" href="/settings/ai">{{template "icon" "ai"}}<span>AI providers</span></a>{{end}}
   {{if .User.IsAdmin}}<a class="menu-item" href="/admin/users">{{template "icon" "shield"}}<span>{{.T "adm.title"}}</span></a>{{end}}
   {{if and .Desktop .User.IsAdmin}}<a class="menu-item" href="/desktop/identity">{{template "icon" "lock"}}<span>{{.T "desktop.menu"}}</span></a>{{end}}
-  <form id="signout" data-signs-out method="post" action="/auth/logout" data-m-unsaved="{{.T "confirm.signout_unsaved"}}" data-m-locked="{{.T "confirm.signout_locked"}}" data-m-ok="{{.T "confirm.signout_ok"}}" data-m-cancel="{{.T "confirm.cancel"}}"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="menu-item" type="submit">{{template "icon" "sign-out"}}<span>Sign out</span></button></form>
+  <form id="signout" data-signs-out method="post" action="/auth/logout" data-m-unsaved="{{.T "confirm.signout_unsaved"}}" data-m-locked="{{.T "confirm.signout_locked"}}" data-m-unknown="{{.T "confirm.signout_unknown"}}" data-m-ok="{{.T "confirm.signout_ok"}}" data-m-cancel="{{.T "confirm.cancel"}}"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="menu-item" type="submit">{{template "icon" "sign-out"}}<span>Sign out</span></button></form>
 </div>
 {{end}}
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
