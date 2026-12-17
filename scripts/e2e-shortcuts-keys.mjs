@@ -171,6 +171,7 @@ const SPEC = {
   canon_open: async (page) => { await canonSearch(page, "Captain"); },
   canon_esc: async (page) => { await canonSearch(page, ""); },
   // chapters
+  chapter_new: ed(), // adds a chapter after this one and opens it (the browser's key is Alt+Shift+D; Mod+N is the desktop app's and is not listed here)
   split: async (page) => { await ed()(page); await page.keyboard.press("ArrowRight"); },
   chapter_prev: async (page) => { await openDoc(page, ids.mid); await page.locator(".scriobh-prose").click(); },
   chapter_next: async (page) => { await openDoc(page, ids.mid); await page.locator(".scriobh-prose").click(); },
@@ -428,7 +429,7 @@ await kit.test("the writing view, for an editor: every key it lists does somethi
 await kit.test("the writing view, for a reader: what it lists works, and the keys for editing are not listed", async () => {
   const { c, page } = await platform({ label: "write reader", from: reader.ctx });
   const { rows } = await walk(page, "write (reader)", `${base()}/p/${B.slug}/d/${ids.main}`, R_NOEDIT, {});
-  eq(rows.some((r) => ["bold", "tree_rename", "tree_trash", "split", "undo", "ai_menu"].includes(r.id)), false, "no key for editing is listed to a reader");
+  eq(rows.some((r) => ["bold", "tree_rename", "tree_trash", "split", "chapter_new", "undo", "ai_menu"].includes(r.id)), false, "no key for editing is listed to a reader");
   eq(rows.filter((r) => r.group === "write").map((r) => r.id).join(","), "source", "of the writing keys a reader has the Markdown source, and nothing else");
   eq(rows.filter((r) => r.group === "edges").map((r) => r.id).join(","), "edges,manuscript,focus_mode,mode_edit,dot", "the edges (Esc, the rail, focus, the view of the book, the dot) are views, open to everyone");
   await c.close();

@@ -94,6 +94,15 @@
     setCsrf: setCsrf,
     onBeforeSignOut: function (fn) { if (typeof fn === "function") signOutHooks.push(fn); }
   };
+  // The key that sends a text box: Enter with Control, or with Command on a Mac, never with Alt, and never the Enter that ends an input
+  // method's composition (WebKit sends that one with isComposing off and keyCode 229). Every box that sends on a key asks this, and a form
+  // marked data-send-key is sent by it with no script of its own.
+  function sendKey(e) { return e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.keyCode !== 229; } // chord-ok: the pages' own boxes are Mod+Enter in the registry
+  window.scriobh.sendKey = sendKey;
+  doc.addEventListener("keydown", function (e) {
+    var f = !e.defaultPrevented && sendKey(e) && e.target.closest && e.target.closest("form[data-send-key]"); // chord-ok
+    if (f) { e.preventDefault(); f.requestSubmit(); }
+  });
   // A question before something that cannot be undone, asked in the page, where the button was (js/arm.js, fetched the first
   // time it is needed). Never the browser's own confirmation panel: a window may have none (the desktop application's has none).
   window.scriobh.confirm = function (host, o) {

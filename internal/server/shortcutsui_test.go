@@ -207,5 +207,5 @@ func TestShortcutsEntryPointsAreOnEverySignedInPage(t *testing.T) {
 // shortcutsFixture is the window as the lint test renders it, for a page of the given scope.
 func shortcutsFixture(scope string, ai, edit bool) shortcutsView {
 	pg := Page{Lang: "en", UIDir: "ltr"}
-	return shortcutsView{Page: pg, Tabs: shortcuts.BuildTabs(func(k string) string { return pg.T(k) }, scope, ai, edit)}
+	return shortcutsView{Page: pg, Tabs: shortcuts.BuildTabs(func(k string) string { return pg.T(k) }, scope, ai, edit, false)}
 }

@@ -367,7 +367,7 @@
       onSubmit(body, a.ids()).then(function (msg) { go.disabled = false; if (msg) { err.textContent = msg; err.hidden = false; } });
     });
     f.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); }
+      if (S.sendKey(e)) { e.preventDefault(); f.requestSubmit(); }
       else if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); onCancel(); }
     });
     return { form: f, ta: a.ta };

@@ -636,7 +636,7 @@
     });
     titleEl.addEventListener("blur", function () { clearTimeout(titleTimer); if (titlePending()) pump(); });
     titleEl.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { e.preventDefault(); ed.focus(); }
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); ed.focus(); }
       else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); flushAll(); }
     });
   }

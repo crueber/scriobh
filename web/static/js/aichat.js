@@ -92,7 +92,7 @@
     });
     scope.addEventListener("change", function () { st.scope = scope.value; });
     send1.addEventListener("click", send);
-    msg.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
+    msg.addEventListener("keydown", function (e) { if (S.sendKey(e)) { e.preventDefault(); send(); } });
     stop.addEventListener("click", function () { if (st.cancel) st.cancel(); A.focusIf(msg, doc.getElementById("ipanel-ai")); });
     exp.addEventListener("click", exportMd);
     A.guard(del, "Really delete it?", function () {

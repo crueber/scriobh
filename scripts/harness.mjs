@@ -8,8 +8,32 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
+import { createRequire } from "node:module";
 
 export const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+// The newest WebKit Playwright has downloaded (its pw_run.sh), or WEBKIT; "" lets Playwright look for the one it wants.
+export function findWebkit() {
+  if (process.env.WEBKIT) return process.env.WEBKIT;
+  for (const dir of [process.env.PLAYWRIGHT_BROWSERS_PATH, join(homedir(), "Library", "Caches", "ms-playwright"), join(homedir(), ".cache", "ms-playwright")].filter((d) => d && existsSync(d))) {
+    const revs = readdirSync(dir).filter((n) => /^webkit-\d+$/.test(n)).sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]));
+    for (const r of revs) { const x = join(dir, r, "pw_run.sh"); if (existsSync(x)) return x; }
+  }
+  return "";
+}
+
+// A WebKit newer than the Playwright that drives it answers Emulation.setAuthCredentials with a list (`credentials`) where Playwright sends
+// the three fields. This changes that one call as Playwright's code is loaded, so a script can run in the WebKit in the cache. It changes
+// nothing in the app, and does nothing unless E2E_ENGINE=webkit.
+export function webkitCompat() {
+  const Module = createRequire(import.meta.url)("node:module");
+  const orig = Module.prototype._compile;
+  const from = "{ username: credentials.username, password: credentials.password, origin: credentials.origin }";
+  Module.prototype._compile = function (src, file) {
+    if (/playwright-core[\\/]lib[\\/]coreBundle\.js$/.test(file) && src.includes(from)) src = src.replace(from, "{ credentials: credentials.username ? [credentials] : [] }");
+    return orig.call(this, src, file);
+  };
+}
 
 export function findChromium() {
   if (process.env.CHROME) return process.env.CHROME;

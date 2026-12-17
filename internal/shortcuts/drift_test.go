@@ -58,7 +58,7 @@ func sorted(m map[string]bool) []string {
 func registryChords() map[string]string { // chord -> the entry that has it
 	m := map[string]string{}
 	for _, e := range Entries {
-		for _, c := range append(append([]string{}, e.Keys...), e.MacKeys...) {
+		for _, c := range e.every() {
 			m[c] = e.ID
 		}
 	}
@@ -195,6 +195,7 @@ var (
 	// that tests several unrelated things (a handler for two keys, one with Control) is not read as a chord for each.
 	reModKeyFirst = regexp.MustCompile(`\bkey(?:\.toLowerCase\(\))? === "((?:[^"\\]|\\.)+)" && \(e\.(?:ctrl|meta)Key \|\| e\.(?:ctrl|meta)Key\)`)
 	reModKeyLast  = regexp.MustCompile(`\(e\.(?:ctrl|meta)Key \|\| e\.(?:ctrl|meta)Key\)((?: && !?e\.(?:alt|shift)Key)*) && e\.key(?:\.toLowerCase\(\))? === "((?:[^"\\]|\\.)+)"`)
+	reSendKey     = regexp.MustCompile(`\bsendKey\(e\)`)
 	rePaletteK    = regexp.MustCompile(`\bk === "(.)"`)
 	// Not bindings: a script that notes Select All as a move of the selection.
 	notBound = map[string]bool{"alts.js Mod+A": true}
@@ -232,6 +233,11 @@ func modChordsByFile(t *testing.T) map[string]map[string]bool {
 					n++
 				}
 				continue
+			}
+			// a box that asks js/shell.js's sendKey is listening for Control or Command with Enter
+			if reSendKey.MatchString(line) {
+				add(name, "Mod+Enter")
+				n++
 			}
 			if !strings.Contains(line, "ctrlKey") || !strings.Contains(line, "metaKey") {
 				continue
@@ -272,7 +278,7 @@ func modChordsByFile(t *testing.T) map[string]map[string]bool {
 // The groups of the registry that document each file's Control and Command chords. A chord a file listens for must be a row of one
 // of its groups, not just of any group: Mod+Enter in boards.js is saving a card, not a scene break.
 var modGroups = map[string][]string{
-	"rules.js": {"write", "undo"}, "doc.js": {"write", "chapters"}, "aichat.js": {"ai"}, "tree.js": {"chapters"}, "edges.js": {"edges"}, "palette.js": {"app", "chapters"},
+	"rules.js": {"write", "undo"}, "doc.js": {"write", "chapters"}, "aichat.js": {"ai"}, "tree.js": {"chapters"}, "split.js": {"chapters"}, "edges.js": {"edges"}, "palette.js": {"app", "chapters"},
 	"outline.js": {"outline"}, "boards.js": {"cards"}, "choose.js": {"cards"}, "review.js": {"read"}, "suggest.js": {"read"},
 }
 
@@ -281,7 +287,7 @@ func groupChords(groups ...string) map[string]bool {
 	for _, e := range Entries {
 		for _, g := range groups {
 			if e.Group == g {
-				for _, c := range append(append([]string{}, e.Keys...), e.MacKeys...) {
+				for _, c := range e.every() {
 					out[c] = true
 				}
 			}
@@ -406,7 +412,7 @@ func documentedKeys(groups []string) map[string]bool {
 			if e.Group != g {
 				continue
 			}
-			for _, c := range append(append([]string{}, e.Keys...), e.MacKeys...) {
+			for _, c := range e.every() {
 				s := Split(c)
 				doc[s[len(s)-1]] = true
 			}
@@ -443,7 +449,7 @@ func TestThePerPageHandlersKeysAreDocumented(t *testing.T) {
 		if e.Group == "write" || e.Group == "undo" || e.Group == "alts" || e.Group == "chapters" || e.Group == "edges" || e.Group == "app" || e.Group == "timeline" {
 			continue
 		}
-		for _, c := range append(append([]string{}, e.Keys...), e.MacKeys...) {
+		for _, c := range e.every() {
 			if s := Split(c); len(s) == 1 && !generic[s[0]] && !tested[e.Group][s[0]] {
 				t.Errorf("the registry entry %s documents %s, and no script of the %q group tests for it", e.ID, s[0], e.Group)
 			}
@@ -633,5 +639,34 @@ func TestNoTypedModifierKeysInText(t *testing.T) {
 		if m := reTypedModifier.FindString(src); m != "" {
 			t.Errorf("%s names a modifier in its text (%q): say the action, or draw the key from the registry (S.keys.text)", name, m)
 		}
+	}
+}
+
+// A DesktopKeys chord is the desktop app's only: the script that listens for it reads the writing view's data-desktop marker, which a
+// browser's page lacks, so a browser keeps the chord it never receives anyway (F-1501).
+func TestADesktopOnlyChordIsListenedForOnlyWhereTheWritingViewSaysDesktop(t *testing.T) {
+	n := 0
+	by := modChordsByFile(t)
+	src := scripts(t)
+	for _, e := range Entries {
+		for _, c := range e.DesktopKeys {
+			n++
+			found := false
+			for file, chords := range by {
+				if !chords[c] {
+					continue
+				}
+				found = true
+				if !strings.Contains(src[file], "data-desktop") {
+					t.Errorf("%s listens for %s, the desktop app's key of %s, and never reads the data-desktop marker", file, c, e.ID)
+				}
+			}
+			if !found {
+				t.Errorf("no script listens for %s (%s)", c, e.ID)
+			}
+		}
+	}
+	if n < 2 {
+		t.Errorf("only %d desktop-only chords in the registry", n)
 	}
 }

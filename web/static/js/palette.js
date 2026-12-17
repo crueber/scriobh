@@ -52,7 +52,7 @@
     add({ label: "Go to a chapter or book\u2026", kid: "switcher", run: function () { setTimeout(function () { open("switch"); }); } }); // the switcher, after this palette has closed
     G = "write";
     if (canEdit) {
-      add({ label: "Add chapter", run: function () { click('[data-add="chapter"]'); } });
+      add({ label: "Add chapter", kid: "chapter_new", run: function () { click('[data-add="chapter"]'); } });
       add({ label: "Add scene", run: function () { click('[data-add="scene"]'); } });
       add({ label: "Add part", run: function () { click('[data-add="part"]'); } });
     }

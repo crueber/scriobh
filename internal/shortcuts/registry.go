@@ -74,6 +74,11 @@ type Entry struct {
 	Keys []string
 	// MacKeys are further alternatives that exist on a Mac only.
 	MacKeys []string
+	// DesktopKeys are further alternatives that work in the desktop app only, and are shown there only, before Keys. A browser keeps
+	// Ctrl or Cmd with N and with Shift and N for a new window and a private window and never passes them to a page, so the desktop
+	// app's WebView is the one place the page can have them (F-1501). A browser page does not list them, and its script does not
+	// listen for them.
+	DesktopKeys []string
 	// Needs is "ai" (shown when AI is on for the project), "edit" (shown to a person who can edit), or empty.
 	Needs string
 	// Over names the entries whose key this one takes over where both work. Nothing takes over today: Mod+K is the palette on every
@@ -141,7 +146,8 @@ var Entries = []Entry{
 	{ID: "ai_chat_send", Group: "ai", Keys: []string{"Mod+Enter"}, Over: []string{"scene_break"}, Needs: "ai", F: "F-654"},
 
 	// Chapters (js/doc.js, js/split.js, js/palette.js, js/tree.js).
-	{ID: "split", Group: "chapters", Keys: []string{"Alt+Shift+B"}, Needs: "edit", Claim: "KeyB", Palette: true, F: "F-1224"},
+	{ID: "chapter_new", Group: "chapters", Keys: []string{"Alt+Shift+D"}, DesktopKeys: []string{"Mod+N"}, Needs: "edit", Claim: "KeyD", Palette: true, F: "F-1501"},
+	{ID: "split", Group: "chapters", Keys: []string{"Alt+Shift+B"}, DesktopKeys: []string{"Mod+Shift+N"}, Needs: "edit", Claim: "KeyB", Palette: true, F: "F-1224"},
 	{ID: "chapter_prev", Group: "chapters", Keys: []string{"Mod+Alt+Up", "Alt+PageUp"}, Palette: true, F: "F-063"},
 	{ID: "chapter_next", Group: "chapters", Keys: []string{"Mod+Alt+Down", "Alt+PageDown"}, Palette: true, F: "F-063"},
 	{ID: "switcher", Group: "chapters", Keys: []string{"Mod+O"}, Palette: true, F: "F-164"},
@@ -301,14 +307,31 @@ func ByID(id string) (Entry, bool) {
 	return Entry{}, false
 }
 
-// Tokens is the entry's alternatives as one string, separated by spaces: what a toolbar button's data-keys holds. An id
-// that is not in the registry is an error, so the template that names it does not render.
-func Tokens(id string) (string, error) {
+// KeysFor is the alternatives that work where the page is: Keys, and in the desktop app DesktopKeys first. It is what a row, a
+// palette hint and a tooltip show.
+func (e Entry) KeysFor(desktop bool) []string {
+	if !desktop || len(e.DesktopKeys) == 0 {
+		return e.Keys
+	}
+	return append(append([]string{}, e.DesktopKeys...), e.Keys...)
+}
+
+// every is every chord the entry has, on every platform and in every kind of page.
+func (e Entry) every() []string {
+	return append(append(append([]string{}, e.DesktopKeys...), e.Keys...), e.MacKeys...)
+}
+
+// Tokens is the entry's alternatives in a browser as one string, separated by spaces: what a toolbar button's data-keys holds. An
+// id that is not in the registry is an error, so the template that names it does not render.
+func Tokens(id string) (string, error) { return TokensFor(id, false) }
+
+// TokensFor is Tokens for the kind of page: the desktop app's also has the DesktopKeys, first.
+func TokensFor(id string, desktop bool) (string, error) {
 	e, ok := ByID(id)
 	if !ok {
 		return "", fmt.Errorf("shortcuts: no entry %q", id)
 	}
-	return strings.Join(e.Keys, " "), nil
+	return strings.Join(e.KeysFor(desktop), " "), nil
 }
 
 // ariaNames are the keys whose ARIA name is not the registry's.
@@ -340,12 +363,12 @@ func AriaKeys(id string) (string, error) {
 	return strings.Join(out, " "), nil
 }
 
-// AllChords is every chord the registry names, on every platform, once, sorted.
+// AllChords is every chord the registry names, on every platform and in both kinds of page, once, sorted.
 func AllChords() []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, e := range Entries {
-		for _, c := range append(append([]string{}, e.Keys...), e.MacKeys...) {
+		for _, c := range e.every() {
 			if !seen[c] {
 				seen[c] = true
 				out = append(out, c)

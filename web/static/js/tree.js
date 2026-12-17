@@ -243,7 +243,7 @@
     }
     input.addEventListener("keydown", function (e) {
       e.stopPropagation();
-      if (e.key === "Enter") { e.preventDefault(); finish(true); }
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); finish(true); }
       else if (e.key === "Escape") { e.preventDefault(); finish(false); }
     });
     input.addEventListener("blur", function () { finish(true); });

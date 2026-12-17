@@ -74,8 +74,9 @@ func Caps(t Translator, chord string) []Cap {
 
 // Build is the window for a page: the sections about the page first, then the others, in the registry's order. ai is
 // whether AI is on for the project, and edit whether the person can edit: a row that needs one the page lacks is left
-// out, and a section with no rows is left out.
-func Build(t Translator, scope string, ai, edit bool) []Section {
+// out, and a section with no rows is left out. desktop is true in the desktop app, whose rows also have their DesktopKeys,
+// first; a browser's do not.
+func Build(t Translator, scope string, ai, edit, desktop bool) []Section {
 	here := map[string]bool{}
 	for _, g := range Groups {
 		for _, s := range g.Scopes {
@@ -92,7 +93,7 @@ func Build(t Translator, scope string, ai, edit bool) []Section {
 				continue
 			}
 			row := Row{ID: e.ID, Words: t("kb." + e.ID), Tap: e.Tap}
-			for _, k := range e.Keys {
+			for _, k := range e.KeysFor(desktop) {
 				row.Alts = append(row.Alts, Alt{Caps: Caps(t, k)})
 			}
 			for _, k := range e.MacKeys {
@@ -114,16 +115,16 @@ func Build(t Translator, scope string, ai, edit bool) []Section {
 
 // Hints is what the palette and the format bar need to draw a key where they show one: the tokens of every entry marked
 // Palette, and the words of the keys among them that are not a character, as JSON for the palette dialog's data-keys.
-// It is the same on every page of a language, a few hundred bytes.
-func Hints(t Translator) string {
+// It is the same on every page of a language and kind (desktop or browser), a few hundred bytes.
+func Hints(t Translator, desktop bool) string {
 	keys := map[string]string{}
 	names := map[string]string{"Mod": keyWord(t, "ctrl")}
 	for _, e := range Entries {
 		if !e.Palette {
 			continue
 		}
-		keys[e.ID] = strings.Join(e.Keys, " ")
-		for _, c := range e.Keys {
+		keys[e.ID] = strings.Join(e.KeysFor(desktop), " ")
+		for _, c := range e.KeysFor(desktop) {
 			for _, tok := range Split(c) {
 				if tok != "Mod" && (IsModifier(tok) || hasWord(tok)) {
 					names[tok] = keyWord(t, tok)

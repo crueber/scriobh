@@ -3,8 +3,8 @@
    heading, formatting or a word, where cutting the stored text would break it), once the editor is held and saved, the way the
    stash puts text back at the cursor (js/stash.js). A chapter too long to edit is never written again: the place is found in
    its saved text as it is. From the Source view the textarea's caret is the offset. When the cut is not where the cursor was
-   the writer is told, on the new chapter, and asked first when it moves far. The words come from the page (data-msg). One
-   chord, Alt+Shift+B, claimed in the table js/alts.js keeps. */
+   the writer is told, on the new chapter, and asked first when it moves far. The words come from the page (data-msg). The chapter
+   keys are here too: Alt+Shift+B and, in the desktop app, Mod+Shift+N split; Alt+Shift+D and Mod+N add a chapter. */
 (function () {
   "use strict";
   var doc = document, win = window, S = (win.scriobh = win.scriobh || {}), W = S.write, KEY = "scriobh:split-note";
@@ -126,15 +126,27 @@
   // Back to this page from the new chapter (the browser may keep it as it was): it is out of date, so it is read again.
   win.addEventListener("pageshow", function (e) { if (e.persisted && done) win.location.reload(); });
 
-  // Alt+Shift+B (by position, as the alternatives' keys are), from the text or the Source view; a held key is one press.
-  var chords = (S.chords = S.chords || { clash: [] }), who = "split: the chapter break";
-  if (chords.KeyB && chords.KeyB !== who) chords.clash.push("KeyB: " + chords.KeyB + " and " + who);
-  chords.KeyB = who;
+  // The chapter keys (F-1501), one handler: Alt+Shift+B splits and Alt+Shift+D adds a chapter (by position, as the alternatives' keys are);
+  // in the desktop app (data-desktop on the writing view) Mod+Shift+N splits and Mod+N adds one, which a browser keeps for a private
+  // window and a new window and never passes to a page. A chapter is added by the Add chapter item's own press, as the palette adds it
+  // (js/tree.js: placed after the chapter, and opened). A split is from the text or the Source view. Not while a dialog or a menu is open,
+  // and a held key is one press.
+  var chords = (S.chords = S.chords || { clash: [] }), desktop = !!(doc.getElementById("write") && doc.getElementById("write").hasAttribute("data-desktop"));
+  [["KeyB", "split: the chapter break"], ["KeyD", "split: a new chapter"]].forEach(function (c) { if (chords[c[0]] && chords[c[0]] !== c[1]) chords.clash.push(c[0] + ": " + chords[c[0]] + " and " + c[1]); });
+  chords.KeyB = "split: the chapter break";
+  chords.KeyD = "split: a new chapter";
+  function shown() { try { return !!doc.querySelector("dialog[open], :popover-open"); } catch (x) { return !!doc.querySelector("dialog[open]"); } }
   doc.addEventListener("keydown", function (e) {
-    if (e.code !== "KeyB" || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
+    var b = e.code === "KeyB" && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey;
+    var d = e.code === "KeyD" && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey;
+    var mn = desktop && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "n";
+    var ms = desktop && (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === "n";
+    if (!b && !d && !mn && !ms) return;
     if (e.isComposing || e.keyCode === 229 || view.composing) return; // an input method is using the key
-    if (!(e.target.closest && e.target.closest(".scriobh-editor")) && !view.dom.contains(doc.activeElement)) return;
+    var cut = b || ms, add = doc.querySelector('[data-add="chapter"]');
+    if (cut && !(e.target.closest && e.target.closest(".scriobh-editor")) && !view.dom.contains(doc.activeElement)) return;
+    if (shown() || (!cut && !add)) return;
     e.preventDefault(); e.stopPropagation();
-    if (!e.repeat) S.split();
+    if (!e.repeat) { if (cut) S.split(); else add.click(); }
   }, true);
 })();

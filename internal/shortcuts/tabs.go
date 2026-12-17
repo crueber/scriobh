@@ -44,7 +44,7 @@ func TabFor(scope string) string {
 
 // BuildTabs is Build's sections grouped by tab, in the tabs' order, with the tabs that have no keys for this person left out.
 // The window opens on the page's tab; if that tab is left out, on the first one that is.
-func BuildTabs(t Translator, scope string, ai, edit bool) []TabView {
+func BuildTabs(t Translator, scope string, ai, edit, desktop bool) []TabView {
 	tabOf := map[string]string{}
 	for _, tb := range Tabs {
 		for _, g := range tb.Groups {
@@ -53,7 +53,7 @@ func BuildTabs(t Translator, scope string, ai, edit bool) []TabView {
 	}
 	// Build's order (the page's sections first) is kept within each tab, so the page's own keys are first in its tab.
 	sections := map[string][]Section{}
-	for _, s := range Build(t, scope, ai, edit) {
+	for _, s := range Build(t, scope, ai, edit, desktop) {
 		sections[tabOf[s.ID]] = append(sections[tabOf[s.ID]], s)
 	}
 	var out []TabView

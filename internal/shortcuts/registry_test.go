@@ -38,7 +38,7 @@ func TestRegistryIsWellFormed(t *testing.T) {
 			t.Errorf("entry %s is in the group %q, which does not exist", e.ID, e.Group)
 		}
 		// A row with no key is a tap (the dot) and says so; any other row has a chord, and a tap has none.
-		if e.Tap && (len(e.Keys) > 0 || len(e.MacKeys) > 0 || e.Claim != "" || e.Palette || len(e.Over) > 0) {
+		if e.Tap && (len(e.Keys) > 0 || len(e.MacKeys) > 0 || len(e.DesktopKeys) > 0 || e.Claim != "" || e.Palette || len(e.Over) > 0) {
 			t.Errorf("entry %s is a tap, so it has no chord, claim, palette key or override", e.ID)
 		}
 		if !e.Tap && len(e.Keys) == 0 {
@@ -50,7 +50,7 @@ func TestRegistryIsWellFormed(t *testing.T) {
 			t.Errorf("entry %s needs %q", e.ID, e.Needs)
 		}
 		altShift := false
-		for _, c := range append(append([]string{}, e.Keys...), e.MacKeys...) {
+		for _, c := range e.every() {
 			if why := Valid(c); why != "" {
 				t.Errorf("entry %s: chord %q: %s", e.ID, c, why)
 			}
@@ -112,7 +112,7 @@ func TestNoTwoEntriesOfAPageShareAChordUnlessOneOverridesTheOther(t *testing.T) 
 			if !contains(group[e.Group].WorksOn(), sc) {
 				continue
 			}
-			for _, c := range append(append([]string{}, e.Keys...), e.MacKeys...) {
+			for _, c := range e.every() {
 				o, dup := have[c]
 				if dup && !contains(o.Over, e.ID) && !contains(e.Over, o.ID) {
 					t.Errorf("on a %s page %s and %s both have %s, and neither overrides the other", sc, o.ID, e.ID, c)
@@ -225,7 +225,7 @@ func TestBuildPutsThePageFirstAndLeavesOutWhatTheProjectLacks(t *testing.T) {
 		}
 		return o
 	}
-	w := Build(en, ScopeWrite, true, true)
+	w := Build(en, ScopeWrite, true, true, false)
 	if got := ids(w); got[0] != "write" || got[len(got)-1] != "app" {
 		t.Errorf("the writing view: %v", got)
 	}
@@ -235,10 +235,10 @@ func TestBuildPutsThePageFirstAndLeavesOutWhatTheProjectLacks(t *testing.T) {
 			t.Errorf("%s: Here is %v", s.ID, s.Here)
 		}
 	}
-	if got := ids(Build(en, ScopeWrite, false, true)); strings.Contains(strings.Join(got, " "), "ai") {
+	if got := ids(Build(en, ScopeWrite, false, true, false)); strings.Contains(strings.Join(got, " "), "ai") {
 		t.Errorf("AI off still lists the writing partner: %v", got)
 	}
-	noEdit := Build(en, ScopeWrite, true, false)
+	noEdit := Build(en, ScopeWrite, true, false, false)
 	for _, s := range noEdit {
 		for _, r := range s.Rows {
 			if e, _ := ByID(r.ID); e.Needs == "edit" {
@@ -246,25 +246,25 @@ func TestBuildPutsThePageFirstAndLeavesOutWhatTheProjectLacks(t *testing.T) {
 			}
 		}
 	}
-	if got := ids(Build(en, ScopeRead, false, false)); got[0] != "read" {
+	if got := ids(Build(en, ScopeRead, false, false, false)); got[0] != "read" {
 		t.Errorf("the reading view: %v", got)
 	}
 	for sc, want := range map[string]string{ScopeOutline: "outline", ScopeCards: "cards", ScopeStatus: "status", ScopeResearch: "research", ScopeTimeline: "timeline"} {
-		if got := ids(Build(en, sc, false, true)); got[0] != want {
+		if got := ids(Build(en, sc, false, true, false)); got[0] != want {
 			t.Errorf("%s: %v", sc, got)
 		}
 		// for a person who cannot edit there is no section of keys that are for editing
-		for _, id := range ids(Build(en, sc, false, false)) {
+		for _, id := range ids(Build(en, sc, false, false, false)) {
 			if id == want {
 				t.Errorf("%s: a reader is shown the %s section", sc, want)
 			}
 		}
 	}
-	if got := ids(Build(en, ScopeApp, false, true)); got[0] != "app" {
+	if got := ids(Build(en, ScopeApp, false, true, false)); got[0] != "app" {
 		t.Errorf("every other page: %v", got)
 	}
 	// The same words in the person's language: a pseudo-locale changes every one.
-	px := Build(func(k string) string { return i18n.Default.T("xx", k) }, ScopeApp, false, true)
+	px := Build(func(k string) string { return i18n.Default.T("xx", k) }, ScopeApp, false, true, false)
 	if px[0].Rows[0].Words == w[len(w)-1].Rows[0].Words {
 		t.Error("the words did not follow the language")
 	}
@@ -285,7 +285,7 @@ func TestCapsAreDrawnForOtherThanAMac(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 	// A Mac-only key is in the row, marked.
-	for _, s := range Build(en, ScopeWrite, true, true) {
+	for _, s := range Build(en, ScopeWrite, true, true, false) {
 		for _, r := range s.Rows {
 			if r.ID == "tree_trash" && (len(r.Alts) != 2 || r.Alts[0].Mac || !r.Alts[1].Mac) {
 				t.Errorf("trash: %+v", r.Alts)
@@ -295,7 +295,7 @@ func TestCapsAreDrawnForOtherThanAMac(t *testing.T) {
 }
 
 func TestHintsAreForEveryPaletteEntryAndSmall(t *testing.T) {
-	h := Hints(en)
+	h := Hints(en, false)
 	for _, e := range Entries {
 		if e.Palette != strings.Contains(h, `"`+e.ID+`":`) {
 			t.Errorf("%s: Palette is %v, and the hints say otherwise", e.ID, e.Palette)
@@ -399,5 +399,81 @@ func TestAriaKeysAreControlAndMetaWithArrowNames(t *testing.T) {
 	}
 	if _, err := AriaKeys("nope"); err == nil {
 		t.Error("an unknown id is an error")
+	}
+}
+
+// The desktop app has the keys a browser never receives (F-1501): Mod+N and Mod+Shift+N, first, and its window and palette show them.
+// A browser lists the Alt+Shift keys only, and never the Mod ones.
+func TestTheDesktopAppShowsItsOwnKeysFirstAndABrowserNeverShowsThem(t *testing.T) {
+	want := map[string][2][]string{ // id -> browser keys, desktop keys
+		"chapter_new": {{"Alt+Shift+D"}, {"Mod+N", "Alt+Shift+D"}},
+		"split":       {{"Alt+Shift+B"}, {"Mod+Shift+N", "Alt+Shift+B"}},
+	}
+	for id, w := range want {
+		e, ok := ByID(id)
+		if !ok || e.Needs != "edit" {
+			t.Fatalf("%s: %+v, want an entry that needs edit", id, e)
+		}
+		if got := e.KeysFor(false); !slicesEqual(got, w[0]) {
+			t.Errorf("%s in a browser: %v, want %v", id, got, w[0])
+		}
+		if got := e.KeysFor(true); !slicesEqual(got, w[1]) {
+			t.Errorf("%s in the desktop app: %v, want %v", id, got, w[1])
+		}
+		if tok, _ := TokensFor(id, false); strings.Contains(tok, "Mod") {
+			t.Errorf("%s: a browser's data-keys %q has a Mod key", id, tok)
+		}
+		if tok, _ := TokensFor(id, true); !strings.HasPrefix(tok, w[1][0]+" ") {
+			t.Errorf("%s: the desktop app's data-keys %q does not start with %s", id, tok, w[1][0])
+		}
+		if tok, _ := Tokens(id); tok != strings.Join(w[0], " ") {
+			t.Errorf("Tokens(%s) = %q, want the browser's", id, tok)
+		}
+	}
+	// the window: the rows' caps
+	caps := func(desktop bool) map[string][]string {
+		out := map[string][]string{}
+		for _, s := range Build(en, ScopeWrite, true, true, desktop) {
+			for _, r := range s.Rows {
+				for _, a := range r.Alts {
+					var cs []string
+					for _, c := range a.Caps {
+						cs = append(cs, c.Text)
+					}
+					out[r.ID] = append(out[r.ID], strings.Join(cs, "+"))
+				}
+			}
+		}
+		return out
+	}
+	if got := caps(true); !slicesEqual(got["chapter_new"], []string{"Ctrl+N", "Alt+Shift+D"}) || !slicesEqual(got["split"], []string{"Ctrl+Shift+N", "Alt+Shift+B"}) {
+		t.Errorf("the desktop app's window: new chapter %v, split %v", got["chapter_new"], got["split"])
+	}
+	if got := caps(false); !slicesEqual(got["chapter_new"], []string{"Alt+Shift+D"}) || !slicesEqual(got["split"], []string{"Alt+Shift+B"}) {
+		t.Errorf("a browser's window: new chapter %v, split %v", got["chapter_new"], got["split"])
+	}
+	// a reader has neither row
+	for _, s := range Build(en, ScopeWrite, true, false, true) {
+		for _, r := range s.Rows {
+			if r.ID == "chapter_new" || r.ID == "split" {
+				t.Errorf("a person who cannot edit is shown %s", r.ID)
+			}
+		}
+	}
+	// the palette's hints
+	for _, tc := range []struct {
+		desktop bool
+		want    string
+	}{{true, `"chapter_new":"Mod+N Alt+Shift+D"`}, {false, `"chapter_new":"Alt+Shift+D"`}} {
+		if h := Hints(en, tc.desktop); !strings.Contains(h, tc.want) || (!tc.desktop && strings.Contains(h, "Mod+N")) {
+			t.Errorf("hints (desktop %v) = %s, want %s", tc.desktop, h, tc.want)
+		}
+	}
+	// the shell must know the chords, so that no menu accelerator takes them
+	got := " " + strings.Join(DesktopChords(), " ") + " "
+	for _, c := range []string{"CmdOrCtrl+N", "CmdOrCtrl+Shift+N", "Alt+Shift+D"} {
+		if !strings.Contains(got, " "+c+" ") {
+			t.Errorf("DesktopChords lacks %s", c)
+		}
 	}
 }

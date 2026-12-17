@@ -197,7 +197,7 @@
       say((img ? "Image" : "Link") + " inserted.");
     }
     inp.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { e.preventDefault(); go(); }
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); go(); }
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); drop(r); ed.focus(); }
     });
     r.acts.replaceChildren(button(img ? "Insert image" : "Insert link", go, "btn solid"), button("Not now", function () { drop(r); ed.focus(); }, "btn quiet"));

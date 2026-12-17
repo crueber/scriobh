@@ -230,6 +230,7 @@ func (s *Server) parseTemplates(tfs fs.FS) (map[string]*template.Template, error
 			return string(b), err
 		},
 		"keys":         shortcuts.Tokens,
+		"keysFor":      shortcuts.TokensFor,
 		"ariaKeys":     shortcuts.AriaKeys,
 		"kbScope":      shortcuts.ScopeOf,
 		"docKind":      docKindLabel,

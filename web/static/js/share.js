@@ -24,6 +24,7 @@
   function T(k, d, v) { var s = M[k] || d; if (v) for (var n in v) s = s.split("{" + n + "}").join(v[n]); return s; }
   function $(s, r) { return (r || doc).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); }
+  function sendKey(e) { return e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.keyCode !== 229; }
   function el(tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function say(m) { var l = $("#sh-live"); l.textContent = ""; win.setTimeout(function () { l.textContent = m; }, 40); }
   function mem(k, v) { try { if (v === undefined) return win.sessionStorage.getItem(k) || ""; win.sessionStorage.setItem(k, v); } catch (e) { return ""; } return v; }
@@ -211,7 +212,7 @@
       go(body, nm).then(function (m) { ok.disabled = false; if (m) { err.textContent = m; err.hidden = false; } });
     });
     if (draft) ta.addEventListener("input", function () { mem(DK, JSON.stringify({ cap: draft, body: ta.value })); });
-    f.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); cancel(); } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); } });
+    f.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); cancel(); } else if (sendKey(e)) { e.preventDefault(); f.requestSubmit(); } });
     return { f: f, ta: ta };
   }
   function post(payload) {

@@ -235,7 +235,7 @@
 {{define "lk-note"}}{{$n := .Notes}}{{$t := $n.Note}}<div class="lk-view lk-noteview" id="lk-view" data-view="notes">
   <div class="lk-bar"><button type="button" class="btn small quiet" id="lk-nback" hx-get="{{.Base}}?view=notes" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{.T "lk.nt_back"}}</button></div>
   <h3 class="lk-h" id="lk-h" tabindex="-1">{{if $t.Title}}{{$t.Title}}{{else}}{{.T "lk.nt_untitled"}}{{end}}</h3>
-  {{if $n.CanEdit}}<form class="lk-newform" id="lk-nform" hx-post="{{.Base}}/note-save" hx-sync="this:drop" hx-target="#lk-status" hx-swap="innerHTML">
+  {{if $n.CanEdit}}<form class="lk-newform" id="lk-nform" data-send-key hx-post="{{.Base}}/note-save" hx-sync="this:drop" hx-target="#lk-status" hx-swap="innerHTML">
     <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="note_id" value="{{$t.ID}}"><input type="hidden" id="lk-nrev" name="base_revision" value="{{$t.Revision}}">
     <div class="field"><label for="lkn-title">{{.T "lk.nt_title"}}</label><input id="lkn-title" type="text" name="title" value="{{$t.Title}}" maxlength="200" autocomplete="off"></div>
     <div class="field"><label for="lkn-body">{{.T "lk.nt_body"}}</label><textarea id="lkn-body" class="lk-ntext" name="body" rows="10">{{$t.Body}}</textarea></div>
@@ -248,7 +248,7 @@
 {{define "lk-newnote"}}<div class="lk-view lk-noteview" id="lk-view" data-view="notes">
   <div class="lk-bar"><button type="button" class="btn small quiet" id="lk-nback" hx-get="{{.Base}}?view=notes" hx-target="#lk-main" hx-swap="innerHTML" data-open>{{.T "lk.nt_back"}}</button></div>
   <h3 class="lk-h" id="lk-h" tabindex="-1">{{.T "lk.nt_new"}}</h3>
-  <form class="lk-newform" id="lk-nform" hx-post="{{.Base}}/note-new" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]" hx-target="#lk-main" hx-swap="innerHTML">
+  <form class="lk-newform" id="lk-nform" data-send-key hx-post="{{.Base}}/note-new" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]" hx-target="#lk-main" hx-swap="innerHTML">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
     <div class="field"><label for="lkn-title">{{.T "lk.nt_title"}} <span class="optional">{{.T "lk.optional"}}</span></label><input id="lkn-title" type="text" name="title" maxlength="200" autocomplete="off"></div>
     <div class="field"><label for="lkn-body">{{.T "lk.nt_body"}}</label><textarea id="lkn-body" class="lk-ntext" name="body" rows="10"></textarea></div>

@@ -95,7 +95,7 @@
   function editForm(li, it) {
     var f = el("form", "ap-put"), t = el("input"), c = el("textarea"), go = el("button", "btn small solid", "Save"); go.type = "submit";
     t.type = "text"; t.value = it.title; t.setAttribute("aria-label", "Title"); c.rows = 6; c.value = it.content; c.setAttribute("aria-label", "Text, in Markdown");
-    f.append(t, c, go, btn("Cancel", draw));
+    f.append(t, c, go, btn("Cancel", draw)); f.setAttribute("data-send-key", "");
     f.addEventListener("submit", function (e) { e.preventDefault(); again(call("PATCH", "/item", { item_id: it.id, base_revision: it.revision, title: t.value, content: c.value }), "edit" + it.id); });
     li.replaceChildren(f); t.focus();
   }

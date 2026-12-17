@@ -45,7 +45,7 @@
   function edit(li, a, v) {
     var ta = el("textarea"), ok = btn("Save", function () { var t = ta.value.trim(); if (!t) return; again(function () { return A().editVariant(a.id, v.id, t); }); }, "solid small"), no = btn("Cancel", draw, "quiet small");
     ta.rows = 2; ta.value = v.text; ta.setAttribute("aria-label", "New words for this wording");
-    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } else if (e.key === "Escape") { e.preventDefault(); draw(); } });
+    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); ok.click(); } else if (e.key === "Escape") { e.preventDefault(); draw(); } });
     li.replaceChildren(ta, el("span", "ap-acts", "")); li.lastChild.append(ok, no);
     ta.focus(); ta.select();
   }

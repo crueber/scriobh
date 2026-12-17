@@ -20,7 +20,7 @@
     function close() { box.hidden = true; box.textContent = ""; popHide(); }
     what.addEventListener("change", function () { ta.hidden = nl.hidden = what.value === "delete"; what.focus(); if (what.value === "before" || what.value === "after") { if (ta.value === cap.quote) ta.value = ""; } else if (what.value === "replace" && !ta.value) ta.value = cap.quote; });
     no.addEventListener("click", close);
-    f.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); close(); } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); } });
+    f.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); close(); } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); f.requestSubmit(); } });
     f.addEventListener("submit", function (e) {
       e.preventDefault();
       var kind = what.value, text = kind === "delete" ? "" : ta.value;

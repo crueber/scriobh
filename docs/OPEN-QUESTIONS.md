@@ -2851,3 +2851,11 @@ A new look for the whole app, called Instrument, and the Compendium has a new na
 - **Upgrading:** three migrations (chapter labels, share-link suggestions, the Canon rename). A backup is taken before they run. The Markdown mirror moves a book's `compendium/` folder to `canon/` on first start.
 
 Not verified: the app on Windows run by a person; the Linux app on a real desktop or under Wayland; the new top bar on a tablet with a keyboard.
+
+## Release notes for v3.0.1
+
+- **A new chapter and a split from the keyboard.** In the desktop app, `⌘N` (Ctrl+N on Windows and Linux) makes a new chapter after the one you're in and opens it. `⌘⇧N` (Ctrl+Shift+N) splits the chapter at the cursor. A browser keeps those keys for a new window and a private window and never passes them to the page, so in a browser the keys are `⌥⇧D` (Alt+Shift+D) for a new chapter and `⌥⇧B` (Alt+Shift+B) for a split, as before. The shortcuts window, the palette and the menus show the keys that work where you are.
+
+- **`⌘↵` sends wherever `Ctrl+Enter` does.** The Canon's notes (a new note and a note's own page) and a Put aside item's edit box had no send key at all; now `⌘↵` (Ctrl+Enter) sends them, like every comment, reply and card box. The Enter that ends an input method's composition in Safari and the Mac app no longer renames a chapter, edits a title or chooses a wording by mistake.
+
+Not verified: that the desktop app's window passes `⌘N` and `⌘⇧N` to the page on each system (they were tested in a browser set up as the desktop app); the app on Windows run by a person; the Linux app on a real desktop or under Wayland.

@@ -1,6 +1,6 @@
 // Scaffolding for the stage 2 end-to-end scripts: one server, one signed-in
 // browser context, step runner, console/CSP/off-origin watchers, API helpers.
-import { build, findChromium, rm, signIn, startServer, tempDir } from "./harness.mjs";
+import { build, findChromium, findWebkit, webkitCompat, rm, signIn, startServer, tempDir } from "./harness.mjs";
 import { join } from "node:path";
 
 // The writing page opens with its top bar and format bar in and takes them away on the first key that types (Instrument I2, js/edges.js).
@@ -19,15 +19,18 @@ export async function railOpen(page) {
 }
 
 export async function createKit(title, opts = {}) {
-  const { chromium } = await import("playwright");
+  if (process.env.E2E_ENGINE === "webkit") webkitCompat(); // before Playwright is loaded
+  const { chromium, webkit } = await import("playwright");
   const tmp = tempDir();
   const dataDir = join(tmp, "data");
   const bin = build(tmp, opts.tags || "");
   const kit = { tmp, dataDir, bin, findings: [], results: [], allowed: [], step: "start", sleep: (ms) => new Promise((r) => setTimeout(r, ms)), MOD: "ControlOrMeta" };
   kit.srv = await startServer(bin, dataDir, opts.env || {});
   kit.base = () => kit.srv.base;
+  // E2E_ENGINE=webkit runs the script in WebKit, the engine of Safari and of the macOS app's window (see webkitCompat in harness.mjs).
   const exe = findChromium();
-  kit.browser = await chromium.launch(exe ? { executablePath: exe } : {});
+  kit.engine = process.env.E2E_ENGINE === "webkit" ? "webkit" : "chromium";
+  kit.browser = kit.engine === "webkit" ? await webkit.launch(findWebkit() ? { executablePath: findWebkit() } : {}) : await chromium.launch(exe ? { executablePath: exe } : {});
   console.log(`${title}: ${kit.browser.version()} against ${kit.base()}`);
 
   // A hard limit on the whole script: if it has not finished by then, its own browser and server are killed and it exits with 2.
@@ -50,6 +53,7 @@ export async function createKit(title, opts = {}) {
       if (/favicon\.ico/.test(m.location().url || "")) return;
       // The kit blocks service workers (a worker would answer requests the scripts count); the registration is refused and Chromium says so.
       if (/Service Worker registration blocked/.test(t)) return;
+      if (kit.engine === "webkit" && /not cross-origin isolated/.test(t)) return; // WebKit's note on every page that has no COEP header
       if (kit.allowed.some((re) => re.test(t))) return;
       note(`console ${m.type()}: ${t.slice(0, 200)} ${m.location().url || ""}`);
     });

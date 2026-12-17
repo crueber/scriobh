@@ -407,7 +407,7 @@
       });
     }
     go.addEventListener("click", submit); no.addEventListener("click", function () { closePop(true); });
-    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(true); } });
+    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(true); } });
     pop.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); closePop(true); } });
   }
 

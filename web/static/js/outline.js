@@ -239,7 +239,7 @@
     no.addEventListener("click", function () { closeEdit(li, true); });
     f.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.stopPropagation(); closeEdit(li, true); }
-      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(li, f, f._rev); }
+      else if (win.scriobh.sendKey(e)) { e.preventDefault(); save(li, f, f._rev); }
     });
     f.addEventListener("submit", function (e) { e.preventDefault(); save(li, f, f._rev); });
   }

@@ -10,6 +10,8 @@
 // scriobh.chords and every claim is in it.
 import { mkdirSync } from "node:fs";
 import { createKit, eq, ok } from "./e2e-kit.mjs";
+import { desktopEnv, launchToken, startServer } from "./harness.mjs";
+import { join } from "node:path";
 import { startFake } from "./fake-ai.mjs";
 
 const kit = await createKit("e2e-shortcuts", { env: { SCRIOBH_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", SCRIOBH_AI_RATE_PER_MIN: "1000" } });
@@ -243,7 +245,7 @@ await kit.test("the words come from the catalogue: every row has its words, and 
   // The link's Alt+Shift+K is the editor's own keymap (Editor in the registry), so it is in the window and not in scriobh.chords.
   eq(said.filter((c) => c !== "KeyK").sort().join(","), claimed.slice().sort().join(","), "the Alt+Shift keys of the window and the keys the page claims are the same set (AI on), the editor's link key aside");
   ok(said.includes("KeyK"), "the link's Alt+Shift+K is in the window (the editor's keymap takes it)");
-  ok(said.length === 14, "fourteen of them (the Canon tab's and the Comments tab's are two, the link's is the editor's, focus mode's Alt+Shift+F is one, and the view of the book's Alt+Shift+E is one): " + said.join(","));
+  ok(said.length === 15, "fifteen of them (the Canon tab's and the Comments tab's are two, the link's is the editor's, focus mode's Alt+Shift+F is one, the view of the book's Alt+Shift+E is one, and a new chapter's Alt+Shift+D is one): " + said.join(","));
   await pg.keyboard.press("Escape");
   await openWrite(pg, book, doc);
   await pg.locator(".topbar .kb-open").click();
@@ -685,4 +687,194 @@ await kit.test("batch A: the window is in tabs: the page's tab opens, the arrows
   await waitFor(async () => !(await opened(pg)), "close");
 });
 
+// ---- F-1501: a new chapter and the split on common keys --------------------------------------------------------------------------
+// A browser keeps Ctrl or Cmd with N and with Shift and N, so a browser page has Alt+Shift+D and Alt+Shift+B; the desktop app's window passes
+// the first two to the page, so its page has them first. The desktop app is imitated the way e2e-a11y does it: a second server in desktop
+// mode (a launch token, the embedded issuer), whose writing view carries data-desktop, entered through the launch address and the local profile.
+let dw = null;
+const desktopPage = async () => {
+  if (dw) return dw;
+  const token = launchToken();
+  const srv = await startServer(kit.bin, join(kit.tmp, "desktop-data"), { ...desktopEnv(token), SCRIOBH_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" });
+  kit.origins = [...(kit.origins || []), new URL(srv.base).origin];
+  const ctx = await kit.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(() => { Object.defineProperty(navigator, "platform", { get: () => "Win32" }); }); // Ctrl, Shift and Alt as words
+  const page = await ctx.newPage();
+  kit.watch(page, "desktop");
+  await page.goto(`${srv.base}/desktop/start?t=${token}`, { waitUntil: "load" });
+  await page.fill("#dp-name", "Wren Writer");
+  await page.click('button[type="submit"]');
+  await page.locator("body.signed-in").waitFor({ timeout: 15000 });
+  const dapi = async (method, path, data) => {
+    const r = await ctx.request.fetch(srv.base + path, { method, data, headers: data ? { "Content-Type": "application/json" } : {} });
+    let json = null;
+    try { json = await r.json(); } catch { /* no body */ }
+    return { status: r.status(), json };
+  };
+  dw = { srv, ctx, page, dapi, base: srv.base };
+  return dw;
+};
+// A book with two chapters of two paragraphs each, as the API makes it; returns what the writing page and the order need.
+const seedBook = async (call, title) => {
+  const p = (await call("POST", "/api/v1/projects", { title, kind: "novel" })).json.item;
+  const first = (await call("GET", `/api/v1/projects/${p.id}/docs`)).json.order[0];
+  const cur = (await call("GET", `/api/v1/docs/${first}`)).json.item;
+  ok((await call("PATCH", `/api/v1/docs/${first}`, { base_revision: cur.revision, title: "One", content: TEXT })).status === 200, "the first chapter");
+  const second = await call("POST", `/api/v1/projects/${p.id}/docs`, { title: "Two", kind: "chapter", content: "Later words.\n" });
+  ok(second.status < 300, "the second chapter");
+  return { p, first, second: second.json.item.id };
+};
+const order = async (call, p) => (await call("GET", `/api/v1/projects/${p.id}/docs`)).json.order;
+const docOf = (page) => (/\/d\/([^/?]+)/.exec(page.url()) || [])[1];
+// The page of a chapter, with the caret at the start of the second paragraph.
+const openAt = async (page, base0, p, d) => {
+  await page.goto(`${base0}/p/${p.slug}/d/${d}`);
+  await page.waitForSelector(".scriobh-prose");
+  await waitFor(() => page.evaluate(() => !!(window.scriobh && window.scriobh.write && window.scriobh.alts && window.scriobh.split && window.scriobh.treeApi && window.scriobh.palette)), "the page's scripts to load", 10000);
+  await sleep(200);
+  await page.locator(".scriobh-prose p").last().click();
+  await page.keyboard.press("Home");
+};
+const newChapterFrom = async (page, call, p, d, key, what) => {
+  const before = await order(call, p);
+  await page.keyboard.press(key);
+  await page.waitForURL((u) => !u.pathname.endsWith("/d/" + d) && /\/d\//.test(u.pathname), { timeout: 10000 });
+  const now = await order(call, p), made = docOf(page);
+  eq(now.length, before.length + 1, `${what}: one chapter more`);
+  ok(!before.includes(made) && now.includes(made), `${what}: the chapter that opened is the new one`);
+  eq(now.indexOf(made), before.indexOf(d) + 1, `${what}: it is placed right after the chapter it was made from, as the palette's Add chapter places it`);
+  await page.waitForSelector(".scriobh-prose");
+  return made;
+};
+
+await kit.test("F-1501 in a browser: Alt+Shift+D makes a new chapter that opens, Alt+Shift+B still splits, the window lists those and never the Mod keys, and Ctrl or Cmd with N does nothing", async () => {
+  const b = await seedBook((m, u, d) => api(main, m, u, d), "Common keys, browser");
+  const { c: wc, page: pg } = await platformContext("Win32"); // Ctrl, Shift and Alt as words, not a Mac's signs
+  await openAt(pg, base(), b.p, b.first);
+  // the window: the browser's keys only
+  await pg.locator(".topbar .kb-open").click();
+  await waitOpen(pg, "the window");
+  eq((await caps(pg, "chapter_new")).join(","), "Alt|Shift|D", "a new chapter: Alt+Shift+D only");
+  eq((await caps(pg, "split")).join(","), "Alt|Shift|B", "split: Alt+Shift+B only");
+  const every = await pg.evaluate(() => [...document.querySelectorAll("#dialog .kb-alt")].map((a) => [...a.querySelectorAll("kbd")].map((k) => k.textContent).join("+")));
+  ok(!every.includes("Ctrl+N") && !every.includes("Ctrl+Shift+N"), "no Ctrl+N and no Ctrl+Shift+N anywhere in the window");
+  await pg.keyboard.press("Escape");
+  await waitFor(async () => !(await opened(pg)), "close");
+  // the palette shows the same
+  await pg.locator(".scriobh-prose p").nth(1).click();
+  await pg.keyboard.press("Home");
+  await pg.keyboard.press(`${MOD}+Shift+p`);
+  await pg.locator("#palette-input").fill("add chapter");
+  ok((await pg.locator("#palette-list [role=option]").first().innerText()).trim().endsWith("Alt+Shift+D"), "the palette's hint for Add chapter is Alt+Shift+D");
+  await pg.keyboard.press("Escape");
+  // Ctrl or Cmd with N is the browser's: this page does not take it
+  await pg.locator(".scriobh-prose p").nth(1).click();
+  await pg.keyboard.press("Home");
+  for (const k of [`${MOD}+n`, `${MOD}+Shift+n`]) {
+    const url = pg.url();
+    await pg.keyboard.press(k);
+    await sleep(500);
+    eq(pg.url(), url, `${k} does nothing on a browser's page`);
+  }
+  eq((await order((m, u, d) => api(main, m, u, d), b.p)).length, 2, "and made no chapter");
+  // a dialog open: the key waits
+  const dlg = (m, u, d) => api(main, m, u, d);
+  await pg.locator(".topbar .kb-open").click();
+  await waitOpen(pg, "the window, to hold the key off");
+  await pg.keyboard.press("Alt+Shift+KeyD");
+  await sleep(600);
+  ok(pg.url().includes("/d/" + b.first) && (await order(dlg, b.p)).length === 2, "with the window open Alt+Shift+D makes nothing");
+  await pg.keyboard.press("Escape");
+  await waitFor(async () => !(await opened(pg)), "close");
+  await pg.locator(".scriobh-prose p").nth(1).click();
+  await pg.keyboard.press("Home");
+  await newChapterFrom(pg, dlg, b.p, b.first, "Alt+Shift+KeyD", "Alt+Shift+D");
+  await pg.waitForSelector(".scriobh-prose");
+  // split still works: from the first chapter, with the caret at the second paragraph
+  await openAt(pg, base(), b.p, b.first);
+  await pg.keyboard.press("Alt+Shift+KeyB");
+  await pg.waitForURL((u) => !u.pathname.endsWith("/d/" + b.first), { timeout: 10000 });
+  eq((await dlg("GET", `/api/v1/docs/${b.first}`)).json.item.content.trim(), "The harbour was very quiet. Mara counted the boats twice.", "Alt+Shift+B split: the first chapter keeps the first paragraph");
+  eq((await dlg("GET", `/api/v1/docs/${docOf(pg)}`)).json.item.content.trim(), "The tide turned.", "and the new chapter has the rest");
+  await wc.close();
+});
+
+await kit.test("F-1501 in the desktop app: Mod+N makes a new chapter and Mod+Shift+N splits, the window, the palette and the Revise menu list them first, and a dialog open holds them off", async () => {
+  const d = await desktopPage();
+  const call = d.dapi, page = d.page;
+  const b = await seedBook(call, "Common keys, desktop");
+  await openAt(page, d.base, b.p, b.first);
+  ok(await page.evaluate(() => document.getElementById("write").hasAttribute("data-desktop")), "the writing view says it is the desktop app's");
+  // the window, the menu and the palette
+  await page.locator(".topbar .kb-open").click();
+  await waitOpen(page, "the desktop window");
+  eq((await caps(page, "chapter_new")).join(","), "Ctrl|N,Alt|Shift|D", "a new chapter: Ctrl+N first, then Alt+Shift+D");
+  eq((await caps(page, "split")).join(","), "Ctrl|Shift|N,Alt|Shift|B", "split: Ctrl+Shift+N first, then Alt+Shift+B");
+  // with the window open the keys wait
+  await page.keyboard.press(`${MOD}+n`);
+  await page.keyboard.press(`${MOD}+Shift+n`);
+  await sleep(600);
+  ok(page.url().includes("/d/" + b.first), "a dialog open: neither key does anything");
+  eq((await order(call, b.p)).length, 2, "and no chapter was made or split");
+  await page.keyboard.press("Escape");
+  await waitFor(async () => !(await opened(page)), "close");
+  await page.locator(".scriobh-prose p").nth(1).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press(`${MOD}+Shift+p`);
+  await page.locator("#palette-input").fill("add chapter");
+  ok((await page.locator("#palette-list [role=option]").first().innerText()).trim().endsWith("Ctrl+N / Alt+Shift+D"), "the palette's hint for Add chapter");
+  await page.locator("#palette-input").fill("split");
+  ok((await page.locator("#palette-list [role=option]").first().innerText()).trim().endsWith("Ctrl+Shift+N / Alt+Shift+B"), "the palette's hint for the split");
+  await page.keyboard.press("Escape");
+  await page.locator('#revise-menu [data-cmd="split"]').evaluate((b0) => b0.parentElement.showPopover());
+  eq(await page.locator('#revise-menu [data-cmd="split"] .menu-keys').textContent(), "Ctrl+Shift+N / Alt+Shift+B", "the Revise menu's split item");
+  await page.keyboard.press("Escape");
+  // Mod+N: the chapter after this one, opened, as the palette's Add chapter places it
+  await page.locator(".scriobh-prose p").nth(1).click();
+  await page.keyboard.press("Home");
+  await newChapterFrom(page, call, b.p, b.first, `${MOD}+n`, "Mod+N");
+  eq((await call("GET", `/api/v1/docs/${b.first}`)).json.item.content.trim(), TEXT.trim(), "the chapter it was made from is as it was");
+  // the palette makes the same: the same place, and it opens
+  await openAt(page, d.base, b.p, b.first);
+  await page.keyboard.press(`${MOD}+Shift+p`);
+  await page.locator("#palette-input").fill("add chapter");
+  const before = await order(call, b.p);
+  await page.keyboard.press("Enter");
+  await page.waitForURL((u) => !u.pathname.endsWith("/d/" + b.first) && /\/d\//.test(u.pathname), { timeout: 10000 });
+  const viaPalette = await order(call, b.p);
+  eq(viaPalette.indexOf(docOf(page)) - viaPalette.indexOf(b.first), 1, "the palette's Add chapter puts its chapter right after this one too");
+  eq(viaPalette.length, before.length + 1, "one more chapter from the palette");
+  // Mod+Shift+N: the split, at the caret
+  await openAt(page, d.base, b.p, b.first);
+  await page.keyboard.press(`${MOD}+Shift+n`);
+  await page.waitForURL((u) => !u.pathname.endsWith("/d/" + b.first), { timeout: 10000 });
+  eq((await call("GET", `/api/v1/docs/${b.first}`)).json.item.content.trim(), "The harbour was very quiet. Mara counted the boats twice.", "Mod+Shift+N: the first chapter keeps the first paragraph");
+  eq((await call("GET", `/api/v1/docs/${docOf(page)}`)).json.item.content.trim(), "The tide turned.", "and the new chapter has the rest");
+  // Alt+Shift+B and Alt+Shift+D work in the desktop app too
+  await openAt(page, d.base, b.p, b.second);
+  await newChapterFrom(page, call, b.p, b.second, "Alt+Shift+KeyD", "Alt+Shift+D in the desktop app");
+});
+
+await kit.test("F-1501: an input method that is composing does not trigger the keys", async () => {
+  const d = await desktopPage();
+  const call = d.dapi, page = d.page;
+  const b = await seedBook(call, "Common keys, composing");
+  await openAt(page, d.base, b.p, b.first);
+  const n = (await order(call, b.p)).length;
+  // a composing keydown (an input method using the key): the page leaves it alone
+  const took = await page.evaluate(() => {
+    const out = [];
+    for (const init of [{ key: "n", code: "KeyN", ctrlKey: true }, { key: "N", code: "KeyN", ctrlKey: true, shiftKey: true }, { key: "d", code: "KeyD", altKey: true, shiftKey: true }, { key: "b", code: "KeyB", altKey: true, shiftKey: true }]) {
+      const e = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true, isComposing: true });
+      document.activeElement.dispatchEvent(e);
+      out.push(e.defaultPrevented);
+    }
+    return out;
+  });
+  eq(took.join(","), "false,false,false,false", "a composing key is not taken");
+  await sleep(500);
+  eq((await order(call, b.p)).length, n, "and nothing was made or split");
+});
+
+if (dw) { await dw.ctx.close(); await dw.srv.stop(); }
 await kit.finish("e2e-shortcuts");

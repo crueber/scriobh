@@ -216,7 +216,7 @@
     no.addEventListener("click", function () { close(true); });
     f.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.stopPropagation(); close(true); }
-      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(c, f, t, err); }
+      else if (win.scriobh.sendKey(e)) { e.preventDefault(); save(c, f, t, err); }
     });
     f.addEventListener("submit", function (e) { e.preventDefault(); save(c, f, t, err); });
   }

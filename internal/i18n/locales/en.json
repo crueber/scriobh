@@ -4111,6 +4111,7 @@
   "kb.ai_keep": "In a proposal: keep it as an alternative",
   "kb.ai_reject": "In a proposal: reject it",
   "kb.ai_retry": "In a proposal: try again",
+  "kb.chapter_new": "New chapter",
   "kb.split": "Split the chapter at the cursor",
   "kb.chapter_prev": "Previous chapter",
   "kb.chapter_next": "Next chapter",

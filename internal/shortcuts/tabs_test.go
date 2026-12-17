@@ -35,7 +35,7 @@ func TestEveryGroupIsOnExactlyOneTab(t *testing.T) {
 
 func TestEveryPageOpensATabThatIsThere(t *testing.T) {
 	for _, sc := range AllScopes {
-		tabs := BuildTabs(en, sc, true, true)
+		tabs := BuildTabs(en, sc, true, true, false)
 		open := ""
 		for _, tb := range tabs {
 			if tb.Open {
@@ -64,7 +64,7 @@ func TestATabWithNoKeysForThisPersonIsLeftOut(t *testing.T) {
 	// the reading view opens on its own tab.
 	var ids []string
 	open := ""
-	for _, tb := range BuildTabs(en, ScopeRead, false, false) {
+	for _, tb := range BuildTabs(en, ScopeRead, false, false, false) {
 		ids = append(ids, tb.ID)
 		if tb.Open {
 			open = tb.ID
@@ -77,7 +77,7 @@ func TestATabWithNoKeysForThisPersonIsLeftOut(t *testing.T) {
 		t.Errorf("the reading view opens %q, want reading", open)
 	}
 	// the page's tab is left out when it has no keys: a reader of a page with no tab of its own opens the first tab that is shown
-	for _, tb := range BuildTabs(en, ScopeApp, false, false) {
+	for _, tb := range BuildTabs(en, ScopeApp, false, false, false) {
 		if tb.ID != "everywhere" && tb.Open {
 			t.Errorf("the library opens %s", tb.ID)
 		}
@@ -101,14 +101,14 @@ func TestTheTabsHaveTheirWords(t *testing.T) {
 // (which hides even the rail and the dot) and the dot, which is a tap and has no key.
 func TestTheTabsAreNamedForWhereTheWriterIsAndTheWritingTabHoldsTheEdges(t *testing.T) {
 	var names []string
-	for _, tb := range BuildTabs(en, ScopeWrite, true, true) {
+	for _, tb := range BuildTabs(en, ScopeWrite, true, true, false) {
 		names = append(names, tb.Name)
 	}
 	if got, want := strings.Join(names, " | "), "Everywhere | Writing | Revising | Arrange | Characters & places | Reading"; got != want {
 		t.Errorf("the tabs are %q, want %q", got, want)
 	}
 	var edges *Section
-	for _, tb := range BuildTabs(en, ScopeWrite, true, true) {
+	for _, tb := range BuildTabs(en, ScopeWrite, true, true, false) {
 		if tb.ID != "writing" {
 			continue
 		}

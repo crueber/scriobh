@@ -37,20 +37,24 @@ func (s *Server) uiShortcuts(w http.ResponseWriter, r *http.Request) {
 	}
 	pg := s.page(r, "", nil) // once: every message below is looked up in this page's language, with no second read of the preferences
 	t := func(k string) string { return pg.T(k) }
-	v := shortcutsView{Page: pg, Tabs: shortcuts.BuildTabs(t, scope, q.Get("ai") == "1", q.Get("edit") != "0")}
+	v := shortcutsView{Page: pg, Tabs: shortcuts.BuildTabs(t, scope, q.Get("ai") == "1", q.Get("edit") != "0", pg.Desktop)}
 	// The words follow the person's language, so a shared cache must not keep it; the browser revalidates (the fragment has an ETag).
 	w.Header().Set("Cache-Control", "private, no-cache")
 	s.fragment(w, r, http.StatusOK, "shortcuts", "shortcuts-dialog", v)
 }
 
-var hintCache sync.Map // language -> the palette's key hints, JSON
+var hintCache sync.Map // language, and "desktop" for the desktop app's -> the palette's key hints, JSON
 
 // KeyHints is the keys the palette and the format bar draw beside a command, as the JSON the palette dialog carries.
 func (p Page) KeyHints() string {
-	if v, ok := hintCache.Load(p.Lang); ok {
+	key := p.Lang
+	if p.Desktop {
+		key += "/desktop"
+	}
+	if v, ok := hintCache.Load(key); ok {
 		return v.(string)
 	}
-	h := shortcuts.Hints(func(k string) string { return p.T(k) })
-	hintCache.Store(p.Lang, h)
+	h := shortcuts.Hints(func(k string) string { return p.T(k) }, p.Desktop)
+	hintCache.Store(key, h)
 	return h
 }
